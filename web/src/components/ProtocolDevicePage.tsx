@@ -1,14 +1,26 @@
 import { useState, type ReactNode } from 'react';
 import type { Device } from '../api/client.ts';
 import { ApiError } from '../api/client.ts';
-import { useProtocolCommand, useRemoveProtocolDevice, type ProtocolCommandResult } from '../api/deviceprotocol.ts';
+import {
+  useProtocolCommand,
+  useProtocolHistory,
+  useRemoveProtocolDevice,
+  type ProtocolCommandResult,
+} from '../api/deviceprotocol.ts';
 import {
   parseParams,
+  plotDomain,
+  plottable,
   protocolEntityKindLabel,
   protocolValueText,
+  stepPoints,
   type ProtocolCommandSpec,
+  type ProtocolEntity,
   type ProtocolFacts,
+  type ProtocolHistory,
+  type ProtocolSeries,
 } from '../deviceprotocol.ts';
+import { plotPosition } from '../metrics.ts';
 import { displayName, formatDateTime, relativeTime, statusLabel } from '../format.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { StatusDot } from './StatusDot.tsx';
@@ -18,11 +30,14 @@ import './ProtocolDevicePage.css';
  * The page of a device that joined over MQTT with the Device Protocol
  * (docs/spec/device-protocol-v1.md): it has no agent, so none of an agent's
  * panels. It shows what the device announced, its latest state and readings,
- * which follow the device's events, a form per command it takes, and its
- * removal.
+ * which follow the device's events, their recent history as this hub
+ * recorded it, a form per command it takes, and its removal.
  */
 export function ProtocolDevicePage({ device, facts, now }: { device: Device; facts: ProtocolFacts; now: number }) {
   const labels = Object.entries(device.labels);
+  const history = useProtocolHistory(device.id).data;
+  const seriesOf = (kind: ProtocolSeries['kind'], key: string) =>
+    history?.series.find((s) => s.kind === kind && s.key === key);
   const telemetry = Object.entries(facts.telemetry).sort(([a], [b]) => a.localeCompare(b));
   const about = [facts.manufacturer, facts.model].filter(Boolean).join(' ');
   return (
@@ -50,6 +65,7 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
                   <th>Entity</th>
                   <th>Kind</th>
                   <th className="num">Value</th>
+                  <th className="protocol-recent">Recent</th>
                 </tr>
               </thead>
               <tbody>
@@ -61,6 +77,9 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
                     </td>
                     <td className="muted">{protocolEntityKindLabel[e.kind]}</td>
                     <td className="num mono">{protocolValueText(e, facts.state[e.id])}</td>
+                    <td className="protocol-recent">
+                      {e.kind === 'button' ? null : <Trend series={seriesOf('state', e.id)} entity={e} now={now} />}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -70,9 +89,12 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
           )}
           <p className="muted small">
             Updated {device.status === 'online' ? relativeTime(facts.updated_at, now) : formatDateTime(facts.updated_at)}.
-            Hearth keeps the latest value of each.
+            {' '}
+            {keptText(history)}
           </p>
         </Section>
+
+        <RecentValues history={history} entities={facts.entities} />
 
         <Section title={`Commands (${String(facts.commands.length)})`} wide>
           {facts.commands.length ? (
@@ -126,7 +148,18 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
 
         <Section title={`Telemetry (${String(telemetry.length)})`}>
           {telemetry.length ? (
-            telemetry.map(([k, v]) => <Row key={k} k={k} v={<span className="mono">{v ?? '—'}</span>} />)
+            telemetry.map(([k, v]) => (
+              <Row
+                key={k}
+                k={k}
+                v={
+                  <span className="protocol-telemetry">
+                    <Trend series={seriesOf('telemetry', k)} entity={{ kind: 'sensor' }} now={now} />
+                    <span className="mono">{v ?? '—'}</span>
+                  </span>
+                }
+              />
+            ))
           ) : (
             <p className="muted small">Not reported yet.</p>
           )}
@@ -137,6 +170,131 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
         </Section>
       </div>
     </main>
+  );
+}
+
+/** How much history this hub keeps, once it said. */
+function keptText(history: ProtocolHistory | undefined): string {
+  if (!history) {
+    return 'Hearth keeps the latest value of each.';
+  }
+  const hours = Math.round(history.retention / 3600);
+  return `This hub keeps the last ${String(history.max_points)} values of each, up to ${String(hours)} hours, from its own MQTT broker.`;
+}
+
+const trendW = 120;
+const trendH = 28;
+
+/**
+ * A small trend of a series: a line for numbers, a step line for On/Off, the
+ * last few values for text. Nothing while there is no history.
+ */
+function Trend({
+  series,
+  entity,
+  now,
+}: {
+  series: ProtocolSeries | undefined;
+  entity: Pick<ProtocolEntity, 'kind' | 'unit'>;
+  now: number;
+}) {
+  const first = series?.points[0];
+  if (!series || !first) {
+    return <span className="muted small">—</span>;
+  }
+  const pts = plottable(series.points);
+  if (!pts) {
+    const recent = changes(series.points.map(([, v]) => protocolValueText(entity, v))).slice(-3);
+    return <span className="muted small protocol-trend-text">{recent.join(' → ')}</span>;
+  }
+  const onOff = series.points.every(([, v]) => v === null || typeof v === 'boolean');
+  const start = first[0];
+  const end = Math.max(now, series.points.at(-1)?.[0] ?? now);
+  const domain = plotDomain(pts, onOff);
+  const line = (onOff ? stepPoints(pts, end) : pts)
+    .map((p) => {
+      const [x, y] = plotPosition(p, start, end, domain);
+      // A margin, so a line at the top or the bottom shows whole.
+      return `${(x * trendW).toFixed(1)},${(2 + y * (trendH - 4)).toFixed(1)}`;
+    })
+    .join(' ');
+  return (
+    <svg
+      className="protocol-trend"
+      viewBox={`0 0 ${String(trendW)} ${String(trendH)}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`${String(series.points.length)} recent values since ${new Date(start).toLocaleTimeString()}`}
+    >
+      <title>{`${String(series.points.length)} values since ${new Date(start).toLocaleString()}`}</title>
+      {pts.length > 1 || onOff ? (
+        <polyline points={line} className="metric-line" />
+      ) : (
+        <path d={`M${line.replace(',', ' ')}h0.01`} className="metric-dots" />
+      )}
+    </svg>
+  );
+}
+
+/** Values without their repeats: what changed. */
+function changes(values: string[]): string[] {
+  return values.filter((v, i) => i === 0 || v !== values[i - 1]);
+}
+
+/** The newest values of one series, newest first, as `hearth device history` prints them. */
+function RecentValues({ history, entities }: { history: ProtocolHistory | undefined; entities: ProtocolEntity[] }) {
+  const [picked, setPicked] = useState('');
+  // The entities in the order the device announced them, then its readings.
+  const order = (s: ProtocolSeries) => (s.kind === 'state' ? entities.findIndex((e) => e.id === s.key) : entities.length);
+  const series = (history?.series ?? []).slice().sort((a, b) => order(a) - order(b));
+  if (series.length === 0) {
+    return null;
+  }
+  const id = (s: ProtocolSeries) => `${s.kind}/${s.key}`;
+  const current = series.find((s) => id(s) === picked) ?? series[0];
+  if (!current) {
+    return null;
+  }
+  const entity: Pick<ProtocolEntity, 'kind' | 'unit'> =
+    current.kind === 'state' ? (entities.find((e) => e.id === current.key) ?? { kind: 'sensor' }) : { kind: 'sensor' };
+  const rows = current.points.slice(-20).reverse();
+  return (
+    <Section title="Recent values" wide>
+      <label className="protocol-recent-pick small">
+        <span className="muted">Entity or reading</span>
+        <select
+          value={id(current)}
+          onChange={(e) => {
+            setPicked(e.target.value);
+          }}
+        >
+          {series.map((s) => (
+            <option key={id(s)} value={id(s)}>
+              {s.kind === 'state' ? (entities.find((e) => e.id === s.key)?.name ?? s.key) : `${s.key} (telemetry)`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <table className="mini">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th className="num">Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([t, v]) => (
+            <tr key={t}>
+              <td className="muted">{new Date(t).toLocaleString()}</td>
+              <td className="num mono">{protocolValueText(entity, v)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">
+        The newest {String(rows.length)} of {String(current.points.length)} kept.
+      </p>
+    </Section>
   );
 }
 

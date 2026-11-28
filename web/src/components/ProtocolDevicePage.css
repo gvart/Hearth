@@ -30,3 +30,41 @@
     grid-column: 1 / -1;
   }
 }
+
+/* The recent history of an entity or reading: a small trend in its row. */
+.protocol-trend {
+  display: block;
+  width: 7.5rem;
+  height: 1.75rem;
+}
+
+.protocol-trend .metric-line {
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.protocol-trend .metric-dots {
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.mini .protocol-recent {
+  padding-left: var(--space-4);
+}
+
+.protocol-trend-text {
+  overflow-wrap: anywhere;
+}
+
+.protocol-telemetry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.protocol-recent-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}

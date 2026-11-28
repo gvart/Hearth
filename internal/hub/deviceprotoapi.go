@@ -7,7 +7,10 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"strconv"
+	"time"
 
+	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -16,9 +19,11 @@ import (
 // and its params.
 const maxProtocolCommandBody = 8 << 10
 
-// deviceProtocolRoutes registers the Device Protocol's command endpoint,
-// behind the admin session. Without a handler there is none.
+// deviceProtocolRoutes registers the Device Protocol's endpoints, behind the
+// admin session. The history is read from this hub's metrics database, so
+// any hub answers it; without a handler there are no commands or removal.
 func (a *api) deviceProtocolRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/devices/{id}/history", a.auth(a.deviceProtocolHistory))
 	if a.protocol == nil {
 		return
 	}
@@ -106,4 +111,68 @@ func (a *api) deviceProtocolCommand(w http.ResponseWriter, r *http.Request) {
 		a.log.ErrorContext(r.Context(), "device protocol command", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "cannot send the command")
 	}
+}
+
+// ProtocolHistoryJSON is the body of GET /devices/{id}/history.
+type ProtocolHistoryJSON struct {
+	Series []ProtocolSeriesJSON `json:"series"`
+	// Retention and MaxPoints are how much of each series a hub keeps: the
+	// newest MaxPoints points, none older than Retention (seconds).
+	Retention int64 `json:"retention"`
+	MaxPoints int   `json:"max_points"`
+}
+
+// ProtocolSeriesJSON is the history of an entity's state (kind state) or of
+// a telemetry key; each point is [unix milliseconds, value], the value as
+// the device sent it.
+type ProtocolSeriesJSON struct {
+	Kind   string   `json:"kind"`
+	Key    string   `json:"key"`
+	Points [][2]any `json:"points"`
+}
+
+// deviceProtocolHistory serves a Device Protocol device's recent values, as
+// this hub's broker recorded them: ?entity= keeps one entity or telemetry
+// key, ?limit= (1 to metrics.MaxProtocolPoints) the newest points of each.
+func (a *api) deviceProtocolHistory(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	limit := metrics.MaxProtocolPoints
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > metrics.MaxProtocolPoints {
+			writeError(w, http.StatusBadRequest, "bad_request", "limit must be from 1 to "+strconv.Itoa(metrics.MaxProtocolPoints))
+			return
+		}
+		limit = n
+	}
+	d, err := a.store.Devices().Get(ctx, r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) || (err == nil && d.Labels[store.LabelSource] != store.SourceDeviceProtocol) {
+		writeError(w, http.StatusNotFound, "not_found", "no such device protocol device")
+		return
+	}
+	if err != nil {
+		a.log.ErrorContext(ctx, "get device", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", "cannot get device")
+		return
+	}
+	out := ProtocolHistoryJSON{
+		Series:    []ProtocolSeriesJSON{},
+		Retention: int64(metrics.ProtocolRetention / time.Second), MaxPoints: metrics.MaxProtocolPoints,
+	}
+	if a.metrics != nil {
+		series, err := a.metrics.ProtocolHistory(ctx, d.ID, r.URL.Query().Get("entity"), limit)
+		if err != nil {
+			a.log.ErrorContext(ctx, "read device protocol history", "device_id", d.ID, "err", err)
+			writeError(w, http.StatusInternalServerError, "internal", "cannot read the history")
+			return
+		}
+		for _, s := range series {
+			pts := make([][2]any, 0, len(s.Points))
+			for _, p := range s.Points {
+				pts = append(pts, [2]any{p.T.UnixMilli(), p.V})
+			}
+			out.Series = append(out.Series, ProtocolSeriesJSON{Kind: s.Kind, Key: s.Key, Points: pts})
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }

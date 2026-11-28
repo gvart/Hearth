@@ -118,3 +118,63 @@ export function parseParams(text: string): ParsedParams {
   }
   return { ok: true, params: v as Record<string, unknown> };
 }
+
+/** A value of a series' history: [unix milliseconds, the value as the device sent it]. */
+export type ProtocolHistoryPoint = [number, ProtocolValue];
+
+/** The recent values of an entity's state (kind state) or of a telemetry key, oldest first. */
+export interface ProtocolSeries {
+  kind: 'state' | 'telemetry';
+  key: string;
+  points: ProtocolHistoryPoint[];
+}
+
+/** GET /devices/{id}/history: what this hub's broker recorded, and how much of it the hub keeps. */
+export interface ProtocolHistory {
+  series: ProtocolSeries[];
+  /** Seconds. */
+  retention: number;
+  max_points: number;
+}
+
+/** A series' points as numbers to plot (On is 1, Off 0), or undefined when it holds text. Unknowns are left out. */
+export function plottable(points: ProtocolHistoryPoint[]): [number, number][] | undefined {
+  const out: [number, number][] = [];
+  for (const [t, v] of points) {
+    if (typeof v === 'string') {
+      return undefined;
+    }
+    if (v !== null) {
+      out.push([t, typeof v === 'boolean' ? Number(v) : v]);
+    }
+  }
+  return out;
+}
+
+/** The y range of a plot: On/Off is 0 to 1, numbers their own range, a flat line in the middle. */
+export function plotDomain(points: [number, number][], onOff: boolean): [number, number] {
+  if (onOff || points.length === 0) {
+    return [0, 1];
+  }
+  const values = points.map((p) => p[1]);
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  return lo === hi ? [lo - 1, hi + 1] : [lo, hi];
+}
+
+/** Points as a step line to end: a state holds its value until the next one. */
+export function stepPoints(points: [number, number][], end: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (const p of points) {
+    const prev = out.at(-1);
+    if (prev) {
+      out.push([p[0], prev[1]]);
+    }
+    out.push(p);
+  }
+  const last = out.at(-1);
+  if (last && end > last[0]) {
+    out.push([end, last[1]]);
+  }
+  return out;
+}

@@ -487,7 +487,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	var protocol *hub.DeviceProtocol
 	if opts.mqtt.listen != "" {
 		protocol = hub.NewDeviceProtocol(hub.DeviceProtocolConfig{
-			Store: st, Registry: reg, Policy: pol, Log: log.With("component", "device-protocol"),
+			Store: st, Registry: reg, Policy: pol, Log: log.With("component", "device-protocol"), History: ms,
 		})
 	}
 	cfg := hub.Config{

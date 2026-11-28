@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseParams, protocolFacts, protocolValueText } from '../src/deviceprotocol.ts';
+import { parseParams, plotDomain, plottable, protocolFacts, protocolValueText, stepPoints } from '../src/deviceprotocol.ts';
 
 test('protocolFacts reads a protocol device and nothing else', () => {
   const facts = { device_protocol: { v: 1, id: 'kitchen', entities: null, commands: [{ name: 'restart' }], state: null } };
@@ -41,4 +41,71 @@ test('parseParams takes nothing or a JSON object', () => {
   const big = parseParams(JSON.stringify({ s: 'x'.repeat(5000) }));
   assert.equal(big.ok, false);
   assert.match(big.ok ? '' : big.error, /4 KiB/);
+});
+
+test('plottable reads numbers and On/Off, not text, and skips unknowns', () => {
+  assert.deepEqual(
+    plottable([
+      [1, 20.5],
+      [2, null],
+      [3, 21],
+    ]),
+    [
+      [1, 20.5],
+      [3, 21],
+    ],
+  );
+  assert.deepEqual(
+    plottable([
+      [1, true],
+      [2, false],
+    ]),
+    [
+      [1, 1],
+      [2, 0],
+    ],
+  );
+  assert.equal(
+    plottable([
+      [1, 3],
+      [2, 'eco'],
+    ]),
+    undefined,
+  );
+  assert.deepEqual(plottable([]), []);
+});
+
+test('plotDomain spans the values, On/Off 0 to 1, a flat line centred', () => {
+  assert.deepEqual(
+    plotDomain(
+      [
+        [1, -70],
+        [2, -60],
+      ],
+      false,
+    ),
+    [-70, -60],
+  );
+  assert.deepEqual(plotDomain([[1, 5]], false), [4, 6]);
+  assert.deepEqual(plotDomain([[1, 1]], true), [0, 1]);
+  assert.deepEqual(plotDomain([], false), [0, 1]);
+});
+
+test('stepPoints holds each value until the next, and to the end', () => {
+  assert.deepEqual(
+    stepPoints(
+      [
+        [1, 1],
+        [3, 0],
+      ],
+      5,
+    ),
+    [
+      [1, 1],
+      [3, 1],
+      [3, 0],
+      [5, 0],
+    ],
+  );
+  assert.deepEqual(stepPoints([], 5), []);
 });

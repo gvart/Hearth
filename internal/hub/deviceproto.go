@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/deviceproto"
+	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -73,6 +74,9 @@ type DeviceProtocolConfig struct {
 	Registry *Registry
 	Policy   *policy.Engine
 	Log      *slog.Logger
+	// History, if not nil, records the values devices send (#415): the
+	// hub-local metrics database.
+	History *metrics.Store
 	// Now is the clock; it defaults to time.Now.
 	Now            func() time.Time
 	CommandTimeout time.Duration
@@ -85,6 +89,7 @@ type DeviceProtocolConfig struct {
 // store: they queue, and Run writes.
 type DeviceProtocol struct {
 	devices store.Devices
+	history *metrics.Store
 	reg     *Registry
 	pol     *policy.Engine
 	log     *slog.Logger
@@ -145,7 +150,7 @@ type protocolFactsDoc struct {
 // broker with SetBus, and call Run.
 func NewDeviceProtocol(cfg DeviceProtocolConfig) *DeviceProtocol {
 	p := &DeviceProtocol{
-		devices: cfg.Store.Devices(), reg: cfg.Registry, pol: cfg.Policy, log: cfg.Log, now: cfg.Now,
+		devices: cfg.Store.Devices(), history: cfg.History, reg: cfg.Registry, pol: cfg.Policy, log: cfg.Log, now: cfg.Now,
 		timeout: orDefault(cfg.CommandTimeout, DefaultProtocolCommandTimeout),
 		flush:   orDefault(cfg.Flush, DefaultProtocolFlush),
 		seen:    orDefault(cfg.Seen, DefaultProtocolSeen),
@@ -338,8 +343,8 @@ func (p *DeviceProtocol) register(ctx context.Context, name string, a *devicepro
 }
 
 // flushValues writes the state and telemetry received since the last flush
-// into the facts of devices this hub's broker saw announce. Values for
-// entities a device did not announce are dropped.
+// into the facts of devices this hub's broker saw announce, and into their
+// history. Values for entities a device did not announce are dropped.
 func (p *DeviceProtocol) flushValues(ctx context.Context) {
 	p.mu.Lock()
 	state, telemetry := p.state, p.telemetry
@@ -358,6 +363,7 @@ func (p *DeviceProtocol) flushValues(ctx context.Context) {
 			continue // not announced yet: the device sends its state again
 		}
 		ids := entityIDs(a)
+		var recorded []metrics.ProtocolValue
 		err := p.reg.updateDevice(ctx, store.ProtocolDeviceID(name), func(d store.Device) (store.Device, bool, error) {
 			if d.Labels[store.LabelSource] != store.SourceDeviceProtocol {
 				return d, false, nil
@@ -365,12 +371,17 @@ func (p *DeviceProtocol) flushValues(ctx context.Context) {
 			facts := protocolFactsOf(d)
 			facts.State = orEmpty(facts.State)
 			facts.Telemetry = orEmpty(facts.Telemetry)
+			recorded = recorded[:0]
 			for k, v := range state[name] {
 				if ids[k] {
 					facts.State[k] = v
+					recorded = append(recorded, metrics.ProtocolValue{Kind: metrics.ProtocolState, Key: k, Value: v})
 				}
 			}
-			maps.Copy(facts.Telemetry, telemetry[name])
+			for k, v := range telemetry[name] {
+				facts.Telemetry[k] = v
+				recorded = append(recorded, metrics.ProtocolValue{Kind: metrics.ProtocolTelemetry, Key: k, Value: v})
+			}
 			facts.UpdatedAt = p.now().UTC()
 			raw, err := json.Marshal(protocolFactsDoc{DeviceProtocol: &facts})
 			if err != nil {
@@ -379,9 +390,24 @@ func (p *DeviceProtocol) flushValues(ctx context.Context) {
 			d.Facts = raw
 			return d, true, nil
 		})
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			p.log.ErrorContext(ctx, "device protocol: write state", "device", name, "err", err)
+		if err != nil {
+			if !errors.Is(err, store.ErrNotFound) {
+				p.log.ErrorContext(ctx, "device protocol: write state", "device", name, "err", err)
+			}
+			continue
 		}
+		p.record(ctx, name, recorded)
+	}
+}
+
+// record adds the values device name sent to its history, if p keeps one.
+func (p *DeviceProtocol) record(ctx context.Context, name string, values []metrics.ProtocolValue) {
+	if p.history == nil || len(values) == 0 {
+		return
+	}
+	// The values of one flush share a time: the flush's.
+	if err := p.history.WriteProtocol(ctx, store.ProtocolDeviceID(name), p.now(), values); err != nil {
+		p.log.WarnContext(ctx, "device protocol: write history", "device", name, "err", err)
 	}
 }
 
@@ -507,7 +533,16 @@ func (p *DeviceProtocol) Remove(ctx context.Context, actorKind, actorID, id stri
 		p.applyMu.Lock()
 		defer p.applyMu.Unlock()
 		p.forget(name)
-		return p.reg.removeDevice(ctx, id)
+		if err := p.reg.removeDevice(ctx, id); err != nil {
+			return err
+		}
+		if p.history != nil {
+			// Announced again, the device is a new one: its old values go.
+			if err := p.history.DeleteProtocol(ctx, id); err != nil {
+				p.log.WarnContext(ctx, "device protocol: delete history", "device", name, "err", err)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return res, fmt.Errorf("remove %s: %w", d.Name, err)

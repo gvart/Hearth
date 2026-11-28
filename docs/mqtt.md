@@ -213,11 +213,31 @@ agent's panels. From the CLI, through the same API and policy:
 ```sh
 hearth device command kitchen-sensor relay.set --param on=true   # prints the device's result
 hearth device remove kitchen-sensor
+hearth device history kitchen-sensor          # recent values, see History below
 ```
 
 `<device>` is the device's ID or its protocol id. A `--param` value that is JSON (`true`, `3`,
-`{...}`) is sent as such, anything else as a string. Both commands sign in with the admin password
+`{...}`) is sent as such, anything else as a string. The commands sign in with the admin password
 (`HEARTH_ADMIN_PASSWORD`, or asked for).
+
+### History
+
+The hub keeps a short history of each entity's state and each telemetry reading: one value per
+entity or reading at each write (at most every 2 seconds), the newest 500 of each, none older than
+24 hours, and at most 128 entities and readings per device. The device page draws it as a small
+trend next to each value (a line for numbers, a step line for On/Off, the last few values for
+text), with a table of the newest values under **Recent values**. From the CLI:
+
+```sh
+hearth device history kitchen-sensor              # the newest 20 values of each entity and reading
+hearth device history kitchen-sensor temperature --limit 100
+```
+
+The API is `GET /api/v1/devices/{id}/history?entity=temperature&limit=100`. The history lives in
+`<data-dir>/metrics.db` next to the agents' [built-in metrics](prometheus.md#built-in-metrics), and
+like them it is local to each hub and not replicated: it is written by the hub whose broker the
+device is connected to, and each hub's page and API show what that hub recorded. Removing a device
+deletes its history.
 
 **Removing a device** (the Remove device button, or `hearth device remove`) is the policy action
 `device.remove`, dangerous: it asks for the admin password again, and it is audited. The hub takes
