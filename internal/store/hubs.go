@@ -37,8 +37,11 @@ func (r Hubs) SetURLs(ctx context.Context, nodeID, agentURL, tailnetURL string) 
 }
 
 // TailnetURLs returns the recorded tailnet agent URL of every hub that has
-// one, by node ID.
+// one, by node ID: none below tailnetURLSchema.
 func (r Hubs) TailnetURLs(ctx context.Context) (map[string]string, error) {
+	if ok, err := atSchema(ctx, r.s.db, tailnetURLSchema); err != nil || !ok {
+		return map[string]string{}, err
+	}
 	rows, err := r.s.db.QueryContext(ctx, `SELECT node_id, tailnet_url FROM cluster_hubs WHERE tailnet_url != ''`)
 	if err != nil {
 		return nil, fmt.Errorf("list hub tailnet URLs: %w", err)
