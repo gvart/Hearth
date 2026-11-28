@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -123,8 +124,10 @@ func hostAccess(g plugins.HostGrants) string {
 	return "none"
 }
 
-// describeEntry prints what installing e grants.
-func describeEntry(out io.Writer, e plugins.IndexEntry) {
+// describeChange prints what c grants: its entry with its settings, and
+// every host the operator added or dropped, named as such.
+func describeChange(out io.Writer, c plugins.Change) {
+	e := c.Effective()
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	row := func(k, v string) {
 		if v != "" {
@@ -139,9 +142,68 @@ func describeEntry(out io.Writer, e plugins.IndexEntry) {
 	row("Module", "wasm, sha256 "+e.SHA256)
 	row("Memory", fmt.Sprintf("%d MiB at most", e.MemoryMiB()))
 	row("HTTP access", hostAccess(e.Host))
+	for _, h := range c.Settings.AddHosts {
+		row("Added by you", h+" (the index does not grant it)")
+	}
+	for _, h := range c.Settings.DropHosts {
+		row("Dropped by you", h)
+	}
+	if c.Settings.Args != nil {
+		row("Args (yours)", fmt.Sprintf("%q", *c.Settings.Args))
+	} else if len(e.Args) > 0 {
+		row("Args", fmt.Sprintf("%q", e.Args))
+	}
 	row("Capabilities", strings.Join(e.Capabilities, ", "))
 	row("Commands", strings.Join(plugins.CommandList(e.Commands), ", "))
 	_ = w.Flush()
+}
+
+// settingsFlags set a registry plugin's settings (#420).
+type settingsFlags struct {
+	args, addHosts, dropHosts []string
+	noArgs, reset             bool
+}
+
+func addSettingsFlags(cmd *cobra.Command, f *settingsFlags, reset string) {
+	cmd.Flags().StringArrayVar(&f.args, "arg", nil, "an arg to start the plugin with, instead of the index's; repeatable, in order (audited: not for secrets)")
+	cmd.Flags().BoolVar(&f.noArgs, "no-args", false, "start the plugin with no args, whatever the index says")
+	cmd.Flags().StringArrayVar(&f.addHosts, "allow-host", nil,
+		"a host:port the plugin may reach besides those the index grants, such as a device on your LAN; repeatable, no wildcards")
+	cmd.Flags().StringArrayVar(&f.dropHosts, "drop-host", nil, "a host:port the index grants that the plugin may not reach; repeatable")
+	if reset != "" {
+		cmd.Flags().BoolVar(&f.reset, "reset-settings", false, reset)
+	}
+}
+
+// apply is base changed by f: the installed plugin's settings, unless
+// --reset-settings, with the flags' on top.
+func (f settingsFlags) apply(base plugins.Settings) (plugins.Settings, error) {
+	if f.noArgs && len(f.args) > 0 {
+		return plugins.Settings{}, errors.New("--no-args and --arg contradict")
+	}
+	s := base
+	if f.reset {
+		s = plugins.Settings{}
+	}
+	if f.noArgs {
+		s.Args = &[]string{}
+	} else if len(f.args) > 0 {
+		a := slices.Clone(f.args)
+		s.Args = &a
+	}
+	drop := func(list []string, h string) []string {
+		n, err := plugins.CheckHost(h)
+		return slices.DeleteFunc(slices.Clone(list), func(x string) bool { return err == nil && x == n })
+	}
+	for _, h := range f.addHosts {
+		s.DropHosts = drop(s.DropHosts, h)
+		s.AddHosts = append(slices.Clone(s.AddHosts), h)
+	}
+	for _, h := range f.dropHosts {
+		s.AddHosts = drop(s.AddHosts, h)
+		s.DropHosts = append(slices.Clone(s.DropHosts), h)
+	}
+	return s, nil
 }
 
 // confirm asks a yes or no question on in; anything but y or yes is no.
@@ -163,6 +225,7 @@ type registryChangeFlags struct {
 	yes, dryRun      bool
 	allowDowngrade   bool
 	reg              registryOptions
+	settings         settingsFlags
 }
 
 func newPluginInstallCmd() *cobra.Command {
@@ -174,13 +237,15 @@ func newPluginInstallCmd() *cobra.Command {
 			"its SHA-256, shows what it may do (its commands and the hosts it may reach) and asks before it installs.\n" +
 			"The install is the dangerous policy action plugin.registry.install, audited. The running hub starts it\n" +
 			"within seconds. Run it on a hub host, as the hub's user.",
-		Example: "  hearth plugin install go-wasm-lamp --plugin-index https://plugins.example.com/index.json --plugin-index-key <key>",
-		Args:    cobra.ExactArgs(1),
+		Example: "  hearth plugin install go-wasm-lamp --plugin-index https://plugins.example.com/index.json --plugin-index-key <key>\n" +
+			"  hearth plugin install relay --allow-host 192.168.1.50:80 --arg --relay=192.168.1.50 --version 1.2.0",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runRegistryChange(cmd, f, policy.PluginRegistryInstall, args[0])
 		},
 	}
 	addChangeFlags(cmd, &f)
+	addSettingsFlags(cmd, &f.settings, "")
 	return cmd
 }
 
@@ -191,7 +256,9 @@ func newPluginUpdateCmd() *cobra.Command {
 		Short: "Update a plugin installed from the plugin index",
 		Long: "Update an installed plugin to the newest version the index offers, or to --version. Never automatic:\n" +
 			"`hearth plugin list` says when an update is available. An older version is refused unless\n" +
-			"--allow-downgrade. The update is the dangerous policy action plugin.registry.update, audited.",
+			"--allow-downgrade. The update is the dangerous policy action plugin.registry.update, audited.\n" +
+			"It keeps the plugin's settings (its args, and the hosts you added or dropped), shown before it asks;\n" +
+			"--arg, --allow-host and --drop-host change them, --reset-settings starts from the index's.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runRegistryChange(cmd, f, policy.PluginRegistryUpdate, args[0])
@@ -199,6 +266,7 @@ func newPluginUpdateCmd() *cobra.Command {
 	}
 	addChangeFlags(cmd, &f)
 	cmd.Flags().BoolVar(&f.allowDowngrade, "allow-downgrade", false, "allow an older version than the one installed")
+	addSettingsFlags(cmd, &f.settings, "drop the plugin's settings: run the new version as its index entry says, unless other flags change it")
 	return cmd
 }
 
@@ -229,18 +297,32 @@ func runRegistryChange(cmd *cobra.Command, f registryChangeFlags, action policy.
 	if err != nil {
 		return err
 	}
+	var base plugins.Settings
+	if c.Previous != nil {
+		base = c.Previous.Settings
+	}
+	set, err := f.settings.apply(base)
+	if err != nil {
+		return err
+	}
+	if c, err = c.WithSettings(set); err != nil {
+		return err
+	}
 	module, err := reg.Download(ctx, c.Entry)
 	if err != nil {
 		return err
 	}
 	verb := "Install"
-	if c.Previous != nil {
+	switch {
+	case c.Downgrade():
+		verb = "DOWNGRADE " + c.Previous.Entry.Version + " to"
+	case c.Previous != nil:
 		verb = "Update " + c.Previous.Entry.Version + " to"
 	}
 	if _, err := fmt.Fprintf(out, "%s %s %s, from %s:\n", verb, c.Entry.Name, c.Entry.Version, c.Source); err != nil {
 		return err
 	}
-	describeEntry(out, c.Entry)
+	describeChange(out, c)
 	if !f.yes && !f.dryRun {
 		ok, err := confirm(cmd.InOrStdin(), out, "It runs in the hub's WASM sandbox with only the access above. "+strings.SplitN(verb, " ", 2)[0]+" it?")
 		if err != nil {
@@ -257,13 +339,86 @@ func runRegistryChange(cmd *cobra.Command, f registryChangeFlags, action policy.
 	}
 	defer st0.Close()
 	done, err := adminDo(ctx, f.dataDir, st0, out, f.dryRun, c.Request(), func(context.Context) error {
-		return st.Put(c.Entry, module, c.Source, policy.ActorAdmin+"/"+adminActor(), time.Now())
+		return st.Put(c.Entry, c.Settings, module, c.Source, policy.ActorAdmin+"/"+adminActor(), time.Now())
 	})
 	if err != nil || !done {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "Installed %s %s. The running hub starts it within seconds; `hearth plugin list` shows it.\n", c.Entry.Name, c.Entry.Version)
 	return err
+}
+
+func newPluginSettingsCmd() *cobra.Command {
+	var (
+		dataDir     string
+		yes, dryRun bool
+		f           settingsFlags
+	)
+	cmd := &cobra.Command{
+		Use:   "settings <name>",
+		Short: "Change the args and allowed hosts of a plugin installed from the plugin index",
+		Long: "Change an installed plugin's settings: its args (--arg, --no-args), and the hosts it may reach besides\n" +
+			"those its index entry grants (--allow-host) or not of those (--drop-host). The flags change the settings\n" +
+			"it has; --reset-settings starts from none. The plugin keeps its release; the running hub restarts it\n" +
+			"with the new settings within seconds. The dangerous policy action plugin.registry.settings, audited\n" +
+			"with every host you added. Run it on a hub host, as the hub's user.",
+		Example: "  hearth plugin settings relay --allow-host 192.168.1.50:80\n  hearth plugin settings relay --reset-settings",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, out := cmd.Context(), cmd.OutOrStdout()
+			if err := plugins.CheckInstaller(dataDir); err != nil {
+				return err
+			}
+			st := plugins.NewInstalledStore(dataDir)
+			in, ok, err := st.Get(args[0])
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("plugin %s: %w (see `hearth plugin list`)", args[0], plugins.ErrNotInstalled)
+			}
+			set, err := f.apply(in.Settings)
+			if err != nil {
+				return err
+			}
+			c, err := plugins.PlanSettings(st, in.Entry.Name, set)
+			if err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(out, "Change the settings of %s %s: it would run with\n", c.Entry.Name, c.Entry.Version); err != nil {
+				return err
+			}
+			describeChange(out, c)
+			if !yes && !dryRun {
+				ok, err := confirm(cmd.InOrStdin(), out, "Change them?")
+				if err != nil {
+					return err
+				}
+				if !ok {
+					_, err := fmt.Fprintln(out, "Nothing was changed.")
+					return err
+				}
+			}
+			db, err := openExistingHubStore(ctx, dataDir)
+			if err != nil {
+				return err
+			}
+			defer db.Close()
+			done, err := adminDo(ctx, dataDir, db, out, dryRun, c.Request(), func(context.Context) error {
+				return st.Reconfigure(c.Entry.Name, c.Settings)
+			})
+			if err != nil || !done {
+				return err
+			}
+			_, err = fmt.Fprintf(out, "Changed the settings of %s. The running hub restarts it within seconds.\n", c.Entry.Name)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&dataDir, "data-dir", defaultDataDir("hub"), "hub data directory (env HEARTH_DATA_DIR)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask before changing them")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "decide and audit the change without making it")
+	addSettingsFlags(cmd, &f, "start from no settings: the index entry's args and hosts, unless other flags change them")
+	return cmd
 }
 
 func newPluginRemoveCmd() *cobra.Command {
@@ -341,7 +496,7 @@ func listInstalled(ctx context.Context, out io.Writer, dataDir string, reg regis
 			u = "-"
 		}
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s by %s\n", in.Entry.Name, in.Entry.Version, u, in.Entry.SHA256[:12],
-			hostAccess(in.Entry.Host), in.InstalledAt.Local().Format(time.DateTime), in.InstalledBy)
+			hostAccess(in.Effective().Host), in.InstalledAt.Local().Format(time.DateTime), in.InstalledBy)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

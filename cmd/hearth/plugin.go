@@ -37,7 +37,7 @@ func newPluginCmd() *cobra.Command {
 			"index for those who publish one). The web UI does the same under Settings, Plugins.",
 	}
 	cmd.AddCommand(newPluginUploadCmd(), newPluginListCmd(), newPluginDeleteCmd(),
-		newPluginSearchCmd(), newPluginInstallCmd(), newPluginUpdateCmd(), newPluginRemoveCmd(), newPluginIndexCmd())
+		newPluginSearchCmd(), newPluginInstallCmd(), newPluginUpdateCmd(), newPluginSettingsCmd(), newPluginRemoveCmd(), newPluginIndexCmd())
 	return cmd
 }
 
