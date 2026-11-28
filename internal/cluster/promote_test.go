@@ -519,6 +519,10 @@ func TestDemoteMaster(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// b, a master, recorded its agent URLs, its tailnet one too (#436).
+	if err := b.st.Hubs().SetURLs(ctx, "b", "https://b:7443", "https://b.tail-scale.ts.net:7443"); err != nil {
+		t.Fatal(err)
+	}
 	changed, stop := b.node.RoleChanges()
 	defer stop()
 	if err := settled(t, "a to take b as alive", func() error {
@@ -569,6 +573,16 @@ func TestDemoteMaster(t *testing.T) {
 	})
 	if len(urls) != 1 || urls[0] != c["a"].node.cfg.AgentURL {
 		t.Fatalf("b sends agents to %v, want a first", urls)
+	}
+	// b cleared its URLs before it dropped the key: no master lists b to
+	// agents, even if b said on the gossip it is one.
+	waitUntil(t, 5*time.Second, "a's copy of b's URLs to be cleared", func() bool {
+		lan, err1 := c["a"].st.Hubs().AgentURLs(ctx)
+		tn, err2 := c["a"].st.Hubs().TailnetURLs(ctx)
+		return err1 == nil && err2 == nil && lan["b"] == "" && tn["b"] == ""
+	})
+	if err := b.st.Hubs().SetURLs(ctx, "b", "https://b:7443", "https://evil.tail-scale.ts.net:7443"); !errors.Is(err, errNotMaster) {
+		t.Fatalf("a demoted b records its URLs: %v, want errNotMaster", err)
 	}
 	// The demotion survives a restart, and b does not fetch the key back.
 	b.stop()

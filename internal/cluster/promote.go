@@ -384,6 +384,13 @@ func (n *APNode) applyRoleChange(ctx context.Context, req roleRequest) (string, 
 		if err != nil {
 			return "", fmt.Errorf("close this master's tokens and approvals: %w", err)
 		}
+		// Agents are sent the URLs a master recorded, and the gossip says
+		// who is one in each member's own word: clear this one's while it
+		// still holds the key, so a demoted member claiming master on the
+		// gossip is listed to no agent.
+		if err := n.st.Hubs().SetURLs(ctx, n.cfg.NodeID, "", ""); err != nil {
+			return "", fmt.Errorf("demotion from master: clear this hub's agent URLs: %w; try again", err)
+		}
 		// Once the key is gone, the other members take no global row from
 		// this one (#382): first the other masters must hold those it does,
 		// its hints' among them.
@@ -527,6 +534,10 @@ func (n *APNode) RemoveMember(ctx context.Context, id string) (Removal, error) {
 	revoked, err := n.st.Hubs().RevokeCerts(ctx, id, time.Now())
 	if err != nil {
 		return Removal{}, err
+	}
+	// Agents are sent no URL of a removed member, whatever its gossip says.
+	if err := n.st.Hubs().SetURLs(ctx, id, "", ""); err != nil {
+		return Removal{}, fmt.Errorf("clear the agent URLs of %s: %w", id, err)
 	}
 	n.membership.Forget(id)
 	n.dropHints(ctx, id)

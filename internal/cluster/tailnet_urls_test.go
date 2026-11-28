@@ -3,9 +3,62 @@
 package cluster
 
 import (
+	"errors"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/gvart/hearth/internal/hlc"
+	"github.com/gvart/hearth/internal/store"
 )
+
+// TestStorageMemberCannotSetAgentURLs: a storage-only member, whatever it
+// says on the gossip, cannot record agent URLs, its own or a master's, by
+// any path a forged row could take (its own write, a merge, a command to
+// coordinate), so it can steer no agent to itself over the tailnet or the
+// LAN (#436).
+func TestStorageMemberCannotSetAgentURLs(t *testing.T) {
+	ctx := t.Context()
+	an := newAPNetWith(t, 0, func(c *ReplicatorConfig) {
+		if c.NodeID == "a0" {
+			c.Master = testMasterKey{}
+		}
+	}, "a0", "m", "m2")
+	forger := an.m("a0")
+	const evil = "https://evil.tail-scale.ts.net:7443"
+	if err := forger.st.Hubs().SetURLs(ctx, "a0", "https://a0:7443", evil); !errors.Is(err, errNotMaster) {
+		t.Fatalf("a storage member records its URLs: %v, want errNotMaster", err)
+	}
+
+	// A forged row for master m, stamped as if m wrote it.
+	if _, _, err := forger.st.ApplyLocalMutations(ctx, store.SetHubURL{
+		Stamp:  store.Stamp{HLC: hlc.New(time.Now()), Origin: "m"},
+		NodeID: "m", AgentURL: "https://m:7443", TailnetURL: evil,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	forged, err := forger.st.ReadRows(ctx, []store.RowRef{{Table: "cluster_hubs", Key: store.Values{"m"}}})
+	if err != nil || len(forged) != 1 {
+		t.Fatalf("the forged row on a0: %v, %v", forged, err)
+	}
+	for _, m := range []string{"m", "m2"} {
+		if _, err := forger.rep.call(ctx, m, apRequest{Op: opMerge, Muts: forged}); !errors.Is(err, errNotMaster) {
+			t.Fatalf("merge of a forged hub URL into %s = %v, want errNotMaster", m, err)
+		}
+	}
+	b, err := store.EncodeCommand(store.SetHubURL{NodeID: "a0", AgentURL: "https://a0:7443", TailnetURL: evil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := forger.rep.call(ctx, "m", apRequest{Op: opApply, Cmd: b}); !errors.Is(err, errNotMaster) {
+		t.Fatalf("a hub URL for m to coordinate = %v, want errNotMaster", err)
+	}
+	for _, m := range []string{"m", "m2"} {
+		if tn, err := an.m(m).st.Hubs().TailnetURLs(ctx); err != nil || len(tn) != 0 {
+			t.Errorf("%s holds tailnet URLs %v (%v), want none", m, tn, err)
+		}
+	}
+}
 
 // TestAgentURLsTailnet: the masters' tailnet agent URLs (--tailscale) follow
 // every LAN URL, this hub's first in each part; a master without one adds
@@ -70,6 +123,7 @@ func TestAgentURLsTailnet(t *testing.T) {
 		t.Errorf("b's LAN URL is %q", u["b"])
 	}
 	restarted := &APNode{cfg: APConfig{NodeID: "c", AgentURL: "https://c:7443"}, st: st, log: testLogger(t)}
+	restarted.setRoles(HubRoles)
 	restarted.Announce(ctx)
 	if tn, _ := st.Hubs().TailnetURLs(ctx); tn["c"] != "" {
 		t.Errorf("c restarted without the tailnet, its tailnet URL is still recorded: %v", tn)

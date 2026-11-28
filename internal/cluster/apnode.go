@@ -488,11 +488,15 @@ func (n *APNode) AgentURLOf(ctx context.Context, id string) string {
 
 // Announce records this hub's agent URL and its tailnet one in the cluster,
 // retrying until they are recorded or ctx ends. A tailnet URL recorded by
-// an earlier start that has none now is cleared.
+// an earlier start that has none now is cleared. A hub that is no master
+// (any more) records nothing: its demotion cleared its URLs.
 func (n *APNode) Announce(ctx context.Context) {
 	n.announceMu.Lock()
 	defer n.announceMu.Unlock()
 	for {
+		if !n.IsMaster() {
+			return
+		}
 		tailnetURL := n.TailnetURL()
 		urls, err := n.st.Hubs().AgentURLs(ctx)
 		var tailnet map[string]string

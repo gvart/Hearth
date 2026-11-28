@@ -58,11 +58,14 @@ func (f *fakeTailnet) dials() []string {
 }
 
 // serveTailnet serves h's agent handler on a new listener, the hub's agent
-// port on the tailnet, with a certificate of its CA naming the tailnet host, as
-// `hearth hub --tailscale` does. It returns the listener's address.
-func serveTailnet(t *testing.T, h *restartableHub) string {
+// port on the tailnet, with a certificate of its CA naming hosts (the tailnet
+// host, as `hearth hub --tailscale` does). It returns the listener's address.
+func serveTailnet(t *testing.T, h *restartableHub, hosts ...string) string {
 	t.Helper()
-	cert, err := h.ca.IssueServerCert([]string{tailnetHost}, time.Now())
+	if len(hosts) == 0 {
+		hosts = []string{tailnetHost}
+	}
+	cert, err := h.ca.IssueServerCert(hosts, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +151,36 @@ func TestRunRefusesTailnetOfAnotherCA(t *testing.T) {
 	})
 	if strings.Contains(other.logs.String(), "agent connected") {
 		t.Error("the agent connected to the hub of another CA")
+	}
+	ag.assertRunning(t)
+}
+
+// TestRunRefusesTailnetCertOfAnotherHub: the agent's check binds to the
+// host in the URL. A certificate of the same hub CA that names another hub
+// (hub-b's) does not pass at hub-a's tailnet name.
+func TestRunRefusesTailnetCertOfAnotherHub(t *testing.T) {
+	c := &cluster{}
+	ma := &member{c: c}
+	a := startClusterHub(t, time.Second, nil, ma)
+	ma.url = a.url
+	tailnetURL := "https://" + tailnetHost + ":7443"
+	c.urls = []string{a.url, tailnetURL}
+	c.setLeader(a.url)
+	tn := &fakeTailnet{routes: map[string]string{tailnetHost + ":7443": serveTailnet(t, a, "hub-b.tail-scale.ts.net")}}
+
+	id, dataDir := a.join(t)
+	ag := startAgentWith(t, agent.WithDialer(agent.Config{DataDir: dataDir}, tn.dial))
+	waitFor(t, 10*time.Second, "connection to A on the LAN", connectedTo(a, id, 1))
+	waitFor(t, 5*time.Second, "the hub list to be saved", func() bool {
+		raw, err := os.ReadFile(filepath.Join(dataDir, agent.HubsFile))
+		return err == nil && string(raw) == a.url+"\n"+tailnetURL+"\n"
+	})
+	a.stop()
+	waitFor(t, 10*time.Second, "the agent to refuse a certificate for another name", func() bool {
+		return strings.Contains(ag.logs.String(), "certificate is valid for hub-b.tail-scale.ts.net, not "+tailnetHost)
+	})
+	if strings.Count(a.logs.String(), `msg="agent connected" device_id=`+id) != 1 {
+		t.Error("the agent connected at a name its hub's certificate does not have")
 	}
 	ag.assertRunning(t)
 }
