@@ -50,6 +50,7 @@ func allCommands() []Command {
 		AppendAudit{
 			TS: 9, ActorKind: "agent", ActorID: "pi", Action: "agent.enroll", Target: "pi",
 			Decision: "allow", Result: "ok", Detail: `{"a": 1}`,
+			Seal: &AuditSeal{Origin: "hub-a", Seq: 1, KID: "k0", MAC: "00"},
 		},
 		AppendAuditOnce{
 			AppendAudit: AppendAudit{
@@ -59,6 +60,7 @@ func allCommands() []Command {
 			},
 			Key: "k1",
 		},
+		PutAuditKey{ID: "k0", Sealed: []byte{1, 2}, CreatedAt: 23},
 		SetPasswordHash{Hash: "$argon2id$..."},
 		CreateSession{Hash: []byte{4, 5}, Now: 10, ExpiresAt: 11},
 		DeleteSession{Hash: []byte{4, 5}},
@@ -125,6 +127,7 @@ func allCommands() []Command {
 			Source: []byte("steps: []"), State: `{"step":0}`, Keep: 100,
 		},
 		SaveRunbookRun{ID: "rr1", Version: 1, Status: "succeeded", UpdatedAt: 36, FinishedAt: 36, State: `{"step":1}`},
+		RemoveDevice{ID: "gone"},
 	}
 }
 
@@ -555,6 +558,11 @@ func runScenario(t *testing.T, s *Store) {
 	must(err)
 	_, err = s.RunbookRuns().Save(ctx, run)
 	wantErr(err, ErrRunbookRunConflict)
+	// A Device Protocol device removed; pi, which has certificates, is not.
+	must(s.Devices().Upsert(ctx, Device{ID: "gone", Name: "gone", FirstSeen: at(14 * time.Hour), LastSeen: at(14 * time.Hour), Status: StatusOnline}))
+	must(s.Devices().Remove(ctx, "gone"))
+	wantErr(s.Devices().Remove(ctx, "gone"), ErrNotFound)
+	wantErr(s.Devices().Remove(ctx, "pi"), ErrDeviceHasCerts)
 	// The master holding pi's stream, recorded twice.
 	must(s.DeviceRoutes().Set(ctx, "pi", "hub-a", at(14*time.Hour)))
 	must(s.DeviceRoutes().Set(ctx, "pi", "hub-b", at(14*time.Hour+time.Minute)))
@@ -566,6 +574,9 @@ func runScenario(t *testing.T, s *Store) {
 	if _, err := s.DeviceCeilings().Get(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("ceiling of an unknown device: %v, want ErrNotFound", err)
 	}
+	// An audit key stored, and stored again: the first copy stays.
+	must(s.AuditKeys().Put(ctx, "k0", []byte{1, 2}, at(15*time.Hour)))
+	must(s.AuditKeys().Put(ctx, "k0", []byte{3, 4}, at(15*time.Hour)))
 }
 
 // dumpTables returns every row of every table (sqlite_sequence included,

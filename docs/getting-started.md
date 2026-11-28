@@ -194,13 +194,25 @@ Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='hearth-agen
 ```
 
 `-Hub https://<hub>:7443` gives another hub address and `-LocalCeiling` keeps the hub from changing
-what the agent may do. Re-running the installer upgrades the binary and keeps the identity; an
-agent on Windows does not upgrade itself yet, so its page shows the installer's command to re-run
-instead. `-Uninstall` removes the service and the binary, `-Uninstall -Purge` the
+what the agent may do. Re-running the installer upgrades the binary and keeps the identity.
+
+**Upgrade agent** on the device's page works on Windows too, as on Linux: the agent downloads
+`hearth_<version>_windows_amd64.zip` (from GitHub, or its `--release-mirror`), checks
+`checksums.txt` against its Ed25519 signature and the zip against its SHA-256, renames the running
+`hearth.exe` to `hearth.exe.prev` (Windows cannot overwrite a running program, but can rename it),
+moves the new one in, and exits. The service manager takes that exit for a crash, and its recovery
+action starts the new binary 5 s later (1 minute after the third restart in a day). If the new binary reaches no hub within 5 minutes, or in 3
+starts, it puts `hearth.exe.prev` back (moving itself aside to `hearth.exe.failed`, which the next
+start removes) and the page says the upgrade was rolled back. An agent started from a shell rather
+than as the service, or installed with `-LocalCeiling`, refuses: re-run the installer instead.
+`-Uninstall` removes the service and the binary, `-Uninstall -Purge` the
 identity too. Without the installer, `hearth agent service install` (from an elevated shell) does
 the service part: run it before `hearth agent join`, then `Start-Service hearth-agent`. Interactive
-terminals and network edges are not available on Windows, and the web UI cannot stream the event
-log yet.
+terminals and network edges are not available on Windows.
+
+The web UI streams the Windows event log once its channels are allowed by name, for example
+`hearth device capabilities <device-id> --set 'logs=eventlog:Application,eventlog:System'`, or
+**Logs** → **Restrict to…** in the device's **Capabilities** card; see [Logs](logs.md).
 
 ## 5. See it
 
@@ -268,7 +280,8 @@ After you upgrade the hub, the **Devices** page marks each device whose agent is
 date**. On the device's page, the **Agent version** card has **Upgrade agent**: after your admin
 password, the agent downloads the hub's release from GitHub, checks the release's `checksums.txt`
 against its signature with the Hearth release key built into the agent, checks the archive's SHA-256
-against it, replaces `/usr/local/bin/hearth` (keeping the old one as `hearth.prev`) and restarts.
+against it, replaces `/usr/local/bin/hearth` (keeping the old one as `hearth.prev`) and restarts
+(on Windows, `C:\Program Files\Hearth\hearth.exe`: see [Windows](#windows)).
 The device is back on the new version within seconds; the dialog's **Release** field takes another
 release instead of the hub's. From a terminal, on any machine that reaches
 the hub's web address:
@@ -339,11 +352,13 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
 
 - [Concepts](concepts.md): what the hub, agents, policy and the audit log do.
 - [Automations](automations.md): restart a service when a check fails, also [on the device while
-  the hub is down](automations.md#running-on-the-device).
+  the hub is down](automations.md#running-on-the-device), or [fail a Pi-hole over to a standby by
+  moving its address](automations.md#self-heal-pi-hole).
 - [Prometheus](prometheus.md) and [Kubernetes](kubernetes.md): bring in what you already run.
 - [Explain with AI](ai.md): optional, off by default. Point **Settings, AI** at a local Ollama (or
   Anthropic) and a device page's **Explain** asks it what is wrong, from redacted evidence you can read
-  first. It never runs anything.
+  first. It never runs anything. Do something once in a terminal opened with **Record for a runbook**,
+  and **Make a runbook** drafts a runbook from it, unsaved, in the runbook editor.
 - [Plugins on devices](plugins.md#plugins-on-devices): your own program for a GPIO relay or a USB
   sensor, uploaded once and run on the device within its **Capabilities**.
 - [WASM plugins](plugins.md#wasm-plugins): an integration in Go, Rust or any language that builds

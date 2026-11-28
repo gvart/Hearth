@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/automation"
+	"github.com/gvart/hearth/internal/cluster"
 	"github.com/gvart/hearth/internal/hub/webui"
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
@@ -83,21 +84,23 @@ func newAPI(cfg Config) *api {
 	a := &api{
 		store: cfg.Store, policy: cfg.Policy, registry: reg, log: cfg.Log, now: time.Now, keepalive: sseKeepalive,
 		ca: cfg.CA, agentHosts: cfg.AgentHosts, agentPort: agentPort, httpPort: httpPort, ready: cfg.Ready, readyWait: readyWait,
-		prom:     cfg.Prometheus,
-		netEdges: cfg.NetEdges,
-		beszel:   cfg.Beszel,
-		talos:    cfg.Talos,
-		tailnet:  cfg.Tailnet,
-		kube:     cfg.Kube,
-		proxmox:  cfg.Proxmox,
-		esphome:  cfg.ESPHome,
-		protocol: cfg.DeviceProtocol,
-		openwrt:  cfg.OpenWrt,
-		opnsense: cfg.OPNsense,
-		unifi:    cfg.UniFi,
-		plugins:  cfg.Plugins,
-		notify:   cfg.Notify,
-		verify:   newVerifyGate(), verifyWait: verifyWait, verifyPassword: verifier,
+		prom:            cfg.Prometheus,
+		netEdges:        cfg.NetEdges,
+		beszel:          cfg.Beszel,
+		talos:           cfg.Talos,
+		tailnet:         cfg.Tailnet,
+		kube:            cfg.Kube,
+		proxmox:         cfg.Proxmox,
+		esphome:         cfg.ESPHome,
+		protocol:        cfg.DeviceProtocol,
+		openwrt:         cfg.OpenWrt,
+		opnsense:        cfg.OPNsense,
+		unifi:           cfg.UniFi,
+		plugins:         cfg.Plugins,
+		pluginRegistry:  cfg.PluginRegistry,
+		registryPlugins: cfg.RegistryPlugins,
+		notify:          cfg.Notify,
+		verify:          newVerifyGate(), verifyWait: verifyWait, verifyPassword: verifier,
 		logins:           newLoginLimiter(time.Now, loginBurst, loginEvery),
 		metrics:          cfg.Metrics,
 		drift:            cfg.ConfigDrift,
@@ -124,6 +127,8 @@ func newAPI(cfg Config) *api {
 		telemetryOff:   cfg.TelemetryOff,
 		shellIdle:      orDefault(cfg.ShellIdleTimeout, DefaultShellIdleTimeout),
 		shellMax:       orDefault(cfg.ShellMaxDuration, DefaultShellMaxDuration),
+		recordings:     newRecordings(),
+		masterPeer:     cluster.MasterPeer,
 		runner:         runnerOf(cfg.Agents),
 		guestActions:   newLoginLimiter(time.Now, guestActionBurst, guestActionEvery),
 	}
@@ -186,6 +191,7 @@ func (a *api) routes() http.Handler {
 	a.opnsenseRoutes(mux)
 	a.unifiRoutes(mux)
 	a.pluginRoutes(mux)
+	a.pluginRegistryRoutes(mux)
 	a.notifyRoutes(mux)
 	a.automationRoutes(mux)
 	mux.Handle("GET /api/v1/cluster/config-drift", a.auth(a.configDrift))
@@ -194,6 +200,7 @@ func (a *api) routes() http.Handler {
 	a.logRoutes(mux)
 	a.shellRoutes(mux)
 	mux.Handle("GET /api/v1/audit", a.auth(a.listAudit))
+	mux.Handle("GET /api/v1/audit/verify", a.auth(a.verifyAudit))
 	mux.Handle("GET /api/v1/approvals", a.auth(a.listApprovals))
 	mux.Handle("POST /api/v1/approvals/{id}/approve", a.auth(a.decideApproval(true)))
 	mux.Handle("POST /api/v1/approvals/{id}/deny", a.auth(a.decideApproval(false)))
@@ -296,6 +303,10 @@ type api struct {
 	unifi *unifi.Manager
 	// plugins is Config.Plugins; nil when no exec plugin is configured.
 	plugins *plugins.Manager
+	// pluginRegistry and registryPlugins are Config.PluginRegistry and
+	// Config.RegistryPlugins.
+	pluginRegistry  *plugins.Registry
+	registryPlugins *plugins.RegistrySync
 	// notify is Config.Notify; nil when notification channels are not served.
 	notify *notify.Notifier
 	// uncompared is Config.Uncompared.
@@ -356,6 +367,13 @@ type api struct {
 	telemetryOff bool
 	// shellIdle and shellMax limit terminal sessions.
 	shellIdle, shellMax time.Duration
+	// recordings are the terminal sessions recorded for runbook drafts, in
+	// this hub's memory only.
+	recordings *recordings
+	// masterPeer is the master a request came from on the masters' link,
+	// which proved on that connection that it holds the hub CA key; empty
+	// otherwise (cluster.MasterPeer; tests replace it).
+	masterPeer func(context.Context) string
 	// runner is agents as an agentRunner, for guest actions; nil when the
 	// hub runs no agent actions.
 	runner agentRunner
@@ -645,7 +663,8 @@ func (a *api) getDevice(w http.ResponseWriter, r *http.Request) {
 			v.InstallCommand = a.installCommandWith(httpHost, "")
 		}
 	} else if v != nil && v.UpgradeAvailable && !v.RemoteUpgrade && strings.Contains(strings.ToLower(d.OS), "windows") {
-		// An agent on Windows does not upgrade itself: re-running
+		// An agent on Windows that does not upgrade itself (started from
+		// a shell, or installed with -LocalCeiling): re-running
 		// install.ps1 does (#399).
 		if httpHost, _, ok := a.commandHosts(r.Host, r.TLS != nil); ok {
 			v.InstallCommand = a.installCommandWindows(httpHost, "")

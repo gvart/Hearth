@@ -67,6 +67,9 @@ type Result struct {
 	DeviceID string
 	// HubRoles are the hub roles of the token consumed by ConsumeToken.
 	HubRoles string
+	// AuditExisted is true when AppendAuditOnce found its key already
+	// written and appended nothing.
+	AuditExisted bool `json:",omitempty"`
 }
 
 // UpsertDevice inserts a device or replaces every field but first_seen.
@@ -587,10 +590,21 @@ type AppendAudit struct {
 	Decision  string `json:"decision"`
 	Result    string `json:"result"`
 	Detail    string `json:"detail"`
+	// Seal, set by the master appending the entry, is its place in the
+	// master's chain and its MAC (#387): nil for an entry not sealed.
+	Seal *AuditSeal `json:"seal,omitempty"`
 }
 
 // Op implements Command.
 func (AppendAudit) Op() string { return "append_audit" }
+
+// minSchema: a sealed entry needs the seal columns.
+func (c AppendAudit) minSchema() int64 {
+	if c.Seal != nil {
+		return auditChainSchema
+	}
+	return 0
+}
 
 func (c AppendAudit) apply(ctx context.Context, w *writer) (Result, error) {
 	id, err := w.appendAudit(ctx, c, "")
@@ -609,13 +623,13 @@ type AppendAuditOnce struct {
 // Op implements Command.
 func (AppendAuditOnce) Op() string { return "append_audit_once" }
 
-func (AppendAuditOnce) minSchema() int64 { return auditKeySchema }
+func (c AppendAuditOnce) minSchema() int64 { return max(auditKeySchema, c.AppendAudit.minSchema()) }
 
 func (c AppendAuditOnce) apply(ctx context.Context, w *writer) (Result, error) {
 	var id int64
 	err := w.tx.QueryRowContext(ctx, `SELECT id FROM audit_log WHERE audit_key = ?`, c.Key).Scan(&id)
 	if err == nil {
-		return Result{ID: id}, nil
+		return Result{ID: id, AuditExisted: true}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Result{}, err
@@ -796,6 +810,8 @@ func DecodeCommand(b []byte) (Command, error) {
 	switch env.Op {
 	case UpsertDevice{}.Op():
 		cmd, err = decodeAs[UpsertDevice](env.Cmd)
+	case RemoveDevice{}.Op():
+		cmd, err = decodeAs[RemoveDevice](env.Cmd)
 	case ReportFacts{}.Op():
 		cmd, err = decodeAs[ReportFacts](env.Cmd)
 	case MarkSeen{}.Op():
@@ -838,6 +854,8 @@ func DecodeCommand(b []byte) (Command, error) {
 		cmd, err = decodeAs[AppendAudit](env.Cmd)
 	case AppendAuditOnce{}.Op():
 		cmd, err = decodeAs[AppendAuditOnce](env.Cmd)
+	case PutAuditKey{}.Op():
+		cmd, err = decodeAs[PutAuditKey](env.Cmd)
 	case SetPasswordHash{}.Op():
 		cmd, err = decodeAs[SetPasswordHash](env.Cmd)
 	case CreateSession{}.Op():
