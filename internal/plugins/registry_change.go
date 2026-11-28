@@ -13,13 +13,62 @@ import (
 // before anything is written: the entry to install, and the release it
 // replaces.
 type Change struct {
-	// Action is policy.PluginRegistryInstall or policy.PluginRegistryUpdate.
+	// Action is policy.PluginRegistryInstall, PluginRegistryUpdate or
+	// PluginRegistrySettings.
 	Action policy.Action
 	Entry  IndexEntry
 	// Previous is the release installed now, for an update.
 	Previous *Installed
 	// Source is the index the entry is from.
 	Source string
+	// Settings are the operator's, normalized against Entry (WithSettings).
+	Settings Settings
+}
+
+// WithSettings is c with settings s, checked and normalized against its
+// entry.
+func (c Change) WithSettings(s Settings) (Change, error) {
+	n, err := s.Normalize(c.Entry)
+	if err != nil {
+		return Change{}, fmt.Errorf("plugin %s: %w", c.Entry.Name, err)
+	}
+	c.Settings = n
+	return c, nil
+}
+
+// Effective is the entry c installs: its index entry with its settings.
+func (c Change) Effective() IndexEntry { return c.Settings.Apply(c.Entry) }
+
+// Digest names what c installs, its settings included: with none, the
+// index entry's digest. A caller confirms it, so the hub installs only
+// what it showed, every host the operator added included.
+func (c Change) Digest() string { return c.Effective().Digest() }
+
+// Downgrade reports whether c replaces the release installed with an older
+// version.
+func (c Change) Downgrade() bool {
+	return c.Previous != nil && CompareVersions(c.Entry.Version, c.Previous.Entry.Version) < 0
+}
+
+// PlanSettings is the change of installed plugin name's settings to s: the
+// same release, with other args or hosts. Settings that change nothing are
+// refused.
+func PlanSettings(st InstalledStore, name string, s Settings) (Change, error) {
+	in, ok, err := st.Get(name)
+	if err != nil {
+		return Change{}, err
+	}
+	if !ok {
+		return Change{}, fmt.Errorf("plugin %s: %w", name, ErrNotInstalled)
+	}
+	c, err := Change{Action: policy.PluginRegistrySettings, Entry: in.Entry, Previous: &in, Source: in.Source}.WithSettings(s)
+	if err != nil {
+		return Change{}, err
+	}
+	if prev, err := in.Settings.Normalize(in.Entry); err == nil && prev.equal(c.Settings) {
+		return Change{}, fmt.Errorf("plugin %s: %w", name, ErrSettingsUnchanged)
+	}
+	return c, nil
 }
 
 // PlanInstall is the install of version of plugin name (the newest if
@@ -68,11 +117,12 @@ func PlanUpdate(idx *Index, source string, st InstalledStore, name, version stri
 }
 
 // Confirmed checks that c installs what the caller reviewed: version,
-// sha256 and the entry's digest, each if given. Otherwise the index changed
-// meanwhile.
+// sha256 and digest, each if given, the digest c's own, its settings
+// included (Digest). Otherwise the index changed meanwhile, or the caller
+// was not shown the settings it sent.
 func (c Change) Confirmed(version, sha256, digest string) error {
 	if (version != "" && CompareVersions(version, c.Entry.Version) != 0) || (sha256 != "" && sha256 != c.Entry.SHA256) ||
-		(digest != "" && digest != c.Entry.Digest()) {
+		(digest != "" && digest != c.Digest()) {
 		return fmt.Errorf("plugin %s: %w", c.Entry.Name, ErrIndexChanged)
 	}
 	return nil
@@ -81,15 +131,25 @@ func (c Change) Confirmed(version, sha256, digest string) error {
 // Request is c as a policy request: its detail says what would run, with
 // what host access, from where.
 func (c Change) Request() policy.Request {
+	e := c.Effective()
 	d := map[string]any{
-		"plugin": c.Entry.Name, "version": c.Entry.Version, "sha256": c.Entry.SHA256, "digest": c.Entry.Digest(), "source": c.Source,
-		"runtime": c.Entry.Runtime, "memory": c.Entry.MemoryMiB(),
-		"capabilities": nonNilStrings(c.Entry.Capabilities), "commands": CommandList(c.Entry.Commands),
-		"http_allow": HTTPAllow(c.Entry.Host),
+		"plugin": e.Name, "version": e.Version, "sha256": e.SHA256, "digest": c.Digest(), "source": c.Source,
+		"runtime": e.Runtime, "memory": e.MemoryMiB(),
+		"capabilities": nonNilStrings(e.Capabilities), "commands": CommandList(e.Commands),
+		"http_allow": HTTPAllow(e.Host),
+	}
+	if !c.Settings.IsZero() {
+		d["index_digest"] = c.Entry.Digest()
+		d["index_http_allow"] = HTTPAllow(c.Entry.Host)
+		d["settings"] = c.Settings.Detail()
 	}
 	if c.Previous != nil {
 		d["previous_version"] = c.Previous.Entry.Version
 		d["previous_sha256"] = c.Previous.Entry.SHA256
+		d["previous_http_allow"] = HTTPAllow(c.Previous.Effective().Host)
+	}
+	if c.Downgrade() {
+		d["downgrade"] = true
 	}
 	return policy.Request{Action: c.Action, Target: c.Entry.Name, Detail: d}
 }
