@@ -1,0 +1,37 @@
+web/src/components/PluginRegistryPage.tsx
+  s_18b57982fdff93::t_ccdffab3c8cd7b 438,456
+  s_18b57982fdff93::t_a81c8b3aabaed8 186
+  s_18b57982fdff93::t_1dad4210a9cee7 229
+  s_18b57982fdff93::t_28c0a53adc3da7 61,221,232,242,372,439,441,449,457,484-490,556-557,661-662,723
+  s_18b57982fdff93::t_778e2096bbfddb 452-453
+  s_18b57982fdff93::t_ded19cef999a29 26,60,62-65,220,222-225,241,243-246,371,373-376,445-448,450-451,512-517,722,724
+  s_18b57982fdff93::t_e9fabcc89cbdb9 663
+web/src/components/DevicePluginsPage.css
+  s_18b57982fdff93::t_d77623965780ed 51-57
+web/test/pluginsettings.test.mjs
+  s_18b57982fdff93::t_ded19cef999a29 5-11,24,36,44-47,49-53,56,58-59,63
+  s_18b57982fdff93::t_28c0a53adc3da7 12,25-35,48,54-55,57,60-62,70,72-73,75-76
+  s_18b57982fdff93::t_6d668af57c129e 71,74,77-78
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_ded19cef999a29 97,99
+  s_18b57982fdff93::t_28c0a53adc3da7 98,142-144,146
+  s_18b57982fdff93::t_67d4b9f0970065 141,145,147-149
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_28c0a53adc3da7 134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "01cef50c465d9a2fc842880256b9db02debd4b97",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}

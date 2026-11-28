@@ -1,0 +1,41 @@
+web/src/components/ConfirmDialog.tsx
+  s_18b57982fdff93::t_3e42426df9bdfb 18-19,35,93
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_903363f0a56642 5
+  s_18b57982fdff93::t_6036de9af2b717 85-148
+  s_18b57982fdff93::t_ebf5e0f7a1d59b 17,20-24
+web/src/components/PluginRegistryPage.tsx
+  s_18b57982fdff93::t_f3f5e7aa28d366 381-402,405-458,461,463-464,467,469,471-485,489-512,514-535,537-549,551-657
+  s_18b57982fdff93::t_fd73605557f580 180-186
+  s_18b57982fdff93::t_5f62640fdc336f 47-50
+  s_18b57982fdff93::t_8780ea0108d314 95-100,106-124
+  s_18b57982fdff93::t_ca6bba9645378e 144
+  s_18b57982fdff93::t_4f546c08047217 58-60
+  s_18b57982fdff93::t_afb34722e97ebb 513
+  s_18b57982fdff93::t_13ef568c93d03b 355
+  s_18b57982fdff93::t_2671e508f28fcd 6-7,13,18-26
+  s_18b57982fdff93::t_ca00fee1423ea1 214,221-246
+web/src/components/DevicePluginsPage.css
+  s_18b57982fdff93::t_2242558c02348d 50-93
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_3e42426df9bdfb 3-4,29-32,35-43,45-47,68,78-107,131-153
+  s_18b57982fdff93::t_69c53a5e7155d8 154
+web/test/pluginsettings.test.mjs
+  s_18b57982fdff93::t_747d82ebe03b2f 1-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4a7c3c5198602037cb33308fc9dd61981b339a5f",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
