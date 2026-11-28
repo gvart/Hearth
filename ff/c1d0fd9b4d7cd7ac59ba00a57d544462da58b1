@@ -1,0 +1,29 @@
+docs/design/agent-memory-budget.md
+  s_18b57982fdff93::t_055569161fd652 49-66
+internal/agent/rss_test.go
+  s_18b57982fdff93::t_b44075a656f989 28-31
+  s_18b57982fdff93::t_6475daf4a698fd 12,18
+  s_18b57982fdff93::t_1a4ef0c06ec3ff 42
+  s_18b57982fdff93::t_fe9fe35ab0144b 43
+  s_18b57982fdff93::t_b4d00c77840076 89-126
+  s_18b57982fdff93::t_7176121bb6f434 68
+  s_18b57982fdff93::t_bd63e3aa2cd166 19
+.goreleaser.yaml
+  s_18b57982fdff93::t_edcc9f0857d570 28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ffc1d0fd9b4d7cd7ac59ba00a57d544462da58b1",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
