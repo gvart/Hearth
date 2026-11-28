@@ -8,7 +8,8 @@
 // recorded while it served the agent. Raw samples
 // are kept for RawRetention, and rollups for RollupRetention: one-minute
 // rollups, and ten-minute and hourly ones so that a day's or a week's chart
-// reads a few hundred rows. All are written along with each sample.
+// reads a few hundred rows. All are written along with each sample. It also
+// keeps a short history of Device Protocol devices' values (protocol.go).
 package metrics
 
 import (
@@ -147,6 +148,11 @@ func (s *Store) init(ctx context.Context) error {
 	}
 	switch {
 	case v == schemaVersion:
+		// Tables added since schema 1 are created if missing, and leave
+		// user_version alone, so an older binary still opens the database.
+		if _, err := s.db.ExecContext(ctx, protocolSchema); err != nil {
+			return fmt.Errorf("create protocol history: %w", err)
+		}
 		return nil
 	case v > schemaVersion:
 		return fmt.Errorf("schema %d is newer than this binary supports (%d)", v, schemaVersion)
@@ -156,7 +162,7 @@ func (s *Store) init(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, schema); err != nil {
+	if _, err := tx.ExecContext(ctx, schema+protocolSchema); err != nil {
 		return fmt.Errorf("create schema: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
@@ -432,6 +438,9 @@ func (s *Store) Prune(ctx context.Context) error {
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM rollups WHERE ts < ?`, now.Add(-RollupRetention).UnixMilli()); err != nil {
 		return fmt.Errorf("prune rollups: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM protocol_history WHERE ts < ?`, now.Add(-ProtocolRetention).UnixMilli()); err != nil {
+		return fmt.Errorf("prune protocol history: %w", err)
 	}
 	if _, err := s.db.ExecContext(ctx, `PRAGMA incremental_vacuum`); err != nil {
 		return fmt.Errorf("vacuum metrics: %w", err)

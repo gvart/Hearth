@@ -53,6 +53,7 @@ func startFakeProtocolHub(t *testing.T, status int, body string) (*httptest.Serv
 	}
 	mux.HandleFunc("POST /api/v1/devices/{id}/commands", answer)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", answer)
+	mux.HandleFunc("GET /api/v1/devices/{id}/history", answer)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, f

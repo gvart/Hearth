@@ -29,6 +29,7 @@ GET /api/v1/metrics/sparklines
 the metrics of the agents streaming to it, so when an agent moves its charts continue on its new
 master, and each hub's API shows what it recorded. A [metric trigger](automations.md#metric-threshold)
 reads a device's newest value from the master its agent streams to. Deleting the file loses only history.
+The same file keeps the short history of [Device Protocol devices](mqtt.md#history).
 
 ## Prometheus
 
