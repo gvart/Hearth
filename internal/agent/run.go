@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -88,6 +89,8 @@ type Config struct {
 	upgrader *upgrader
 	// pluginOptions, set by tests, bound the plugins' processes.
 	pluginOptions plugins.Options
+	// dial, set by tests, replaces the OS's dialer for the hub connections.
+	dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 type runner struct {
@@ -178,7 +181,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	tr := newTransport(id)
+	tr := newTransport(id, cfg.dial)
 	defer func() { tr.CloseIdleConnections() }()
 
 	log := cfg.Log.With("device_id", id.deviceID)
@@ -240,7 +243,7 @@ func Run(ctx context.Context, cfg Config) error {
 			if id, err := loadIdentity(cfg.DataDir); err != nil {
 				log.ErrorContext(ctx, "load the renewed identity", "err", err)
 			} else {
-				tr = newTransport(id)
+				tr = newTransport(id, cfg.dial)
 				r.id, r.httpClient = id, &http.Client{Transport: tr}
 				log.InfoContext(ctx, "reconnecting with the certificate renewed for the hub CA rotation")
 				continue

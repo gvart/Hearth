@@ -261,16 +261,30 @@ func (c MarkDevicesOffline) apply(ctx context.Context, w *writer) (Result, error
 	return markOffline(ctx, w, online)
 }
 
-// SetHubURL records the agent-facing URL of a cluster hub. Each hub writes
+// SetHubURL records the agent-facing URLs of a cluster hub. Each hub writes
 // its own row when it starts; agents are sent these URLs to fail over to.
+// TailnetURL is its agent port on the tailnet (--tailscale), "" without:
+// from tailnetURLSchema it replaces the stored one, below it is dropped.
 type SetHubURL struct {
 	Stamp
-	NodeID   string `json:"node_id"`
-	AgentURL string `json:"agent_url"`
+	NodeID     string `json:"node_id"`
+	AgentURL   string `json:"agent_url"`
+	TailnetURL string `json:"tailnet_url,omitempty"`
 }
+
+// tailnetURLSchema is the schema version whose migration (00045) added the
+// hubs' tailnet agent URLs.
+const tailnetURLSchema = 45
 
 // Op implements Command.
 func (SetHubURL) Op() string { return "set_hub_url" }
+
+func (c SetHubURL) minSchema() int64 {
+	if c.TailnetURL != "" {
+		return tailnetURLSchema
+	}
+	return 0
+}
 
 func (c SetHubURL) apply(ctx context.Context, w *writer) (Result, error) {
 	r, err := w.get(ctx, "cluster_hubs", c.NodeID)
@@ -281,6 +295,9 @@ func (c SetHubURL) apply(ctx context.Context, w *writer) (Result, error) {
 		r = row{"node_id": c.NodeID}
 	}
 	r["agent_url"] = c.AgentURL
+	if w.schema >= tailnetURLSchema {
+		r["tailnet_url"] = c.TailnetURL
+	}
 	return Result{}, w.put(ctx, "cluster_hubs", r)
 }
 

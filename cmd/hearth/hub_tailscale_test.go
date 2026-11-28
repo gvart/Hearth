@@ -385,3 +385,54 @@ func TestTailnetRefused(t *testing.T) {
 		t.Errorf("hosts %v, want none while not running", st.Hosts())
 	}
 }
+
+// TestTailnetAnnounce: a hub on the tailnet records its agent URL there, the
+// MagicDNS name on the agent port, for agents to fail over to after the LAN
+// (#436); a listener the node closes takes it back. A node the tailnet
+// refuses records none.
+func TestTailnetAnnounce(t *testing.T) {
+	announced := make(chan string, 4)
+	announce := func(_ context.Context, u string) { announced <- u }
+	next := func() string {
+		t.Helper()
+		select {
+		case u := <-announced:
+			return u
+		case <-time.After(10 * time.Second):
+			t.Fatal("no announce")
+			return ""
+		}
+	}
+
+	s := testServe(t)
+	s.announce = announce
+	node := &fakeNode{}
+	tn := newTailnet(tailnetConfig{hostname: "hearth"}, slog.New(slog.DiscardHandler))
+	done := make(chan error, 1)
+	go func() { done <- tn.run(t.Context(), node, s) }()
+	if u := next(); u != "https://hearth.tail-scale.ts.net:7443" {
+		t.Fatalf("announced %q", u)
+	}
+	node.mu.Lock()
+	_ = node.lns[":7443"].Close()
+	node.mu.Unlock()
+	if u := next(); u != "" {
+		t.Errorf("announced %q after the agent listener closed, want it cleared", u)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("run: %v", err)
+	}
+	if st := tn.Status(); st.State != hub.TailnetError {
+		t.Errorf("state %q", st.State)
+	}
+
+	s = testServe(t)
+	s.announce = announce
+	refused := newTailnet(tailnetConfig{hostname: "hearth"}, slog.New(slog.DiscardHandler))
+	_ = refused.run(t.Context(), &fakeNode{upErr: errors.New("invalid key")}, s)
+	select {
+	case u := <-announced:
+		t.Errorf("a refused node announced %q", u)
+	default:
+	}
+}

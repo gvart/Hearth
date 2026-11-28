@@ -4,6 +4,7 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -23,10 +24,15 @@ import (
 // with them.
 var errRenewed = errors.New("identity renewed")
 
-func newTransport(id *identity) *http.Transport {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+// newTransport connects to hubs with id, over dial, or the OS's dialer if
+// dial is nil. Every hub URL, on the LAN or the tailnet, gets the same TLS:
+// the agent's certificate and the hub CA it trusts.
+func newTransport(id *identity, dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Transport {
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	}
 	return &http.Transport{
-		DialContext:         dialer.DialContext,
+		DialContext:         dial,
 		TLSClientConfig:     id.tls,
 		TLSHandshakeTimeout: 10 * time.Second,
 		ForceAttemptHTTP2:   true,

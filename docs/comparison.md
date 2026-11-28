@@ -170,7 +170,8 @@ On `main`, Hearth has:
 - an MCP server, so Claude Code and other AI assistants can see and operate the lab with scoped
   tokens, through the same policy, approvals and audit log, Docker containers included ([MCP](mcp.md));
 - built-in Tailscale: `hearth hub --tailscale` puts the hub on your tailnet, so you can open the UI
-  from a phone on cellular, agents can enroll over the tailnet and hubs at other sites can cluster over it,
+  from a phone on cellular, agents can enroll and fail over to another master over the tailnet, and hubs
+  at other sites can cluster over it,
   with no port forwarded ([Tailscale](tailscale.md)).
 
 ## Sources

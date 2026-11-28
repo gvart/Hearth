@@ -33,7 +33,7 @@ func allCommands() []Command {
 		SetBootTime{ID: "pi", BootTime: &boot},
 		MarkOffline{Cutoff: 5},
 		MarkDevicesOffline{IDs: []string{"nas", "pi"}},
-		SetHubURL{NodeID: "hub-a", AgentURL: "https://hub-a:7443"},
+		SetHubURL{NodeID: "hub-a", AgentURL: "https://hub-a:7443", TailnetURL: "https://hub-a.tail-scale.ts.net:7443"},
 		RecordHubCert{Serial: "0b", NodeID: "hub-a", Fingerprint: "f0", CAFP: "c0"},
 		RevokeHubCerts{NodeID: "hub-a", Now: 16},
 		CreateToken{Hash: []byte{1, 2, 3}, Labels: `{}`, ExpiresAt: 6},

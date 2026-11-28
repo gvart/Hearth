@@ -98,9 +98,28 @@ Each hub of a [cluster](cluster.md) with `--tailscale` runs one tailnet node of 
 long as it runs: a master serves the UI and agents on it, and every member dials other members'
 tailnet addresses through it. Give each one its own `--tailscale-hostname` (`hearth-1`,
 `hearth-2`, …). If two use the same name, Tailscale renames the second (`hearth-1`), and the UI
-shows the name it got. An agent keeps the master address it enrolled with. Failover to another
-master over the tailnet is not done yet: the master addresses agents learn are the LAN ones
-([#436](https://github.com/gvart/hearth/issues/436)).
+shows the name it got.
+
+### Agent failover over the tailnet
+
+A master on the tailnet records its agent address there, `https://<name>.<tailnet>.ts.net:7443`,
+next to its LAN one. The list of masters an agent gets (when it enrolls, on every connect, and pushed
+while it streams) has every master's LAN address first, then their tailnet addresses, in the same
+order. The agent tries them in turn, so it uses the tailnet only when no master answers on the LAN:
+a laptop that leaves home, or a Pi at a site whose LAN master went down, reaches a master over the
+tailnet with no setting. This works for a single hub with `--tailscale` too. Agents of older
+versions get the same list and do the same.
+
+- **The device needs Tailscale with MagicDNS**, as for enrolling over the tailnet: the agent dials
+  the MagicDNS name over the OS's network. A device without Tailscale fails the tailnet addresses at
+  the name lookup and goes on to its backoff as before.
+- **The tailnet is only a transport.** The agent checks a tailnet address exactly as a LAN one: the
+  hub CA it trusts must have signed the master's certificate, and the master checks the agent's
+  certificate. A node at a master's tailnet name with any other certificate is refused.
+- **An agent off the LAN waits for each LAN address first.** An address that no longer answers can
+  take up to the dial timeout (10 s) before the agent tries the next one.
+- A hub restarted without `--tailscale`, or whose tailnet listeners fail, takes its tailnet
+  address back from the list.
 
 ### Clusters across sites
 
