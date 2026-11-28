@@ -18,10 +18,12 @@ export type TipId =
   | "tokens"
   | "capabilities"
   | "deviceplugins"
+  | "plugins"
   | "upgrade"
   | "tailscale"
   | "ai"
-  | "aidraft";
+  | "aidraft"
+  | "airecord";
 
 export interface TipText {
   /** What the "?" is about, for a screen reader: "About runbooks". */
@@ -96,6 +98,7 @@ export const tips: Record<TipId, TipText> = {
     about: "the audit log",
     lines: [
       "Every action is written here with who asked for it and what policy decided.",
+      "Each entry is sealed by the master that wrote it: the Seal column says whether it checks, and a banner names missing entries. hearth audit verify reports the same.",
     ],
     docs: "security.md",
   },
@@ -149,6 +152,14 @@ export const tips: Record<TipId, TipText> = {
     ],
     docs: "plugins.md",
   },
+  plugins: {
+    about: "plugins",
+    lines: [
+      "WASM plugins from a plugin index: a JSON file you or someone you trust publishes, signed with a key the hub trusts (--plugin-index and --plugin-index-key). Without one, Browse is empty.",
+      "A plugin runs in the hub's sandbox and reaches only the hosts its entry names, shown before you install. Installing or updating asks for your password again; updates are never automatic.",
+    ],
+    docs: "plugins.md",
+  },
   upgrade: {
     about: "upgrading the agent",
     lines: [
@@ -179,6 +190,14 @@ export const tips: Record<TipId, TipText> = {
     lines: [
       "Describe what you want and the model set up in Settings, AI writes the file, using the names of your devices, channels, clusters and plugins (redacted). The hub checks it, and asks once more if it is invalid.",
       "Nothing is saved or turned on: the draft opens here, unsaved, with its dry run. Review it, then Save, where policy decides as for any edit.",
+    ],
+    docs: "ai.md",
+  },
+  airecord: {
+    about: "recording a session for a runbook",
+    lines: [
+      "A terminal opened with Record for a runbook keeps what the screen shows, never what you type at a hidden password prompt, in the hub's memory only, for an hour after it ends.",
+      "Make a runbook sends it, redacted, to the model set up in Settings, AI, and deletes it. The draft opens unsaved in the runbook editor; saving is as for any edit.",
     ],
     docs: "ai.md",
   },

@@ -252,21 +252,34 @@ func TestDeviceAgentVersionOldAgent(t *testing.T) {
 	}
 }
 
-// An agent on Windows does not upgrade itself: its page shows the
-// PowerShell installer's command, which upgrades it (#399), with no token.
+// An agent on Windows that does not upgrade itself (installed with
+// -LocalCeiling) gets the PowerShell installer's command on its page, with
+// no token (#399); one that upgrades itself gets none.
 func TestDeviceAgentVersionWindows(t *testing.T) {
 	t.Parallel()
-	f := newUpgradeFixture(t, "v1.2.0", policy.Config{})
-	f.connectUpgrader(t, minUpgradeMinor, func(h *agentv1.Hello) {
-		// What gopsutil reports on Windows.
-		h.Os, h.Arch, h.ReleaseTarget = "Microsoft Windows 11 Pro 10.0.22631 Build 22631", "amd64", "windows_amd64"
-	}, upgraded)
-	c := sessionCookie(t, f.login(t, testPassword))
-	dev := decode[DeviceJSON](t, f.do(t, http.MethodGet, "/api/v1/devices/dev-1", "", c))
-	v := dev.AgentVersion
 	want := "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/gvart/Hearth/v1.2.0/deploy/install.ps1))) -Version v1.2.0"
-	if v == nil || v.RemoteUpgrade || !v.UpgradeAvailable || v.InstallCommand != want {
-		t.Fatalf("agent version of a Windows agent = %+v, want command %q", v, want)
+	for _, tt := range []struct {
+		name, noSelfUpgrade, want string
+		remote                    bool
+	}{
+		{"refuses", "installed with -LocalCeiling", want, false},
+		{"upgrades itself", "", "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newUpgradeFixture(t, "v1.2.0", policy.Config{})
+			f.connectUpgrader(t, minUpgradeMinor, func(h *agentv1.Hello) {
+				// What gopsutil reports on Windows.
+				h.Os, h.Arch, h.ReleaseTarget = "Microsoft Windows 11 Pro 10.0.22631 Build 22631", "amd64", "windows_amd64"
+				h.NoSelfUpgrade = tt.noSelfUpgrade
+			}, upgraded)
+			c := sessionCookie(t, f.login(t, testPassword))
+			dev := decode[DeviceJSON](t, f.do(t, http.MethodGet, "/api/v1/devices/dev-1", "", c))
+			v := dev.AgentVersion
+			if v == nil || v.RemoteUpgrade != tt.remote || !v.UpgradeAvailable || v.InstallCommand != tt.want {
+				t.Fatalf("agent version of a Windows agent = %+v, want command %q", v, tt.want)
+			}
+		})
 	}
 }
 

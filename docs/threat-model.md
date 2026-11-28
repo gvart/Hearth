@@ -23,6 +23,7 @@ the doc that explains it and the code that does it. The rules themselves are in 
 | Configuration documents | policy, automations, runbooks, notifications in the replicated store | Decide what is allowed and what runs automatically |
 | Audit log | sharded rows in the store, spooled in `audit-spool` while replicas are down | The record of every decision |
 | Backups | `.hbk` files, local or in an S3 bucket | Hold every credential of the hub, and the CA key unless left out |
+| Terminal recordings | only for a session opened as a runbook recording: the memory of the hub serving the terminal, at most an hour after the session | What the screen showed, which may include secrets a command printed |
 | Tailscale node key | `<data-dir>/tailscale` (0700) on a master started with `--tailscale`; never in the store or a backup | Whoever holds it is the hub's node on the tailnet: the tailnet name and addresses the hub's tailnet certificate names ([tailscale.md](tailscale.md)) |
 
 ## Trust boundaries
@@ -90,10 +91,11 @@ The letters are STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nform
 | | Threat | Mitigation | Reference |
 | --- | --- | --- | --- |
 | S | Guessing the admin password | 5 attempts in a row per client address, then one every 12 s; argon2id hash | [security.md](security.md#the-web-ui), `internal/hub/loginlimit.go`, `internal/hub/password.go` |
-| S | Reusing a stolen session for the most sensitive actions | Revoking a device, creating or revoking a hub-eligible enrollment token or an MCP token, saving the policy, changing a notification channel, downloading a backup, Add hub, agent upgrades, ceiling raises and CA rotation ask for the password again (5 minutes, per session, in memory) | [security.md](security.md#sensitive-actions-ask-for-the-password-again), `internal/hub/reauth.go` |
+| S | Reusing a stolen session for the most sensitive actions | Revoking a device, creating or revoking a hub-eligible enrollment token or an MCP token, saving the policy, changing a notification channel, downloading a backup, Add hub, agent upgrades, ceiling raises, a terminal recorded for a runbook and CA rotation ask for the password again (5 minutes, per session, in memory) | [security.md](security.md#sensitive-actions-ask-for-the-password-again), `internal/hub/reauth.go` |
 | T | Cross-site request forgery | Session cookie is `HttpOnly` and `SameSite=Strict`; the login, `decodeJSON` and the handlers checked so far refuse a body that is not `application/json`. Coverage of every endpoint is a question for the reviewer | `internal/hub/api.go`, `internal/hub/webadmin.go` (`decodeJSON`) |
 | I | Sniffing the password or cookie | HTTPS on 7443 with the hub CA, `Secure` cookie over TLS. Plain HTTP on 7080 stays open: see residual risks | [https.md](https.md) |
 | I | Terminal traffic over plain HTTP | Terminals are served only over HTTPS and only to the hub's own page (`Origin` host check). No flag turns this off | [terminal.md](terminal.md#https-only), `internal/hub/shell.go` |
+| I | A terminal session's contents leaking through its recording | A terminal is never recorded, except a session the user explicitly opens as a runbook recording: `device.shell.record` (dangerous, web only, password again, AI set up), decided before the shell opens and audited, with a badge on the terminal throughout. Only what the screen shows is kept (no-echo input never is), at most 256 KiB, in the serving hub's memory only: never in the store, a backup, the audit log or a log. Deleted once drafted, discarded, or an hour after the session. Redacted before it goes to the model, which redaction does not make complete: the preview shows every byte | [ai.md](ai.md#capture-a-runbook-from-a-terminal-session), `internal/hub/recording.go` |
 | D | Many logins starving the hub of CPU | One password check at a time, in a child process at the lowest CPU priority; `503 busy` after 10 s | [security.md](security.md#the-web-ui), `internal/hub/verifychild.go` |
 | E | Acting beyond policy from the UI | Every action goes through the policy engine; unknown actions are refused | [guardrails.md](guardrails.md), `internal/policy/engine.go` |
 | R | Denying an action took place | Each decision, allow or deny, is audited before the action runs; a master that cannot place the entry refuses the action | [cluster.md](cluster.md#policy-and-audit), `internal/policy/spool.go` |
@@ -145,7 +147,8 @@ CA key.
 | E | A storage member minting a master join token | The owner master acts on its own record, not the row; what a token grants comes from the record | [cluster.md](cluster.md#who-may-write-what), `internal/cluster/owned.go` |
 | T | A storage member rewriting runbook runs | Runbook runs live on masters only; a run starts and moves on only with a majority of the masters that prove the key, decided on one master | [cluster.md](cluster.md#who-may-write-what), `internal/cluster/replicate.go` |
 | T | A storage member forging a certificate's revocation state or pin | A certificate check and a fingerprint read ask every live replica: any revocation wins, and replicas that record different fingerprints decide nothing. A fingerprint is set once on merge | [cluster.md](cluster.md#who-may-write-what), `internal/store/certs.go`, `internal/store/pins.go` |
-| T | A storage member rewriting other sharded rows | **Not mitigated yet** for audit entries and the device, presence and run-history rows: see residual risks ([#387](https://github.com/gvart/hearth/issues/387)) | [cluster.md](cluster.md#who-may-write-what) |
+| T | A storage member forging, changing, deleting or reordering audit entries | Each entry is sealed by the master that writes it: an HMAC keyed by a key derived from the CA key, in a per-master hash chain. Listing marks a bad seal unverified; `hearth audit verify` and the Audit page report gaps, broken links and unsealed entries per master | [cluster.md](cluster.md#who-may-write-what), `internal/store/auditchain.go`, `internal/store/auditverify.go` |
+| T | A storage member rewriting other sharded rows | **Not mitigated yet** for the device, presence and run-history rows: see residual risks ([#387](https://github.com/gvart/hearth/issues/387)) | [cluster.md](cluster.md#who-may-write-what) |
 
 ### 6. Agents and devices
 
@@ -220,14 +223,20 @@ what the hub may ask, not what the program does.
 Open issues and documented gaps, as of v0.0.1-rc.12:
 
 - **A compromised storage-only member can still rewrite some sharded rows it holds**
-  ([#387](https://github.com/gvart/hearth/issues/387)): it can hide, change or invent audit entries,
-  and mislead the devices list and run history of its buckets. It can make a master refuse a device
+  ([#387](https://github.com/gvart/hearth/issues/387)): it can mislead the devices list and run
+  history of its buckets. Audit entries are sealed: it can hide them, but `hearth audit verify`
+  reports the gap, and an entry it forges or changes shows as unverified. What sealing does not catch:
+  an entry it invents without a seal and dates before sealing started looks legacy; the order entries
+  are shown in (by time) is not sealed, only each master's chain; the newest entries of a master that
+  is not running, cut from the end of its chain, leave no gap (a running master knows its own head);
+  and hiding the stored audit keys of an earlier hub CA makes the entries sealed with it unverified,
+  not verified. It can make a master refuse a device
   (answer "revoked") or have a hub CA rotation not renew one (answer another fingerprint), set the pin
   of a certificate issued before fingerprints were recorded and not pinned since, and it decides a
   certificate check or pin alone while it is the only live replica that answers. It can no longer
   un-revoke a certificate, have a forged one taken as pinned, or touch runbook runs, which live on
-  masters only. Until signed row versions land, run storage-only members only on hosts you trust as
-  much as masters for the audit log.
+  masters only. Until signed row versions land, run storage-only members only on hosts you trust for
+  the devices list and run history.
 - **Leftovers of masters-only tables** ([#389](https://github.com/gvart/hearth/issues/389)): edge cases
   of share-link revocation on a master that missed the panel, and untested branches.
 - **No Byzantine tolerance between hubs.** The cluster tolerates crashes and splits, not lying members.

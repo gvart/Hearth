@@ -14,7 +14,10 @@ rules to the trust boundaries they guard and lists the known residual risks.
    one policy engine. An action it does not know is refused. See [Policy](concepts.md#policy).
 2. **Everything is audited.** Each decision, allow or deny, is written to the audit log with the
    actor, the action and its target. Secrets (tokens, passwords, kubeconfigs, webhook URLs and
-   headers, command arguments) never reach the audit log or the hub log.
+   headers, command arguments) never reach the audit log or the hub log. Each entry is sealed by the
+   master that writes it (an HMAC with a key derived from the hub CA key, chained per master), so a
+   forged or changed entry shows as unverified and a deleted one as a gap: run `hearth audit verify`,
+   or see the Audit page. See [Sealed audit entries](cluster.md#who-may-write-what).
 3. **The device has the last word.** An agent runs only what its capability ceiling allows, and
    nothing by default: the programs, restarts, checks, logs, subnets, terminal, neighbours and
    containers and plugins it lets the hub use. The ceiling is its own `--allow-*` flags plus what an
@@ -180,11 +183,16 @@ proxy every login comes from the proxy's address and shares one limit.
 
 A signed-in session is not enough for the most sensitive actions of the web UI: revoking a device,
 creating or revoking a hub-eligible enrollment token, creating or revoking an MCP token, saving the policy, changing a notification channel, downloading
-a backup, creating a cluster join token (**Add hub**), upgrading a device's agent and starting, finishing or aborting a hub CA
-rotation. Each asks for the admin password again, then goes through policy like any other action.
+a backup, creating a cluster join token (**Add hub**), upgrading a device's agent, opening a terminal recorded for a runbook, and starting, finishing or
+aborting a hub CA rotation. Each asks for the admin password again, then goes through policy like any other action.
 
 - An answer is good for **5 minutes**, for that session only, and is held in the hub's memory: a hub
-  restart, a sign-out or a password change forgets it. Signing in counts as entering it.
+  restart, a sign-out or a password change forgets it. Signing in counts as entering it. A recorded
+  terminal that another master serves (the device streams there) takes the answer given to the hub you
+  use. The proxied request carries only until when that answer holds (a time: never the password or a
+  token, and the request still authenticates by its own session), and the serving master believes it
+  only from a master that proved on that link connection that it holds the hub CA key, and for at
+  most 5 minutes from then.
 - A missing or expired one is refused (`403 reauth_required`) and audited as a denial, before policy
   can hold the action for approval.
 - A wrong one is refused (`403 reauth_failed`), audited as `admin.reauth` with the result `error: wrong password`, and limited like a
@@ -313,6 +321,12 @@ does.
   entry holds the program's SHA-256 and the release digest. Allowing a plugin on a device, raising its
   class, or moving it to another release ("approve" in the Capabilities card, `@latest` in the CLI) is
   `device.capabilities.raise` (dangerous, the password again). All are audited.
+- A WASM plugin installed from a plugin index (docs/plugins.md, Plugin registry) comes only from an
+  index signed with an Ed25519 key the operator passed with `--plugin-index-key` (none by default), and
+  only as the module whose SHA-256 the signed entry pins. It runs with the manifest of that entry, so
+  with no more host access than it grants, shown before the install. Installing or updating one is
+  dangerous (`plugin.registry.install`, `.update`, the password again in the web UI), removing it safe;
+  updates are never automatic, and a downgrade only when asked for. All are audited.
 - An agent's own `--allow-plugin NAME[:CLASS]@DIGEST` pins a release on the device. Without `@DIGEST`
   the agent pins the first release it installs (trust on first use) by plugin name, keeps the pin in
   `<data-dir>/plugin-pins.json`, and refuses any other release while the flag stays, whatever its
@@ -352,7 +366,8 @@ does.
   logs in with a user of its own and may publish only to its own topics under `hearth/v1/`; no MQTT
   client may publish a command. Each command the hub sends is a policy decision (`device.command`,
   dangerous, web session only, which asks for the admin password again) and audited, with the
-  command's name but not its params.
+  command's name but not its params. Removing one (`device.remove`, dangerous, the same way) takes
+  its user out of the hub's MQTT clients file and broker, and is audited.
 - **OpenWrt**: the rpcd login is sealed with AES-256-GCM under a key of its own, and never logged,
   served or audited; so is the session ID. https is verified against the system roots or a pinned
   fingerprint; plain http sends the password in the clear. Hearth only reads, but for restarting
@@ -375,6 +390,15 @@ does.
   devices, channels, clusters and plugins, redacted, and saves nothing: the draft is saved, if at all,
   as `automation.apply`. The model only returns text: it runs nothing. See
   [Explain with AI](ai.md).
+- **Terminal recordings**: a terminal is never recorded, except a session the user explicitly opens as
+  a runbook recording (`device.shell.record`, dangerous, web only, with the admin password again, only
+  while AI is set up; refused, no shell opens). Then what the terminal shows, never input typed at a
+  prompt that does not echo, is held, at most 256 KiB, in the memory of the hub serving the terminal
+  only: never in the store (so neither replicated nor backed up), the audit log or any log. The
+  terminal shows a recording badge from the hub throughout. The recording is deleted once a runbook
+  draft is made from it (`ai.runbook.draft`, read, redacted before it is sent), when it is discarded,
+  and an hour after the session. The draft is saved, if at all, as `config.import`. See
+  [Capture a runbook](ai.md#capture-a-runbook-from-a-terminal-session).
 - **Prometheus**: read only. Hearth never writes to Prometheus.
 - **MCP clients** (AI assistants): each has its own bearer token, stored as a SHA-256 hash and
   checked on every request, so a revocation takes effect at once. The token's scope caps the class
