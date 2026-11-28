@@ -1,0 +1,66 @@
+cmd/hearth/device_history.go
+  s_18b57982fdff93::t_18f9bec1a765a4 1-98
+cmd/hearth/device.go
+  s_18b57982fdff93::t_10c389988d307f 28
+web/src/deviceprotocol.ts
+  s_18b57982fdff93::t_b163a1a5fddf75 121-180
+docs/spec/device-protocol-v1.md
+  s_18b57982fdff93::t_61a3fc328d21e6 168-169,257-258
+internal/metrics/protocol.go
+  s_18b57982fdff93::t_024a9b5781e78b 37,45
+  s_18b57982fdff93::t_02c6311fb495ea 1-36,38-44,46-166
+internal/hub/deviceproto.go
+  s_18b57982fdff93::t_181a5057f840d5 19,77-79,92,153,346-347,366,374,378,381-384,393-397,399-410,536-545
+cmd/hearth/device_history_test.go
+  s_18b57982fdff93::t_13dff3d5164ed7 1-72
+docs/prometheus.md
+  s_18b57982fdff93::t_61a3fc328d21e6 32
+internal/metrics/protocol_test.go
+  s_18b57982fdff93::t_ceac6106f8209f 131-134
+  s_18b57982fdff93::t_5fa0b4da5312f0 1-122,125-130,135-148,151-152
+  s_18b57982fdff93::t_024a9b5781e78b 123-124,149-150
+internal/hub/deviceprotoapi.go
+  s_18b57982fdff93::t_ba0bd75531fec7 10-11,13,22-24,26,115-178
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_aed376bd8f385c 490
+web/src/components/ProtocolDevicePage.css
+  s_18b57982fdff93::t_6caa6f3c2bd4ef 51-54
+  s_18b57982fdff93::t_becf3196a002e3 33-50,55-70
+internal/metrics/store.go
+  s_18b57982fdff93::t_024a9b5781e78b 11-12,151-155,165,442-443
+  s_18b57982fdff93::t_5f40b6382a084a 444
+web/src/api/deviceprotocol.ts
+  s_18b57982fdff93::t_9cadb118cbdd22 4,6-7,32,35-46
+  s_18b57982fdff93::t_1be70fda38bc3d 47
+web/src/components/ProtocolDevicePage.tsx
+  s_18b57982fdff93::t_6caa6f3c2bd4ef 68,80-82,92,207,237-241,247-249
+  s_18b57982fdff93::t_becf3196a002e3 5-9,12-13,16,18,20-21,23,33-34,38-40,93,97-98,151-162,176-206,208-236,242-246,250-299
+  s_18b57982fdff93::t_4b93a9a6a7fd4f 4,300
+web/test/deviceprotocol.test.mjs
+  s_18b57982fdff93::t_68bda2fd9835b1 6
+  s_18b57982fdff93::t_159181edc4bd62 45-111
+cmd/hearth/device_protocol_test.go
+  s_18b57982fdff93::t_29c763dad495fe 56
+internal/hub/deviceprotohistory_test.go
+  s_18b57982fdff93::t_4882e26f766673 1-34,39-50,55-126
+  s_18b57982fdff93::t_ceac6106f8209f 35-38,51-54
+docs/mqtt.md
+  s_18b57982fdff93::t_61a3fc328d21e6 216,220,223-240
+  s_18b57982fdff93::t_a8dc891ceb489c 241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "23b932bb8b458c918d1aca97434e0dab653278c3",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
