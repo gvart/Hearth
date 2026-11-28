@@ -355,7 +355,8 @@ does.
   logs in with a user of its own and may publish only to its own topics under `hearth/v1/`; no MQTT
   client may publish a command. Each command the hub sends is a policy decision (`device.command`,
   dangerous, web session only, which asks for the admin password again) and audited, with the
-  command's name but not its params.
+  command's name but not its params. Removing one (`device.remove`, dangerous, the same way) takes
+  its user out of the hub's MQTT clients file and broker, and is audited.
 - **OpenWrt**: the rpcd login is sealed with AES-256-GCM under a key of its own, and never logged,
   served or audited; so is the session ID. https is verified against the system roots or a pinned
   fingerprint; plain http sends the password in the clear. Hearth only reads, but for restarting
@@ -374,7 +375,9 @@ does.
 - **AI** (off by default): `ai.yaml`'s API key is sealed like `notify.yaml`, and never logged, served
   or audited; it is sent only to the provider and address it was entered for, and redirects are not
   followed. An explanation (`ai.explain`, read) redacts credentials from what it sends, and its audit
-  entry holds sizes, never text. The model only returns text: it runs nothing. See
+  entry holds sizes, never text. An automation draft (`ai.automation.draft`, read) sends the names of
+  devices, channels, clusters and plugins, redacted, and saves nothing: the draft is saved, if at all,
+  as `automation.apply`. The model only returns text: it runs nothing. See
   [Explain with AI](ai.md).
 - **Prometheus**: read only. Hearth never writes to Prometheus.
 - **MCP clients** (AI assistants): each has its own bearer token, stored as a SHA-256 hash and
