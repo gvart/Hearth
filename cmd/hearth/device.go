@@ -25,7 +25,7 @@ import (
 func newDeviceCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "device", Short: "Manage enrolled devices and Device Protocol devices"}
 	cmd.AddCommand(newDeviceRevokeCmd(), newDeviceHubCmd(), newDeviceCapabilitiesCmd(), newDeviceUpgradeCmd(),
-		newDeviceCommandCmd(), newDeviceRemoveCmd())
+		newDeviceCommandCmd(), newDeviceRemoveCmd(), newDeviceHistoryCmd())
 	return cmd
 }
 

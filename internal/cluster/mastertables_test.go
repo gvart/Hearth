@@ -872,20 +872,77 @@ func TestRevocationWaitsForAMaster(t *testing.T) {
 	an.hung["b"] = true
 	an.mu.Unlock()
 	a.rep.closePool()
+	// b answers again once the revocation tried it: its first try fails,
+	// a later one within the wait reaches it.
+	released := make(chan struct{})
 	go func() {
-		time.Sleep(time.Second)
-		an.mu.Lock()
-		an.hung["b"] = false
-		an.mu.Unlock()
+		defer close(released)
+		for {
+			an.mu.Lock()
+			if an.hungDials["b"] > 0 {
+				an.hung["b"] = false
+				an.mu.Unlock()
+				return
+			}
+			an.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
 	}()
 	rctx, reach := store.WithReach(ctx)
 	if err := a.st.MCPTokens().Revoke(rctx, "mcp", now); err != nil {
 		t.Fatal(err)
 	}
+	<-released
 	if *reach != (store.Reach{Applied: 2, Of: 2}) {
 		t.Fatalf("reach once b answers within the wait: %+v, want 2 of 2", *reach)
 	}
 	if _, err := an.m("b").st.MCPTokens().Check(ctx, "mcp-secret"); err == nil {
 		t.Fatal("b: the revoked token is still valid")
+	}
+}
+
+// TestRevocationWaitsForASuspectedMaster: a master a request failed to
+// reach a moment ago, which the gossip still has alive, is tried by a
+// revocation like any other rather than only hinted; one the gossip has
+// dead is hinted at once.
+func TestRevocationWaitsForASuspectedMaster(t *testing.T) {
+	ctx := t.Context()
+	an := newAPNet(t, 2, "a", "b")
+	a := an.m("a")
+	now := time.Now()
+	if err := a.st.MCPTokens().Create(ctx, "mcp", "mcp-secret", "write", now); err != nil {
+		t.Fatal(err)
+	}
+	a.rep.markSuspect("b")
+	rctx, reach := store.WithReach(ctx)
+	if err := a.st.MCPTokens().Revoke(rctx, "mcp", now); err != nil {
+		t.Fatal(err)
+	}
+	if *reach != (store.Reach{Applied: 2, Of: 2}) {
+		t.Fatalf("reach with b suspected here, alive on the gossip: %+v, want 2 of 2", *reach)
+	}
+	if _, err := an.m("b").st.MCPTokens().Check(ctx, "mcp-secret"); err == nil {
+		t.Fatal("b: the revoked token is still valid")
+	}
+
+	if err := a.st.MCPTokens().Create(ctx, "mcp2", "mcp-secret-2", "write", now); err != nil {
+		t.Fatal(err)
+	}
+	an.setDown("b", true)
+	a.rep.markSuspect("b")
+	start := time.Now()
+	rctx, reach = store.WithReach(ctx)
+	if err := a.st.MCPTokens().Revoke(rctx, "mcp2", now); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took >= revokeWait {
+		t.Errorf("revocation with b dead on the gossip took %v, want no wait", took)
+	}
+	if *reach != (store.Reach{Applied: 1, Of: 2}) {
+		t.Fatalf("reach with b dead: %+v, want 1 of 2", *reach)
 	}
 }

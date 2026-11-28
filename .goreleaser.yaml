@@ -25,6 +25,8 @@ builds:
     binary: hearth
     env:
       - CGO_ENABLED=0
+    # internal/agent/rss_test.go builds the agent it measures with these flags
+    # and the ldflags below that are not templates.
     flags:
       - -trimpath
       # Tailscale (tsnet, docs/tailscale.md), without the Tailscale features the

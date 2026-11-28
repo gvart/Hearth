@@ -165,7 +165,8 @@ finite numbers only).
 ```
 
 The hub keeps the latest state and telemetry values in the device's facts, and writes them at most
-every 2 seconds. History is not kept in v1.
+every 2 seconds. It also keeps a short history of them, local to the hub whose broker the device is
+connected to (see [MQTT](../mqtt.md#history)); the protocol does not depend on it.
 
 ### availability
 
@@ -253,5 +254,6 @@ device uses MQTT.
 
 - One hub: in a [cluster](../cluster.md) every hub runs its own broker. Point a device at one hub;
   commands go only through the hub it is connected to.
-- No history of state or telemetry; the latest value of each is kept.
+- Only a short history of state and telemetry, kept by the hub the device is connected to: the newest
+  500 values of each, up to 24 hours. Charts over longer spans belong in Prometheus.
 - No device certificate identity, no HTTP transport (both reserved for v1.1).

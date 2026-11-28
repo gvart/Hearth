@@ -1,8 +1,10 @@
 // Typed client and hooks for Device Protocol devices: their commands
 // (POST /api/v1/devices/{id}/commands) and their removal
 // (DELETE /api/v1/devices/{id}). Both are dangerous: the password again.
+// And their recent values (GET /api/v1/devices/{id}/history), a read.
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ProtocolHistory } from '../deviceprotocol.ts';
 import { request } from './client.ts';
 import { keys } from './hooks.ts';
 import { useWithReauth } from './reauth.ts';
@@ -27,7 +29,21 @@ const protocolApi = {
   command: (device: string, command: string, params?: Record<string, unknown>) =>
     request<ProtocolCommandResult>('POST', `/devices/${encodeURIComponent(device)}/commands`, { command, params }),
   remove: (device: string) => request<ProtocolRemoveResult>('DELETE', `/devices/${encodeURIComponent(device)}`),
+  history: (device: string) => request<ProtocolHistory>('GET', `/devices/${encodeURIComponent(device)}/history`),
 };
+
+/** How often the device page reads the history again: a few flushes of the hub's. */
+const historyRefreshMs = 10_000;
+
+/** A Device Protocol device's recent values, as this hub recorded them, refreshed while shown. */
+export function useProtocolHistory(device: string) {
+  return useQuery({
+    queryKey: ['protocol-history', device],
+    queryFn: () => protocolApi.history(device),
+    refetchInterval: historyRefreshMs,
+    placeholderData: keepPreviousData,
+  });
+}
 
 /** Sends device one of the commands it announced, with the password again. */
 export function useProtocolCommand(device: string) {

@@ -38,6 +38,8 @@ type apNet struct {
 	// hung members take connections and never answer, as a host that
 	// vanished from the network does.
 	hung map[string]bool
+	// hungDials counts the connections dialed to each hung member.
+	hungDials map[string]int
 	// unroutable links, {from, to}, cannot be connected over: a dial waits
 	// until it gives up, as one to a host whose network went away does.
 	unroutable map[[2]string]bool
@@ -94,6 +96,9 @@ func (p apPeers) DialReplica(ctx context.Context, id string) (net.Conn, error) {
 	m, ok := p.net.members[id]
 	blocked := p.net.down[id] || p.net.crashed[id] || p.net.down[p.self] || p.net.cut[[2]string{p.self, id}]
 	hung := p.net.hung[id]
+	if hung {
+		p.net.hungDials[id]++
+	}
 	unroutable := p.net.unroutable[[2]string{p.self, id}]
 	p.net.mu.Unlock()
 	if unroutable {
@@ -170,7 +175,7 @@ func newAPNet(t testing.TB, n int, ids ...string) *apNet {
 // replicators' configuration changed by tune.
 func newAPNetWith(t testing.TB, n int, tune func(*ReplicatorConfig), ids ...string) *apNet {
 	t.Helper()
-	an := &apNet{tune: tune, members: map[string]*apMember{}, down: map[string]bool{}, crashed: map[string]bool{}, hung: map[string]bool{}, unroutable: map[[2]string]bool{}, cut: map[[2]string]bool{}, silent: map[[2]string]bool{}, unknown: map[[2]string]bool{}, roles: map[string]RoleSet{}}
+	an := &apNet{tune: tune, members: map[string]*apMember{}, down: map[string]bool{}, crashed: map[string]bool{}, hung: map[string]bool{}, hungDials: map[string]int{}, unroutable: map[[2]string]bool{}, cut: map[[2]string]bool{}, silent: map[[2]string]bool{}, unknown: map[[2]string]bool{}, roles: map[string]RoleSet{}}
 	for _, id := range ids {
 		an.add(t, n, id)
 	}
