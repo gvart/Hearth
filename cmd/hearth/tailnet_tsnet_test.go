@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -27,6 +28,7 @@ import (
 	"tailscale.com/tstest/integration/testcontrol"
 	"tailscale.com/types/logger"
 
+	"github.com/gvart/hearth/internal/cluster"
 	"github.com/gvart/hearth/internal/hub"
 )
 
@@ -133,10 +135,92 @@ func TestTsnetHub(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Errorf("run: %v", err)
 	}
+	// A demotion and a promotion stop and start the master layer on the
+	// member's node, which stays up: it serves again on the same node.
+	ctx2, cancel2 := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel2()
+	tn2 := newTailnet(cfg, log)
+	go func() { done <- tn2.run(ctx2, node, s) }()
+	waitTailnetFor(t, tn2, hub.TailnetRunning, 30*time.Second)
+	if body := get("https://" + net.JoinHostPort(ip, "7443") + "/"); body != "agent" {
+		t.Errorf("agent port body after the layer restarted %q", body)
+	}
+	cancel2()
+	if err := <-done; err != nil {
+		t.Errorf("second run: %v", err)
+	}
 	_ = node.Close()
 	// The node is logged in now: a restart needs no auth key.
 	if _, err := os.Stat(filepath.Join(dir, tailscaleStateFile)); err != nil {
 		t.Errorf("no node state after login: %v", err)
+	}
+}
+
+// TestTsnetClusterPort runs a hub with --cluster-tailscale on a test
+// tailnet: it advertises its cluster port at its tailnet address and takes
+// connections there. Another hub's node reaches it through clusterDialer,
+// by address and by MagicDNS name, and the member's mutual TLS still
+// decides: a hub certificate of its CA passes, none does not.
+func TestTsnetClusterPort(t *testing.T) {
+	startControl(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	log := slog.New(slog.DiscardHandler)
+	newNode := func(name string) (tailnetNode, string) {
+		dir := filepath.Join(t.TempDir(), tailscaleDir)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		n, err := newTailnetNode(tailnetConfig{hostname: name, dir: dir, authKey: testKey}, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = n.Close() })
+		return n, dir
+	}
+	nodeA, dirA := newNode("hub-a")
+	nodeB, _ := newNode("hub-b")
+	ts := &clusterTailnet{node: nodeA, dir: dirA, cluster: true}
+	opts := hubOptions{dataDir: t.TempDir(), cluster: clusterOptions{listen: "127.0.0.1:0"}}
+	st, ca, member, err := startClusterNode(ctx, opts, cluster.HubRoles, "", ts, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	if host, _, _ := net.SplitHostPort(ts.advertised); !isTailnetHost(host) {
+		t.Fatalf("advertised %q, want a tailnet address", ts.advertised)
+	}
+	runCtx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { _ = member.Run(runCtx); close(done) }()
+	defer func() { stop(); <-done }()
+	if err := ts.serve(ctx, log); err != nil {
+		t.Fatal(err)
+	}
+	dnsName, _, err := nodeA.Up(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := nodeB.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	dial := clusterDialer(nodeB)
+	good := testHubCert(t, ca, "hub-b")
+	byName := net.JoinHostPort(strings.TrimSuffix(dnsName, "."), ts.port)
+	for _, addr := range []string{ts.advertised, byName} {
+		var err error
+		for range 30 {
+			if err = knockCluster(ctx, dial, addr, &good); errors.Is(err, io.EOF) {
+				break
+			}
+			time.Sleep(time.Second)
+		}
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("a hub certificate of the hub CA at %s over the tailnet: %v, want accepted (EOF)", addr, err)
+		}
+	}
+	if err := knockCluster(ctx, dial, ts.advertised, nil); err == nil || errors.Is(err, io.EOF) {
+		t.Fatalf("no certificate over the tailnet: %v, want refused", err)
 	}
 }
 

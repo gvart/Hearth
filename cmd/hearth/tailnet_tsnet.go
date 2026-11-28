@@ -95,3 +95,7 @@ func (n *tsnetNode) Up(ctx context.Context) (string, []netip.Addr, error) {
 func (n *tsnetNode) Listen(addr string) (net.Listener, error)    { return n.s.Listen("tcp", addr) }
 func (n *tsnetNode) ListenTLS(addr string) (net.Listener, error) { return n.s.ListenTLS("tcp", addr) }
 func (n *tsnetNode) Close() error                                { return n.s.Close() }
+
+func (n *tsnetNode) Dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	return n.s.Dial(ctx, network, addr)
+}

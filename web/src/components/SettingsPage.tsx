@@ -127,6 +127,10 @@ function TailscaleCard() {
             />
             <Fact k="Agent address" v={d.agent_url ? <span className="mono">{d.agent_url}</span> : undefined} />
             <Fact k="Tailnet IPs" v={d.ips?.length ? <span className="mono">{d.ips.join(', ')}</span> : undefined} />
+            <Fact
+              k="Cluster address"
+              v={d.cluster_address ? <span className="mono">{d.cluster_address}</span> : undefined}
+            />
           </div>
           {d.error ? (
             <p className="error" role="alert">

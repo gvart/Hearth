@@ -219,18 +219,36 @@ func dialableHost(ctx context.Context, host string) string {
 // node certificate and the CA land in the data dir); without, the hub forms a
 // cluster of one, creating its CA if it has none. Writes go through the
 // node's replicator, reads to the members holding the rows.
-func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.RoleSet, agentURL string, log *slog.Logger) (
-	*store.Store, *pki.CA, *cluster.APNode, error,
-) {
+//
+// ts, if not nil, is the hub's tailnet node: the member dials tailnet
+// addresses through it, the join included, and with --cluster-tailscale
+// advertises its cluster port at its tailnet address and listens there too.
+func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.RoleSet, agentURL string, ts *clusterTailnet,
+	log *slog.Logger,
+) (*store.Store, *pki.CA, *cluster.APNode, error) {
 	o := opts.cluster
 	nodeID, err := cluster.NodeID(opts.dataDir, o.nodeID, hostnameOr("hub"))
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	lan, _ := discovery.LANAddrs()
-	advertise, err := o.advertiseAddr(ctx, opts.hosts, lan)
-	if err != nil {
-		return nil, nil, nil, err
+	var advertise string
+	if ts != nil && ts.cluster && o.advertise == "" {
+		_, port, err := net.SplitHostPort(o.listen)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("--cluster-listen %s: %w", o.listen, err)
+		}
+		if advertise, err = ts.advertise(ctx, port, log); err != nil {
+			return nil, nil, nil, err
+		}
+	} else {
+		lan, _ := discovery.LANAddrs()
+		if advertise, err = o.advertiseAddr(ctx, opts.hosts, lan); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	var dial cluster.DialFunc
+	if ts != nil {
+		dial = clusterDialer(ts.node)
 	}
 	// A member that is no master holds the CA certificate only.
 	_, statErr := os.Stat(filepath.Join(opts.dataDir, pki.CACertFile))
@@ -243,7 +261,7 @@ func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.Role
 	}
 	if !hasCA && o.joinFile != "" {
 		j, err := joinWithFile(ctx, o.joinFile, cluster.JoinParams{
-			DataDir: opts.dataDir, NodeID: nodeID, Address: advertise, AllowedRoles: allowed,
+			DataDir: opts.dataDir, NodeID: nodeID, Address: advertise, AllowedRoles: allowed, DialContext: dial,
 		}, log)
 		if err != nil {
 			return nil, nil, nil, err
@@ -261,7 +279,7 @@ func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.Role
 		}
 		if err := cluster.Join(ctx, cluster.JoinParams{
 			URL: o.join, Token: token, DataDir: opts.dataDir, NodeID: nodeID, Address: advertise,
-			AllowedRoles: allowed,
+			AllowedRoles: allowed, DialContext: dial,
 		}); err != nil {
 			return nil, nil, nil, err
 		}
@@ -283,9 +301,16 @@ func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.Role
 	if host, port, err := net.SplitHostPort(advertise); err == nil && port == "0" {
 		advertise = net.JoinHostPort(host, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))
 	}
+	if ts != nil && ts.cluster {
+		// The tailnet's connections join the LAN's once the node runs
+		// (clusterTailnet.serve), into the same mutual TLS.
+		_, ts.port, _ = net.SplitHostPort(advertise)
+		ts.fan, ts.advertised = cluster.NewFanIn(ln), advertise
+		ln = ts.fan
+	}
 	node, err := cluster.NewAPNode(ctx, cluster.APConfig{
 		DataDir: opts.dataDir, NodeID: nodeID, CA: ca, Allowed: allowed,
-		Listen: o.listen, Listener: ln, Advertise: advertise, Seeds: seeds,
+		Listen: o.listen, Listener: ln, Advertise: advertise, Dial: dial, Seeds: seeds,
 		Replicas: o.replicas, AgentURL: agentURL, Log: log, ConfigSource: cluster.HostFlagsSource(opts.dangerousAutomations),
 		MemberDeadAfter: o.memberDeadAfter, KeepMasters: o.keepMasters,
 	})
@@ -389,6 +414,13 @@ func joinSeed(joinURL, listen string) (string, error) {
 	u, err := url.Parse(joinURL)
 	if err != nil {
 		return "", err
+	}
+	// The gossip resolves seeds with the OS's resolver, which knows no
+	// MagicDNS name without the host's own Tailscale: such a seed would be
+	// retried for ever. The join's seeds, the members' addresses, find the
+	// cluster instead.
+	if h := u.Hostname(); net.ParseIP(h) == nil && isTailnetHost(h) {
+		return "", errors.New("a MagicDNS name is no gossip seed")
 	}
 	_, port, err := net.SplitHostPort(listen)
 	if err != nil || port == "" || port == "0" {

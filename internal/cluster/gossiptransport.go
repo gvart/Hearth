@@ -110,9 +110,10 @@ var _ memberlist.Transport = (*gossipTransport)(nil)
 // when ln is nil. advertise is the host:port other members dial; its host is
 // resolved to an IP, which memberlist requires. cert returns the hub node
 // certificate to present at each handshake, so a hub CA rotation reaches new
-// connections; check refuses peers.
+// connections; check refuses peers. dial, if set, opens the connections to
+// other members that the TLS runs over.
 func newGossipTransport(ctx context.Context, ln net.Listener, listen, advertise string, cert func() *tls.Certificate,
-	ca *pki.CA, check peerCheck, dialTimeout time.Duration, log *slog.Logger,
+	ca *pki.CA, check peerCheck, dial DialFunc, dialTimeout time.Duration, log *slog.Logger,
 ) (*gossipTransport, error) {
 	if ln == nil {
 		var err error
@@ -128,7 +129,7 @@ func newGossipTransport(ctx context.Context, ln net.Listener, listen, advertise 
 		_ = ln.Close()
 		return nil, err
 	}
-	s := &tlsStream{advertise: advertiseAddr(advertise), conns: map[*trackedConn]struct{}{}}
+	s := &tlsStream{advertise: advertiseAddr(advertise), dial: dial, conns: map[*trackedConn]struct{}{}}
 	s.Listener = tls.NewListener(ln, serverTLSFunc(cert, ca, check))
 	s.client = clientTLSFunc(cert, ca, check)
 	t := &gossipTransport{

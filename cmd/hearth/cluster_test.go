@@ -79,7 +79,7 @@ func TestDialableHostSkipsLoopback(t *testing.T) {
 
 func TestJoinNeedsAToken(t *testing.T) {
 	opts := hubOptions{dataDir: t.TempDir(), cluster: clusterOptions{join: "https://127.0.0.1:1", listen: "127.0.0.1:0"}}
-	_, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", slog.New(slog.DiscardHandler))
+	_, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", nil, slog.New(slog.DiscardHandler))
 	if err == nil || !strings.Contains(err.Error(), "HEARTH_JOIN_TOKEN") {
 		t.Fatalf("err = %v, want a pointer to HEARTH_JOIN_TOKEN", err)
 	}

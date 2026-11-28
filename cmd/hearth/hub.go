@@ -311,7 +311,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if opts.apm == nil {
 		// A member runs its store and gossip all along, and the master
 		// layer below only while it is a master.
-		return runClusterHub(ctx, opts, allowedRoles, log)
+		return runClusterHub(ctx, opts, allowedRoles, tsCfg, log)
 	}
 	telemetryOff, err := opts.telemetry.off()
 	if err != nil {
@@ -557,6 +557,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	var tn *tailnet
 	if tsCfg != nil {
 		tn = newTailnet(*tsCfg, log.With("component", "tailscale"))
+		tn.update(func(st *hub.TailnetStatus) { st.ClusterAddress = opts.apm.tsCluster })
 		cfg.Tailnet = tn
 	}
 	kinds := automation.Builtin(log)
@@ -795,15 +796,14 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 			g.Go(func() error { return protocol.Run(gctx) })
 		}
 	}
-	// And every master with --tailscale a tailnet node of its own.
+	// And every master with --tailscale serves on the tailnet node of its
+	// member, which outlives the master layer.
 	if tn != nil {
 		g.Go(func() error {
-			tsNode, err := newTailnetNode(tn.cfg, tn.log)
-			if err != nil {
-				return tn.fail(gctx, err)
+			if opts.apm.tsErr != nil {
+				return tn.fail(gctx, opts.apm.tsErr)
 			}
-			defer func() { _ = tsNode.Close() }()
-			return tn.run(gctx, tsNode, tailnetServe{
+			return tn.run(gctx, opts.apm.tsNode, tailnetServe{
 				agentPort: portOr(agentPort, defaultPort), httpPort: portOr(cfg.HTTPPort, defaultHTTPPort),
 				agent: agentH, ca: ca, hosts: hosts, epoch: node.Epoch(),
 				web: webMux, ui: uiMux, baseCtx: baseCtx, onStop: stop, errorLog: errLog,

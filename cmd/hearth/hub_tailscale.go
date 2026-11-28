@@ -38,6 +38,8 @@ type tailscaleOptions struct {
 	// The file wins: flags before the environment.
 	authKeyFile string
 	authKey     string
+	// cluster is --cluster-tailscale: the cluster port on the tailnet.
+	cluster bool
 }
 
 const (
@@ -68,6 +70,10 @@ func addTailscaleFlags(cmd *cobra.Command, o *tailscaleOptions) {
 	cmd.Flags().StringVar(&o.authKeyFile, "tailscale-authkey-file", os.Getenv("HEARTH_TS_AUTHKEY_FILE"),
 		"file holding the Tailscale auth key, mode 0600; needed on the first start only, while the node is not "+
 			"logged in yet (env HEARTH_TS_AUTHKEY_FILE)")
+	cmd.Flags().BoolVar(&o.cluster, "cluster-tailscale", false,
+		"advertise the cluster port (gossip and replication, mutual TLS) at the node's tailnet address and listen "+
+			"on it there too, so hubs at other sites cluster over the tailnet; needs --tailscale "+
+			"(env HEARTH_CLUSTER_TAILSCALE; see docs/tailscale.md)")
 }
 
 // fromEnv reads what the flags do not: HEARTH_TAILSCALE, unless --tailscale
@@ -79,6 +85,13 @@ func (o *tailscaleOptions) fromEnv(cmd *cobra.Command) error {
 			return fmt.Errorf("HEARTH_TAILSCALE: %w", err)
 		}
 		o.enabled = b
+	}
+	if v := os.Getenv("HEARTH_CLUSTER_TAILSCALE"); v != "" && !cmd.Flags().Changed("cluster-tailscale") {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("HEARTH_CLUSTER_TAILSCALE: %w", err)
+		}
+		o.cluster = b
 	}
 	o.authKey = os.Getenv(tailscaleKeyEnv)
 	return nil
@@ -92,6 +105,8 @@ type tailnetConfig struct {
 	dir string
 	// authKey is empty for a node already logged in.
 	authKey string
+	// cluster is --cluster-tailscale.
+	cluster bool
 }
 
 // hostnameLabel is a DNS label: the MagicDNS name's first part.
@@ -104,6 +119,9 @@ func (o tailscaleOptions) resolve(dataDir string, built bool) (*tailnetConfig, e
 	if !o.enabled {
 		if o.authKeyFile != "" {
 			return nil, errors.New(tailscaleKeyFlag + " needs --tailscale")
+		}
+		if o.cluster {
+			return nil, errors.New("--cluster-tailscale needs --tailscale")
 		}
 		return nil, nil
 	}
@@ -134,7 +152,7 @@ func (o tailscaleOptions) resolve(dataDir string, built bool) (*tailnetConfig, e
 				"until %s holds the node's state)", tailscaleKeyEnv, tailscaleKeyFlag, dir)
 		}
 	}
-	return &tailnetConfig{hostname: o.hostname, dir: dir, authKey: key}, nil
+	return &tailnetConfig{hostname: o.hostname, dir: dir, authKey: key, cluster: o.cluster}, nil
 }
 
 // tailnetNode is a node on a tailnet: tsnet in a build with the tailscale
@@ -145,6 +163,9 @@ type tailnetNode interface {
 	Up(ctx context.Context) (dnsName string, ips []netip.Addr, err error)
 	// Listen listens on the tailnet only.
 	Listen(addr string) (net.Listener, error)
+	// Dial connects to an address on the tailnet: a tailnet IP or a
+	// MagicDNS name.
+	Dial(ctx context.Context, network, addr string) (net.Conn, error)
 	// ListenTLS listens on the tailnet with a Let's Encrypt certificate for
 	// the MagicDNS name, or fails if the tailnet has HTTPS certificates off.
 	ListenTLS(addr string) (net.Listener, error)

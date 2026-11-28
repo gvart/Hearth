@@ -175,6 +175,7 @@ export const tips: Record<TipId, TipText> = {
     lines: [
       "With hearth hub --tailscale the hub joins your tailnet as a node of its own: open the tailnet URL from a phone or laptop on the tailnet, from anywhere, with no port forwarded.",
       "Agents on the tailnet enroll and connect at the agent address, with the hub CA as on the LAN. It is set by flags on the hub, so this card only shows it.",
+      "With --cluster-tailscale, other hubs reach the cluster address over the tailnet.",
     ],
     docs: "tailscale.md",
   },

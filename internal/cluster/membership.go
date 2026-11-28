@@ -55,6 +55,10 @@ type MembershipConfig struct {
 	// Advertise is the host:port other members dial; empty means the
 	// listener's address. A host name is resolved to an IP at start.
 	Advertise string
+	// Dial, if set, opens the connections to other members, which the
+	// mutual TLS runs over; nil dials TCP. Listener and Dial are where a
+	// tailnet comes in (docs/tailscale.md): only as a transport.
+	Dial DialFunc
 	// Seeds returns gossip addresses (host:port) of other members to join.
 	// Membership calls it at start and on every refresh, and joins those it
 	// does not see alive, so members find each other again after a restart.
@@ -405,7 +409,7 @@ func (m *Membership) start(ctx context.Context) (*memberlist.Memberlist, error) 
 		dialTimeout = memberlist.DefaultLANConfig().TCPTimeout
 	}
 	trans, err := newGossipTransport(ctx, m.cfg.Listener, m.cfg.Listen, m.cfg.Advertise, m.cfg.Cert, m.cfg.CA,
-		peerCheck(m.cfg.Check), dialTimeout, m.log)
+		peerCheck(m.cfg.Check), m.cfg.Dial, dialTimeout, m.log)
 	if err != nil {
 		return nil, fmt.Errorf("membership: %w", err)
 	}
