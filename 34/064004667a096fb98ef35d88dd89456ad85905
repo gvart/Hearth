@@ -1,0 +1,26 @@
+internal/cluster/seeds_test.go
+  s_18b57982fdff93::t_7400a491addc99 12-13
+  s_18b57982fdff93::t_e17873e14b2ad2 98-101
+internal/cluster/promote_test.go
+  s_18b57982fdff93::t_e17873e14b2ad2 94-96,103-117,343-346,459-463,509-512
+internal/cluster/apsession_test.go
+  s_18b57982fdff93::t_e17873e14b2ad2 176-179
+internal/cluster/replauth_test.go
+  s_18b57982fdff93::t_e17873e14b2ad2 604-607
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "34064004667a096fb98ef35d88dd89456ad85905",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
