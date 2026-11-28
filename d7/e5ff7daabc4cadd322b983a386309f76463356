@@ -1,0 +1,171 @@
+internal/store/version.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 146-147
+internal/hub/agentexec_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 319-372
+internal/cluster/replicate.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1754-1770
+cmd/hearth/agent.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 68-70,104-111,167-169
+internal/cluster/replicate_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 45-49,114-132,173,952-1009,1011-1012
+  s_18b57982fdff93::t_954f6b67bfe3a6 1010,1013
+internal/store/partition.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 345-346
+web/src/components/ProtocolDevicePage.tsx
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-294
+web/test/deviceprotocol.test.mjs
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-44
+internal/hub/deviceprotoapi_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 8,30-47,143-146,175-317
+  s_18b57982fdff93::t_29613b24b85101 318-319
+internal/hub/capabilities.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 25-26,161,194-195,230,427,435,492-496
+internal/agent/vip_linux.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-60
+internal/agent/vip_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-223
+internal/automation/action_device.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 46-47,54-60
+internal/agent/run.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 713-714
+internal/hub/deviceproto.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 52-54,63-66,96-97,254-257,460-534,675-681
+  s_18b57982fdff93::t_9bd7ef9b6bfb57 682
+docs/security.md
+  s_18b57982fdff93::t_c1a5b14e84d3bc 355-356
+internal/store/command_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 128,559-563
+internal/hub/agentstream.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 139-142
+internal/mqtt/clientsfile_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-100
+cmd/hearth/device_protocol.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-206
+web/src/api/deviceprotocol.ts
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-55
+proto/hearth/agent/v1/agent.proto
+  s_18b57982fdff93::t_c1a5b14e84d3bc 189-193,323,327-339
+  s_18b57982fdff93::t_c043e999416d93 340-341
+internal/hub/logs_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 65,69-85,104,271,273-277,279
+examples/automations/selfheal-demo.sh
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-134
+internal/store/command.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 799-800
+internal/store/reads_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 15
+internal/policy/vip_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-127
+cmd/hearth/hub_mqtt.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 82
+web/src/components/ProtocolDevicePage.css
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-32
+internal/mqtt/auth.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 46-51,145,174-177,181-197,324
+docs/guardrails.md
+  s_18b57982fdff93::t_c1a5b14e84d3bc 242,248-249,256,262
+internal/hub/deviceprotoapi.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 26-62,98-102
+examples/automations/pihole-selfheal.yaml
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-51
+internal/policy/policy.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 81-86,325-327,492-497,718-721
+internal/hub/agentexec.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 10,137-147,156,158-159,163-169
+internal/store/deviceprotocol_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-108
+internal/hub/facts.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 78-80,100,109
+internal/agent/vip.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-181
+internal/agent/exec.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 60-62,95,128-130
+internal/agent/ceiling.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 41,60,69,74-75,82-84
+web/src/runbookdoc.ts
+  s_18b57982fdff93::t_c1a5b14e84d3bc 96-97,99,103-104
+internal/mqtt/protocol.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 98,125-146
+  s_18b57982fdff93::t_52f2fe14dfaa9b 147-148
+internal/agent/vip_linux_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-108
+internal/mqtt/clientsfile.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-113
+internal/automation/action_vip_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-143
+docs/mqtt.md
+  s_18b57982fdff93::t_c1a5b14e84d3bc 60-62,208-229
+  s_18b57982fdff93::t_9567a87c72938c 230
+cmd/hearth/device_caps.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 45-46,53,224-225
+internal/mqtt/broker.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 59-61,87-89,119
+internal/store/devices.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 76,78-82,84
+web/src/components/DeviceCapabilities.tsx
+  s_18b57982fdff93::t_c1a5b14e84d3bc 236,285,323-325,445-446
+web/src/components/DevicePage.tsx
+  s_18b57982fdff93::t_c1a5b14e84d3bc 31-32,83-86
+  s_18b57982fdff93::t_e704627d93375c 87-88
+internal/automation/action_vip.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-54
+internal/mqtt/deviceproto_e2e_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 9-10,15-16,34,43-48,292-352
+  s_18b57982fdff93::t_ecc4b67262fe3d 353
+web/src/deviceprotocol.ts
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-120
+web/src/api/client.ts
+  s_18b57982fdff93::t_c1a5b14e84d3bc 63-64
+cmd/hearth/device.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 26-28
+internal/agent/vip_other.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-21
+web/src/capabilities.ts
+  s_18b57982fdff93::t_c1a5b14e84d3bc 40,65,100-101,158,164,223-227,254-256,272-273,283,336
+internal/policy/guardrails_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 147-148,230
+internal/hub/capabilities_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 72,92,95-97,124-126,182-184,233-250
+  s_18b57982fdff93::t_ab00b9f5afdc41 251
+internal/store/deviceprotocol.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 5-10,23-58
+cmd/hearth/device_protocol_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-181
+docs/spec/device-protocol-v1.md
+  s_18b57982fdff93::t_c1a5b14e84d3bc 229-232
+docs/getting-started.md
+  s_18b57982fdff93::t_c1a5b14e84d3bc 344-345
+docs/automations.md
+  s_18b57982fdff93::t_c1a5b14e84d3bc 344-345,368-371,397-399,409-495,622
+web/test/capabilities.test.mjs
+  s_18b57982fdff93::t_c1a5b14e84d3bc 58-59,78
+examples/automations/pihole-watchdog.yaml
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-30
+internal/policy/ceiling.go
+  s_18b57982fdff93::t_66b3dc8ca60f18 212
+  s_18b57982fdff93::t_8a8ae97002cabd 210-211
+  s_18b57982fdff93::t_c1a5b14e84d3bc 37-38,242-243
+  s_18b57982fdff93::t_cf25c8ba5bdedd 244
+internal/hub/hubspush_test.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 44
+internal/policy/vip.go
+  s_18b57982fdff93::t_c1a5b14e84d3bc 1-115
+internal/proto/hearth/agent/v1/agent.pb.go
+  s_18b57982fdff93::t_ad1617cae28f4e 985-990,1095-1101,1805,1880-1888,1901-1904,1909-1979,1992,2004,2017,2040,2052,2065,2104,2116,2129,2216,2228,2241,2269,2281,2294,2317,2329,2342,2375,2387,2400,2443,2455,2468,2507,2519,2532,2559,2571,2584,2616,2628,2641,2698,2710,2723,2749,2761,2774,2799,2811,2824,2937,2949,2962,2983,2995,3008,3034,3046,3059,3079,3091,3104,3183,3195,3208,3235,3247,3260,3303,3315,3328,3370,3382,3395,3440,3452,3465,3512,3524,3537,3573,3585,3598,3635,3647,3660,3713,3725,3738,3823,3835,3848,3865,3877,3890,3920,3932,3945,3987,3999,4012,4087,4099,4112,4185,4197,4210,4261,4273,4286,4325,4337,4350,4421,4433,4446,4481,4493,4506,4558,4570,4583,4647,4659,4672,4751,4763,4776,4824,4836,4849,4957,4969,4982,5023,5035,5048,5072,5084,5097,5155,5167,5180,5213,5225,5238,5317,5329,5342,5389,5401,5414,5480,5492,5505,5563,5575,5588,5629,5641,5654,5708,5720,5733,5847,5860-5861,5912,5917-5923,6189,6209-6264,6272-6280,6283-6289,6292-6295,6303-6304,6306-6368,6412,6414,6419,6426,6431,6436,6440,6444,6454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d7e5ff7daabc4cadd322b983a386309f76463356",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
