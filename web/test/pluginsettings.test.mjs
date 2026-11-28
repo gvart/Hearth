@@ -2,7 +2,14 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accessLines, argsFromText, buildSettings, changeKind, checkHost } from '../src/pluginregistry.ts';
+import {
+  accessLines,
+  argsFromText,
+  buildSettings,
+  changeKind,
+  checkHost,
+  sameSettings,
+} from '../src/pluginregistry.ts';
 
 test('checkHost takes host:port as the hub does, and refuses wildcards', () => {
   const ok = [
@@ -14,21 +21,59 @@ test('checkHost takes host:port as the hub does, and refuses wildcards', () => {
   for (const [input, host] of ok) {
     assert.deepEqual(checkHost(input), { host }, input);
   }
-  for (const bad of ['*:80', '*.lan:80', 'relay.*:80', 'relay', 'relay:0', 'relay:70000', 'http://relay:80', 're lay:80', '-relay:80', ':80', '']) {
+  for (const bad of [
+    '*:80',
+    '*.lan:80',
+    'relay.*:80',
+    'relay',
+    'relay:0',
+    'relay:70000',
+    'http://relay:80',
+    're lay:80',
+    '-relay:80',
+    ':80',
+    '',
+  ]) {
     assert.ok('error' in checkHost(bad), bad);
   }
   assert.match(checkHost('*.lan:80').error, /wildcard/);
 });
 
 test('buildSettings sends only what the operator changed', () => {
-  assert.deepEqual(buildSettings({ dropped: [], added: [], overrideArgs: false, argsText: 'ignored' }), {});
   assert.deepEqual(
-    buildSettings({ dropped: ['192.0.2.1:80'], added: ['relay.lan:80'], overrideArgs: true, argsText: '--relay\n\n192.168.1.50\n' }),
-    { args: ['--relay', '192.168.1.50'], add_hosts: ['relay.lan:80'], drop_hosts: ['192.0.2.1:80'] },
+    buildSettings({
+      dropped: [],
+      added: [],
+      overrideArgs: false,
+      argsText: 'ignored',
+    }),
+    {},
+  );
+  assert.deepEqual(
+    buildSettings({
+      dropped: ['192.0.2.1:80'],
+      added: ['relay.lan:80'],
+      overrideArgs: true,
+      argsText: '--relay\n\n192.168.1.50\n',
+    }),
+    {
+      args: ['--relay', '192.168.1.50'],
+      add_hosts: ['relay.lan:80'],
+      drop_hosts: ['192.0.2.1:80'],
+    },
   );
   // Overriding with nothing runs it with no args.
   assert.deepEqual(buildSettings({ dropped: [], added: [], overrideArgs: true, argsText: '' }), { args: [] });
   assert.deepEqual(argsFromText('a b\n  \nc'), ['a b', 'c']);
+});
+
+test('sameSettings ignores host order, not args', () => {
+  assert.equal(sameSettings({}, {}), true);
+  assert.equal(sameSettings({ add_hosts: ['a:1', 'b:2'] }, { add_hosts: ['b:2', 'a:1'] }), true);
+  assert.equal(sameSettings({ add_hosts: ['a:1'] }, {}), false);
+  assert.equal(sameSettings({ args: [] }, {}), false);
+  assert.equal(sameSettings({ args: ['x'] }, { args: ['x'] }), true);
+  assert.equal(sameSettings({ drop_hosts: ['a:1'] }, { add_hosts: ['a:1'] }), false);
 });
 
 test('changeKind labels a downgrade as one', () => {

@@ -48,6 +48,13 @@
   padding-left: var(--space-4);
 }
 
+/* An installed plugin's hosts are read in full, not cut short. */
+.devices.network td.registry-access-cell {
+  max-width: 16rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The install, update and settings dialog: version, hosts, args, then what the hub reviewed. */
 .registry-fieldset {
   margin: 0;

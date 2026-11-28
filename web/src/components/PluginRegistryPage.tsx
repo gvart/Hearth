@@ -23,6 +23,7 @@ import {
   changeKind,
   checkHost,
   matches,
+  sameSettings,
 } from '../pluginregistry.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Tip } from './Tip.tsx';
@@ -56,7 +57,12 @@ function changeError(err: Error): string | undefined {
 type Dialog =
   | { kind: 'install'; entry: RegistryEntry }
   /** version is the one picked first; available lists the others. */
-  | { kind: 'update'; plugin: InstalledPlugin; version: string; available?: RegistryEntry }
+  | {
+      kind: 'update';
+      plugin: InstalledPlugin;
+      version: string;
+      available?: RegistryEntry;
+    }
   | { kind: 'settings'; plugin: InstalledPlugin }
   | { kind: 'remove'; plugin: InstalledPlugin };
 
@@ -177,7 +183,7 @@ function InstalledCard({ reg, onDialog }: { reg: PluginRegistry; onDialog: (d: D
                         {p.sha256.slice(0, 12)}
                       </div>
                     </td>
-                    <td className="small">
+                    <td className="small registry-access-cell">
                       {accessSummary(p)}
                       {p.settings.add_hosts?.length ? (
                         <div className="muted">Added by you: {p.settings.add_hosts.join(', ')}</div>
@@ -211,14 +217,19 @@ function InstalledCard({ reg, onDialog }: { reg: PluginRegistry; onDialog: (d: D
                             disabled={reg.decisions.update === 'deny'}
                             onClick={() => {
                               if (p.update) {
-                                onDialog({ kind: 'update', plugin: p, version: p.update.version, available: availableOf(p.name) });
+                                onDialog({
+                                  kind: 'update',
+                                  plugin: p,
+                                  version: p.update.version,
+                                  available: availableOf(p.name),
+                                });
                               }
                             }}
                           >
-                            Update
+                            Update…
                           </button>
                         ) : null}
-                        {(availableOf(p.name)?.versions ?? []).some((v) => v !== p.version) ? (
+                        {!p.update && (availableOf(p.name)?.versions ?? []).some((v) => v !== p.version) ? (
                           <button
                             type="button"
                             className="btn btn-ghost btn-small"
@@ -227,7 +238,12 @@ function InstalledCard({ reg, onDialog }: { reg: PluginRegistry; onDialog: (d: D
                             onClick={() => {
                               const available = availableOf(p.name);
                               const other = available?.versions?.find((v) => v !== p.version) ?? p.version;
-                              onDialog({ kind: 'update', plugin: p, version: p.update?.version ?? other, available });
+                              onDialog({
+                                kind: 'update',
+                                plugin: p,
+                                version: other,
+                                available,
+                              });
                             }}
                           >
                             Version…
@@ -352,7 +368,12 @@ function BrowseCard({ reg, onDialog }: { reg: PluginRegistry; onDialog: (d: Dial
                       className="btn btn-small"
                       disabled={reg.decisions.update === 'deny'}
                       onClick={() => {
-                        onDialog({ kind: 'update', plugin: installed, version: e.version, available: e });
+                        onDialog({
+                          kind: 'update',
+                          plugin: installed,
+                          version: e.version,
+                          available: e,
+                        });
                       }}
                     >
                       Update to {e.version}
@@ -414,16 +435,26 @@ function ChangeDialog({
 
   const kind = mode === 'settings' ? 'settings' : changeKind(installed?.version, version);
   const settings = buildSettings({ dropped, added, overrideArgs, argsText });
+  // Settings as they are: nothing to review or apply.
+  const unchanged = mode === 'settings' && installed !== undefined && sameSettings(settings, installed.settings);
   const req: RegistryReviewRequest | undefined =
-    kind === 'installed'
+    kind === 'installed' || unchanged
       ? undefined
       : mode === 'settings'
         ? { action: 'settings', name, settings }
-        : { action: mode, name, version, allow_downgrade: kind === 'downgrade', settings };
-  const review = useRegistryReview(req);
+        : {
+            action: mode,
+            name,
+            version,
+            allow_downgrade: kind === 'downgrade',
+            settings,
+          };
+  // Once applied, the change is no longer one to review.
+  const review = useRegistryReview(m.isSuccess ? undefined : req);
   const rv = review.data;
   const indexHosts = rv?.index_http_allow ?? firstIndexHosts;
-  const indexArgs = rv && !overrideArgs ? rv.entry.args : undefined;
+  const indexArgs =
+    overrideArgs || (!rv && installed?.settings.args !== undefined) ? undefined : (rv?.entry.args ?? installed?.args);
 
   const addHost = () => {
     const r = checkHost(hostText);
@@ -450,7 +481,13 @@ function ChangeDialog({
           ? `Update ${name} ${from} to ${version}`
           : `Install ${name} ${version}`;
   const confirmLabel =
-    mode === 'settings' ? 'Apply settings' : kind === 'downgrade' ? 'Downgrade' : mode === 'update' ? 'Update' : 'Install';
+    mode === 'settings'
+      ? 'Apply settings'
+      : kind === 'downgrade'
+        ? 'Downgrade'
+        : mode === 'update'
+          ? 'Update'
+          : 'Install';
   const doneText =
     mode === 'settings'
       ? `Changed the settings of ${name}. The hub restarts it with them now.`
@@ -472,7 +509,12 @@ function ChangeDialog({
           return;
         }
         if (mode === 'settings') {
-          settingsChange.mutate({ name, sha256: rv.entry.sha256, digest: rv.entry.digest, settings: rv.settings });
+          settingsChange.mutate({
+            name,
+            sha256: rv.entry.sha256,
+            digest: rv.entry.digest,
+            settings: rv.settings,
+          });
         } else {
           (mode === 'install' ? install : update).mutate({
             name,
@@ -511,8 +553,8 @@ function ChangeDialog({
       ) : null}
       {kind === 'downgrade' ? (
         <div className="registry-downgrade small" role="note">
-          <strong>Downgrade.</strong> {version} is older than {from}, the version installed. An older release may
-          lack fixes; the hub installs it only because you ask for it here.
+          <strong>Downgrade.</strong> {version} is older than {from}, the version installed. An older release may lack
+          fixes; the hub installs it only because you ask for it here.
         </div>
       ) : null}
       {kind === 'installed' ? (
@@ -616,7 +658,9 @@ function ChangeDialog({
             {changeError(review.error) ?? review.error.message}
           </div>
         ) : !rv ? (
-          kind === 'installed' ? null : (
+          kind === 'installed' ? null : unchanged ? (
+            <p className="muted small">These are the settings it runs with. Add or drop a host, or set its args.</p>
+          ) : (
             <p className="muted small">Reviewing…</p>
           )
         ) : (
@@ -675,7 +719,9 @@ function RemoveDialog({ plugin, onClose }: { plugin: InstalledPlugin; onClose: (
       }}
       onClose={onClose}
     >
-      <p>Stops the plugin and deletes its module from this hub. Automations that use its commands fail until it is back.</p>
+      <p>
+        Stops the plugin and deletes its module from this hub. Automations that use its commands fail until it is back.
+      </p>
     </ConfirmDialog>
   );
 }

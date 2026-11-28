@@ -131,7 +131,7 @@ export const useUpdateRegistryPlugin = () => useChange('update');
 /** What req would run; refetched whenever req changes, so a stale review is never confirmed. */
 export function useRegistryReview(req: RegistryReviewRequest | undefined) {
   return useQuery({
-    queryKey: [...key, 'review', req],
+    queryKey: ['plugin-registry-review', req],
     queryFn: () => request<RegistryReview>('POST', '/plugin-registry/review', req),
     enabled: req !== undefined,
     retry: false,

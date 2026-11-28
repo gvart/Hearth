@@ -94,7 +94,9 @@ export function checkHost(input: string): { host: string } | { error: string } {
   const s = input.trim().toLowerCase();
   const m = /^(?:\[([0-9a-f:.]+)\]|([^:[\]]+)):(\d{1,5})$/.exec(s);
   if (!m) {
-    return { error: 'Want host:port, such as 192.168.1.50:80 or relay.lan:8080.' };
+    return {
+      error: 'Want host:port, such as 192.168.1.50:80 or relay.lan:8080.',
+    };
   }
   const v6 = m[1];
   const name = m[2] ?? '';
@@ -134,6 +136,15 @@ export function buildSettings(f: {
     s.drop_hosts = [...f.dropped];
   }
   return s;
+}
+
+/** Whether two settings are the same, hosts in any order: a settings change to them changes nothing. */
+export function sameSettings(a: RegistrySettings, b: RegistrySettings): boolean {
+  const hosts = (h: string[] | undefined) => [...(h ?? [])].sort().join(',');
+  const args = (s: RegistrySettings) => (s.args === undefined ? undefined : JSON.stringify(s.args));
+  return (
+    hosts(a.add_hosts) === hosts(b.add_hosts) && hosts(a.drop_hosts) === hosts(b.drop_hosts) && args(a) === args(b)
+  );
 }
 
 export type ChangeKind = 'install' | 'update' | 'downgrade' | 'installed';
