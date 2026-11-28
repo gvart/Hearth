@@ -46,6 +46,24 @@ Two consequences:
   working set, but no longer one for one in the idle RSS. New dependencies still need to justify what
   they add.
 
+## Release build tags and the peak (#409)
+
+The release carries the `tailscale` build tag (tsnet, #410). `TestAgentIdleRSS` reads its build flags,
+`-tags` included, from `.goreleaser.yaml`, so it measures the binary that ships. The budget is for
+idle RSS; the peak is logged, not gated.
+
+| `TestAgentIdleRSS`, golang:1.26 linux/arm64 | idle VmRSS | RssAnon | peak VmHWM |
+|---|---|---|---|
+| without tags (before #409) | 9.3 / 10.6 MB | 4.3 / 3.9 MB | 22.8 / 22.4 MB |
+| release tags | 10.3 / 12.5 MB | 4.4 / 4.9 MB | 32.5 / 33.2 MB |
+
+The tagged binary is 42.5 MB instead of 28.9 MB. The agent never starts tsnet, which runs only in a
+hub started with `--tailscale`. The tsnet packages' init allocates about 250 kB more than without
+tags (1.52 MB instead of 1.26 MB, `GODEBUG=inittrace=1`). The rest of the extra peak is file pages of
+the larger binary, faulted in at start before the #263 release drops them. The peak is over 25 MB, but
+it lasts only until that release and the pages stay reclaimable page cache. A binary that grows shows
+up in the peak first, so watch it in the test log.
+
 ## What stays the same
 
 The agent is still measured, not estimated: the RSS test runs the release build for a minute on
