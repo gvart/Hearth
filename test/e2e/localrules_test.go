@@ -98,25 +98,28 @@ func (s *stack) localRuleWithHubDown(ctx context.Context, c *apiClient, id strin
 		}
 		return false, fmt.Sprintf("%d entries, none run while the hub was unreachable", len(page.Entries))
 	})
-	var runs struct {
-		Runs []struct {
-			Status string `json:"status"`
-			Steps  []struct {
-				RanOn          string `json:"ran_on"`
-				HubUnreachable bool   `json:"hub_unreachable"`
-			} `json:"steps"`
-		} `json:"runs"`
-	}
-	if err := c.get(ctx, "/api/v1/automations/e2e-watchdog/runs", &runs); err != nil {
-		s.t.Fatalf("runs: %v", err)
-	}
-	found := false
-	for _, r := range runs.Runs {
-		found = found || r.Status == "succeeded" && len(r.Steps) > 0 && r.Steps[0].RanOn == id && r.Steps[0].HubUnreachable
-	}
-	if !found {
-		s.t.Fatalf("run history has no run on %s while the hub was unreachable: %+v", id, runs.Runs)
-	}
+	// The hub audits a reported run's steps before it records the run, so
+	// the run may land just after its audit entry: same deadline.
+	waitFor(ctx, s.t, startAt.Add(LocalRunSyncedWithin), "the run in run history", func() (bool, string) {
+		var runs struct {
+			Runs []struct {
+				Status string `json:"status"`
+				Steps  []struct {
+					RanOn          string `json:"ran_on"`
+					HubUnreachable bool   `json:"hub_unreachable"`
+				} `json:"steps"`
+			} `json:"runs"`
+		}
+		if err := c.get(ctx, "/api/v1/automations/e2e-watchdog/runs", &runs); err != nil {
+			return false, "runs: " + err.Error()
+		}
+		for _, r := range runs.Runs {
+			if r.Status == "succeeded" && len(r.Steps) > 0 && r.Steps[0].RanOn == id && r.Steps[0].HubUnreachable {
+				return true, ""
+			}
+		}
+		return false, fmt.Sprintf("no run on %s while the hub was unreachable: %+v", id, runs.Runs)
+	})
 	s.t.Logf("hub back → the local run audited and in run history in %v", since(startAt))
 	return c
 }
