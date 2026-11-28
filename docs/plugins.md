@@ -376,6 +376,7 @@ hearth plugin search lamp
 hearth plugin install go-wasm-lamp        # shows what it may do and asks first; --yes to skip
 hearth plugin list                        # installed plugins, and the updates the index offers
 hearth plugin update go-wasm-lamp         # to the newest version; --version to pick one
+hearth plugin settings go-wasm-lamp --allow-host 192.168.1.50:80   # see Settings below
 hearth plugin remove go-wasm-lamp
 ```
 
@@ -385,19 +386,58 @@ missing or does not verify with a trusted key, and a module that is not the one 
 and nothing is installed. Then it shows what the plugin asks for: the hosts it may reach over HTTP
 (`host.http.allow`), its memory cap, its commands and their classes, and the module's SHA-256. The web
 UI sends back the version, the SHA-256 and the entry's `digest` (a hash of the whole entry, grants
-included) you saw, and the hub refuses if the signed index changed meanwhile, even to widen the grants
-of the same module.
+and your [settings](#settings) included) you saw, and the hub refuses if the signed index changed
+meanwhile, even to widen the grants of the same module.
 
-The plugin runs with the manifest its index entry gives it, and nothing else: it gets no more host
-access than the entry grants. A registry installs WASM plugins only; an entry of another runtime makes
+The plugin runs with the manifest its index entry gives it, changed only by the settings you gave it:
+it gets no more host access than the entry grants and you added. A registry installs WASM plugins only; an entry of another runtime makes
 the whole index invalid. The hub starts a plugin as soon as it is installed and stops it once removed,
 within two seconds when the CLI did it.
 
 Updates are never automatic. When the index offers a newer version, **Settings → Plugins** and
-`hearth plugin list` say so, and you apply it. An index that offers only an older version than the one
-installed offers no update, and `hearth plugin update --version X` refuses a downgrade unless
-`--allow-downgrade`. The same version with another module is refused: only a changed index can offer
+`hearth plugin list` say so, and you apply it. In the web UI, **Update…** (or **Version…** when no
+newer version is offered) lets you pick any version the index lists; picking an older one turns the
+dialog into a **Downgrade**, labelled as one, and only that sends `allow_downgrade`. An index that
+offers only an older version than the one installed offers no update, and `hearth plugin update
+--version X` refuses a downgrade unless `--allow-downgrade`. A downgrade's audit entry says
+`"downgrade": true`. The same version with another module is refused: only a changed index can offer
 one.
+
+### Settings
+
+An index entry fits most labs, but not one whose device is at an address of your own: a lamp's relay
+at `192.168.1.50` when the entry grants `192.168.1.40:80`. So at install, at update and since, you can
+give a plugin settings:
+
+- **Args**: the arguments it starts with, instead of the entry's (in the web UI one per line;
+  `--arg`, repeatable, or `--no-args` in the CLI). Args are shown and audited: they are not for
+  secrets.
+- **Hosts added**: a `host:port` it may reach besides those the entry grants (`--allow-host`,
+  repeatable). The host is a DNS name or an IP address; no wildcards, since a grant is matched
+  exactly. 32 hosts at most in all.
+- **Hosts dropped**: a host the entry grants that it may not reach (uncheck it in the web UI;
+  `--drop-host`).
+
+```sh
+hearth plugin install go-wasm-lamp --allow-host 192.168.1.50:80 --drop-host 192.168.1.40:80 \
+  --arg http://192.168.1.50/relay/0
+hearth plugin settings go-wasm-lamp --allow-host 10.0.0.9:8080   # changes the settings it has
+hearth plugin settings go-wasm-lamp --reset-settings             # back to the entry's
+```
+
+Every host you add is listed in the confirm dialog (and by the CLI, even with `--yes`) as **added by
+you: the index does not grant it**. The web UI first asks the hub to review the change (`POST
+.../review`), shows what the hub answers, and confirms that answer's `digest`, which covers your
+settings: the hub installs only what you were shown, and a change whose settings are not the ones
+reviewed is refused with 409 `index_changed`. An update keeps the plugin's settings (the CLI starts
+from them, the web UI fills them in), shown again before you confirm; `--reset-settings` drops them.
+
+Changing an installed plugin's settings (**Settings** on its row, or `hearth plugin settings`) is its
+own dangerous action, `plugin.registry.settings`, with the password again in the web UI. It keeps the
+release installed, and the hub restarts the plugin with the new settings within seconds. The audit
+entries of an install, an update and a settings change hold the settings (`added_hosts`,
+`dropped_hosts`, `args`), the hosts it may reach with them (`http_allow`), the entry's own
+(`index_http_allow`) and, for a change, those it had (`previous_http_allow`).
 
 Each hub of a cluster runs the plugins installed on it, as it runs those of its own `--plugin` flags:
 install a plugin on each hub that should run it. The files live in the hub's data dir,
@@ -408,6 +448,7 @@ install a plugin on each hub that should run it. The files live in the hub's dat
 | `plugin.registry.install` | dangerous | `admin`, `web` |
 | `plugin.registry.update` | dangerous | `admin`, `web` |
 | `plugin.registry.remove` | safe | `admin`, `web` |
+| `plugin.registry.settings` | dangerous | `admin`, `web` |
 
 Installing or updating runs third-party code with the host access its entry grants, so both are
 dangerous and the web UI asks for the admin password again. Their audit entries hold the plugin, its
@@ -416,9 +457,11 @@ reach and its commands. Every start is then `plugin.start`, as for any plugin.
 
 | | |
 | --- | --- |
-| `GET /api/v1/plugin-registry` | Whether an index is configured, its location and key ids, the plugins installed (with an available update and why one does not run), the newest version of each plugin the index offers, why the index cannot be used if so, and what policy decides now for `install`, `update` and `remove`. |
-| `POST /api/v1/plugin-registry/install` | `{"name": "go-wasm-lamp", "version": "0.1.0", "sha256": "…", "digest": "…"}`: the version, SHA-256 and entry digest reviewed, as `GET` gave them. Needs the password again. 409 `index_changed` when the index now says otherwise, 502 `index_untrusted` or `pin_mismatch` when the index or the module cannot be trusted. |
+| `GET /api/v1/plugin-registry` | Whether an index is configured, its location and key ids, the plugins installed (as they run, with their `settings`, the entry's own `index_http_allow`, an available update and why one does not run), the newest version of each plugin the index offers with every version it lists (`versions`), why the index cannot be used if so, and what policy decides now for `install`, `update`, `remove` and `settings`. |
+| `POST /api/v1/plugin-registry/review` | `{"action": "install", "name": "go-wasm-lamp", "version": "0.1.0", "settings": {"args": ["…"], "add_hosts": ["192.168.1.50:80"], "drop_hosts": ["192.168.1.40:80"]}}` (`action` `install`, `update` with `allow_downgrade` for an older version, or `settings`): what it would run, `entry` with its `digest`, the `settings` normalized, `added_hosts`, `dropped_hosts`, `downgrade`. Changes nothing. 400 `invalid_settings` for a host that is not `host:port` or has a wildcard. |
+| `POST /api/v1/plugin-registry/install` | `{"name": "go-wasm-lamp", "version": "0.1.0", "sha256": "…", "digest": "…", "settings": {…}}`: the version, SHA-256 and digest reviewed (with no settings, the entry's as `GET` gave it). Needs the password again. 409 `index_changed` when the index now says otherwise or the settings are not those reviewed, 502 `index_untrusted` or `pin_mismatch` when the index or the module cannot be trusted. |
 | `POST /api/v1/plugin-registry/update` | The same, and `"allow_downgrade": true` for an older version. |
+| `POST /api/v1/plugin-registry/settings` | `{"name": "go-wasm-lamp", "sha256": "…", "digest": "…", "settings": {…}}`: the digest review answered. Needs the password again. 409 `settings_unchanged` when they are the plugin's settings already. |
 | `DELETE /api/v1/plugin-registry/{name}` | Uninstalls it. |
 
 ### Publish an index
@@ -561,5 +604,4 @@ commands only.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
 - Host functions beyond `http`, and WASM plugins on a Windows hub, which are not tested yet.
-- An official plugin index and its key; settings a user gives a registry plugin at install time
-  (such as the relay's address), which today only the index entry sets; paid plugins.
+- An official plugin index and its key; paid plugins.

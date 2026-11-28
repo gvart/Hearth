@@ -327,6 +327,10 @@ does.
   with no more host access than it grants, shown before the install. Installing or updating one is
   dangerous (`plugin.registry.install`, `.update`, the password again in the web UI), removing it safe;
   updates are never automatic, and a downgrade only when asked for. All are audited.
+  Settings an operator gives such a plugin (args, and hosts added to or dropped from those its entry
+  grants: `host:port`, no wildcards) are shown before they apply, every added host named as such, and
+  bound into the digest the hub confirms, so it installs only what was shown. Changing them later is
+  `plugin.registry.settings`, dangerous too.
 - An agent's own `--allow-plugin NAME[:CLASS]@DIGEST` pins a release on the device. Without `@DIGEST`
   the agent pins the first release it installs (trust on first use) by plugin name, keeps the pin in
   `<data-dir>/plugin-pins.json`, and refuses any other release while the flag stays, whatever its
