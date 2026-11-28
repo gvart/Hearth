@@ -118,6 +118,9 @@ versions get the same list and do the same.
   certificate. A node at a master's tailnet name with any other certificate is refused.
 - **An agent off the LAN waits for each LAN address first.** An address that no longer answers can
   take up to the dial timeout (10 s) before the agent tries the next one.
+- **An agent keeps the master it streams to.** One that failed over to a tailnet address tries that
+  address first when it reconnects, as it does with a LAN one, so it stays on the tailnet while it
+  answers.
 - A hub restarted without `--tailscale`, or whose tailnet listeners fail, takes its tailnet
   address back from the list.
 
