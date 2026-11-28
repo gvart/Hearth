@@ -15,6 +15,8 @@ interface Props {
   done?: ReactNode;
   /** The admin password is asked for next. */
   asksPassword?: boolean;
+  /** The action cannot be confirmed yet, such as while what it does is reviewed. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -30,6 +32,7 @@ export function ConfirmDialog({
   error,
   done,
   asksPassword,
+  confirmDisabled,
   onConfirm,
   onClose,
 }: Props) {
@@ -87,7 +90,7 @@ export function ConfirmDialog({
             <button
               className={`btn ${actionClass === 'dangerous' ? 'btn-danger' : 'btn-primary'}`}
               type="submit"
-              disabled={pending}
+              disabled={pending || confirmDisabled}
             >
               {pending ? pendingLabel : confirmLabel}
             </button>

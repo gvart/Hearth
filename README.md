@@ -27,6 +27,11 @@ network mappers discover. Nothing **acts**. Hearth adds the missing layer:
 - **Adopt, don't replace** — plugs into your kubeconfig, talosconfig, Pi-hole, Prometheus and Proxmox,
   and reads ESPHome devices, OpenWrt routers, OPNsense firewalls and UniFi controllers (those four
   tested against fakes so far, not real hardware).
+- **Plugins from an index you trust** — install sandboxed WASM plugins from a signed plugin index in
+  **Settings → Plugins** or with `hearth plugin install`: you see every host a plugin may reach (and
+  can add your own device's) before it runs. There is no official index yet: point the hub at one
+  with `--plugin-index` and its key with `--plugin-index-key`. See
+  [Plugin registry](docs/plugins.md#plugin-registry).
 - **Agent-native** — a built-in MCP server lets Claude Code and other agents operate your lab, safely.
 - **Explain what's wrong** — optional, off by default: a device's Explain button asks your own model
   (a local Ollama, any OpenAI-compatible server, or Anthropic) what is wrong, from redacted evidence you

@@ -4,6 +4,8 @@ package plugins
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,7 +49,12 @@ type Installed struct {
 	Source      string    `json:"source"`
 	InstalledAt time.Time `json:"installed_at"`
 	InstalledBy string    `json:"installed_by"`
+	// Settings are the operator's (#420): the plugin runs Effective.
+	Settings Settings `json:"settings"`
 }
+
+// Effective is the entry in runs: its index entry with its settings.
+func (in Installed) Effective() IndexEntry { return in.Settings.Apply(in.Entry) }
 
 // InstalledStore is the plugins installed under Dir.
 type InstalledStore struct {
@@ -119,10 +126,14 @@ func (s InstalledStore) releaseDir(e IndexEntry) string {
 	return filepath.Join(s.Dir, e.Name, e.SHA256)
 }
 
-// Put installs module as e's, from source, by by at now, replacing the
-// release installed before, if any. module must be the bytes e pins.
-func (s InstalledStore) Put(e IndexEntry, module []byte, source, by string, now time.Time) error {
+// Put installs module as e's with settings set, from source, by by at now,
+// replacing the release installed before, if any. module must be the bytes
+// e pins; set must be normalized against e.
+func (s InstalledStore) Put(e IndexEntry, set Settings, module []byte, source, by string, now time.Time) error {
 	if err := e.Validate(); err != nil {
+		return err
+	}
+	if err := set.Apply(e).Validate(); err != nil {
 		return err
 	}
 	dir := filepath.Join(s.Dir, e.Name)
@@ -140,7 +151,7 @@ func (s InstalledStore) Put(e IndexEntry, module []byte, source, by string, now 
 		return fmt.Errorf("install plugin %s: %w", e.Name, err)
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	man, err := yaml.Marshal(e.Manifest(""))
+	man, err := yaml.Marshal(set.Apply(e).Manifest(""))
 	if err != nil {
 		return fmt.Errorf("install plugin %s: %w", e.Name, err)
 	}
@@ -159,7 +170,7 @@ func (s InstalledStore) Put(e IndexEntry, module []byte, source, by string, now 
 	if err := os.Rename(tmp, rel); err != nil {
 		return fmt.Errorf("install plugin %s: %w", e.Name, err)
 	}
-	rec, err := json.MarshalIndent(Installed{Entry: e, Source: source, InstalledAt: now.UTC(), InstalledBy: by}, "", "  ")
+	rec, err := json.MarshalIndent(Installed{Entry: e, Source: source, InstalledAt: now.UTC(), InstalledBy: by, Settings: set}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -199,6 +210,49 @@ func writeFileAtomic(path string, b []byte) error {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// Reconfigure runs installed plugin name's release with settings set,
+// normalized against its entry: its module, checked against the SHA-256 it
+// was installed with, stays, and its manifest is written again with them.
+// When and by whom it was installed stay.
+func (s InstalledStore) Reconfigure(name string, set Settings) error {
+	in, ok, err := s.Get(name)
+	if err != nil || !ok {
+		if err == nil {
+			err = fmt.Errorf("plugin %s: %w", name, ErrNotInstalled)
+		}
+		return err
+	}
+	module, err := os.ReadFile(filepath.Join(s.releaseDir(in.Entry), moduleFile))
+	if err != nil {
+		return fmt.Errorf("plugin %s: read its module: %w", name, err)
+	}
+	if sum := sha256.Sum256(module); hex.EncodeToString(sum[:]) != in.Entry.SHA256 {
+		return fmt.Errorf("plugin %s: its module is not the one installed: %w", name, ErrPinMismatch)
+	}
+	eff := set.Apply(in.Entry)
+	if err := eff.Validate(); err != nil {
+		return err
+	}
+	man, err := yaml.Marshal(eff.Manifest(""))
+	if err != nil {
+		return fmt.Errorf("plugin %s: %w", name, err)
+	}
+	// The manifest is replaced in place, not its release directory, so a
+	// sync never finds the plugin missing; then the record says so.
+	if err := writeFileAtomic(filepath.Join(s.releaseDir(in.Entry), manifestFile), man); err != nil {
+		return fmt.Errorf("plugin %s: %w", name, err)
+	}
+	in.Settings = set
+	rec, err := json.MarshalIndent(in, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(filepath.Join(s.Dir, name, releaseFile), rec); err != nil {
+		return fmt.Errorf("plugin %s: %w", name, err)
+	}
+	return nil
 }
 
 // Remove uninstalls plugin name.

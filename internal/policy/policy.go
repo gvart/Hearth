@@ -314,6 +314,10 @@ const (
 	PluginRegistryUpdate Action = "plugin.registry.update"
 	// PluginRegistryRemove uninstalls a plugin installed from an index.
 	PluginRegistryRemove Action = "plugin.registry.remove"
+	// PluginRegistrySettings changes the settings of an installed plugin
+	// (#420): its args, and the hosts added to or dropped from those the
+	// index lets it reach. The hub restarts it with them.
+	PluginRegistrySettings Action = "plugin.registry.settings"
 	// DevicePluginCommandRead, DevicePluginCommandSafe and
 	// DevicePluginCommandDangerous run a command of an exec plugin on a
 	// device, through its agent, of the class the plugin's manifest declares.
@@ -722,6 +726,8 @@ var rules = map[Action]rule{
 	PluginRegistryInstall: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
 	PluginRegistryUpdate:  {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
 	PluginRegistryRemove:  {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
+	// Settings can widen what a plugin reaches beyond what its index grants.
+	PluginRegistrySettings: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
 	// A device plugin command is as risky as the class its manifest
 	// declares; the device's agent also refuses one above the class its
 	// ceiling allows for the plugin.

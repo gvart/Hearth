@@ -287,7 +287,7 @@ func TestPlans(t *testing.T) {
 	if _, err := PlanInstall(idx, "src", st, "p", "3.0.0"); !errors.Is(err, ErrNotInIndex) {
 		t.Fatalf("missing version: %v", err)
 	}
-	if err := st.Put(e1, m1, "src", "admin/test", time.Now()); err != nil {
+	if err := st.Put(e1, Settings{}, m1, "src", "admin/test", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := PlanInstall(idx, "src", st, "p", ""); !errors.Is(err, ErrInstalled) {
@@ -375,7 +375,7 @@ func TestInstalledPluginsRun(t *testing.T) {
 	sync := &RegistrySync{Store: st, Manager: mgr}
 
 	e1 := testEntry("guest", "1.0.0", "g.wasm", module)
-	if err := st.Put(e1, module, "src", "admin/test", time.Now()); err != nil {
+	if err := st.Put(e1, Settings{}, module, "src", "admin/test", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	sync.Sync(t.Context())
@@ -396,7 +396,7 @@ func TestInstalledPluginsRun(t *testing.T) {
 
 	e2 := e1
 	e2.Version = "1.1.0"
-	if err := st.Put(e2, module, "src", "admin/test", time.Now()); err != nil {
+	if err := st.Put(e2, Settings{}, module, "src", "admin/test", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	sync.Sync(t.Context())
@@ -450,12 +450,12 @@ func TestInstalledFilesArePrivate(t *testing.T) {
 	module := []byte("m")
 	st := NewInstalledStore(tempDir(t))
 	e1 := testEntry("p", "1.0.0", "p.wasm", module)
-	if err := st.Put(e1, module, "src", "admin/x", time.Now()); err != nil {
+	if err := st.Put(e1, Settings{}, module, "src", "admin/x", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	e2 := e1
 	e2.Version, e2.SHA256 = "2.0.0", sum([]byte("n"))
-	if err := st.Put(e2, []byte("n"), "src", "admin/x", time.Now()); err != nil {
+	if err := st.Put(e2, Settings{}, []byte("n"), "src", "admin/x", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	ents, err := os.ReadDir(filepath.Join(st.Dir, "p"))

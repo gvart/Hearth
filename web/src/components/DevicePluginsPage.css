@@ -47,3 +47,65 @@
   margin: 0 0 var(--space-2);
   padding-left: var(--space-4);
 }
+
+/* An installed plugin's hosts are read in full, not cut short. */
+.devices.network td.registry-access-cell {
+  max-width: 16rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* On phones the installed plugins keep their actions (Update, Settings, Remove); the date gives way. */
+@media (max-width: 640px) {
+  table.devices.registry-installed :is(th, td):nth-child(5) {
+    display: table-cell;
+  }
+
+  table.devices.registry-installed :is(th, td):nth-child(4) {
+    display: none;
+  }
+}
+
+/* The install, update and settings dialog: version, hosts, args, then what the hub reviewed. */
+.registry-fieldset {
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  border-top: var(--line-1) solid var(--border);
+}
+
+.registry-fieldset legend {
+  padding: 0;
+}
+
+.registry-fieldset textarea {
+  width: 100%;
+}
+
+.registry-add-host {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.registry-add-host input {
+  flex: 1;
+  min-width: 0;
+}
+
+.registry-review {
+  padding-top: var(--space-2);
+  border-top: var(--line-1) solid var(--border);
+}
+
+.registry-added {
+  color: var(--warn);
+  font-weight: var(--weight-bold);
+}
+
+.registry-downgrade {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: var(--line-1) solid var(--warn);
+}
