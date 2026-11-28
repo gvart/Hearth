@@ -98,9 +98,20 @@ func (n *APNode) updateSeeds() {
 	if (err != nil && content == "") || string(old) == content {
 		return
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+	if err := writeSeeds(path, content); err != nil {
 		n.log.Warn("save the gossip seeds", "err", err)
 	}
+}
+
+// writeSeeds replaces the seeds file at path with content: written aside,
+// then renamed over it, so a reader, or a hub back after a crash
+// mid-write, finds the old file or the new one and never an empty one.
+func writeSeeds(path, content string) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // runSeeds keeps the seeds file up to date until ctx ends: at each change

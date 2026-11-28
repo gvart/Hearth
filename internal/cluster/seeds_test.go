@@ -3,6 +3,7 @@
 package cluster
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +25,31 @@ func seedsOn(tn *apTestNode) map[string]string {
 func hasSeed(tn *apTestNode, id, addr string) bool {
 	got, ok := seedsOn(tn)[id]
 	return ok && got == addr
+}
+
+// TestWriteSeedsReplaces: the seeds file is replaced, not rewritten in
+// place: one open before still reads the old entries, never a truncated
+// file.
+func TestWriteSeedsReplaces(t *testing.T) {
+	path := filepath.Join(t.TempDir(), seedsFile)
+	if err := writeSeeds(path, "a 192.0.2.1:7444\nc 192.0.2.3:7444\n"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if err := writeSeeds(path, "a 192.0.2.1:7444\n"); err != nil {
+		t.Fatal(err)
+	}
+	old, err := io.ReadAll(f)
+	if err != nil || string(old) != "a 192.0.2.1:7444\nc 192.0.2.3:7444\n" {
+		t.Errorf("seeds open before the write = %q, %v; want the old entries", old, err)
+	}
+	if got := readSeeds(path); len(got) != 1 || got[0] != (seedEntry{id: "a", addr: "192.0.2.1:7444"}) {
+		t.Errorf("seeds = %v, want a's entry only", got)
+	}
 }
 
 // A member back at a new address replaces its old one in the seeds.
