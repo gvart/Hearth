@@ -56,12 +56,26 @@ func clusterDialer(node tailnetNode) cluster.DialFunc {
 	if node == nil {
 		return nil
 	}
-	var d net.Dialer
+	return tailnetDialer(node, (&net.Dialer{}).DialContext)
+}
+
+// tailnetDialer is clusterDialer with the OS's dialer os. A dial through
+// the node that fails (the node not up, or an address it does not know: a
+// peer reached through the host's own tailscaled, or another 100.64.0.0/10
+// network) is tried again with os.
+func tailnetDialer(node tailnetNode, os cluster.DialFunc) cluster.DialFunc {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		if host, _, err := net.SplitHostPort(addr); err == nil && isTailnetHost(host) {
-			return node.Dial(ctx, network, addr)
+			c, err := node.Dial(ctx, network, addr)
+			if err == nil {
+				return c, nil
+			}
+			if c, oerr := os(ctx, network, addr); oerr == nil {
+				return c, nil
+			}
+			return nil, err
 		}
-		return d.DialContext(ctx, network, addr)
+		return os(ctx, network, addr)
 	}
 }
 

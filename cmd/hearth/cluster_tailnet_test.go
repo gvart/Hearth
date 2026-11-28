@@ -44,6 +44,21 @@ func TestTailnetHost(t *testing.T) {
 	}
 }
 
+// A --join at a MagicDNS name adds no gossip seed, which the OS could not
+// resolve; one at a LAN name or a tailnet IP does.
+func TestTailnetJoinSeed(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://hub-a.lan:7443":                "hub-a.lan:7444",
+		"https://100.64.0.7:7443":               "100.64.0.7:7444",
+		"https://hearth-a.tail1234.ts.net:7443": "",
+	} {
+		got, err := joinSeed(url, ":7444")
+		if (want == "") != (err != nil) || got != want {
+			t.Errorf("joinSeed(%s) = %q, %v; want %q", url, got, err, want)
+		}
+	}
+}
+
 func TestTailnetClusterAddr(t *testing.T) {
 	addrs := func(s ...string) []netip.Addr {
 		var out []netip.Addr
@@ -105,6 +120,22 @@ func TestTailnetClusterDialer(t *testing.T) {
 	want := []string{"100.64.0.7:7444", "hub-b.tail1234.ts.net:7444"}
 	if !slices.Equal(node.dialed, want) {
 		t.Fatalf("the node dialed %v, want %v", node.dialed, want)
+	}
+
+	// A tailnet address the node cannot reach (a peer behind the host's own
+	// tailscaled, or another 100.64.0.0/10 network) is tried over the OS.
+	var osDialed []string
+	osDial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		osDialed = append(osDialed, addr)
+		return (&net.Dialer{}).DialContext(ctx, network, lan.Addr().String())
+	}
+	c, err := tailnetDialer(node, osDial)(t.Context(), "tcp", "100.64.0.8:7444")
+	if err != nil {
+		t.Fatalf("fallback to the OS: %v", err)
+	}
+	_ = c.Close()
+	if !slices.Equal(osDialed, []string{"100.64.0.8:7444"}) {
+		t.Fatalf("the OS dialed %v, want the tailnet address the node failed", osDialed)
 	}
 }
 

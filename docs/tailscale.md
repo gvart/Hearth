@@ -138,7 +138,8 @@ certificates are checked at every handshake.
 - **A first start waits for the tailnet.** A hub with `--cluster-tailscale` has no cluster address
   until its node has one, so its first start waits for the node to come up. It keeps the address in
   `<data-dir>/tailscale/cluster-address`, so later starts advertise it at once and take the
-  tailnet's connections once the node is up. The LAN keeps working meanwhile.
+  tailnet's connections once the node is up. Until then the other members cannot reach it at that
+  address, so it is out of the cluster; its UI on the LAN still serves.
 - **`--cluster-advertise` still wins.** With it, the hub advertises that address and listens on the
   tailnet too.
 - A host that runs Tailscale itself (`tailscaled`) reaches tailnet addresses without `--tailscale`,

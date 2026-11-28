@@ -135,6 +135,20 @@ func TestTsnetHub(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Errorf("run: %v", err)
 	}
+	// A demotion and a promotion stop and start the master layer on the
+	// member's node, which stays up: it serves again on the same node.
+	ctx2, cancel2 := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel2()
+	tn2 := newTailnet(cfg, log)
+	go func() { done <- tn2.run(ctx2, node, s) }()
+	waitTailnetFor(t, tn2, hub.TailnetRunning, 30*time.Second)
+	if body := get("https://" + net.JoinHostPort(ip, "7443") + "/"); body != "agent" {
+		t.Errorf("agent port body after the layer restarted %q", body)
+	}
+	cancel2()
+	if err := <-done; err != nil {
+		t.Errorf("second run: %v", err)
+	}
 	_ = node.Close()
 	// The node is logged in now: a restart needs no auth key.
 	if _, err := os.Stat(filepath.Join(dir, tailscaleStateFile)); err != nil {

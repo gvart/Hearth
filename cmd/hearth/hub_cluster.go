@@ -415,6 +415,13 @@ func joinSeed(joinURL, listen string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The gossip resolves seeds with the OS's resolver, which knows no
+	// MagicDNS name without the host's own Tailscale: such a seed would be
+	// retried for ever. The join's seeds, the members' addresses, find the
+	// cluster instead.
+	if h := u.Hostname(); net.ParseIP(h) == nil && isTailnetHost(h) {
+		return "", errors.New("a MagicDNS name is no gossip seed")
+	}
 	_, port, err := net.SplitHostPort(listen)
 	if err != nil || port == "" || port == "0" {
 		port = cluster.DefaultPort
