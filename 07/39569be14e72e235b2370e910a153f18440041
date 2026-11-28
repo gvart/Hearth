@@ -1,0 +1,32 @@
+internal/agent/tailnet_failover_test.go
+  s_18b57982fdff93::t_bbf1400ced1ee6 157-186
+  s_18b57982fdff93::t_845651eb199dcf 61-63,65-68
+internal/cluster/promote_test.go
+  s_18b57982fdff93::t_b566ee949a8a89 577-586
+  s_18b57982fdff93::t_f8dfd663163d36 522-525
+internal/cluster/tailnet_urls_test.go
+  s_18b57982fdff93::t_f343ef9d675a21 126
+  s_18b57982fdff93::t_8c66873b382ea5 6,9-12,15-61
+  s_18b57982fdff93::t_caabaa36799608 62
+internal/cluster/promote.go
+  s_18b57982fdff93::t_5ebc624678dcad 387-393
+  s_18b57982fdff93::t_d612445ba855ca 538-541
+internal/cluster/apnode.go
+  s_18b57982fdff93::t_5cd49a6d35af4f 491-492,497-499
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0739569be14e72e235b2370e910a153f18440041",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
