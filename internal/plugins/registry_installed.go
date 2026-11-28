@@ -213,9 +213,9 @@ func writeFileAtomic(path string, b []byte) error {
 }
 
 // Reconfigure runs installed plugin name's release with settings set,
-// normalized against its entry: its module, read back and checked against
-// the SHA-256 it was installed with, is installed again with them. When and
-// by whom it was installed stay.
+// normalized against its entry: its module, checked against the SHA-256 it
+// was installed with, stays, and its manifest is written again with them.
+// When and by whom it was installed stay.
 func (s InstalledStore) Reconfigure(name string, set Settings) error {
 	in, ok, err := s.Get(name)
 	if err != nil || !ok {
@@ -231,7 +231,28 @@ func (s InstalledStore) Reconfigure(name string, set Settings) error {
 	if sum := sha256.Sum256(module); hex.EncodeToString(sum[:]) != in.Entry.SHA256 {
 		return fmt.Errorf("plugin %s: its module is not the one installed: %w", name, ErrPinMismatch)
 	}
-	return s.Put(in.Entry, set, module, in.Source, in.InstalledBy, in.InstalledAt)
+	eff := set.Apply(in.Entry)
+	if err := eff.Validate(); err != nil {
+		return err
+	}
+	man, err := yaml.Marshal(eff.Manifest(""))
+	if err != nil {
+		return fmt.Errorf("plugin %s: %w", name, err)
+	}
+	// The manifest is replaced in place, not its release directory, so a
+	// sync never finds the plugin missing; then the record says so.
+	if err := writeFileAtomic(filepath.Join(s.releaseDir(in.Entry), manifestFile), man); err != nil {
+		return fmt.Errorf("plugin %s: %w", name, err)
+	}
+	in.Settings = set
+	rec, err := json.MarshalIndent(in, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(filepath.Join(s.Dir, name, releaseFile), rec); err != nil {
+		return fmt.Errorf("plugin %s: %w", name, err)
+	}
+	return nil
 }
 
 // Remove uninstalls plugin name.

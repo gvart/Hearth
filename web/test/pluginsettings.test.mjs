@@ -8,6 +8,7 @@ import {
   buildSettings,
   changeKind,
   checkHost,
+  normalHost,
   sameSettings,
 } from '../src/pluginregistry.ts';
 
@@ -37,6 +38,8 @@ test('checkHost takes host:port as the hub does, and refuses wildcards', () => {
     assert.ok('error' in checkHost(bad), bad);
   }
   assert.match(checkHost('*.lan:80').error, /wildcard/);
+  assert.equal(normalHost('Relay.LAN:80'), 'relay.lan:80');
+  assert.equal(normalHost('not a host'), 'not a host');
 });
 
 test('buildSettings sends only what the operator changed', () => {

@@ -23,6 +23,7 @@ import {
   changeKind,
   checkHost,
   matches,
+  normalHost,
   sameSettings,
 } from '../pluginregistry.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
@@ -157,7 +158,7 @@ function InstalledCard({ reg, onDialog }: { reg: PluginRegistry; onDialog: (d: D
         <p className="muted small">None yet. Install one from the index below.</p>
       ) : (
         <div className="table-wrap">
-          <table className="devices network device-plugins">
+          <table className="devices network device-plugins registry-installed">
             <thead>
               <tr>
                 <th>Plugin</th>
@@ -464,7 +465,7 @@ function ChangeDialog({
     }
     setHostError(undefined);
     setHostText('');
-    if (indexHosts.includes(r.host)) {
+    if (indexHosts.map(normalHost).includes(r.host)) {
       setDropped(dropped.filter((h) => h !== r.host));
     } else if (!added.includes(r.host)) {
       setAdded([...added, r.host]);
@@ -568,9 +569,10 @@ function ChangeDialog({
           <label key={h} className="check-row small">
             <input
               type="checkbox"
-              checked={!dropped.includes(h)}
+              checked={!dropped.includes(normalHost(h))}
               onChange={(e) => {
-                setDropped(e.target.checked ? dropped.filter((x) => x !== h) : [...dropped, h]);
+                const n = normalHost(h);
+                setDropped(e.target.checked ? dropped.filter((x) => x !== n) : [...dropped, n]);
               }}
             />
             <span className="mono">{h}</span> <span className="muted">from the index</span>

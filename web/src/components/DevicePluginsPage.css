@@ -55,6 +55,17 @@
   overflow-wrap: anywhere;
 }
 
+/* On phones the installed plugins keep their actions (Update, Settings, Remove); the date gives way. */
+@media (max-width: 640px) {
+  table.devices.registry-installed :is(th, td):nth-child(5) {
+    display: table-cell;
+  }
+
+  table.devices.registry-installed :is(th, td):nth-child(4) {
+    display: none;
+  }
+}
+
 /* The install, update and settings dialog: version, hosts, args, then what the hub reviewed. */
 .registry-fieldset {
   margin: 0;

@@ -113,6 +113,12 @@ export function checkHost(input: string): { host: string } | { error: string } {
   return { host: `${v6 !== undefined ? `[${v6}]` : name}:${String(port)}` };
 }
 
+/** A host as the hub matches it (lower case), so an index's Relay.lan:80 and a dropped relay.lan:80 are one. */
+export function normalHost(h: string): string {
+  const r = checkHost(h);
+  return 'host' in r ? r.host : h;
+}
+
 /** One arg per line, as the settings form takes them; blank lines are dropped. */
 export function argsFromText(text: string): string[] {
   return text.split('\n').filter((l) => l.trim() !== '');
