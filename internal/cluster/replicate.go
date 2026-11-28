@@ -315,6 +315,10 @@ type view struct {
 	syncing map[string]bool
 	// masters are the other members that say they are masters.
 	masters map[string]bool
+	// suspected are the members the gossip has alive or suspect, taken as
+	// down only because a request to them failed a moment ago
+	// (markSuspect): they are not in live.
+	suspected map[string]bool
 	// liveMasters, set by replicate, are the other masters live as a write
 	// began: a critical global row needs one's ack, even if they fail.
 	liveMasters []string
@@ -335,6 +339,7 @@ func (r *Replicator) view() view {
 	live := map[string]bool{r.cfg.NodeID: true}
 	syncing := map[string]bool{}
 	masters := map[string]bool{}
+	suspected := map[string]bool{}
 	var leftMasters []string
 	if local.storage {
 		ids = append(ids, r.cfg.NodeID)
@@ -362,7 +367,9 @@ func (r *Replicator) view() view {
 			// alone any more.
 			r.seeking.Store(false)
 			r.alone.Store(false)
-			if !r.suspected(m.ID) {
+			if r.suspected(m.ID) {
+				suspected[m.ID] = true
+			} else {
 				live[m.ID] = true
 			}
 		}
@@ -394,7 +401,7 @@ func (r *Replicator) view() view {
 	n = max(1, min(n, ring.Size()))
 	return view{
 		self: r.cfg.NodeID, ring: ring, live: live, n: n, everyone: everyone, masterSet: masterSet,
-		syncing: syncing, masters: masters, leftMasters: leftMasters,
+		syncing: syncing, masters: masters, leftMasters: leftMasters, suspected: suspected,
 	}
 }
 
@@ -1173,6 +1180,18 @@ const (
 // hold it now, of how many masters there are (those down or that left the
 // gossip included, not those that answered without a proof).
 func (r *Replicator) replicateRevocation(ctx context.Context, muts []store.Mutation, v view) *store.Reach {
+	// A master the gossip has alive, taken as down only because a request
+	// to it failed a moment ago, is tried for revokeWait as well: else a
+	// revocation right after a master stopped answering for a moment never
+	// waits for it. One the gossip has dead is hinted at once.
+	if len(v.suspected) > 0 {
+		v.live = maps.Clone(v.live)
+		for m := range v.suspected {
+			if v.masters[m] {
+				v.live[m] = true
+			}
+		}
+	}
 	batches, hinted, _, err := r.plan(ctx, muts, false, v)
 	if err != nil {
 		r.log.WarnContext(ctx, "replicate a revocation: kept here, the others get it by anti-entropy", "err", err)
