@@ -1,0 +1,59 @@
+// Settings → Plugins: install-time settings (hosts, args) and version picks. Run with `npm test` in web/.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { accessLines, argsFromText, buildSettings, changeKind, checkHost } from '../src/pluginregistry.ts';
+
+test('checkHost takes host:port as the hub does, and refuses wildcards', () => {
+  const ok = [
+    ['192.168.1.50:80', '192.168.1.50:80'],
+    [' Relay.LAN:8080 ', 'relay.lan:8080'],
+    ['relay:443', 'relay:443'],
+    ['[2001:db8::1]:443', '[2001:db8::1]:443'],
+  ];
+  for (const [input, host] of ok) {
+    assert.deepEqual(checkHost(input), { host }, input);
+  }
+  for (const bad of ['*:80', '*.lan:80', 'relay.*:80', 'relay', 'relay:0', 'relay:70000', 'http://relay:80', 're lay:80', '-relay:80', ':80', '']) {
+    assert.ok('error' in checkHost(bad), bad);
+  }
+  assert.match(checkHost('*.lan:80').error, /wildcard/);
+});
+
+test('buildSettings sends only what the operator changed', () => {
+  assert.deepEqual(buildSettings({ dropped: [], added: [], overrideArgs: false, argsText: 'ignored' }), {});
+  assert.deepEqual(
+    buildSettings({ dropped: ['192.0.2.1:80'], added: ['relay.lan:80'], overrideArgs: true, argsText: '--relay\n\n192.168.1.50\n' }),
+    { args: ['--relay', '192.168.1.50'], add_hosts: ['relay.lan:80'], drop_hosts: ['192.0.2.1:80'] },
+  );
+  // Overriding with nothing runs it with no args.
+  assert.deepEqual(buildSettings({ dropped: [], added: [], overrideArgs: true, argsText: '' }), { args: [] });
+  assert.deepEqual(argsFromText('a b\n  \nc'), ['a b', 'c']);
+});
+
+test('changeKind labels a downgrade as one', () => {
+  assert.equal(changeKind(undefined, '1.0.0'), 'install');
+  assert.equal(changeKind('1.0.0', '1.1.0'), 'update');
+  assert.equal(changeKind('1.1.0', '1.0.0'), 'downgrade');
+  assert.equal(changeKind('1.0.0', 'v1.0.0'), 'installed');
+});
+
+test('accessLines marks every host the operator added', () => {
+  const e = {
+    name: 'relay',
+    version: '1.0.0',
+    runtime: 'wasm',
+    sha256: 'a'.repeat(64),
+    digest: 'b'.repeat(64),
+    memory: 64,
+    capabilities: ['command'],
+    commands: [],
+    http_allow: ['192.0.2.1:80', 'relay.lan:80'],
+    args: [],
+  };
+  assert.deepEqual(accessLines(e, ['relay.lan:80']), [
+    'Make HTTP requests to 192.0.2.1:80',
+    'Make HTTP requests to relay.lan:80 (added by you: the index does not grant it)',
+    'Use up to 64 MiB of memory',
+  ]);
+});
