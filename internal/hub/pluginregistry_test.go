@@ -325,7 +325,7 @@ func TestPluginRegistryPolicyDenies(t *testing.T) {
 
 	// Installed by the CLI meanwhile; the web may not remove it.
 	b, _ := os.ReadFile(filepath.Join(reg.dir, v1.URL))
-	if err := st.Put(v1, b, reg.index, "admin/root", f.api.now()); err != nil {
+	if err := st.Put(v1, plugins.Settings{}, b, reg.index, "admin/root", f.api.now()); err != nil {
 		t.Fatal(err)
 	}
 	if resp := f.do(t, http.MethodDelete, "/api/v1/plugin-registry/lamp", "", cookie); resp.StatusCode != http.StatusForbidden {

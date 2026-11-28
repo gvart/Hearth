@@ -19,6 +19,13 @@ import (
 // The hub installs only what it shows: the caller names the version and the
 // SHA-256 it reviewed, and the hub refuses if the signed index now says
 // otherwise.
+//
+// An install or update may carry settings (#420): args, and hosts added to
+// or dropped from those the index grants. The caller reviews them first
+// (POST .../review answers the entry the plugin would run, and its digest)
+// and confirms that digest, so the hub installs only what was shown, every
+// host the operator added included. Changing an installed plugin's settings
+// is plugin.registry.settings, dangerous too.
 
 // registryFetchTimeout bounds reading the index and a module for a request.
 const registryFetchTimeout = time.Minute
@@ -41,6 +48,11 @@ type RegistryEntryJSON struct {
 	// HTTPAllow are the hosts the plugin may reach: its only access
 	// outside its sandbox.
 	HTTPAllow []string `json:"http_allow"`
+	// Args are what the plugin is started with.
+	Args []string `json:"args"`
+	// Versions are every version the index lists of the plugin, newest
+	// first: on an entry of Available only.
+	Versions []string `json:"versions,omitempty"`
 }
 
 func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
@@ -55,16 +67,28 @@ func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
 	return RegistryEntryJSON{
 		Name: e.Name, Version: e.Version, Description: e.Description, Author: e.Author, Homepage: e.Homepage,
 		License: e.License, Runtime: e.Runtime, SHA256: e.SHA256, Digest: e.Digest(), Memory: e.MemoryMiB(),
-		Capabilities: caps, Commands: commands, HTTPAllow: plugins.HTTPAllow(e.Host),
+		Capabilities: caps, Commands: commands, HTTPAllow: plugins.HTTPAllow(e.Host), Args: nonNilArgs(e.Args),
 	}
 }
 
-// InstalledPluginJSON is a plugin installed from a registry.
+func nonNilArgs(a []string) []string {
+	if a == nil {
+		return []string{}
+	}
+	return a
+}
+
+// InstalledPluginJSON is a plugin installed from a registry: its entry is
+// the one it runs, its settings applied.
 type InstalledPluginJSON struct {
 	RegistryEntryJSON
-	Source      string    `json:"source"`
-	InstalledAt time.Time `json:"installed_at"`
-	InstalledBy string    `json:"installed_by"`
+	// Settings are the operator's; IndexHTTPAllow the hosts its index entry
+	// grants.
+	Settings       plugins.Settings `json:"settings"`
+	IndexHTTPAllow []string         `json:"index_http_allow"`
+	Source         string           `json:"source"`
+	InstalledAt    time.Time        `json:"installed_at"`
+	InstalledBy    string           `json:"installed_by"`
 	// Update is the newer version the index offers, if any; never an older.
 	Update *RegistryEntryJSON `json:"update,omitempty"`
 	// Error is why the hub does not run it, if it does not.
@@ -85,7 +109,7 @@ type PluginRegistryJSON struct {
 	// IndexError is why the index could not be read or trusted.
 	IndexError string `json:"index_error,omitempty"`
 	// Decisions are what policy decides now for this session: install,
-	// update and remove.
+	// update, remove and settings.
 	Decisions map[string]string `json:"decisions"`
 }
 
@@ -98,7 +122,52 @@ type RegistryChangeRequest struct {
 	Digest  string `json:"digest"`
 	// AllowDowngrade allows an update to an older version.
 	AllowDowngrade bool `json:"allow_downgrade"`
+	// Settings are the operator's; the digest is then the one review
+	// answered for them.
+	Settings plugins.Settings `json:"settings"`
 }
+
+// RegistryReviewRequest asks what an install, an update or a settings
+// change would run, before the caller confirms it.
+type RegistryReviewRequest struct {
+	// Action is install, update or settings.
+	Action string `json:"action"`
+	Name   string `json:"name"`
+	// Version is the version to install or update to; the newest if empty.
+	// Not for settings.
+	Version        string           `json:"version"`
+	AllowDowngrade bool             `json:"allow_downgrade"`
+	Settings       plugins.Settings `json:"settings"`
+}
+
+// RegistryReviewJSON is what a change would run: the entry, its settings
+// applied, and the digest that confirms it.
+type RegistryReviewJSON struct {
+	Entry RegistryEntryJSON `json:"entry"`
+	// Settings are the request's, normalized.
+	Settings plugins.Settings `json:"settings"`
+	// IndexHTTPAllow are the hosts the index entry grants; AddedHosts and
+	// DroppedHosts the settings' change of them.
+	IndexHTTPAllow []string `json:"index_http_allow"`
+	AddedHosts     []string `json:"added_hosts"`
+	DroppedHosts   []string `json:"dropped_hosts"`
+	// PreviousVersion is the version installed, for an update or settings.
+	PreviousVersion string `json:"previous_version,omitempty"`
+	// Downgrade is an update to an older version.
+	Downgrade bool `json:"downgrade"`
+}
+
+// RegistrySettingsRequest changes an installed plugin's settings: the
+// SHA-256 installed and the digest review answered.
+type RegistrySettingsRequest struct {
+	Name     string           `json:"name"`
+	SHA256   string           `json:"sha256"`
+	Digest   string           `json:"digest"`
+	Settings plugins.Settings `json:"settings"`
+}
+
+// registryBody bounds a change's body: 32 hosts and 32 args of 1 KiB fit.
+const registryBody = 64 << 10
 
 func (a *api) pluginRegistryRoutes(mux *http.ServeMux) {
 	if a.registryPlugins == nil {
@@ -107,6 +176,8 @@ func (a *api) pluginRegistryRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/plugin-registry", a.auth(a.getPluginRegistry))
 	mux.Handle("POST /api/v1/plugin-registry/install", a.auth(a.installRegistryPlugin))
 	mux.Handle("POST /api/v1/plugin-registry/update", a.auth(a.updateRegistryPlugin))
+	mux.Handle("POST /api/v1/plugin-registry/review", a.auth(a.reviewRegistryPlugin))
+	mux.Handle("POST /api/v1/plugin-registry/settings", a.auth(a.setRegistryPluginSettings))
 	mux.Handle("DELETE /api/v1/plugin-registry/{name}", a.auth(a.removeRegistryPlugin))
 }
 
@@ -114,6 +185,7 @@ func (a *api) getPluginRegistry(w http.ResponseWriter, r *http.Request) {
 	out := PluginRegistryJSON{Keys: []string{}, Installed: []InstalledPluginJSON{}, Available: []RegistryEntryJSON{}, Decisions: map[string]string{}}
 	for k, action := range map[string]policy.Action{
 		"install": policy.PluginRegistryInstall, "update": policy.PluginRegistryUpdate, "remove": policy.PluginRegistryRemove,
+		"settings": policy.PluginRegistrySettings,
 	} {
 		out.Decisions[k], _ = a.policy.Check(policy.Request{ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: action})
 	}
@@ -138,13 +210,18 @@ func (a *api) getPluginRegistry(w http.ResponseWriter, r *http.Request) {
 	}
 	if idx != nil {
 		for _, e := range idx.Newest() {
-			out.Available = append(out.Available, registryEntryJSON(e))
+			j := registryEntryJSON(e)
+			for _, v := range idx.Versions(e.Name) {
+				j.Versions = append(j.Versions, v.Version)
+			}
+			out.Available = append(out.Available, j)
 		}
 	}
 	errs := a.registryPlugins.Errors()
 	for _, in := range installed {
 		j := InstalledPluginJSON{
-			RegistryEntryJSON: registryEntryJSON(in.Entry), Source: in.Source,
+			RegistryEntryJSON: registryEntryJSON(in.Effective()), Settings: in.Settings,
+			IndexHTTPAllow: plugins.HTTPAllow(in.Entry.Host), Source: in.Source,
 			InstalledAt: in.InstalledAt, InstalledBy: in.InstalledBy, Error: errs[in.Entry.Name],
 		}
 		if idx != nil {
@@ -174,7 +251,7 @@ func (a *api) updateRegistryPlugin(w http.ResponseWriter, r *http.Request) {
 func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, action policy.Action) {
 	ctx := r.Context()
 	var req RegistryChangeRequest
-	if !decodeJSON(w, r, 4<<10, &req, `{"name": "...", "version": "...", "sha256": "...", "digest": "..."}`) {
+	if !decodeJSON(w, r, registryBody, &req, `{"name": "...", "version": "...", "sha256": "...", "digest": "...", "settings": {...}}`) {
 		return
 	}
 	actor := func(p policy.Request) policy.Request {
@@ -201,18 +278,8 @@ func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, actio
 	}
 	fctx, cancel := context.WithTimeout(ctx, registryFetchTimeout)
 	defer cancel()
-	idx, err := a.pluginRegistry.Fetch(fctx)
-	if err != nil {
-		writeRegistryError(w, err)
-		return
-	}
 	st := a.registryPlugins.Store
-	var c plugins.Change
-	if action == policy.PluginRegistryInstall {
-		c, err = plugins.PlanInstall(idx, a.pluginRegistry.Source, st, req.Name, req.Version)
-	} else {
-		c, err = plugins.PlanUpdate(idx, a.pluginRegistry.Source, st, req.Name, req.Version, req.AllowDowngrade)
-	}
+	c, err := a.planRegistryChange(fctx, action, req.Name, req.Version, req.AllowDowngrade, req.Settings)
 	if err == nil {
 		err = c.Confirmed(req.Version, req.SHA256, req.Digest)
 	}
@@ -227,7 +294,7 @@ func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, actio
 	}
 	by := policy.ActorWeb + "/" + remoteHost(r)
 	if err := a.policy.Do(ctx, actor(c.Request()), func(context.Context) error {
-		return st.Put(c.Entry, module, c.Source, by, a.now())
+		return st.Put(c.Entry, c.Settings, module, c.Source, by, a.now())
 	}); err != nil {
 		a.writeActionError(w, r, "install the plugin", err)
 		return
@@ -238,7 +305,111 @@ func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, actio
 	if action == policy.PluginRegistryInstall {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, registryEntryJSON(c.Entry))
+	writeJSON(w, status, registryEntryJSON(c.Effective()))
+}
+
+// planRegistryChange plans an install, an update (both from the signed
+// index, read again) or a settings change, with settings.
+func (a *api) planRegistryChange(ctx context.Context, action policy.Action, name, version string, allowDowngrade bool,
+	settings plugins.Settings,
+) (plugins.Change, error) {
+	st := a.registryPlugins.Store
+	if action == policy.PluginRegistrySettings {
+		return plugins.PlanSettings(st, name, settings)
+	}
+	if a.pluginRegistry == nil {
+		return plugins.Change{}, plugins.ErrRegistryOff
+	}
+	idx, err := a.pluginRegistry.Fetch(ctx)
+	if err != nil {
+		return plugins.Change{}, err
+	}
+	var c plugins.Change
+	if action == policy.PluginRegistryInstall {
+		c, err = plugins.PlanInstall(idx, a.pluginRegistry.Source, st, name, version)
+	} else {
+		c, err = plugins.PlanUpdate(idx, a.pluginRegistry.Source, st, name, version, allowDowngrade)
+	}
+	if err != nil {
+		return plugins.Change{}, err
+	}
+	return c.WithSettings(settings)
+}
+
+// reviewRegistryPlugin answers what an install, an update or a settings
+// change would run, and the digest that confirms it. It changes nothing.
+func (a *api) reviewRegistryPlugin(w http.ResponseWriter, r *http.Request) {
+	var req RegistryReviewRequest
+	if !decodeJSON(w, r, registryBody, &req, `{"action": "install|update|settings", "name": "...", "version": "...", "settings": {...}}`) {
+		return
+	}
+	action, ok := map[string]policy.Action{
+		"install": policy.PluginRegistryInstall, "update": policy.PluginRegistryUpdate, "settings": policy.PluginRegistrySettings,
+	}[req.Action]
+	if !ok || req.Name == "" || (req.Version != "" && !plugins.ValidVersion(req.Version)) {
+		writeError(w, http.StatusBadRequest, "bad_request", "action (install, update or settings), name and a valid version, if any, are required")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), registryFetchTimeout)
+	defer cancel()
+	c, err := a.planRegistryChange(ctx, action, req.Name, req.Version, req.AllowDowngrade, req.Settings)
+	if err != nil {
+		writeRegistryError(w, err)
+		return
+	}
+	eff := c.Effective()
+	out := RegistryReviewJSON{
+		Entry: registryEntryJSON(eff), Settings: c.Settings, IndexHTTPAllow: plugins.HTTPAllow(c.Entry.Host),
+		AddedHosts: nonNilArgs(c.Settings.AddHosts), DroppedHosts: nonNilArgs(c.Settings.DropHosts), Downgrade: c.Downgrade(),
+	}
+	out.Entry.Digest = c.Digest()
+	if c.Previous != nil {
+		out.PreviousVersion = c.Previous.Entry.Version
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// setRegistryPluginSettings changes an installed plugin's settings:
+// refused, and audited, unless the session entered the password again;
+// then checked against what the caller reviewed, decided by policy and
+// written, and the plugin restarted with them.
+func (a *api) setRegistryPluginSettings(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var req RegistrySettingsRequest
+	if !decodeJSON(w, r, registryBody, &req, `{"name": "...", "sha256": "...", "digest": "...", "settings": {...}}`) {
+		return
+	}
+	actor := func(p policy.Request) policy.Request {
+		p.ActorKind, p.ActorID, p.Precheck = policy.ActorWeb, remoteHost(r), a.recentAuth(r)
+		return p
+	}
+	if a.reauthUntil(r).IsZero() {
+		err := a.policy.Do(ctx, actor(policy.Request{Action: policy.PluginRegistrySettings, Target: req.Name}), func(context.Context) error { return nil })
+		a.writeActionError(w, r, "change the plugin's settings", err)
+		return
+	}
+	if req.Name == "" || !plugins.ValidSHA256(req.SHA256) || !plugins.ValidSHA256(req.Digest) {
+		writeError(w, http.StatusBadRequest, "bad_request", "name, and the sha256 and digest reviewed are required")
+		return
+	}
+	st := a.registryPlugins.Store
+	c, err := plugins.PlanSettings(st, req.Name, req.Settings)
+	if err == nil {
+		err = c.Confirmed("", req.SHA256, req.Digest)
+	}
+	if err != nil {
+		writeRegistryError(w, err)
+		return
+	}
+	if err := a.policy.Do(ctx, actor(c.Request()), func(context.Context) error {
+		return st.Reconfigure(c.Entry.Name, c.Settings)
+	}); err != nil {
+		a.writeActionError(w, r, "change the plugin's settings", err)
+		return
+	}
+	a.log.InfoContext(ctx, "registry plugin settings changed", "plugin", c.Entry.Name, "added_hosts", c.Settings.AddHosts)
+	a.registryPlugins.Sync(context.WithoutCancel(ctx))
+	writeJSON(w, http.StatusOK, registryEntryJSON(c.Effective()))
 }
 
 func (a *api) removeRegistryPlugin(w http.ResponseWriter, r *http.Request) {
@@ -280,6 +451,9 @@ var registryCodes = []struct {
 	{plugins.ErrNotInstalled, http.StatusNotFound, "not_installed"},
 	{plugins.ErrDowngrade, http.StatusConflict, "downgrade"},
 	{plugins.ErrUpToDate, http.StatusConflict, "up_to_date"},
+	{plugins.ErrRegistryOff, http.StatusConflict, "registry_off"},
+	{plugins.ErrSettings, http.StatusBadRequest, "invalid_settings"},
+	{plugins.ErrSettingsUnchanged, http.StatusConflict, "settings_unchanged"},
 }
 
 // writeRegistryError answers a registry error.
