@@ -169,15 +169,16 @@ by mistake there, or with `hearth token revoke <id>`.
 
 ### Windows
 
-A Windows PC (64-bit, amd64) runs the agent as a Windows service. The "Add device" dialog shows the
-Linux and macOS command; on Windows, take the token from it (the `hearth2.…` after `HEARTH_TOKEN=`)
-and run the PowerShell installer in an elevated PowerShell (**Run as administrator**), Windows
-PowerShell 5.1 or PowerShell 7:
+A Windows PC (64-bit, amd64) runs the agent as a Windows service. In the "Add device" dialog, pick
+the **Windows** tab and copy its command into an elevated PowerShell (**Run as administrator**),
+Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
-$env:HEARTH_TOKEN = 'hearth2.…'
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/gvart/Hearth/v0.0.1-rc.12/deploy/install.ps1))) -Version v0.0.1-rc.12
+$env:HEARTH_TOKEN='hearth2.…'; & ([scriptblock]::Create((irm https://raw.githubusercontent.com/gvart/Hearth/v0.0.1-rc.12/deploy/install.ps1))) -Version v0.0.1-rc.12
 ```
+
+A hub built from source serves its own copy of the installer at `http://<hub>:7080/install.ps1`, as
+it serves `install.sh`, and its command fetches it from there.
 
 It does what `install.sh` does: downloads `hearth_<version>_windows_amd64.zip` from GitHub releases,
 checks its SHA-256 against the release's `checksums.txt` (and the Sigstore signature of that file
