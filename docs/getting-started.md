@@ -367,5 +367,5 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
   laptop? Before you stop it, its Cluster page (or `hearth cluster status`) says whether it is
   [safe to stop](cluster.md#is-it-safe-to-stop-this-hub).
 - [Tailscale](tailscale.md): `hearth hub --tailscale` to open the UI from your phone anywhere on your
-  tailnet, and to add devices over it, with no port forwarded.
+  tailnet, to add devices over it, and to cluster hubs at other sites over it, with no port forwarded.
 - [Security model](security.md): what protects your devices.

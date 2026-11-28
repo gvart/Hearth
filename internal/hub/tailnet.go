@@ -39,6 +39,10 @@ type TailnetStatus struct {
 	Error string `json:"error,omitempty"`
 	// HTTPSNote says why URL is not on 443, if it is not.
 	HTTPSNote string `json:"https_note,omitempty"`
+	// ClusterAddress is the cluster port's address on the tailnet, which
+	// the hub advertises to the other hubs (--cluster-tailscale); empty
+	// when the cluster is on the LAN.
+	ClusterAddress string `json:"cluster_address,omitempty"`
 }
 
 // Hosts are the names the hub answers at on the tailnet: its MagicDNS name

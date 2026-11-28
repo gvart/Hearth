@@ -61,6 +61,10 @@ type JoinParams struct {
 	// the join token allows too, and receives the CA key only when granted
 	// master.
 	AllowedRoles RoleSet
+	// DialContext, if set, opens the connection to URL, for example over a
+	// tailnet; the token's CA pin checks the master's certificate over it
+	// as over TCP. nil dials TCP.
+	DialContext DialFunc
 }
 
 // Join admits this hub into a cluster: it pins the cluster's CA by the
@@ -102,7 +106,7 @@ func Join(ctx context.Context, p JoinParams) error {
 	if err != nil || u.Host == "" {
 		return fmt.Errorf("invalid hub URL %q", p.URL)
 	}
-	transport := &http.Transport{TLSClientConfig: pki.PinnedTLSConfig(tok.CAFingerprint, u.Hostname())}
+	transport := &http.Transport{TLSClientConfig: pki.PinnedTLSConfig(tok.CAFingerprint, u.Hostname()), DialContext: p.DialContext}
 	defer transport.CloseIdleConnections()
 	client := clusterv1connect.NewClusterServiceClient(&http.Client{Transport: transport}, u.String())
 	resp, err := client.Join(ctx, connect.NewRequest(req))

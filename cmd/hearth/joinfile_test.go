@@ -22,7 +22,7 @@ import (
 func TestJoinFileNothingToJoin(t *testing.T) {
 	dir := t.TempDir()
 	opts := hubOptions{dataDir: dir, cluster: clusterOptions{joinFile: filepath.Join(dir, "join"), listen: "127.0.0.1:0"}}
-	_, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", slog.New(slog.DiscardHandler))
+	_, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", nil, slog.New(slog.DiscardHandler))
 	if !errors.Is(err, errNothingToJoin) {
 		t.Fatalf("err = %v, want errNothingToJoin", err)
 	}
@@ -54,7 +54,7 @@ func TestJoinFilePartialAndBroken(t *testing.T) {
 			t.Fatal(err)
 		}
 		opts := hubOptions{dataDir: dir, cluster: clusterOptions{joinFile: path, listen: "127.0.0.1:0"}}
-		_, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", slog.New(slog.DiscardHandler))
+		_, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", nil, slog.New(slog.DiscardHandler))
 		if err == nil || !strings.Contains(err.Error(), "half way") {
 			t.Fatalf("err = %v, want the half-way join named", err)
 		}
@@ -64,7 +64,7 @@ func TestJoinFilePartialAndBroken(t *testing.T) {
 			}
 		}
 		// Next start: nothing to join, no CA created.
-		if _, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", slog.New(slog.DiscardHandler)); !errors.Is(err, errNothingToJoin) {
+		if _, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", nil, slog.New(slog.DiscardHandler)); !errors.Is(err, errNothingToJoin) {
 			t.Fatalf("restart: %v, want errNothingToJoin", err)
 		}
 	})
@@ -75,7 +75,7 @@ func TestJoinFilePartialAndBroken(t *testing.T) {
 			t.Fatal(err)
 		}
 		opts := hubOptions{dataDir: dir, cluster: clusterOptions{joinFile: path, listen: "127.0.0.1:0"}}
-		if _, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", slog.New(slog.DiscardHandler)); err == nil {
+		if _, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", nil, slog.New(slog.DiscardHandler)); err == nil {
 			t.Fatal("joined with a broken join file")
 		}
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -97,7 +97,7 @@ func TestJoinFilePartialAndBroken(t *testing.T) {
 			t.Fatal(err)
 		}
 		opts := hubOptions{dataDir: dir, cluster: clusterOptions{joinFile: path, listen: "127.0.0.1:0"}}
-		if _, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", slog.New(slog.DiscardHandler)); err == nil ||
+		if _, _, _, err := startClusterNode(t.Context(), opts, cluster.HubRoles, "", nil, slog.New(slog.DiscardHandler)); err == nil ||
 			!strings.Contains(err.Error(), "trying again") {
 			t.Fatalf("err = %v, want a failure that may pass", err)
 		}
@@ -163,7 +163,7 @@ func TestJoinFileFindsTheCluster(t *testing.T) {
 	}
 	optsC := testHubOptions(t, dirC)
 	optsC.cluster.nodeID, optsC.cluster.joinFile = "hub-c", pathC
-	_, _, _, err = startClusterNode(t.Context(), optsC, cluster.HubRoles, "", slog.New(slog.DiscardHandler))
+	_, _, _, err = startClusterNode(t.Context(), optsC, cluster.HubRoles, "", nil, slog.New(slog.DiscardHandler))
 	if err == nil || !strings.Contains(err.Error(), "already used") {
 		t.Fatalf("join with a spent token = %v", err)
 	}

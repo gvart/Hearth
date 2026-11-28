@@ -54,6 +54,9 @@ type apTestNode struct {
 	keepMasters int
 	// log, if set, receives its log instead of testLogger.
 	log *slog.Logger
+	// tailnet, if set, carries its cluster port instead of loopback
+	// (tailnet_test.go).
+	tailnet *fakeTailnet
 }
 
 type apSpec struct {
@@ -66,6 +69,13 @@ type apSpec struct {
 // join through, with N replicas.
 func newAPTestCluster(t *testing.T, n int, specs ...apSpec) map[string]*apTestNode {
 	t.Helper()
+	return newAPTestClusterOn(t, nil, n, specs...)
+}
+
+// newAPTestClusterOn is newAPTestCluster with the members' cluster ports on
+// tailnet, if not nil.
+func newAPTestClusterOn(t *testing.T, tailnet *fakeTailnet, n int, specs ...apSpec) map[string]*apTestNode {
+	t.Helper()
 	ca, err := pki.LoadOrCreateCA(t.TempDir(), time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +83,9 @@ func newAPTestCluster(t *testing.T, n int, specs ...apSpec) map[string]*apTestNo
 	out := map[string]*apTestNode{}
 	var seed string
 	for _, s := range specs {
-		tn := startAPTestNode(t, ca, s, n, seed)
+		tn := prepareAPTestNode(t, ca, s)
+		tn.tailnet = tailnet
+		tn.start(t, n, seed)
 		if seed == "" {
 			seed = tn.addr
 		}
@@ -176,8 +188,11 @@ func (tn *apTestNode) start(t *testing.T, n int, seed string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
+	var ln net.Listener
+	var dial DialFunc
+	if tn.tailnet != nil {
+		ln, dial = tn.tailnet.listen(t), tn.tailnet.Dial
+	} else if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 		t.Fatal(err)
 	}
 	var seeds []string
@@ -195,7 +210,7 @@ func (tn *apTestNode) start(t *testing.T, n int, seed string) {
 	}
 	node, err := NewAPNode(t.Context(), APConfig{
 		DataDir: tn.dir, NodeID: tn.id, CA: ca, Allowed: tn.allowed,
-		Listen: ln.Addr().String(), Listener: ln, Advertise: ln.Addr().String(), Seeds: seeds,
+		Listen: ln.Addr().String(), Listener: ln, Advertise: ln.Addr().String(), Dial: dial, Seeds: seeds,
 		Replicas: n, Log: cmp.Or(tn.log, testLogger(t)), RolesEvery: 50 * time.Millisecond, ConfigSource: tn.config,
 		CAReconcileEvery: cmp.Or(tn.caEvery, 100*time.Millisecond),
 		MemberDeadAfter:  tn.deadAfter, KeepMasters: tn.keepMasters, deadEvery: 50 * time.Millisecond,

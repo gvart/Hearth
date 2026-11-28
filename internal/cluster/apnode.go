@@ -58,6 +58,9 @@ type APConfig struct {
 	Listen    string
 	Listener  net.Listener
 	Advertise string
+	// Dial, if set, opens the connections to other members (see
+	// MembershipConfig).
+	Dial DialFunc
 	// Seeds are gossip addresses of other members to join.
 	Seeds []string
 	// Replicas is N (--replicas); zero means min(2, storage members).
@@ -300,6 +303,7 @@ func (n *APNode) Bind(ctx context.Context, st *store.Store) error {
 	mc := MembershipConfig{
 		NodeID: n.cfg.NodeID, Roles: n.local.Roles, Allowed: n.cfg.Allowed,
 		Listen: n.cfg.Listen, Listener: n.cfg.Listener, Advertise: n.cfg.Advertise,
+		Dial:  n.cfg.Dial,
 		Seeds: n.seeds,
 		// The store's schema is fixed once it is open: gossip the one read
 		// above rather than asking the database at every refresh, where a

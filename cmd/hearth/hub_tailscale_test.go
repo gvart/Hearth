@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -58,6 +59,8 @@ func TestTailscaleResolve(t *testing.T) {
 		wantKey string
 		wantErr string
 		wantNil bool
+		// wantCluster is --cluster-tailscale in the config.
+		wantCluster bool
 	}{
 		{name: "off", opts: tailscaleOptions{authKey: testKey}, built: true, wantNil: true},
 		{name: "key file without --tailscale", opts: tailscaleOptions{authKeyFile: keyFile}, built: true, wantErr: "needs --tailscale"},
@@ -70,6 +73,8 @@ func TestTailscaleResolve(t *testing.T) {
 		{name: "missing key file", opts: on(tailscaleOptions{authKeyFile: filepath.Join(t.TempDir(), "nope")}), built: true, wantErr: "--tailscale-authkey-file"},
 		{name: "bad hostname", opts: on(tailscaleOptions{hostname: "Hearth Hub", authKey: testKey}), built: true, wantErr: "--tailscale-hostname"},
 		{name: "hostname with dash", opts: on(tailscaleOptions{hostname: "hearth-2", authKey: testKey}), built: true, wantKey: testKey},
+		{name: "cluster without --tailscale", opts: tailscaleOptions{cluster: true}, built: true, wantErr: "--cluster-tailscale needs --tailscale"},
+		{name: "cluster", opts: on(tailscaleOptions{cluster: true, authKey: testKey}), built: true, wantKey: testKey, wantCluster: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -98,6 +103,9 @@ func TestTailscaleResolve(t *testing.T) {
 			}
 			if cfg.authKey != tt.wantKey {
 				t.Errorf("auth key %q, want %q", cfg.authKey, tt.wantKey)
+			}
+			if cfg.cluster != tt.wantCluster {
+				t.Errorf("cluster %v, want %v", cfg.cluster, tt.wantCluster)
 			}
 			info, err := os.Stat(cfg.dir)
 			if err != nil {
@@ -131,10 +139,21 @@ func TestTailscaleFlags(t *testing.T) {
 			want: tailscaleOptions{hostname: "nas", authKeyFile: "/flag.key"},
 		},
 		{name: "bad env bool", env: map[string]string{"HEARTH_TAILSCALE": "maybe"}, wantErrs: "HEARTH_TAILSCALE"},
+		{
+			name: "cluster env", env: map[string]string{"HEARTH_CLUSTER_TAILSCALE": "1"},
+			want: tailscaleOptions{hostname: "hearth", cluster: true},
+		},
+		{
+			name: "cluster flag wins", env: map[string]string{"HEARTH_CLUSTER_TAILSCALE": "1"}, args: []string{"--cluster-tailscale=false"},
+			want: tailscaleOptions{hostname: "hearth"},
+		},
+		{name: "bad cluster env bool", env: map[string]string{"HEARTH_CLUSTER_TAILSCALE": "maybe"}, wantErrs: "HEARTH_CLUSTER_TAILSCALE"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, k := range []string{"HEARTH_TAILSCALE", "HEARTH_TAILSCALE_HOSTNAME", "HEARTH_TS_AUTHKEY", "HEARTH_TS_AUTHKEY_FILE"} {
+			for _, k := range []string{
+				"HEARTH_TAILSCALE", "HEARTH_TAILSCALE_HOSTNAME", "HEARTH_TS_AUTHKEY", "HEARTH_TS_AUTHKEY_FILE", "HEARTH_CLUSTER_TAILSCALE",
+			} {
 				t.Setenv(k, tt.env[k])
 			}
 			cmd := &cobra.Command{}
@@ -183,6 +202,8 @@ type fakeNode struct {
 
 	mu  sync.Mutex
 	lns map[string]net.Listener
+	// dialed are the addresses Dial was asked for.
+	dialed []string
 }
 
 func (n *fakeNode) Up(context.Context) (string, []netip.Addr, error) {
@@ -216,6 +237,25 @@ func (n *fakeNode) ListenTLS(addr string) (net.Listener, error) {
 }
 
 func (n *fakeNode) Close() error { return nil }
+
+// Dial reaches the fake node's own listeners at its tailnet address.
+func (n *fakeNode) Dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	n.mu.Lock()
+	n.dialed = append(n.dialed, addr)
+	n.mu.Unlock()
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if host != "100.64.0.7" {
+		return nil, fmt.Errorf("fake tailnet: no node at %s", addr)
+	}
+	to := n.addr(":" + port)
+	if to == "" {
+		return nil, fmt.Errorf("fake tailnet: nothing listens at %s", addr)
+	}
+	return (&net.Dialer{}).DialContext(ctx, network, to)
+}
 
 func (n *fakeNode) addr(port string) string {
 	n.mu.Lock()

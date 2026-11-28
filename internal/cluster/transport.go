@@ -23,12 +23,20 @@ type tlsStream struct {
 	net.Listener
 	advertise advertiseAddr
 	client    *tls.Config
+	// dial opens the connection the TLS handshake runs over; nil dials TCP.
+	dial DialFunc
 
 	// conns are the open connections, both accepted and dialed, so the
 	// ones of a revoked peer can be closed (see closeRevoked).
 	mu    sync.Mutex
 	conns map[*trackedConn]struct{}
 }
+
+// DialFunc opens a connection to a member's cluster address, for example
+// over a tailnet (docs/tailscale.md). It is only the transport: the mutual
+// TLS with the hub CA, and the CA key proof above it, run over what it
+// returns as over TCP.
+type DialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 
 // advertiseAddr is the address other hubs dial, kept as given (a host name
 // stays a host name).
@@ -70,18 +78,23 @@ func (s *tlsStream) trackConn(c net.Conn, dialed string) (*trackedConn, error) {
 // Dial opens a mutually authenticated connection to a peer, giving up
 // after timeout or once ctx ends.
 func (s *tlsStream) Dial(ctx context.Context, addr string, timeout time.Duration) (net.Conn, error) {
-	d := &tls.Dialer{NetDialer: &net.Dialer{Timeout: timeout}, Config: s.client}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	c, err := d.DialContext(ctx, "tcp", addr)
+	dial := s.dial
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	raw, err := dial(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
 	}
-	tc, err := s.trackConn(c, addr)
-	if err != nil {
+	c := tls.Client(raw, s.client)
+	if err := c.HandshakeContext(ctx); err != nil {
+		_ = raw.Close()
 		return nil, err
 	}
-	tc.recordPeer() // DialContext completed the handshake
+	tc := s.track(c, addr)
+	tc.recordPeer() // the handshake is done
 	return tc, nil
 }
 

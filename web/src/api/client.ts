@@ -196,6 +196,8 @@ export interface TailscaleInfo {
   error?: string;
   /** Why the UI is not on 443 with a tailnet certificate. */
   https_note?: string;
+  /** The cluster port's address on the tailnet, advertised to the other hubs (--cluster-tailscale). */
+  cluster_address?: string;
 }
 
 export interface TlsInfo {

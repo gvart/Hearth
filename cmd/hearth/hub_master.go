@@ -33,6 +33,12 @@ type apMember struct {
 	// cluster it was told to join and copied its rows.
 	caughtUp *atomic.Bool
 	ctx      context.Context
+	// tsNode is the member's tailnet node (--tailscale), shared by the
+	// cluster port and the master layer; tsErr is why it did not start.
+	tsNode tailnetNode
+	tsErr  error
+	// tsCluster is the cluster address on the tailnet (--cluster-tailscale).
+	tsCluster string
 }
 
 // runClusterHub runs a cluster member: its store, gossip, replication
@@ -40,13 +46,32 @@ type apMember struct {
 // enrollments, the masters' loops: runHub) while it is a master. A
 // promotion to master starts the layer, a demotion stops it, and the
 // member's agents move to the other masters.
-func runClusterHub(ctx context.Context, opts hubOptions, allowed cluster.RoleSet, log *slog.Logger) error {
+//
+// With --tailscale the member runs one tailnet node for as long as it runs:
+// the master layer serves the UI and agents on it, and the cluster dials
+// tailnet addresses through it (and, with --cluster-tailscale, listens on
+// it).
+func runClusterHub(ctx context.Context, opts hubOptions, allowed cluster.RoleSet, tsCfg *tailnetConfig,
+	log *slog.Logger,
+) error {
 	hosts := hubHosts(ctx, opts.hosts, opts.lanName, log)
 	var agentURL string
 	if _, port, err := net.SplitHostPort(opts.listen); err == nil && port != "0" {
 		agentURL = "https://" + net.JoinHostPort(hosts[0], port)
 	}
-	st, ca, node, err := startClusterNode(ctx, opts, allowed, agentURL, log)
+	var ts *clusterTailnet
+	var tsNode tailnetNode
+	var tsErr error
+	if tsCfg != nil {
+		if tsNode, tsErr = newTailnetNode(*tsCfg, log.With("component", "tailscale")); tsErr == nil {
+			defer func() { _ = tsNode.Close() }()
+			ts = &clusterTailnet{node: tsNode, dir: tsCfg.dir, cluster: tsCfg.cluster}
+		} else if tsCfg.cluster {
+			// Its cluster address is on the tailnet: no member without it.
+			return tsErr
+		}
+	}
+	st, ca, node, err := startClusterNode(ctx, opts, allowed, agentURL, ts, log)
 	if errors.Is(err, errNothingToJoin) {
 		// The installer's hub service on a device that is no hub: done.
 		log.InfoContext(ctx, err.Error(), "join_file", opts.cluster.joinFile)
@@ -68,8 +93,17 @@ func runClusterHub(ctx context.Context, opts hubOptions, allowed cluster.RoleSet
 	setupPol := policy.NewWithConfig(st.Audit(), st.Approvals(), policy.Config{})
 	g, gctx := errgroup.WithContext(ctx)
 	// Set before any goroutine starts: the member's closure reads opts.
-	opts.apm = &apMember{st: st, ca: ca, node: node, ring: ring, ready: ready, caughtUp: caughtUp, ctx: gctx}
+	opts.apm = &apMember{
+		st: st, ca: ca, node: node, ring: ring, ready: ready, caughtUp: caughtUp, ctx: gctx,
+		tsNode: tsNode, tsErr: tsErr,
+	}
+	if ts != nil {
+		opts.apm.tsCluster = ts.advertised
+	}
 	g.Go(func() error { return node.Run(gctx) })
+	if ts != nil && ts.fan != nil {
+		g.Go(func() error { return ts.serve(gctx, log) })
+	}
 	g.Go(func() error { return cluster.ServeAPControl(gctx, opts.dataDir, node, log) })
 	g.Go(func() error {
 		return runClusterMember(gctx, node, func(ctx context.Context) error {

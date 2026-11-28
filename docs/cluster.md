@@ -52,6 +52,12 @@ IPv4 address, and last its hostname. A LAN IP rather than the hostname, because 
 such as `raspberrypi` often does not resolve on the other hubs. Every member listens on the same cluster port: a hub finds the
 one it joins at that hub's host on its own cluster port.
 
+**Hubs at other sites** can cluster over a Tailscale tailnet instead of a forwarded port: with
+`--tailscale --cluster-tailscale` a hub advertises its cluster port at its tailnet address and listens
+there too ([Tailscale](tailscale.md#clusters-across-sites)). The tailnet is only a transport: the same
+mutual TLS with hub node certificates, the same CA key proof between masters and the same join tokens
+apply, and a hub is never trusted for being on the tailnet.
+
 Membership is gossiped (hashicorp/memberlist, SWIM) over the cluster port, with the same hub node
 certificates and revocation checks as every hub-to-hub call: an enrolled device's certificate, a
 certificate of another CA or a revoked hub certificate is refused. A member's name is bound to its
@@ -963,9 +969,11 @@ the time it was made and lands only once. If a spooled entry cannot be read back
 
 ## Limits
 
-- **Tailscale is per master and not for the cluster port.** Each master with `--tailscale` runs a
-  tailnet node of its own (give each its own `--tailscale-hostname`), and members still replicate
-  on port 7444 over the LAN ([Tailscale](tailscale.md#clusters), [#407](https://github.com/gvart/hearth/issues/407)).
+- **One cluster address per member.** A member advertises either its LAN address or, with
+  `--cluster-tailscale`, its tailnet address, not both: in a cluster that spans sites, every member
+  should use `--cluster-tailscale` ([Tailscale](tailscale.md#clusters-across-sites)). Agents keep the
+  master address they enrolled with and fail over to the other masters at their LAN addresses, not
+  over the tailnet yet ([#436](https://github.com/gvart/hearth/issues/436)).
 
 - **Auto hubs are Linux only.** A Mac never offers itself as a hub at enrollment: make it one from its
   page ([Make this device a hub](#a-devices-page-make-it-a-hub-or-agent-only)).
