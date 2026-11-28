@@ -434,6 +434,25 @@ func TestAuditFailedAppendLeavesNoGap(t *testing.T) {
 	}
 }
 
+// A keyed entry sent again after it landed (an agent's run reported again
+// after a lost acknowledgement) lands once and leaves no gap.
+func TestAuditKeyedResendLeavesNoGap(t *testing.T) {
+	ctx := t.Context()
+	s := openTestWith(t, WithOrigin("hub-a"))
+	s.SetAuditSealer(newTestSealer("k1"))
+	e := AuditEntry{ActorKind: "automation", ActorID: "w", Action: "x", Decision: "allow", Key: "local-run/1"}
+	for range 3 {
+		if _, err := s.Audit().Append(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendN(ctx, t, s, 0, 1)
+	rep := verify(ctx, t, s)
+	if c := chainOf(t, rep, "hub-a"); !rep.OK() || c.Last != 2 || c.Verified != 2 {
+		t.Fatalf("report = %+v", rep)
+	}
+}
+
 // Concurrent appends make one chain without a fork.
 func TestAuditConcurrentAppends(t *testing.T) {
 	ctx := t.Context()

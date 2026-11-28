@@ -67,6 +67,9 @@ type Result struct {
 	DeviceID string
 	// HubRoles are the hub roles of the token consumed by ConsumeToken.
 	HubRoles string
+	// AuditExisted is true when AppendAuditOnce found its key already
+	// written and appended nothing.
+	AuditExisted bool `json:",omitempty"`
 }
 
 // UpsertDevice inserts a device or replaces every field but first_seen.
@@ -626,7 +629,7 @@ func (c AppendAuditOnce) apply(ctx context.Context, w *writer) (Result, error) {
 	var id int64
 	err := w.tx.QueryRowContext(ctx, `SELECT id FROM audit_log WHERE audit_key = ?`, c.Key).Scan(&id)
 	if err == nil {
-		return Result{ID: id}, nil
+		return Result{ID: id, AuditExisted: true}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Result{}, err

@@ -279,6 +279,13 @@ func (r Audit) appendSealed(ctx context.Context, c AppendAudit, key string, seal
 	if err != nil {
 		return 0, fmt.Errorf("append audit %s: %w", c.Action, err)
 	}
+	if res.AuditExisted {
+		// A keyed entry sent again lands once and this seal was not used,
+		// unless the entry is this very one, applied by a try that failed:
+		// read the head from the log again.
+		ch.loaded = false
+		return res.ID, nil
+	}
 	ch.seq, ch.mac = raw.Seq, raw.MAC
 	return res.ID, nil
 }
