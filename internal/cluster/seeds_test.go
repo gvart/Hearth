@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/gvart/hearth/internal/store"
 )
 
 // seedsOn reads tn's seeds file: each entry's address by node id ("" for
@@ -93,7 +95,10 @@ func TestSeedsPruneRemovedMember(t *testing.T) {
 		st := gone.memberOn(a).State
 		return st == MemberDead || st == MemberLeft
 	})
-	if _, err := a.node.RemoveMember(ctx, "c"); err != nil {
+	if err := settled(t, "a to remove c", func() error {
+		_, err := a.node.RemoveMember(ctx, "c")
+		return err
+	}, store.ErrUnavailable); err != nil {
 		t.Fatal(err)
 	}
 	for _, tn := range []*apTestNode{a, b} {

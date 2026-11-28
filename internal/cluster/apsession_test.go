@@ -173,7 +173,10 @@ func TestMasterRowsFollowTheRole(t *testing.T) {
 		}
 	}
 
-	if _, err := c["a"].node.Demote(ctx, "b", RoleMaster); err != nil {
+	if err := settled(t, "a to take b as alive", func() error {
+		_, err := c["a"].node.Demote(ctx, "b", RoleMaster)
+		return err
+	}, ErrMemberDown); err != nil {
 		t.Fatal(err)
 	}
 	if n := lacking(t, c["b"], secrets); n != len(secrets) {

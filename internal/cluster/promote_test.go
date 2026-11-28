@@ -91,11 +91,28 @@ func newAPTestCluster(t *testing.T, n int, specs ...apSpec) map[string]*apTestNo
 		})
 	}
 	for _, tn := range out {
-		if err := recordNodeCert(t.Context(), tn, slices.Collect(maps.Values(out))...); err != nil {
+		if err := settled(t, "the node certificate of "+tn.id+" recorded", func() error {
+			return recordNodeCert(t.Context(), tn, slices.Collect(maps.Values(out))...)
+		}, store.ErrUnavailable); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return out
+}
+
+// settled calls f until it fails with none of transient, for up to 10 s,
+// and returns its last error. The test gossip probes every 100 ms: under
+// load it may take a live member as dead for a moment (ErrMemberDown), or
+// a critical write find a replica unreachable (store.ErrUnavailable), right
+// after every member saw every other alive.
+func settled(t *testing.T, what string, f func() error, transient ...error) error {
+	t.Helper()
+	var err error
+	waitUntil(t, 10*time.Second, what, func() bool {
+		err = f()
+		return !slices.ContainsFunc(transient, func(e error) bool { return errors.Is(err, e) })
+	})
+	return err
 }
 
 // recordNodeCert records tn's node certificate: tn records its own as a
@@ -323,7 +340,10 @@ func TestDemoteLastStorageRefused(t *testing.T) {
 		apSpec{"a", storageMaster, storageMaster},
 		apSpec{"b", masterOnly, storageMaster},
 	)
-	if _, err := c["b"].node.Demote(ctx, "a", RoleStorage); !errors.Is(err, ErrLastStorage) {
+	if err := settled(t, "b to take a as alive", func() error {
+		_, err := c["b"].node.Demote(ctx, "a", RoleStorage)
+		return err
+	}, ErrMemberDown); !errors.Is(err, ErrLastStorage) {
 		t.Fatalf("demote the last storage member: %v, want ErrLastStorage", err)
 	}
 	if _, err := c["b"].node.RemoveMember(ctx, "a"); !errors.Is(err, ErrLastStorage) {
@@ -436,7 +456,11 @@ func TestDemoteStorageDrains(t *testing.T) {
 		}
 		return true
 	})
-	got, err := c["a"].node.Demote(ctx, "c", RoleStorage)
+	var got RoleChange
+	err := settled(t, "a to take c as alive", func() (err error) {
+		got, err = c["a"].node.Demote(ctx, "c", RoleStorage)
+		return err
+	}, ErrMemberDown)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,7 +506,10 @@ func TestDemoteMaster(t *testing.T) {
 	}
 	changed, stop := b.node.RoleChanges()
 	defer stop()
-	if _, err := c["a"].node.Demote(ctx, "b", RoleMaster); err != nil {
+	if err := settled(t, "a to take b as alive", func() error {
+		_, err := c["a"].node.Demote(ctx, "b", RoleMaster)
+		return err
+	}, ErrMemberDown); err != nil {
 		t.Fatal(err)
 	}
 	select {
