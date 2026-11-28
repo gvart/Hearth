@@ -117,6 +117,11 @@ type APNode struct {
 	link     *MasterLink
 	masterH  atomic.Pointer[http.Handler]
 	isolated Isolation
+	// tailnetURL is this hub's agent URL on the tailnet, "" when it is not
+	// on one (SetTailnetURL); announceMu orders the writes of this hub's
+	// URLs (Announce).
+	tailnetURL atomic.Pointer[string]
+	announceMu sync.Mutex
 
 	// rolesMu guards local, this member's roles and the change under way
 	// (promote.go).
@@ -412,25 +417,61 @@ func (n *APNode) LeaderAgentURL() string {
 }
 
 // AgentURLs are the agent-facing URLs of the live masters, this one first
-// if it is one, as each recorded its own (Announce) (hub.Leadership).
+// if it is one, as each recorded its own (Announce) (hub.Leadership). The
+// masters' tailnet URLs (--tailscale) follow every LAN one, in the same
+// order: an agent tries them in turn, so it goes over the tailnet only when
+// no master answers on the LAN.
 func (n *APNode) AgentURLs() []string {
 	if n.st == nil || n.masters == nil {
 		return nil
 	}
-	urls, err := n.st.Hubs().AgentURLs(context.Background())
+	ctx := context.Background()
+	lan, err := n.st.Hubs().AgentURLs(ctx)
 	if err != nil {
 		n.log.Warn("read hub URLs", "err", err)
 	}
-	var out []string
-	if n.cfg.AgentURL != "" && n.IsMaster() {
-		out = append(out, n.cfg.AgentURL)
+	tailnet, err := n.st.Hubs().TailnetURLs(ctx)
+	if err != nil {
+		n.log.Warn("read hub tailnet URLs", "err", err)
 	}
-	for _, id := range n.masters.Masters() {
-		if u := urls[id]; id != n.cfg.NodeID && u != "" {
+	masters := n.masters.Masters()
+	var out []string
+	add := func(u string) {
+		if u != "" && !slices.Contains(out, u) {
 			out = append(out, u)
 		}
 	}
+	for _, urls := range []struct {
+		own string
+		all map[string]string
+	}{{n.cfg.AgentURL, lan}, {n.TailnetURL(), tailnet}} {
+		if n.IsMaster() {
+			add(urls.own)
+		}
+		for _, id := range masters {
+			if id != n.cfg.NodeID {
+				add(urls.all[id])
+			}
+		}
+	}
 	return out
+}
+
+// TailnetURL is this hub's agent URL on the tailnet, "" when it is not on
+// one.
+func (n *APNode) TailnetURL() string {
+	if u := n.tailnetURL.Load(); u != nil {
+		return *u
+	}
+	return ""
+}
+
+// SetTailnetURL records u as this hub's agent URL on the tailnet ("" when
+// it left it) and announces it to the cluster like Announce, until it is
+// recorded or ctx ends.
+func (n *APNode) SetTailnetURL(ctx context.Context, u string) {
+	n.tailnetURL.Store(&u)
+	n.Announce(ctx)
 }
 
 // AgentURLOf is the agent-facing URL master id recorded, or "".
@@ -445,20 +486,35 @@ func (n *APNode) AgentURLOf(ctx context.Context, id string) string {
 	return urls[id]
 }
 
-// Announce records this hub's agent URL in the cluster, retrying until it
-// is recorded or ctx ends.
+// Announce records this hub's agent URL and its tailnet one in the cluster,
+// retrying until they are recorded or ctx ends. A tailnet URL recorded by
+// an earlier start that has none now is cleared. A hub that is no master
+// (any more) records nothing: its demotion cleared its URLs.
 func (n *APNode) Announce(ctx context.Context) {
-	if n.cfg.AgentURL == "" {
-		return
-	}
+	n.announceMu.Lock()
+	defer n.announceMu.Unlock()
 	for {
+		if !n.IsMaster() {
+			return
+		}
+		tailnetURL := n.TailnetURL()
 		urls, err := n.st.Hubs().AgentURLs(ctx)
-		if err == nil && urls[n.cfg.NodeID] == n.cfg.AgentURL {
+		var tailnet map[string]string
+		if err == nil {
+			tailnet, err = n.st.Hubs().TailnetURLs(ctx)
+		}
+		// A hub that does not know its URL keeps the one recorded.
+		agentURL := n.cfg.AgentURL
+		if agentURL == "" {
+			agentURL = urls[n.cfg.NodeID]
+		}
+		if err == nil && urls[n.cfg.NodeID] == agentURL && tailnet[n.cfg.NodeID] == tailnetURL {
 			return
 		}
 		if err == nil {
-			if err = n.st.Hubs().SetAgentURL(ctx, n.cfg.NodeID, n.cfg.AgentURL); err == nil {
-				n.log.InfoContext(ctx, "recorded this hub's agent URL in the cluster", "agent_url", n.cfg.AgentURL)
+			if err = n.st.Hubs().SetURLs(ctx, n.cfg.NodeID, agentURL, tailnetURL); err == nil {
+				n.log.InfoContext(ctx, "recorded this hub's agent URL in the cluster",
+					"agent_url", agentURL, "tailnet_url", tailnetURL)
 				return
 			}
 		}

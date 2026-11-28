@@ -230,6 +230,10 @@ type tailnetServe struct {
 	baseCtx  func(net.Listener) context.Context
 	onStop   func()
 	errorLog *log.Logger
+	// announce, if set, records the hub's agent URL on the tailnet in the
+	// cluster ("" once the hub left the tailnet), so agents fail over to
+	// it after every LAN URL; it returns once recorded or when ctx ends.
+	announce func(ctx context.Context, agentURL string)
 }
 
 // run brings node up and serves s on the tailnet until ctx is done. A
@@ -319,8 +323,17 @@ func (t *tailnet) run(ctx context.Context, node tailnetNode, s tailnetServe) err
 		st.URL, st.AgentURL, st.HTTPSNote = url, agentURL, note
 	})
 	t.log.InfoContext(ctx, "tailscale: hub on the tailnet", "url", url, "agent_url", agentURL, "ips", ipStrs)
+	if s.announce != nil {
+		g.Go(func() error {
+			s.announce(gctx, agentURL)
+			return nil
+		})
+	}
 	// A listener the node closes ends the tailnet, never the hub.
 	if err := g.Wait(); err != nil {
+		if s.announce != nil {
+			s.announce(ctx, "")
+		}
 		return t.fail(ctx, err)
 	}
 	return nil

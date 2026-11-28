@@ -436,7 +436,10 @@ let every runbook run finish, or stop it.
   masters change (a couple of seconds after they settle, and again within 30 seconds if a new master's
   URL is recorded late). It keeps the list in `hubs` in its data dir, and moves to another master, with
   the usual backoff, when its master goes away: an agent streaming to the first hub since before the
-  others were masters still finds them when that hub stops. The master holding a device's stream records it (a
+  others were masters still finds them when that hub stops. The masters on a tailnet (`--tailscale`)
+  are listed a second time at their tailnet addresses, after every LAN address, so an agent with
+  Tailscale reaches one over the tailnet when none answers on the LAN, with the same mutual TLS
+  ([Tailscale](tailscale.md#agent-failover-over-the-tailnet)). The master holding a device's stream records it (a
   `device → master` route); an exec, probe, Docker call, scan, built-in metric read, log stream or
   terminal for that device on another master is forwarded to it over the members' mutual TLS. For an
   exec, probe, Docker call or scan, the decision and the audit entry stay on the master that got the
@@ -971,9 +974,7 @@ the time it was made and lands only once. If a spooled entry cannot be read back
 
 - **One cluster address per member.** A member advertises either its LAN address or, with
   `--cluster-tailscale`, its tailnet address, not both: in a cluster that spans sites, every member
-  should use `--cluster-tailscale` ([Tailscale](tailscale.md#clusters-across-sites)). Agents keep the
-  master address they enrolled with and fail over to the other masters at their LAN addresses, not
-  over the tailnet yet ([#436](https://github.com/gvart/hearth/issues/436)).
+  should use `--cluster-tailscale` ([Tailscale](tailscale.md#clusters-across-sites)).
 
 - **Auto hubs are Linux only.** A Mac never offers itself as a hub at enrollment: make it one from its
   page ([Make this device a hub](#a-devices-page-make-it-a-hub-or-agent-only)).

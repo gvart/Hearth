@@ -3,6 +3,8 @@
 package agent
 
 import (
+	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +18,13 @@ import (
 // platform's reader, so tests on any OS see what is sent.
 func WithNetEdgesReader(cfg Config, read func() (*agentv1.NetEdges, error)) Config {
 	cfg.readNetEdges = read
+	return cfg
+}
+
+// WithDialer makes Run open its hub connections with dial instead of the
+// OS's dialer, as a tailnet the OS routes would.
+func WithDialer(cfg Config, dial func(ctx context.Context, network, addr string) (net.Conn, error)) Config {
+	cfg.dial = dial
 	return cfg
 }
 

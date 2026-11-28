@@ -807,6 +807,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 				agentPort: portOr(agentPort, defaultPort), httpPort: portOr(cfg.HTTPPort, defaultHTTPPort),
 				agent: agentH, ca: ca, hosts: hosts, epoch: node.Epoch(),
 				web: webMux, ui: uiMux, baseCtx: baseCtx, onStop: stop, errorLog: errLog,
+				announce: node.SetTailnetURL,
 			})
 		})
 	}

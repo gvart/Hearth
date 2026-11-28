@@ -1566,6 +1566,8 @@ type Welcome struct {
 	// hubs are the agent-facing URLs (https://host:port) of every hub in the
 	// cluster, the leader included. Agents keep them to fail over between hubs.
 	// A single hub lists only itself, or nothing when it does not know its URL.
+	// Masters on a tailnet are listed again at their tailnet URLs, after every
+	// LAN one, so an agent tries the tailnet only when no LAN URL answers.
 	Hubs []string `protobuf:"bytes,3,rep,name=hubs,proto3" json:"hubs,omitempty"`
 	// certificate, set during a hub CA rotation, is a client certificate of the
 	// new CA for the key the agent connected with (PEM). The agent saves

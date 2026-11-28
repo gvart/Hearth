@@ -21,12 +21,44 @@ type Hubs struct{ s *Store }
 // Hubs returns the cluster hub repository.
 func (s *Store) Hubs() Hubs { return Hubs{s: s} }
 
-// SetAgentURL records the agent-facing URL of hub nodeID.
+// SetAgentURL records the agent-facing URL of hub nodeID, and clears its
+// tailnet one.
 func (r Hubs) SetAgentURL(ctx context.Context, nodeID, agentURL string) error {
-	if _, err := r.s.apply(ctx, SetHubURL{NodeID: nodeID, AgentURL: agentURL}); err != nil {
+	return r.SetURLs(ctx, nodeID, agentURL, "")
+}
+
+// SetURLs records the agent-facing URL of hub nodeID and its agent URL on
+// the tailnet ("" when it is not on one).
+func (r Hubs) SetURLs(ctx context.Context, nodeID, agentURL, tailnetURL string) error {
+	if _, err := r.s.apply(ctx, SetHubURL{NodeID: nodeID, AgentURL: agentURL, TailnetURL: tailnetURL}); err != nil {
 		return fmt.Errorf("set agent URL of hub %s: %w", nodeID, err)
 	}
 	return nil
+}
+
+// TailnetURLs returns the recorded tailnet agent URL of every hub that has
+// one, by node ID: none below tailnetURLSchema.
+func (r Hubs) TailnetURLs(ctx context.Context) (map[string]string, error) {
+	if ok, err := atSchema(ctx, r.s.db, tailnetURLSchema); err != nil || !ok {
+		return map[string]string{}, err
+	}
+	rows, err := r.s.db.QueryContext(ctx, `SELECT node_id, tailnet_url FROM cluster_hubs WHERE tailnet_url != ''`)
+	if err != nil {
+		return nil, fmt.Errorf("list hub tailnet URLs: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, u string
+		if err := rows.Scan(&id, &u); err != nil {
+			return nil, fmt.Errorf("list hub tailnet URLs: %w", err)
+		}
+		out[id] = u
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list hub tailnet URLs: %w", err)
+	}
+	return out, nil
 }
 
 // AgentURLs returns the recorded agent-facing URL of every hub by node ID.
