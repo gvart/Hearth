@@ -237,7 +237,7 @@ The API is `GET /api/v1/devices/{id}/history?entity=temperature&limit=100`. The 
 `<data-dir>/metrics.db` next to the agents' [built-in metrics](prometheus.md#built-in-metrics), and
 like them it is local to each hub and not replicated: it is written by the hub whose broker the
 device is connected to, and each hub's page and API show what that hub recorded. Removing a device
-deletes its history.
+deletes the history the removing hub kept; another hub's copy ages out within 24 hours.
 
 **Removing a device** (the Remove device button, or `hearth device remove`) is the policy action
 `device.remove`, dangerous: it asks for the admin password again, and it is audited. The hub takes
