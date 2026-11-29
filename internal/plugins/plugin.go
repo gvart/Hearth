@@ -659,18 +659,27 @@ func (p *plugin) stderrLoop(r io.Reader) {
 	// cut is scrubbed whole before the line is cut.
 	keep := maxStderrLine + scrub.MaxLen()
 	var cur []byte
+	cut := false
 	for {
 		chunk, err := br.ReadSlice('\n')
-		if len(cur) < keep {
-			cur = append(cur, chunk[:min(len(chunk), keep-len(cur))]...)
+		if n := min(len(chunk), keep-len(cur)); n < len(chunk) {
+			cut = true
+			cur = append(cur, chunk[:max(n, 0)]...)
+		} else {
+			cur = append(cur, chunk...)
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
 		s := strings.TrimRight(scrub.Scrub(string(cur)), "\r\n")
 		if len(s) > maxStderrLine {
-			s = s[:maxStderrLine]
+			s, cut = s[:maxStderrLine], true
 		}
+		if cut {
+			// Cut, it may end in the start of a secret.
+			s = scrub.TrimPartial(s)
+		}
+		cut = false
 		if s != "" {
 			p.mu.Lock()
 			p.stderr = append(p.stderr, s)

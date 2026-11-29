@@ -371,6 +371,26 @@ func (s *Scrubber) scrubValue(x any) any {
 	return x
 }
 
+// TrimPartial is line, cut short, without what it ends in that starts a
+// secret: a cut across a secret keeps none of it.
+func (s *Scrubber) TrimPartial(line string) string {
+	if s == nil {
+		return line
+	}
+	for trimmed := true; trimmed; {
+		trimmed = false
+		for _, v := range s.values {
+			for k := min(len(v)-1, len(line)); k > 0; k-- {
+				if strings.HasSuffix(line, v[:k]) {
+					line, trimmed = line[:len(line)-k], true
+					break
+				}
+			}
+		}
+	}
+	return line
+}
+
 // MaxLen is the length of the longest secret s scrubs.
 func (s *Scrubber) MaxLen() int {
 	if s == nil || len(s.values) == 0 {

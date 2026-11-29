@@ -3,9 +3,11 @@
 package plugins
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gvart/hearth/internal/store"
@@ -74,6 +76,48 @@ func TestScrubber(t *testing.T) {
 	var none *Scrubber
 	if none.Scrub("a") != "a" {
 		t.Fatal("nil scrubber")
+	}
+}
+
+// The stderr tail keeps no part of a secret, wherever the 512-byte cut
+// falls across it: not after a secret scrubbed whole (a*412+S+S), not
+// when the line is longer than the hub reads of it.
+func TestStderrTailKeepsNoPartialSecret(t *testing.T) {
+	secret := strings.Repeat("0123456789abcdefghijklmnopqrst", 7)[:200]
+	var in strings.Builder
+	for off := 250; off <= 560; off++ {
+		in.WriteString(strings.Repeat("a", off) + secret + secret + "\n")
+		if off+150 > maxStderrLine {
+			// Cut across the start of a secret.
+			in.WriteString(strings.Repeat("a", off) + secret[:150] + "\n")
+		}
+	}
+	p := &plugin{scrub: NewScrubber(secret)}
+	var all []string
+	sc := bufio.NewScanner(strings.NewReader(in.String()))
+	for sc.Scan() {
+		p.stderr = nil
+		p.stderrLoop(strings.NewReader(sc.Text() + "\n"))
+		all = append(all, p.stderr...)
+	}
+	if len(all) == 0 {
+		t.Fatal("no stderr kept")
+	}
+	for _, s := range all {
+		if len(s) > maxStderrLine {
+			t.Fatalf("a line of %d bytes kept", len(s))
+		}
+		for i := 0; i+8 <= len(secret); i++ {
+			if strings.Contains(s, secret[i:i+8]) {
+				t.Fatalf("%q keeps %q of the secret", s, secret[i:i+8])
+			}
+		}
+	}
+	// A line cut short that ends in no secret keeps its end.
+	p.stderr = nil
+	p.stderrLoop(strings.NewReader(strings.Repeat("b", 600) + "\n"))
+	if len(p.stderr) != 1 || p.stderr[0] != strings.Repeat("b", maxStderrLine) {
+		t.Fatalf("stderr %q", p.stderr)
 	}
 }
 
