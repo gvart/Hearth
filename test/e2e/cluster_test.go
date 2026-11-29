@@ -120,6 +120,10 @@ func TestCluster(t *testing.T) {
 	// hub-a: it still runs on the others.
 	s.hubPluginOnEveryMaster(ctx, t, apis)
 
+	// 2d. A protocol 2 hub plugin's instance runs on one master; a command
+	// for it from another is forwarded there; killed, it moves.
+	s.hubPluginPlaced(ctx, t, apis)
+
 	// 3. Critical writes on every hub, then kill hub-c. Every acknowledged
 	// audit entry is still on the survivors, the device is still listed,
 	// and critical writes go on.

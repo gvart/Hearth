@@ -84,7 +84,11 @@ func runHelper(mode string) int {
 	if mode == "badhello" {
 		name = "someone-else"
 	}
-	send(map[string]any{"type": "hello", "protocol": 1, "name": name, "version": "test"})
+	proto := 1
+	if mode == "v2" {
+		proto = 2 // configure and other protocol 2 messages are ignored
+	}
+	send(map[string]any{"type": "hello", "protocol": proto, "name": name, "version": "test"})
 	switch mode {
 	case "crash":
 		fmt.Fprintln(os.Stderr, "about to crash")
@@ -107,7 +111,7 @@ func runHelper(mode string) int {
 	commands := 0
 	for in.Scan() {
 		var m struct {
-			Type, ID, Command, Device string
+			Type, ID, Command, Device, Instance string
 		}
 		if json.Unmarshal(in.Bytes(), &m) != nil {
 			return 2
@@ -141,7 +145,7 @@ func runHelper(mode string) int {
 				send(map[string]any{"type": "result", "id": m.ID, "ok": false, "error": "boom"})
 				continue
 			}
-			send(map[string]any{"type": "result", "id": m.ID, "ok": true, "output": m.Command + " " + m.Device})
+			send(map[string]any{"type": "result", "id": m.ID, "ok": true, "output": strings.Join(strings.Fields(m.Command+" "+m.Device+" "+m.Instance), " ")})
 		}
 	}
 	return 0

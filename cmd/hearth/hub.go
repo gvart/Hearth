@@ -425,6 +425,9 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Secrets: func(ctx context.Context, plugin, instance string) (map[string]string, error) {
 			return plugins.OpenSecrets(ctx, st, sealers.plugin, plugin, instance)
 		},
+		// Each instance of a protocol 2 hub plugin runs on the master that
+		// owns it on the ring; a command for it is forwarded there.
+		Placement: node.Masters(), Forwarder: hub.PluginForwarder{Masters: node},
 	})
 	if err != nil {
 		return fmt.Errorf("plugins: %w", err)
@@ -435,6 +438,10 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	pluginBlobs := hub.NewPluginBlobs(opts.dataDir)
 	registryPlugins := newRegistrySync(opts.dataDir, st, pluginMgr, log)
 	registryPlugins.Master, registryPlugins.Self, registryPlugins.Fetcher = node.IsMaster, node.ID(), pluginBlobs
+	// A master that dies hands its plugin instances over at once.
+	mastersChanged, stopMastersChanged := node.Masters().Subscribe()
+	defer stopMastersChanged()
+	registryPlugins.MastersChanged = mastersChanged
 	pluginSources := &plugins.Sources{Builtin: plugins.BuiltinRegistries(), Store: st, BrowseCache: plugins.BrowseCacheFor}
 	pluginRefresher := &plugins.Refresher{
 		Sources: pluginSources, Installs: registryPlugins.Installs, Policy: pol, Revoked: registryPlugins.Revoked,
@@ -577,7 +584,10 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Metrics: hub.AutomationMetrics(st, prom, ms, agents),
 		Probers: agents,
 		Policy:  pol,
-		Log:     log,
+		// A plugin's entities may be reported on another master: read
+		// as the cluster runs them.
+		PluginStates: hub.ClusterPlugins{Manager: pluginMgr, Forwarder: hub.PluginForwarder{Masters: node}},
+		Log:          log,
 	}))
 	maps.Copy(kinds.Actions, automation.Actions(automation.ActionDeps{
 		Agents: agents, Notifier: notifier, Kube: kube, Plugins: pluginMgr, Probers: agents,
@@ -617,13 +627,15 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	// proxy the log streams and terminals of their devices.
 	mm := http.NewServeMux()
 	mm.Handle("/agents/", hub.AgentsHandler(agents, ms, log))
+	// And the commands of the hub plugin instances that run here.
+	mm.Handle("/plugins/", hub.PluginsMasterHandler(pluginMgr, log))
 	mm.Handle("/api/", hub.ProxiedHandler(uiMux))
 	node.SetMasterHandler(mm)
 	defer node.SetMasterHandler(nil)
 	uiMux.Handle("GET /api/v1/guest/{token}/events", hub.EndOnStop(stopping, webH))
 	var mcpPlugins mcpserver.Plugins
 	if pluginMgr != nil {
-		mcpPlugins = pluginMgr
+		mcpPlugins = hub.ClusterPlugins{Manager: pluginMgr, Forwarder: hub.PluginForwarder{Masters: node}, Devices: st.Devices()}
 	}
 	uiMux.Handle(mcpserver.Path, hub.EndOnStop(stopping, mcpserver.Handler(mcpserver.Config{
 		Devices: st.Devices(), Tokens: st.MCPTokens(), Policy: pol, Agents: agents, Kube: kube, Plugins: mcpPlugins,
@@ -856,7 +868,7 @@ func newRunbooks(opts hubOptions, st *store.Store, sealer *seal.Sealer, pol *pol
 	}))
 	return automation.NewRunbooks(automation.RunbooksConfig{
 		Dir: runbooksDirOf(opts), Source: docs, Kinds: kinds, Policy: pol, Runs: st.RunbookRuns(), Sealer: sealer, Probers: agents,
-		KubeNodes: kube, TalosNodes: talosNodes(talosClient), Log: log.With("component", "runbooks"),
+		KubeNodes: kube, TalosNodes: talosNodes(talosClient), Plugins: pluginMgr, Log: log.With("component", "runbooks"),
 		DryRun: opts.automationsDryRun, Owns: owns,
 	}), nil
 }

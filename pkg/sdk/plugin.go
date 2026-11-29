@@ -30,6 +30,10 @@ type Device struct {
 	Name     string   `json:"name"`
 	Kind     string   `json:"kind,omitempty"`
 	Entities []Entity `json:"entities"`
+	// Links are keys the hub links the device to a Hearth device by:
+	// "mac", "ip", "hostname", "serial" or "k8s_node", up to 128 bytes
+	// each.
+	Links map[string]string `json:"links,omitempty"`
 }
 
 // Entity is one thing of a device: a sensor, a switch.

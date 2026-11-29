@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 
+	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
@@ -44,7 +45,8 @@ func (a *api) listPlugins(w http.ResponseWriter, r *http.Request) {
 	}
 	list := []plugins.Status{}
 	if a.plugins != nil {
-		list = a.plugins.Plugins()
+		// A plugin placed on several masters shows what each reports.
+		list = ClusterPlugins{Manager: a.plugins, Forwarder: PluginForwarder{Masters: a.masters}, Devices: a.store.Devices()}.PluginsContext(r.Context())
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Plugins   []plugins.Status        `json:"plugins"`
@@ -74,6 +76,8 @@ func (a *api) pluginCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 	case errors.Is(err, policy.ErrDenied):
 		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+	case errors.Is(err, automation.ErrOutcomeUnknown):
+		writeError(w, http.StatusBadGateway, "outcome_unknown", err.Error())
 	case errors.Is(err, plugins.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "the plugin is not running")
 	case errors.Is(err, store.ErrUnavailable):

@@ -17,12 +17,16 @@ RUN CGO_ENABLED=0 go build -trimpath -tags e2etestkey -ldflags "-s -w $E2E_TEST_
 # e2e_test.go (#347): only the version linked in differs.
 RUN CGO_ENABLED=0 go build -trimpath -tags e2etestkey -ldflags "-s -w $E2E_TEST_ONLY_LDFLAGS -X main.version=v0.0.2-e2e" -o /out/hearth-next ./cmd/hearth
 RUN CGO_ENABLED=0 go build -trimpath -tags e2etestkey -ldflags "-s -w $E2E_TEST_ONLY_LDFLAGS" -o /out/sign ./internal/release/cmd/sign
-# A hub plugin for cluster_test.go: the example WASM lamp, and an index of
-# it (format 2, tier custom, unsigned: the test signs it on hub-a only, so
-# the other masters fetch the module from hub-a over the masters' link).
+# Hub plugins for cluster_test.go: the example WASM lamp (protocol 1, on
+# every master), the stream example (protocol 2, each instance on one
+# master), and an index of them (format 2, tier custom, unsigned: the test
+# signs it on hub-a only, so the other masters fetch the modules from hub-a
+# over the masters' link).
 RUN mkdir -p /out/e2e-plugins && GOOS=wasip1 GOARCH=wasm go build -trimpath -o /out/e2e-plugins/lamp.wasm ./examples/plugins/go-wasm-lamp && \
+    GOOS=wasip1 GOARCH=wasm go build -trimpath -o /out/e2e-plugins/stream.wasm ./examples/plugins/go-wasm-stream && \
     sum=$(sha256sum /out/e2e-plugins/lamp.wasm | cut -d' ' -f1) && \
-    printf '{"format":2,"serial":1,"issued_at":"2026-01-01T00:00:00Z","expires":"2099-01-01T00:00:00Z","tier":"custom","plugins":[{"name":"go-wasm-lamp","version":"0.1.0","runtime":"wasm","url":"lamp.wasm","sha256":"%s","memory":32,"capabilities":["discover","state","command"],"commands":[{"name":"turn_on","class":"safe"},{"name":"turn_off","class":"safe"}]}]}\n' "$sum" >/out/e2e-plugins/index.json
+    ssum=$(sha256sum /out/e2e-plugins/stream.wasm | cut -d' ' -f1) && \
+    printf '{"format":2,"serial":1,"issued_at":"2026-01-01T00:00:00Z","expires":"2099-01-01T00:00:00Z","tier":"custom","plugins":[{"name":"go-wasm-lamp","version":"0.1.0","runtime":"wasm","url":"lamp.wasm","sha256":"%s","memory":32,"capabilities":["discover","state","command"],"commands":[{"name":"turn_on","class":"safe"},{"name":"turn_off","class":"safe"}]},{"name":"go-wasm-stream","version":"0.1.0","runtime":"wasm","protocol":2,"url":"stream.wasm","sha256":"%s","memory":32,"kinds":["integration"],"instances":"many","capabilities":["discover","state","command"],"permissions":{"net":[{"setting":"addr"}],"inventory":"write"},"settings":{"type":"object","required":["addr"],"properties":{"addr":{"type":"string","format":"hostport","title":"Server address"},"token":{"type":"string","secret":true,"title":"Token"}}},"commands":[{"name":"lines","class":"read"},{"name":"reconnect","class":"safe","dry_run":true}]}]}\n' "$sum" "$ssum" >/out/e2e-plugins/index.json
 
 # A fresh device for autohub.compose.yaml: no hearth installed, curl to run
 # the pasted install command, and /srv, a release server's files (the

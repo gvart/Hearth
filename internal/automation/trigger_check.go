@@ -63,10 +63,13 @@ type checkTrigger struct {
 	// talosNode, for a runbook's talos_node check, reads a Talos node
 	// instead of sending req.
 	talosNode *talosNodeCheck
-	probers   Probers
-	policy    Policy
-	clock     Clock
-	log       *slog.Logger
+	// pluginCheck, for a runbook's plugin_check, runs a read command of a
+	// hub plugin instead of sending req.
+	pluginCheck *pluginCheck
+	probers     Probers
+	policy      Policy
+	clock       Clock
+	log         *slog.Logger
 }
 
 func (t *checkTrigger) Describe() string {

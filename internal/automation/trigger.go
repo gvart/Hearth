@@ -62,7 +62,11 @@ type TriggerDeps struct {
 	// load, but stop with an error when the hub starts them.
 	Probers Probers
 	Policy  Policy
-	Log     *slog.Logger
+	// PluginStates are the states of the entities hub plugins report, for
+	// the plugin_state trigger; nil leaves it loadable, but it stops with
+	// an error when the hub starts it.
+	PluginStates PluginStates
+	Log          *slog.Logger
 }
 
 // triggerKey is the context key of a watching trigger's automation and id.
@@ -92,12 +96,13 @@ func Triggers(deps TriggerDeps) map[string]Builder[Trigger] {
 		deps.Log = slog.New(slog.DiscardHandler)
 	}
 	return map[string]Builder[Trigger]{
-		"device":   func(p Params) (Trigger, error) { return buildDevice(p, deps) },
-		"network":  func(p Params) (Trigger, error) { return buildNetwork(p, deps) },
-		"metric":   func(p Params) (Trigger, error) { return buildMetric(p, deps) },
-		"http":     func(p Params) (Trigger, error) { return buildHTTPCheck(p, deps) },
-		"dns":      func(p Params) (Trigger, error) { return buildDNSCheck(p, deps) },
-		"tcp":      func(p Params) (Trigger, error) { return buildTCPCheck(p, deps) },
-		"schedule": func(p Params) (Trigger, error) { return buildSchedule(p, deps) },
+		"device":       func(p Params) (Trigger, error) { return buildDevice(p, deps) },
+		"network":      func(p Params) (Trigger, error) { return buildNetwork(p, deps) },
+		"metric":       func(p Params) (Trigger, error) { return buildMetric(p, deps) },
+		"http":         func(p Params) (Trigger, error) { return buildHTTPCheck(p, deps) },
+		"dns":          func(p Params) (Trigger, error) { return buildDNSCheck(p, deps) },
+		"tcp":          func(p Params) (Trigger, error) { return buildTCPCheck(p, deps) },
+		"schedule":     func(p Params) (Trigger, error) { return buildSchedule(p, deps) },
+		"plugin_state": func(p Params) (Trigger, error) { return buildPluginState(p, deps) },
 	}
 }
