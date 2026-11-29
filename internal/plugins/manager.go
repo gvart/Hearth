@@ -26,6 +26,10 @@ var (
 	// ErrUnavailable is a plugin that is not running, or stopped while the
 	// hub waited for it.
 	ErrUnavailable = errors.New("plugin not running")
+	// ErrNotStarted is a plugin installed that does not run on this hub
+	// yet, as at the hub's start: the command was not sent. It matches
+	// ErrUnavailable.
+	ErrNotStarted = fmt.Errorf("%w yet", ErrUnavailable)
 	// ErrBusy is a plugin with as many commands in flight as it is sent.
 	// It matches ErrUnavailable.
 	ErrBusy = fmt.Errorf("plugin busy: %w", ErrUnavailable)
@@ -87,6 +91,10 @@ type Manager struct {
 	// full are the manifests of the placed plugins Reconcile was given, by
 	// name, with every instance: those run here or elsewhere.
 	full map[string]Manifest
+	// installed are the commands the plugins installed in the cluster
+	// declare, by plugin, as SetInstalled last gave them: the classes of a
+	// plugin that does not run here (yet).
+	installed map[string][]CommandSpec
 	// handles stop the plugins running, by plugin.
 	handles map[*plugin]handle
 	// runCtx is Run's, once it runs; stopping is set once Run waits for
@@ -421,25 +429,59 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 }
 
 // CommandPolicy returns the policy action of plugin name's command:
-// plugin.command.<class>, of the class its manifest declares. A plugin that
-// is not configured, or a command its manifest does not declare, is
-// plugin.command.dangerous, and declared is false: such a command is
-// denied. The caller never chooses the class. A nil Manager has no plugins.
+// plugin.command.<class>, of the class its manifest declares: that of the
+// plugin as it runs, or, for one installed that does not run here yet, that
+// of its installed release (SetInstalled). A plugin that is neither, or a
+// command its manifest does not declare, is plugin.command.dangerous, and
+// declared is false: such a command is denied. The caller never chooses
+// the class. A nil Manager has no plugins.
 func (m *Manager) CommandPolicy(name, command string) (action policy.Action, declared bool) {
 	if m == nil {
 		return policy.PluginCommandDangerous, false
 	}
 	m.mu.Lock()
 	full, ok := m.full[name]
+	specs, installed := m.installed[name]
 	m.mu.Unlock()
 	if ok {
 		return full.commandPolicy(command)
 	}
-	p := m.find(name)
-	if p == nil {
-		return policy.PluginCommandDangerous, false
+	if p := m.find(name); p != nil {
+		return p.m.commandPolicy(command)
 	}
-	return p.m.commandPolicy(command)
+	if installed {
+		return Manifest{Commands: specs}.commandPolicy(command)
+	}
+	return policy.PluginCommandDangerous, false
+}
+
+// SetInstalled tells m the commands of the plugins installed in the cluster,
+// by plugin, and forgets those it was told before: the classes CommandPolicy
+// gives a plugin that does not run here yet. A revoked plugin must not be
+// in it.
+func (m *Manager) SetInstalled(commands map[string][]CommandSpec) {
+	if m == nil {
+		return
+	}
+	c := make(map[string][]CommandSpec, len(commands))
+	for name, specs := range commands {
+		c[name] = slices.Clone(specs)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.installed = c
+}
+
+// notRunning is the error of a command for plugin name, which does not run
+// here: ErrNotStarted for one installed, ErrNotFound otherwise.
+func (m *Manager) notRunning(name string) error {
+	m.mu.Lock()
+	_, installed := m.installed[name]
+	m.mu.Unlock()
+	if installed {
+		return fmt.Errorf("plugin %s is installed, not started on this hub: %w", name, ErrNotStarted)
+	}
+	return ErrNotFound
 }
 
 // RunGranted runs a command of plugin name as Command does, but neither

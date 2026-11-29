@@ -145,7 +145,7 @@ func (m *Manager) route(name string, req CommandRequest) (p *plugin, man Manifes
 	full, isPlaced := m.full[name]
 	m.mu.Unlock()
 	if p == nil && !isPlaced {
-		return nil, Manifest{}, "", ErrNotFound
+		return nil, Manifest{}, "", m.notRunning(name)
 	}
 	if err := checkRequest(req); err != nil {
 		return nil, Manifest{}, "", err
@@ -175,7 +175,7 @@ func (m *Manager) route(name string, req CommandRequest) (p *plugin, man Manifes
 	case owner == m.place.Self():
 		if p == nil {
 			// Taking it over: it starts at the next sync.
-			return nil, full, "", fmt.Errorf("plugin %s: starting on this hub: %w", name, ErrUnavailable)
+			return nil, full, "", fmt.Errorf("plugin %s: starting on this hub: %w", name, ErrNotStarted)
 		}
 		return p, full, "", nil
 	case owner == "" || m.fwd == nil || !m.place.Live(owner):

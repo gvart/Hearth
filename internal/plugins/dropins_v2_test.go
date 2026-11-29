@@ -43,6 +43,14 @@ func TestDropInManifestV2(t *testing.T) {
 		t.Fatalf("detail %v", d)
 	}
 	putChange(t, p.Installs, c)
+	// Its row declares the manifest's classes before it runs, as at a hub's
+	// start.
+	if err := sync.Declare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if action, declared := mgr.CommandPolicy("guest", "echo"); action != policy.PluginCommandRead || !declared {
+		t.Fatalf("before it runs: CommandPolicy(guest, echo) = %s, %v", action, declared)
+	}
 	sync.Sync(ctx)
 	waitFor(t, "v2 drop-in running", func() bool { return status(mgr, "guest").State == StateRunning })
 	if s := status(mgr, "guest"); len(s.Commands) != 1 || !slices.Equal(s.Commands[0].Actors, []string{policy.ActorWeb}) {
