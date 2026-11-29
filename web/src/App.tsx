@@ -5,6 +5,7 @@ import { GuestPanelPage } from './components/GuestPanelPage.tsx';
 import { Shell } from './components/Shell.tsx';
 import { Login } from './components/Login.tsx';
 import { SecureBanner } from './components/SecureBanner.tsx';
+import { ToastHost } from './components/ui/Toast.tsx';
 import { isKiosk, panelToken } from './panels.ts';
 
 /** The token of an approval link (#/approve/<token>), opened without a session. */
@@ -76,5 +77,10 @@ function Main({ hash }: { hash: string }) {
       </Suspense>
     );
   }
-  return <Shell />;
+  return (
+    <>
+      <Shell />
+      <ToastHost />
+    </>
+  );
 }

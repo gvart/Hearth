@@ -4,20 +4,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parse } from 'yaml';
 import { readAutomation } from '../src/automations/model.ts';
-import { automationTemplates, runbookTemplates, templateOf } from '../src/templates.ts';
+import { automationTemplates, fillTemplate, runbookTemplates, templateOf } from '../src/templates.ts';
 
-test('every automation template opens in the visual editor, its id the file id', () => {
+/** Each question answered with what a person might type. */
+const answersOf = (t, value = (q) => `answer-${q.key}`) => Object.fromEntries((t.questions ?? []).map((q) => [q.key, value(q)]));
+
+test('every automation template, filled in, opens in the visual editor, its id the file id', () => {
   assert.ok(automationTemplates.length >= 3);
   for (const t of automationTemplates) {
-    const r = readAutomation(t.yaml);
+    const yaml = fillTemplate(t.yaml, answersOf(t));
+    const r = readAutomation(yaml);
     assert.ok(r.ok, `${t.id}: ${JSON.stringify(r.problems)}`);
-    assert.equal(parse(t.yaml).id, t.id);
+    assert.equal(parse(yaml).id, t.id);
   }
 });
 
-test('every runbook template is a runbook with unique step ids', () => {
+test('every runbook template, filled in, is a runbook with unique step ids', () => {
   for (const t of runbookTemplates) {
-    const doc = parse(t.yaml);
+    const doc = parse(fillTemplate(t.yaml, answersOf(t)));
     assert.equal(doc.id, t.id);
     const ids = doc.steps.map((s) => s.id);
     assert.equal(new Set(ids).size, ids.length, t.id);
@@ -25,6 +29,49 @@ test('every runbook template is a runbook with unique step ids', () => {
       assert.ok(['action', 'check', 'prompt', 'wait'].includes(s.type), `${t.id}/${s.id}: ${s.type}`);
     }
   }
+});
+
+test('templates hold no made-up names: every one of their placeholders is a question', () => {
+  for (const t of [...automationTemplates, ...runbookTemplates]) {
+    assert.doesNotMatch(t.yaml, /my-server|\bphone\b/, t.id);
+    const keys = new Set((t.questions ?? []).map((q) => q.key));
+    for (const m of t.yaml.matchAll(/\$\{([a-z]+)\}/g)) {
+      assert.ok(keys.has(m[1]), `${t.id}: \${${m[1]}} is not asked`);
+    }
+    const filled = fillTemplate(t.yaml, answersOf(t));
+    assert.doesNotMatch(filled, /\$\{[a-z]+\}/, t.id);
+    if (t.questions?.some((q) => q.kind === 'channel')) {
+      assert.ok(t.needsChannel, `${t.id} asks for a channel: it needs one`);
+    }
+  }
+});
+
+test('an answer goes everywhere its placeholder is, read back exactly, whatever it holds', () => {
+  const hostile = ['pi #2', 'say "hi"', 'a: b', 'true', '010', 'back\\slash', '- dash', 'x:', '{flow}', "it's", ''];
+  const t = templateOf(runbookTemplates, 'restart-and-verify');
+  for (const name of hostile) {
+    const doc = parse(fillTemplate(t.yaml, { device: name, service: name, address: name }));
+    const [ask, restart, check] = doc.steps;
+    assert.equal(restart.action.device, name, JSON.stringify(name));
+    assert.equal(restart.action.service, name, JSON.stringify(name));
+    assert.equal(check.check.address, name, JSON.stringify(name));
+    assert.equal(ask.message, `Restart ${name} on ${name}?`, JSON.stringify(name));
+  }
+  const a = templateOf(automationTemplates, 'restart-unhealthy');
+  for (const name of hostile) {
+    const r = readAutomation(fillTemplate(a.yaml, { device: name, container: name, url: name }));
+    assert.ok(r.ok, JSON.stringify(name));
+    const [trigger] = r.model.blocks.triggers;
+    const [action] = r.model.blocks.actions;
+    assert.equal(trigger.values.from ?? '', name, JSON.stringify(name));
+    assert.equal(action.values.service, `docker:${name}`, JSON.stringify(name));
+  }
+});
+
+test('a plain answer stays plain: the file reads as it would be typed', () => {
+  const t = templateOf(automationTemplates, 'offline-alert');
+  assert.match(fillTemplate(t.yaml, { channel: 'phone-ntfy' }), /\n {4}channel: phone-ntfy\n/);
+  assert.match(fillTemplate(t.yaml, {}), /\n {4}channel: ""\n/);
 });
 
 test('templates are short and unique, and a link finds them by id', () => {
