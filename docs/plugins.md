@@ -1091,6 +1091,9 @@ The built-in integrations move there one by one. Today there are:
 - [`ntfy`](notifications.md) and [`telegram`](notifications.md): kind `notifier`, an instance per
   ntfy topic or Telegram chat; a notification channel sends through one. They replaced the hub's
   built-in ntfy and Telegram channels.
+- [`netalertx`](netalertx.md): the devices a NetAlertX knows feed network discovery, and each
+  NetAlertX is a device with how many devices it knows, how many are online and how many are new.
+  It replaced the hub's `--netalertx-*` flags.
 - `hello`, a placeholder that reports one device saying hello. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.
 
@@ -1103,7 +1106,7 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, ntfy, pihole and telegram, tier official, from bundled
+hearth plugin search                 # hello, netalertx, ntfy, pihole and telegram, tier official, from bundled
 hearth plugin install pihole         # no download
 ```
 

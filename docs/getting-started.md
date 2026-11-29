@@ -263,6 +263,11 @@ your Pi-hole's URL and app password: the hosts it knows, with their names, join 
 VLAN, and the Pi-hole itself shows as a device whose ad blocking you can turn off and on (see
 [Pi-hole](pihole.md)).
 
+Run NetAlertX? Turn on its official plugin in **Platforms → Connect platform → NetAlertX** and give
+it your NetAlertX's API URL and token: the devices it knows, with their names, join this list, and
+NetAlertX itself shows as a device counting the devices online and new (see
+[NetAlertX](netalertx.md)).
+
 ## 7. Let the laptop go
 
 A hub on your laptop stops when the laptop sleeps. Add **at least two** hub-capable Linux devices

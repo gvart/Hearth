@@ -850,6 +850,29 @@ The first, Pi-hole (`plugins/pihole`), settled these:
 - **Telemetry** still reports `pihole`, now when the store holds an instance of the plugin.
 - Home's **Connect what you already run** counts a hub plugin platform once it is set up.
 
+The second, NetAlertX (`plugins/netalertx`), settled these:
+- **Same shape as Pi-hole.** The built-in was a discovery source only: no tables, policy actions,
+  routes, pages, templates or AI drafts of its own, so its PR removes
+  `internal/integrations/netalertx`, the `--netalertx-*` flags and `HEARTH_NETALERTX_*` env, and
+  the hard-coded Integrations card; no migration is needed. The `netalertx` host source (badge,
+  `HostnameSource`) stays, now the plugin's name. It uses the core path Pi-hole added
+  (`hub.PluginHostSources`).
+- **Kinds `integration` and `discovery-source`,** `instances: many`, its URL a `net: setting:`
+  grant, its API token a required secret field; one command, `status` (read): the plugin only
+  reads, as the built-in did.
+- **Beyond parity, asked for the extraction:** one device per NetAlertX with `devices`, `online`,
+  `offline` and `new` (`devIsNew`) as entities, so a `plugin_state` trigger can act on new devices
+  or a NetAlertX going offline. Each host's presence is not a device of its own: up to thousands of
+  them would flood the inventory.
+- **Limits:** the built-in read up to 16 MiB; an `http` call's answer is at most 1 MiB, about 1,000
+  of NetAlertX's full device rows (about 900 bytes each), so a longer list now fails with an error.
+  The 4096-device cap stays, and the plugin refuses a hosts answer over 240 KiB itself (the hub
+  takes 256 KiB), about 2,000 hosts with names. Asking NetAlertX's GraphQL endpoint for only the
+  fields used would lift this; not done, as it is untested against a real NetAlertX.
+- **Measured** (Go 1.26.6): the module is 5.50 MB, 1.56 MB gzipped; the bundle (hello, pihole and
+  netalertx) is 4.62 MB gzipped, under a third of the gate.
+- **Telemetry** still reports `netalertx`, now when the store holds an instance of the plugin.
+
 The notifiers, ntfy and Telegram (`plugins/ntfy`, `plugins/telegram`), settled these:
 - **Core keeps the routing, the providers move.** Channels, the `notify` action, `approval_notify`,
   `notify.test`, the Notifications page and the 10 s send timeout stay in core; `internal/notify`
@@ -878,8 +901,9 @@ The notifiers, ntfy and Telegram (`plugins/ntfy`, `plugins/telegram`), settled t
   15 notifications at once are sent in about 2.3 s. A notifier answering a `notify` after the hub
   stopped waiting (a slow server) was stopped as sending "a result without the command capability":
   a late result to a request the hub issued is now dropped, as for any plugin.
-- **Measured** (Go 1.26.6): ntfy 5.39 MB, 1.53 MB gzipped; telegram 5.39 MB, 1.53 MB gzipped; the
-  bundle (hello, ntfy, pihole and telegram) is 6.12 MB gzipped, two fifths of the gate.
+- **Measured** (Go 1.26.6): ntfy 5.39 MB, 1.53 MB gzipped; telegram 5.39 MB, 1.53 MB gzipped; with
+  netalertx the bundle (hello, netalertx, ntfy, pihole and telegram) is 7.67 MB gzipped, about half
+  the gate.
 - **Telemetry** reports nothing new: notifications were never in it.
 
 ## Open questions for the owner

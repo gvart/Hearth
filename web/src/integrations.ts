@@ -196,14 +196,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       docs: 'pihole.md',
     },
     {
-      id: 'netalertx',
-      name: 'NetAlertX',
-      gives: 'Hosts NetAlertX has seen, with their names.',
-      ...learned(x.hosts, 'netalertx', '--netalertx-url'),
-      where: { label: 'Devices', hash: '#/devices' },
-      docs: 'netalertx.md',
-    },
-    {
       id: 'prometheus',
       name: 'Prometheus',
       gives: 'Charts of a device from your own Prometheus instead of the hub’s metrics.',

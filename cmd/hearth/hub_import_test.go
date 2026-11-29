@@ -5,23 +5,15 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestLeaseSources(t *testing.T) {
 	dir := t.TempDir()
-	secret := filepath.Join(dir, "netalertx.token")
-	open := filepath.Join(dir, "open.pass")
 	leases := filepath.Join(dir, "dnsmasq.leases")
-	for p, mode := range map[string]os.FileMode{secret: 0o600, open: 0o644, leases: 0o644} {
-		if err := os.WriteFile(p, []byte("app-pass\n"), mode); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(p, mode); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(leases, []byte("lease\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	tests := []struct {
 		name    string
@@ -31,21 +23,7 @@ func TestLeaseSources(t *testing.T) {
 	}{
 		{"none", hubOptions{}, 0, ""},
 		{"lease files", hubOptions{dhcpLeases: []string{leases, leases}}, 2, ""},
-		{"netalertx env token", hubOptions{netalertxURL: "http://nax:20212", netalertxToken: "t"}, 1, ""},
-		{"netalertx token file", hubOptions{netalertxURL: "http://nax:20212", netalertxTokenFile: secret}, 1, ""},
-		{"netalertx without token", hubOptions{netalertxURL: "http://nax:20212"}, 0, "set HEARTH_NETALERTX_TOKEN or --netalertx-token-file"},
-		{"netalertx both tokens", hubOptions{netalertxURL: "http://nax:20212", netalertxToken: "t", netalertxTokenFile: secret}, 0, "not both"},
-		{"netalertx token file without url", hubOptions{netalertxTokenFile: secret}, 0, "needs --netalertx-url"},
-		{"both kinds", hubOptions{netalertxURL: "http://nax", netalertxToken: "t", dhcpLeases: []string{leases}}, 2, ""},
 		{"missing lease file", hubOptions{dhcpLeases: []string{filepath.Join(dir, "nope")}}, 0, "--dhcp-leases"},
-	}
-	if runtime.GOOS != "windows" {
-		tests = append(tests, struct {
-			name    string
-			opts    hubOptions
-			sources int
-			wantErr string
-		}{"world-readable token file", hubOptions{netalertxURL: "http://nax", netalertxTokenFile: open}, 0, "chmod 600"})
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

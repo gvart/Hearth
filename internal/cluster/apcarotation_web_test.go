@@ -6,10 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gvart/hearth/internal/pki"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -111,6 +113,16 @@ func TestAPCARotationWebActor(t *testing.T) {
 	}
 	if got := webCAAudit(t, a.st, policy.ClusterCARotate); !hasEntry(got, policy.Allow, "ok") {
 		t.Fatalf("audit = %q, want the rotation", got)
+	}
+	// The owner holds its node certificate of the new CA once the start
+	// returns, recorded: a finish does not count it among the old CA's.
+	certs, err := a.st.Hubs().Certs(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newFP := pki.FingerprintHex(a.ca.Next())
+	if a.node.nextCert.Load() == nil || !slices.ContainsFunc(certs, func(c store.HubCert) bool { return c.CAFP == newFP }) {
+		t.Fatalf("after the start, a holds no node certificate of the new CA (certs %+v)", certs)
 	}
 	waitUntil(t, 5*time.Second, "b to see the rotation", func() bool { return b.node.rotationActive() })
 

@@ -12,28 +12,14 @@ import (
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub"
 	"github.com/gvart/hearth/internal/integrations/beszel"
-	"github.com/gvart/hearth/internal/integrations/netalertx"
 	"github.com/gvart/hearth/internal/integrations/talos"
 )
 
-// leaseSources returns the NetAlertX and lease files the hub imports hosts
-// from; none if neither --netalertx-url nor --dhcp-leases is set.
+// leaseSources returns the lease files the hub imports hosts from; none if
+// --dhcp-leases is not set. Discovery-source plugins, such as Pi-hole and
+// NetAlertX, are asked at each import instead (hub.PluginHostSources).
 func leaseSources(opts hubOptions) ([]discovery.Source, error) {
 	var out []discovery.Source
-	if opts.netalertxURL != "" {
-		token, err := secretFrom(opts.netalertxToken, opts.netalertxTokenFile,
-			"HEARTH_NETALERTX_TOKEN", "--netalertx-token-file")
-		if err != nil {
-			return nil, err
-		}
-		c, err := netalertx.New(opts.netalertxURL, token, nil)
-		if err != nil {
-			return nil, fmt.Errorf("--netalertx-url: %w", err)
-		}
-		out = append(out, c)
-	} else if opts.netalertxTokenFile != "" {
-		return nil, errors.New("--netalertx-token-file needs --netalertx-url")
-	}
 	for _, p := range opts.dhcpLeases {
 		if _, err := os.Stat(p); err != nil {
 			return nil, fmt.Errorf("--dhcp-leases: %w", err)
