@@ -5,6 +5,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client.ts';
+import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { reviewInstance, useSaveInstance, type InstanceReview, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
 import {
   formBody,
@@ -18,6 +19,7 @@ import {
   type SettingsSchema,
 } from '../pluginsettingsform.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { RiskPill } from './PluginBits.tsx';
 import { Badge, Button } from './ui/index.tsx';
 import { toast } from './ui/toasts.ts';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
@@ -43,6 +45,8 @@ export function PluginInstanceForm({
 }) {
   const schema = data.settings_schema;
   const save = useSaveInstance(view.name);
+  // The confirm rates the plugin as Enable did (Low, Medium or High risk), not the save's action class.
+  const installed = usePluginRegistry().data?.installed.find((p) => p.name === view.name);
   const [state, setState] = useState<FormState>(() => initialForm(schema, instance?.settings, instance?.secrets));
   const [id, setId] = useState(instance?.instance ?? (data.instances === 'one' ? 'default' : ''));
   const [touched, setTouched] = useState(false);
@@ -156,6 +160,7 @@ export function PluginInstanceForm({
         <ConfirmDialog
           title={instance ? `Save ${label}` : `Set up ${label}`}
           actionClass="dangerous"
+          badge={installed ? <RiskPill entry={installed} /> : undefined}
           confirmLabel={instance ? 'Save' : 'Set up'}
           pendingLabel="Saving…"
           asksPassword

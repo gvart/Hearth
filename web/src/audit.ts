@@ -291,11 +291,26 @@ export function actorSource(kind: string, id: string): string {
 }
 
 /**
- * Who acted, for a row of the log. A sign-in is asked before anyone is signed in, so a sign-in,
- * even with a wrong password, reads as where it came from, not as admin.
+ * Who acted, for a row of the log. A sign-in is asked before anyone is signed in, so a sign-in
+ * reads as where it came from, not as admin, unless it succeeded: the web UI has one user, and
+ * only the admin password lets one in. A wrong password, a refusal or one still running stays the address.
  */
-export function entryActorLabel(kind: string, id: string, action: string): string {
-  return kind === 'web' && action === 'admin.login' ? actorSource(kind, id) : actorLabel(kind, id);
+export function entryActorLabel(kind: string, id: string, action: string, outcome?: { decision: string; result: string }): string {
+  if (kind === 'web' && action === 'admin.login') {
+    return signedIn(outcome) ? 'admin' : actorSource(kind, id);
+  }
+  return actorLabel(kind, id);
+}
+
+/** Whether a sign-in's entry records it succeeded. */
+const signedIn = (e: { decision: string; result: string } | undefined) => e?.decision === 'allow' && e.result === 'ok';
+
+/**
+ * Where a sign-in came from, for its detail: "from 127.0.0.1 (Web UI)"; '' for any other entry,
+ * or one its row names by the address already (it did not succeed).
+ */
+export function signInSource(e: { actor_kind: string; actor_id: string; action: string; decision: string; result: string }): string {
+  return e.actor_kind === 'web' && e.action === 'admin.login' && signedIn(e) && e.actor_id ? `from ${e.actor_id} (Web UI)` : '';
 }
 
 /** Who started a runbook run, as the run names them ("web/127.0.0.1"), in plain words. */

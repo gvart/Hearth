@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAutomationRuns, useDeleteAutomation } from '../api/admin.ts';
+import { usePlugins } from '../api/plugins.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
 import { formatDateTime } from '../format.ts';
+import { pluginNames } from '../pluginui.ts';
 import { stepSpecs } from '../automations/model.ts';
 import { runStepLabels, type StepIn } from '../automations/runlabels.ts';
 import { pillOfTone, runStatus } from '../runstatus.ts';
@@ -13,6 +16,11 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
   const runs = useAutomationRuns(id);
   const list = runs.data ?? [];
   const typeLabel = (t: string) => stepSpecs.triggers[t]?.label ?? stepSpecs.actions[t]?.label ?? stepSpecs.conditions[t]?.label ?? t;
+  // A plugin command reads as the audit log names it: "Turned on", on "Porch (Lamps)".
+  const hasPlugin = written.actions.some((a) => a.type === 'plugin_command');
+  const views = usePluginViews().data?.plugins;
+  const runtime = usePlugins(hasPlugin).data?.plugins;
+  const plugins = useMemo(() => (hasPlugin ? pluginNames(views ?? [], runtime ?? []) : undefined), [hasPlugin, views, runtime]);
   return (
     <section className="auto-runs" aria-labelledby="auto-runs-title">
       <h2 id="auto-runs-title" className="section-title">
@@ -28,7 +36,7 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
         <ol>
           {list.map((r) => {
             const status = runStatus(r.status);
-            const steps = runStepLabels(r.steps, written, typeLabel);
+            const steps = runStepLabels(r.steps, written, typeLabel, plugins);
             return (
               <li key={r.id} className="auto-run">
                 <div className="auto-run-head">

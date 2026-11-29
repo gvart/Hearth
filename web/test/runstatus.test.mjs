@@ -104,3 +104,40 @@ test('the trigger as written says what happened', () => {
   });
   assert.equal(metric[0].label, 'Disk on nas above 90');
 });
+
+test('a plugin command step reads as the audit log names it, and by its type when the plugin is not known', () => {
+  const names = {
+    label: (p) => (p === 'go-wasm-lamp' ? 'Lamps' : undefined),
+    command: (_, c) => ({ turn_on: 'Turn on', blink: 'Blink twice' })[c],
+    device: (_, id) => ({ porch: 'Porch' })[id],
+  };
+  const steps = [
+    { id: 'manual-1', type: 'manual', status: 'fired' },
+    { id: 'plugin_command-1', type: 'plugin_command', status: 'ok' },
+    { id: 'plugin_command-2', type: 'plugin_command', status: 'ok' },
+    { id: 'plugin_command-3', type: 'plugin_command', status: 'ok' },
+    { id: 'plugin_command-4', type: 'plugin_command', status: 'failed' },
+  ];
+  const written = {
+    triggers: [{ id: '', type: 'manual', values: {} }],
+    actions: [
+      { id: '', type: 'plugin_command', values: { plugin: 'go-wasm-lamp', command: 'turn_on', device: 'porch' } },
+      { id: '', type: 'plugin_command', values: { plugin: 'go-wasm-lamp', command: 'blink' } },
+      { id: '', type: 'plugin_command', values: { plugin: 'go-wasm-lamp', command: 'gone', device: 'attic' } },
+      { id: '', type: 'plugin_command', values: { plugin: 'old-plugin', command: 'turn_on', device: 'porch' } },
+    ],
+  };
+  const typeLabel = (t) => (t === 'plugin_command' ? 'Run a plugin command' : t);
+  assert.deepEqual(
+    runStepLabels(steps, written, typeLabel, names).map((s) => [s.label, s.status?.label]),
+    [
+      ['Started by hand', undefined],
+      ['Turned on Porch (Lamps)', undefined],
+      ['Ran Blink twice (Lamps)', undefined],
+      ['Ran gone on attic (Lamps)', undefined],
+      ['Run a plugin command', 'Failed'],
+    ],
+  );
+  // Without the hub's plugins: the type, as before.
+  assert.equal(runStepLabels(steps, written, typeLabel)[1].label, 'Run a plugin command');
+});

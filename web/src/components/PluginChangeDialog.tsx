@@ -22,16 +22,13 @@ import {
   normalHost,
   permissionDiff,
   permissionsGrew,
-  riskOf,
-  riskReasons,
-  riskTone,
   sameSettings,
   sourceLabel,
 } from '../pluginregistry.ts';
 import { pluginLanding } from '../pluginui.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { changeError } from './pluginErrors.ts';
-import { CustomNotice, RiskLine, TierBadge } from './PluginBits.tsx';
+import { CustomNotice, RiskLine, RiskPill, TierBadge } from './PluginBits.tsx';
 
 /**
  * Installs, updates (to any version the index lists, a downgrade only as one), enables a drop-in or changes
@@ -169,19 +166,12 @@ export function PluginChangeDialog({
         ) : null}
       </>
     );
-  const risk = entry ? riskOf(entry) : undefined;
 
   return (
     <ConfirmDialog
       title={title}
       actionClass="dangerous"
-      badge={
-        risk && entry ? (
-          <span className={`pill ${riskTone[risk.level]}`} title={riskReasons(entry)}>
-            {risk.label}
-          </span>
-        ) : null
-      }
+      badge={entry ? <RiskPill entry={entry} /> : null}
       confirmLabel={confirmLabel}
       pendingLabel="Applying…"
       pending={m.isPending}
@@ -238,7 +228,14 @@ export function PluginChangeDialog({
           <TierBadge tier={entry.tier} /> <RiskLine entry={entry} pill={false} />
           <br />
           <span className="muted">From </span>
-          <span className="mono">{sourceLabel({ ...entry, source: planSource })}</span>
+          {entry.kind === 'dropin' ? (
+            // A drop-in by its directory under plugins.d, as the Drop-ins tab names it; its full path on hover.
+            <span className="mono" title={planSource}>
+              Drop-in plugins.d/{(planSource ?? '').split('/').pop()}
+            </span>
+          ) : (
+            <span className="mono">{sourceLabel({ ...entry, source: planSource })}</span>
+          )}
           {entry.kind === 'repo' && entry.repo_id ? <span className="muted"> (repo id {entry.repo_id})</span> : null}
         </p>
       ) : null}

@@ -5,6 +5,7 @@
 // check them (web/test/templates.test.mjs).
 
 import type { Device } from './api/client.ts';
+import { plainService } from './runbooklabels.ts';
 
 /** What a question is answered with: an enrolled device, a notification channel, or text. */
 export type QuestionKind = 'device' | 'channel' | 'text';
@@ -178,7 +179,7 @@ steps:
   - id: go-ahead
     type: prompt
     prompt: confirm
-    message: "Restart \${service} on \${device}?"
+    message: "Restart \${service|plain} on \${device}?"
   - id: restart
     type: action
     action:
@@ -221,7 +222,8 @@ export function templateOf(list: Template[], id: string): Template | undefined {
   return list.find((t) => t.id === id);
 }
 
-const placeholder = /\$\{([a-z]+)\}/g;
+/** ${key}, or ${key|plain}: the answer as people read it ("pihole-FTL (systemd)" for systemd:pihole-FTL.service). */
+const placeholder = /\$\{([a-z]+)(\|plain)?\}/g;
 
 /** Text that YAML reads back as itself when written unquoted after "key: ". */
 const plainSafe = /^[A-Za-z0-9_./][A-Za-z0-9_./:@-]*$/;
@@ -250,8 +252,9 @@ export function fillTemplate(yaml: string, answers: Record<string, string>): str
   return yaml
     .split('\n')
     .map((line) =>
-      line.replace(placeholder, (_, key: string, at: number) => {
-        const answer = (answers[key] ?? '').trim();
+      line.replace(placeholder, (_, key: string, plain: string | undefined, at: number) => {
+        const given = (answers[key] ?? '').trim();
+        const answer = plain ? plainService(given) : given;
         if (inQuotes(line.slice(0, at))) {
           return JSON.stringify(answer).slice(1, -1);
         }

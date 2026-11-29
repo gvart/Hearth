@@ -47,8 +47,9 @@ export function DropInsTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: O
   return (
     <>
       <div className="registry-note" role="note">
-        Drop-ins are Custom: not reviewed by anyone, and a program has no sandbox. Enabling one pins its files; if they
-        change on disk, the plugin stops until you approve it again. Only the hub whose data directory holds it runs it.
+        Drop-ins are Custom: not reviewed by anyone. A WASM drop-in runs sandboxed; a program drop-in has no sandbox.
+        Enabling one pins its files; if they change on disk, the plugin stops until you approve it again. Only the hub
+        whose data directory holds it runs it.
       </div>
       <Card title="plugins.d" labelledBy="dropins-title">
         <DataTable className="network device-plugins registry-dropins" label="Drop-ins">

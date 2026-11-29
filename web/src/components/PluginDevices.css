@@ -20,15 +20,38 @@
   white-space: nowrap;
 }
 
-/* On a phone: the name, the state and the actions; the plugin gives way, and a name never breaks mid-word */
+/*
+ * On a phone: the name beside its state, and the actions under the state, so nothing scrolls
+ * sideways; the plugin gives way, and a name breaks only where a word cannot fit.
+ */
 @media (max-width: 640px) {
+  .unmanaged .devices.network.plugin-devices tr {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
   .unmanaged .devices.network.plugin-devices :is(th, td):nth-child(3) {
-    display: table-cell;
+    display: block;
+  }
+
+  .unmanaged .devices.network.plugin-devices th:last-child {
+    display: none;
   }
 
   .unmanaged .devices.network.plugin-devices td:first-child {
-    white-space: nowrap;
-    overflow-wrap: normal;
+    grid-row: span 2;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .unmanaged .devices.network.plugin-devices td:nth-child(3) {
+    white-space: normal;
+  }
+
+  .unmanaged .devices.network.plugin-devices td:last-child {
+    grid-column: 2;
+    padding-top: 0;
+    border-top: 0;
   }
 
   .plugin-devices .name-cell .badge {
@@ -39,9 +62,8 @@
     flex-direction: column;
   }
 
-  .plugin-devices .plugin-commands {
-    flex-direction: column;
-    align-items: flex-end;
+  .plugin-devices .plugin-device-field {
+    white-space: normal;
   }
 }
 
