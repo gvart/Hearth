@@ -31,7 +31,7 @@ func newReleaseMirrorCmd() *cobra.Command {
 			"written, and each archive against its SHA-256; an archive already there is kept. Serve <dir>\n" +
 			"over HTTP and point agents at it with `hearth agent run --release-mirror <URL>` (install.sh\n" +
 			"--release-mirror writes that into the agent's service).",
-		Example: "  hearth release mirror v0.0.1-rc.12 /srv/hearth-releases\n" +
+		Example: "  hearth release mirror v0.0.1-rc.13 /srv/hearth-releases\n" +
 			"  cd /srv/hearth-releases && python3 -m http.server 8000",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
