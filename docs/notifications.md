@@ -39,6 +39,19 @@ random topic, or run your own ntfy server.
 For Telegram, create a bot with [@BotFather](https://t.me/BotFather), send it a message (or add it
 to a group), and read the chat id from `https://api.telegram.org/bot<TOKEN>/getUpdates`.
 
+A channel of `type: plugin` sends through a [hub plugin](plugins.md#kinds) of kind `notifier`, on the
+master running the instance it names; its credentials are the plugin instance's, not the file's:
+
+```yaml
+channels:
+  home:
+    type: plugin
+    plugin: gotify          # a hub plugin whose manifest declares kinds: [notifier]
+    instance: lan           # one of its instances; left out for a plugin of one
+```
+
+Such a channel is set in `notify.yaml`; the web UI's editor offers ntfy and Telegram only.
+
 In a cluster, every hub holds the same channels, so whichever master sends, it sends the same way.
 
 ### Editing channels in the web UI

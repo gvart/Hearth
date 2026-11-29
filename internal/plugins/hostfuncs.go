@@ -129,9 +129,9 @@ var SubscribableEvents = []string{"device.online", "device.offline"}
 type auditMode int
 
 const (
-	// auditNever audits only a denial: the plugin's own data, as agent
-	// facts are.
-	auditNever auditMode = iota
+	// auditDenials audits only a denial: the plugin's own data, as agent
+	// facts are. The zero value.
+	auditDenials auditMode = iota
 	// auditOnce audits the first allowed call of each start.
 	auditOnce
 	// auditEach audits every call.
@@ -159,7 +159,7 @@ func grantedBy(atom string, ok func(Permissions) bool) func(Manifest) (bool, str
 }
 
 var hostFuncs = map[string]hostFunc{
-	hostKVGet:           {granted: grantedBy("kv", hasKV), prepare: (*plugin).prepareKV},
+	hostKVGet:           {granted: grantedBy("kv", hasKV), audit: auditDenials, prepare: (*plugin).prepareKV},
 	hostKVPut:           {granted: grantedBy("kv", hasKV), prepare: (*plugin).prepareKV},
 	hostKVDelete:        {granted: grantedBy("kv", hasKV), prepare: (*plugin).prepareKV},
 	hostKVList:          {granted: grantedBy("kv", hasKV), prepare: (*plugin).prepareKV},
