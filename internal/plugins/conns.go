@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -310,11 +311,20 @@ func (hc *hostConn) reader(ctx context.Context, c net.Conn) {
 		if err != nil {
 			hc.mu.Lock()
 			ended := hc.closed
+			hc.mu.Unlock()
+			if ended || ctx.Err() != nil {
+				// The hub closed it: no event.
+				return
+			}
+			if !errors.Is(err, io.EOF) {
+				// A reset, or a TLS stream cut short, is no clean end.
+				hc.fail(fmt.Errorf("read: %w", unwrapOp(err)))
+				return
+			}
+			hc.mu.Lock()
 			hc.eof = true
 			hc.mu.Unlock()
-			if !ended && ctx.Err() == nil {
-				hc.t.event(message{Conn: hc.id, Event: ioEOF})
-			}
+			hc.t.event(message{Conn: hc.id, Event: ioEOF})
 			return
 		}
 	}
