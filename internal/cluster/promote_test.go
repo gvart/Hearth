@@ -197,7 +197,7 @@ func (tn *apTestNode) start(t *testing.T, n int, seed string) {
 		// --cluster-listen: at a new one, a peer that took it as dead
 		// before its leave arrived refuses it until it reaps it (30 s).
 		if tn.addr != "" {
-			ln, err = net.Listen("tcp", tn.addr)
+			ln, _ = net.Listen("tcp", tn.addr) // taken since: a new port
 		}
 		if ln == nil {
 			if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
