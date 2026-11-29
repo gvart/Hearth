@@ -153,8 +153,20 @@ func ReadsOf(cmd Command) []Read {
 		if c.Instance != "" {
 			w, args = `plugin = ? AND instance = ?`, Values{c.Plugin, c.Instance}
 		}
-		// A secret a copy missed would outlive its instance.
-		return []Read{{Table: "plugin_instances", Where: w, Args: args}, {Table: SealedPluginSecrets, Where: w, Args: args}}
+		// A secret or a key a copy missed would outlive its instance.
+		return []Read{
+			{Table: "plugin_instances", Where: w, Args: args},
+			{Table: SealedPluginSecrets, Where: w, Args: args},
+			{Table: "plugin_kv", Where: w, Args: args},
+		}
+	case SetPluginKV:
+		// The quota counts the newest copy of every key of the instance; a
+		// copy that missed the plugin's removal would write a key of no
+		// plugin.
+		return []Read{
+			key("plugin_installs", c.Plugin),
+			{Table: "plugin_kv", Where: `plugin = ? AND instance = ?`, Args: Values{c.Plugin, c.Instance}},
+		}
 	case PutAuditKey:
 		// A copy without the key would store it again.
 		return []Read{key("audit_keys", c.ID)}
@@ -167,5 +179,6 @@ func pluginInstanceReads(plugin string) []Read {
 	return []Read{
 		{Table: "plugin_instances", Where: `plugin = ?`, Args: Values{plugin}},
 		{Table: SealedPluginSecrets, Where: `plugin = ?`, Args: Values{plugin}},
+		{Table: "plugin_kv", Where: `plugin = ?`, Args: Values{plugin}},
 	}
 }

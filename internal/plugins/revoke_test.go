@@ -82,6 +82,14 @@ func (failingPolicy) Do(context.Context, policy.Request, func(context.Context) e
 	return errors.New("audit log unavailable")
 }
 
+func (failingPolicy) Check(policy.Request) (string, string) {
+	return policy.Deny, "audit log unavailable"
+}
+
+func (failingPolicy) RecordEnd(context.Context, policy.Request, string, map[string]any) error {
+	return errors.New("audit log unavailable")
+}
+
 func TestRevocationFailsClosed(t *testing.T) {
 	ctx := t.Context()
 	module := guestModule(t)

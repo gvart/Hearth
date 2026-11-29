@@ -676,7 +676,7 @@ func entryOfV1(m Manifest) IndexEntry {
 	}
 	return IndexEntry{
 		Name: m.Name, Version: m.Version, Runtime: runtime, SHA256: m.SHA256, Memory: m.Memory, Args: m.Args,
-		Capabilities: m.Capabilities, Commands: m.Commands, Host: m.Host, Permissions: m.Permissions,
+		Capabilities: m.Capabilities, Commands: m.Commands, Host: m.Host, Permissions: m.Permissions, Kinds: m.Kinds,
 	}
 }
 

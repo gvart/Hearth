@@ -48,6 +48,10 @@ type Forwarded struct {
 	Request CommandRequest `json:"request"`
 	Class   policy.Class   `json:"class"`
 	Digest  string         `json:"digest"`
+	// Kind, for a request of a plugin's kind (kinds.go), is its type, and
+	// Body its request; Class is then unset.
+	Kind string          `json:"kind,omitempty"`
+	Body json.RawMessage `json:"body,omitempty"`
 }
 
 // StateElsewhere is a plugin that runs on other masters only.
@@ -155,12 +159,15 @@ func (m *Manager) route(name string, req CommandRequest) (p *plugin, man Manifes
 	if err := full.checkV2Request(req); err != nil {
 		return nil, Manifest{}, "", err
 	}
-	if req.Instance == "" && p != nil {
-		// A command for no instance: any module of the plugin answers.
-		return p, full, "", nil
-	}
+	// A command for no instance goes to the plugin's only instance, or its
+	// default key: the same master whichever master is asked. With more
+	// than one instance, the caller names one.
 	inst := req.Instance
-	if inst == "" && len(full.Instances) > 0 {
+	switch {
+	case inst != "":
+	case len(full.Instances) > 1:
+		return nil, Manifest{}, "", fmt.Errorf("%w: plugin %s runs %d instances: name one", ErrBadRequest, name, len(full.Instances))
+	case len(full.Instances) == 1:
 		inst = full.Instances[0].ID
 	}
 	owner := m.owner(name, inst)
@@ -205,6 +212,9 @@ func (m *Manager) RunForwarded(ctx context.Context, f Forwarded) (CommandResult,
 	}
 	if f.Request.Instance != "" && !slices.ContainsFunc(p.m.Instances, func(i RunInstance) bool { return i.ID == f.Request.Instance }) {
 		return CommandResult{}, fmt.Errorf("plugin %s instance %s: %w", f.Plugin, f.Request.Instance, ErrNotHere)
+	}
+	if f.Kind != "" {
+		return p.runForwardedKind(ctx, f)
 	}
 	if err := p.m.checkV2Request(f.Request); err != nil {
 		return CommandResult{}, err

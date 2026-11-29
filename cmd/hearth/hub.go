@@ -428,10 +428,18 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		// Each instance of a protocol 2 hub plugin runs on the master that
 		// owns it on the ring; a command for it is forwarded there.
 		Placement: node.Masters(), Forwarder: hub.PluginForwarder{Masters: node},
+		// The host functions beyond the network, each granted by an atom
+		// of the plugin's manifest.
+		Host: plugins.HostDeps{
+			KV: st.PluginKV(), Devices: hub.PluginDevices{Devices: st.Devices()}, Notifier: notifier,
+			Metrics: hub.PluginMetrics{Store: ms}, Events: hub.PluginEvents{Registry: reg},
+		},
 	})
 	if err != nil {
 		return fmt.Errorf("plugins: %w", err)
 	}
+	// A notify channel of type plugin sends through a notifier plugin.
+	notifier.SetPlugins(hub.PluginNotifier{Manager: pluginMgr})
 	// Exec plugins for devices, and the modules of hub plugins, keep their
 	// programs in the data dir; a master lacking a module fetches it from
 	// the master that installed it.
@@ -586,7 +594,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Policy:  pol,
 		// A plugin's entities may be reported on another master: read
 		// as the cluster runs them.
-		PluginStates: hub.ClusterPlugins{Manager: pluginMgr, Forwarder: hub.PluginForwarder{Masters: node}},
+		PluginStates: hub.ClusterPlugins{Manager: pluginMgr, Forwarder: hub.PluginForwarder{Masters: node}, States: &hub.PluginStatesCache{}},
 		Log:          log,
 	}))
 	maps.Copy(kinds.Actions, automation.Actions(automation.ActionDeps{

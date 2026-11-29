@@ -34,6 +34,10 @@ type Device struct {
 	// "mac", "ip", "hostname", "serial" or "k8s_node", up to 128 bytes
 	// each.
 	Links map[string]string `json:"links,omitempty"`
+	// Instance is the instance the device belongs to, which its commands
+	// go to (protocol 2): one this plugin runs. Left empty, the hub sets
+	// the only one it runs; PutInventory sets the one it names.
+	Instance string `json:"instance,omitempty"`
 }
 
 // Entity is one thing of a device: a sensor, a switch.
@@ -131,6 +135,17 @@ type Plugin struct {
 	// running.
 	Configure func(ctx context.Context, in Instance) error
 
+	// The handlers of the requests of the plugin's kinds (protocol 2), each
+	// called only if the manifest declares its kind: notifier, metrics-
+	// source, discovery-source, llm. HandleMetricsQuery's answer is sent
+	// as JSON.
+	HandleNotify       func(ctx context.Context, n Notification) error
+	HandleMetricsQuery func(ctx context.Context, q MetricsQuery) (any, error)
+	HandleHosts        func(ctx context.Context, instance string) ([]NetworkHost, error)
+	HandleComplete     func(ctx context.Context, c Completion) (string, error)
+	// HandleEvent gets the events Subscribe asked for.
+	HandleEvent func(ctx context.Context, e Event)
+
 	mu      sync.Mutex
 	w       io.Writer
 	greeted bool
@@ -144,6 +159,9 @@ type Plugin struct {
 	// conns are the connections the plugin dialled, by handle (protocol 2,
 	// WASM).
 	conns connRouter
+	// calls are an exec plugin's host calls waiting for their call.result,
+	// by id.
+	calls map[string]chan message
 }
 
 // message is one line of the protocol, in either direction.
@@ -172,6 +190,10 @@ type message struct {
 	Conn     int               `json:"conn,omitempty"`
 	Event    string            `json:"event,omitempty"`
 	ALPN     string            `json:"alpn,omitempty"`
+	// An exec plugin's host call, and its call.result.
+	Fn     string          `json:"fn,omitempty"`
+	Req    json.RawMessage `json:"req,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
 }
 
 // Run serves the hub on stdin and stdout until the hub closes stdin, or ctx
@@ -195,6 +217,7 @@ func (p *Plugin) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer p.conns.closeAll()
+	defer p.endCalls()
 	failed := make(chan error, 1)
 	p.fail = func(err error) {
 		select {
@@ -270,6 +293,31 @@ func (p *Plugin) handle(ctx context.Context, m message) error {
 		return p.write(message{Type: "pong", ID: m.ID})
 	case "io":
 		p.conns.event(m)
+		return nil
+	case "call.result":
+		p.callResult(m)
+		return nil
+	case "event":
+		if p.HandleEvent != nil {
+			go p.HandleEvent(ctx, Event{Name: m.Event, Device: m.Device})
+		}
+		return nil
+	case "notify", "metrics.query", "hosts", "complete":
+		// A request of one of the plugin's kinds: on a goroutine, as a
+		// command, once configured.
+		wait := p.unconfigured()
+		go func() {
+			for _, ch := range wait {
+				select {
+				case <-ch:
+				case <-ctx.Done():
+					return
+				}
+			}
+			if err := p.runKind(ctx, m); err != nil {
+				p.fail(err)
+			}
+		}()
 		return nil
 	case "discover", "command", "configure":
 		if p.protocol() < 2 {

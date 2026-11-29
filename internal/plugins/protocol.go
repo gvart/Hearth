@@ -40,6 +40,8 @@ const (
 	// typeIO is an event of a connection a WASM plugin dialled: open,
 	// readable, eof or error.
 	typeIO = "io"
+	// typeEvent is a hub event a plugin subscribed to (events.subscribe).
+	typeEvent = "event"
 )
 
 // Events of a typeIO message.
@@ -102,6 +104,11 @@ type message struct {
 	Conn  int    `json:"conn,omitempty"`
 	Event string `json:"event,omitempty"`
 	ALPN  string `json:"alpn,omitempty"`
+	// Protocol 2, exec plugins: a call's host function and request, and
+	// its call.result's result.
+	Fn     string          `json:"fn,omitempty"`
+	Req    json.RawMessage `json:"req,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
 }
 
 // maxData bounds a protocol 2 result's data.
@@ -119,6 +126,11 @@ type Device struct {
 	// LinkedDevice is the Hearth device its link keys name, set by the hub
 	// when it lists it; never the plugin's.
 	LinkedDevice string `json:"linked_device,omitempty"`
+	// Instance is the instance of a protocol 2 plugin the device belongs
+	// to, which its commands go to: the one inventory.put named, or one a
+	// devices message names that runs here (ownDevices). Empty for a plugin
+	// without instances.
+	Instance string `json:"instance,omitempty"`
 }
 
 // Entity is one thing of a device a plugin reports: a sensor, a switch.

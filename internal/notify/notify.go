@@ -49,6 +49,21 @@ type Notifier struct {
 	mu       sync.RWMutex
 	client   *http.Client
 	channels map[string]channel
+	// plugins send to the channels of type plugin; Replace keeps them.
+	plugins PluginNotifier
+}
+
+// PluginNotifier sends a notification through a hub plugin of kind notifier
+// (plugins.Manager, on the master running its instance).
+type PluginNotifier interface {
+	NotifyPlugin(ctx context.Context, plugin, instance, channel string, m Message) error
+}
+
+// SetPlugins makes n send the channels of type plugin through p.
+func (n *Notifier) SetPlugins(p PluginNotifier) {
+	n.mu.Lock()
+	n.plugins = p
+	n.mu.Unlock()
 }
 
 // Replace makes n send to the channels of other from now on, which the hub
@@ -70,6 +85,9 @@ func (n *Notifier) Replace(other *Notifier) {
 type channel struct {
 	typ  string
 	send func(ctx context.Context, c *http.Client, m Message) error
+	// plugin and instance, for a channel of type plugin, name the notifier
+	// plugin it sends through.
+	plugin, instance string
 }
 
 // Message is one notification.
@@ -132,7 +150,18 @@ func Parse(b []byte) (*Notifier, error) {
 			ch  channel
 			err error
 		)
+		if c.Type != "plugin" && (c.Plugin != "" || c.Instance != "") {
+			return nil, fmt.Errorf("channel %s: plugin and instance are for type plugin", name)
+		}
 		switch c.Type {
+		case "plugin":
+			if c.URL != "" || c.Topic != "" || c.Token != "" || c.BotToken != "" || c.ChatID != "" {
+				return nil, fmt.Errorf("channel %s: a plugin channel takes plugin and instance only", name)
+			}
+			if !nameRE().MatchString(c.Plugin) || (c.Instance != "" && !nameRE().MatchString(c.Instance)) {
+				return nil, fmt.Errorf("channel %s: plugin must name a hub plugin of kind notifier, and instance one of its instances", name)
+			}
+			ch = channel{typ: "plugin", plugin: c.Plugin, instance: c.Instance}
 		case "ntfy":
 			if c.BotToken != "" || c.ChatID != "" {
 				return nil, fmt.Errorf("channel %s: bot_token and chat_id are for telegram", name)
@@ -144,7 +173,7 @@ func Parse(b []byte) (*Notifier, error) {
 			}
 			ch, err = newTelegram(telegramAPI, c.BotToken, c.ChatID)
 		default:
-			err = errors.New("type must be ntfy or telegram")
+			err = errors.New("type must be ntfy, telegram or plugin")
 		}
 		if err != nil {
 			return nil, fmt.Errorf("channel %s: %w", name, err)
@@ -168,6 +197,10 @@ type FileChannel struct {
 	Token    string `yaml:"token,omitempty"`
 	BotToken string `yaml:"bot_token,omitempty"`
 	ChatID   string `yaml:"chat_id,omitempty"`
+	// Plugin and Instance, for type plugin, name a hub plugin of kind
+	// notifier and its instance: it sends the notifications.
+	Plugin   string `yaml:"plugin,omitempty"`
+	Instance string `yaml:"instance,omitempty"`
 }
 
 // ParseFile reads a channels file's fields without checking the channels:
@@ -215,6 +248,20 @@ func (n *Notifier) Send(ctx context.Context, channel, title, message string) err
 	return n.SendMessage(ctx, channel, Message{Title: title, Body: message})
 }
 
+// ChannelType is the type of channel name: ntfy, telegram or plugin; "" if
+// there is none.
+func (n *Notifier) ChannelType(name string) string {
+	if n == nil {
+		return ""
+	}
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	if c, ok := n.channels[name]; ok {
+		return c.typ
+	}
+	return ""
+}
+
 // SendMessage sends m to channel, as Send does.
 func (n *Notifier) SendMessage(ctx context.Context, channel string, m Message) error {
 	if n == nil {
@@ -222,13 +269,22 @@ func (n *Notifier) SendMessage(ctx context.Context, channel string, m Message) e
 	}
 	n.mu.RLock()
 	c, ok := n.channels[channel]
-	client := n.client
+	client, plugins := n.client, n.plugins
 	n.mu.RUnlock()
 	if !ok {
 		return fmt.Errorf("%w %q", ErrNoChannel, channel)
 	}
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
+	if c.typ == "plugin" {
+		if plugins == nil {
+			return fmt.Errorf("notify %s (plugin): this hub runs no hub plugins", channel)
+		}
+		if err := plugins.NotifyPlugin(ctx, c.plugin, c.instance, channel, m); err != nil {
+			return fmt.Errorf("notify %s (plugin %s): %w", channel, c.plugin, err)
+		}
+		return nil
+	}
 	if err := c.send(ctx, client, m); err != nil {
 		return fmt.Errorf("notify %s (%s): %w", channel, c.typ, err)
 	}

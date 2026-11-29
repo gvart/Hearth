@@ -77,3 +77,12 @@ func doHTTP(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
 	err := call("http", req, &r)
 	return r, err
 }
+
+// hostCall calls host function fn through hearth.call: the hub answers at
+// once, so ctx is checked before only.
+func (p *Plugin) hostCall(ctx context.Context, fn string, req, out any) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("sdk: %s: %w", fn, err)
+	}
+	return call(fn, req, out)
+}

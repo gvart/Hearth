@@ -80,6 +80,9 @@ var globalTables = map[string]bool{
 	// from a peer that proved it holds the CA key.
 	"plugin_instances": true,
 	"plugin_secrets":   true,
+	// Their key/value stores (P2c), written by the master that runs each
+	// instance: global, not critical.
+	"plugin_kv": true,
 	// Capability ceilings (#346): global, so only masters write them (#382).
 	"device_ceilings": true,
 	"network_hosts":   true,
@@ -471,6 +474,8 @@ func RouteOf(cmd Command) (Route, error) {
 		return global(false)
 	case SetPluginInstance, RemovePluginInstances:
 		return global(true)
+	case SetPluginKV:
+		return global(false)
 	}
 	return Route{}, fmt.Errorf("%w: %s", ErrNoRoute, cmd.Op())
 }

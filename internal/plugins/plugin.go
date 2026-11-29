@@ -132,6 +132,13 @@ type plugin struct {
 	// wasm is a WASM plugin's runtime, once it started; only run's
 	// goroutine and the module's host calls touch it.
 	wasm *wasmRuntime
+
+	// deps is what its host functions reach, and calls what they did
+	// since it started (hostfuncs.go).
+	deps  HostDeps
+	calls hostCalls
+	// net rolls up its allowed http calls (rollup.go).
+	net netRollup
 }
 
 // proc is one running process of a plugin, once it said hello.
@@ -146,9 +153,16 @@ type proc struct {
 	dead   <-chan struct{}
 	cancel context.CancelCauseFunc
 	seq    atomic.Uint64
+	// ctx ends with the process: an exec plugin's host calls run in it,
+	// at most maxExecCalls at once (calls).
+	ctx   context.Context
+	calls chan struct{}
 
 	mu      sync.Mutex
 	pending map[string]pendingReply
+	// callStart and callCount pace its host calls.
+	callStart time.Time
+	callCount int
 }
 
 type pendingReply struct {
@@ -271,6 +285,10 @@ func stdioPipes(name string) ([6]*os.File, error) {
 // ctx is done. It returns why it stopped.
 func (p *plugin) runOnce(ctx context.Context) error {
 	p.setState(StateStarting, "")
+	// What the last process subscribed to and counted ends with it.
+	p.resetHostCalls()
+	defer p.resetHostCalls()
+	defer p.flushRollup(ctx)
 	secrets, err := p.openInstances(ctx)
 	if err != nil {
 		return err
@@ -291,8 +309,9 @@ func (p *plugin) runOnce(ctx context.Context) error {
 	p.mu.Unlock()
 
 	pr := &proc{
-		send: make(chan []byte, maxInFlight+8), dead: pctx.Done(), cancel: cancel,
+		send: make(chan []byte, maxInFlight+maxExecCalls+8), dead: pctx.Done(), cancel: cancel,
 		pending: map[string]pendingReply{}, slots: make(chan struct{}, maxInFlight),
+		ctx: pctx, calls: make(chan struct{}, maxExecCalls),
 	}
 	hello := make(chan struct{})
 	var wg sync.WaitGroup
@@ -345,6 +364,7 @@ func (p *plugin) runOnce(ctx context.Context) error {
 		}
 		p.mu.Lock()
 		p.state, p.proc = StateRunning, pr
+		p.deliverEventsLocked()
 		p.mu.Unlock()
 		p.log.InfoContext(ctx, "plugin running", "plugin", p.m.Name, "version", p.m.Version)
 		wg.Go(func() { cancel(p.keepalive(pctx, pr)) })
@@ -572,6 +592,9 @@ func (p *plugin) handle(pr *proc, m message) error {
 		if err := validDevices(devs); err != nil {
 			return violation("devices: %v", err)
 		}
+		if err := p.ownDevices(devs); err != nil {
+			return violation("devices: %v", err)
+		}
 		p.mu.Lock()
 		p.devices = devs
 		p.mu.Unlock()
@@ -589,10 +612,12 @@ func (p *plugin) handle(pr *proc, m message) error {
 		p.setEntityState(m.Device, m.Entity, p.scrubber().ScrubJSON(m.State))
 		return nil
 	case typeResult:
-		if !p.m.Has(CapCommand) {
+		if !p.m.Has(CapCommand) && !pr.wants(m.ID) {
 			return violation("result without the command capability")
 		}
 		return pr.deliver(m)
+	case typeCall:
+		return p.handleCall(pr, m)
 	}
 	return violation("unknown message type %.32q", p.scrubber().Scrub(m.Type))
 }
@@ -799,6 +824,15 @@ func (pr *proc) request(ctx context.Context, m message, want string, timeout tim
 
 // deliver hands a reply to the request waiting for it. A reply nobody waits
 // for, such as one that came too late, is dropped.
+// wants reports whether a request of id waits for its reply: a kind's
+// request (kinds.go) is answered with a result whatever its capabilities.
+func (pr *proc) wants(id string) bool {
+	pr.mu.Lock()
+	defer pr.mu.Unlock()
+	_, ok := pr.pending[id]
+	return ok
+}
+
 func (pr *proc) deliver(m message) error {
 	pr.mu.Lock()
 	w, ok := pr.pending[m.ID]
@@ -813,6 +847,24 @@ func (pr *proc) deliver(m message) error {
 	case w.ch <- m:
 	default:
 		return violation("two replies to request %s", m.ID)
+	}
+	return nil
+}
+
+// ownDevices sets the instance each of devs belongs to: the one it names,
+// which must run here, or the only one that does. A plugin without
+// instances has none.
+func (p *plugin) ownDevices(devs []Device) error {
+	ids := p.instanceIDs()
+	for i := range devs {
+		switch {
+		case len(p.m.Instances) == 0:
+			devs[i].Instance = ""
+		case devs[i].Instance == "" && len(ids) == 1:
+			devs[i].Instance = ids[0]
+		case devs[i].Instance != "" && !slices.Contains(ids, devs[i].Instance):
+			return fmt.Errorf("device %q: instance %.64q does not run here", devs[i].ID, devs[i].Instance)
+		}
 	}
 	return nil
 }
