@@ -27,6 +27,7 @@ import {
   type Row,
   type Section,
   type ViewSource,
+  commandInstance,
   viewBlocked,
 } from '../pluginui.ts';
 import { Modal } from './Modal.tsx';
@@ -99,13 +100,14 @@ function Frame({ title, actions, children, flush }: { title?: string; actions?: 
 /** The data of a section: from Hearth's inventory of the plugin, or from one of its read commands. */
 function useData(source: ViewSource | undefined, ctx: SectionContext, poll?: number): { data?: unknown; pending: boolean; error?: string } {
   const command = source?.kind === 'command' ? source.command : '';
+  const at = commandInstance({ protocol: ctx.view.protocol, instances: ctx.view.instances, page: ctx.instance, onDevice: false });
   const q = useViewCommand(ctx.view.name, command, {
-    instance: ctx.instance,
+    instance: at.instance,
     device: ctx.device?.id,
     poll,
     // A view is a read command: one policy does not allow outright is not run on its own, or every
     // poll would ask for an approval (or be refused) again.
-    enabled: source?.kind === 'command' && ctx.runtime?.state === 'running' && ctx.decisions?.read === 'allow',
+    enabled: source?.kind === 'command' && ctx.runtime?.state === 'running' && ctx.decisions?.read === 'allow' && !at.blocked,
   });
   if (!source) {
     return { pending: false };
@@ -120,7 +122,7 @@ function useData(source: ViewSource | undefined, ctx: SectionContext, poll?: num
   if (ctx.runtime?.state !== 'running') {
     return { pending: false, error: `Not shown while the plugin is ${ctx.runtime?.state ?? 'not running'}.` };
   }
-  const blocked = viewBlocked(ctx.decisions?.read);
+  const blocked = at.blocked ?? viewBlocked(ctx.decisions?.read);
   if (blocked) {
     return { pending: false, error: blocked };
   }
@@ -234,6 +236,20 @@ function TableSection({ section, ctx, runner }: { section: Extract<Section, { ty
   const s = useParsed(section.source, ctx, parseTableData, section.poll);
   const inventory = section.source.kind === 'inventory';
   const rows = s.value?.rows ?? [];
+  // A row's actions go to the connection that reports its device, never a guessed one: a plugin of
+  // many connections whose devices do not say theirs gets no row actions here.
+  const actionable =
+    section.rowActions.length > 0 &&
+    rows.some(
+      (r) =>
+        !commandInstance({
+          protocol: ctx.view.protocol,
+          instances: ctx.view.instances,
+          page: ctx.instance,
+          onDevice: inventory,
+          deviceInstance: deviceInstanceOf(ctx, r, inventory),
+        }).blocked,
+    );
   return (
     <Frame title={section.title} flush={!section.title}>
       {s.error ? (
@@ -250,7 +266,7 @@ function TableSection({ section, ctx, runner }: { section: Extract<Section, { ty
                 {section.columns.map((c) => (
                   <th key={c.field}>{c.title}</th>
                 ))}
-                {section.rowActions.length > 0 ? (
+                {actionable ? (
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -265,7 +281,7 @@ function TableSection({ section, ctx, runner }: { section: Extract<Section, { ty
                       <Value value={Object.hasOwn(row, c.field) ? row[c.field] : undefined} format={c.format} link={c.link} row={row} ctx={ctx} />
                     </td>
                   ))}
-                  {section.rowActions.length > 0 ? (
+                  {actionable ? (
                     <td className="pv-row-actions">
                       <ActionButtons
                         actions={section.rowActions}
@@ -273,6 +289,7 @@ function TableSection({ section, ctx, runner }: { section: Extract<Section, { ty
                         ctx={ctx}
                         row={row}
                         defaultDevice={inventory && typeof row.id === 'string' ? row.id : undefined}
+                        inventory={inventory}
                       />
                     </td>
                   ) : null}
@@ -280,7 +297,10 @@ function TableSection({ section, ctx, runner }: { section: Extract<Section, { ty
               ))}
             </tbody>
           </DataTable>
-          {held(section.rowActions, ctx).length > 0 ? (
+          {section.rowActions.length > 0 && !actionable ? (
+            <p className="muted small">Its actions are off here: which connection reports each device is not known yet.</p>
+          ) : null}
+          {actionable && held(section.rowActions, ctx).length > 0 ? (
             <p className="muted small">{held(section.rowActions, ctx).join(', ')}: policy holds these for approval.</p>
           ) : null}
           {s.value?.cut ? <p className="muted small">Showing the first {String(rows.length)} of {String(s.value.total)} rows.</p> : null}
@@ -307,6 +327,8 @@ interface Pending {
   spec: PluginCommandSpec;
   req: ReturnType<typeof actionRequest>;
   target: string;
+  /** The instance it goes to: known, never guessed (commandInstance). */
+  instance?: string;
 }
 
 interface Runner {
@@ -315,9 +337,9 @@ interface Runner {
   dialog: ReactNode;
 }
 
-/** The decision policy makes now for a command of this class. */
+/** The decision policy makes now for a command of this class; not known yet, it asks first. */
 function decisionOf(ctx: SectionContext, spec: PluginCommandSpec): PolicyDecision {
-  return ctx.decisions?.[spec.class] ?? 'allow';
+  return ctx.decisions?.[spec.class] ?? 'confirm';
 }
 
 /**
@@ -333,7 +355,7 @@ function useActionRunner(ctx: SectionContext): Runner {
   const send = (p: Pending, onDone?: () => void) => {
     setBusy(keyOf(p));
     run.mutate(
-      { ...p.req, instance: ctx.instance },
+      { ...p.req, instance: p.instance },
       {
         onSuccess: (res) => {
           if (!onDone) {
@@ -384,13 +406,31 @@ function useActionRunner(ctx: SectionContext): Runner {
 
 /** The labels of actions policy holds for approval, said once under a table. */
 function held(actions: Action[], ctx: SectionContext): string[] {
+  if (!ctx.decisions) {
+    return [];
+  }
   return actions.filter((a) => {
     const spec = ctx.view.commands.find((c) => c.name === a.command);
     return spec !== undefined && decisionOf(ctx, spec) === 'confirm';
   }).map((a) => a.label);
 }
 
-const keyOf = (p: Pending) => `${p.action.command}/${p.req.device ?? ''}/${p.target}`;
+/**
+ * The instance known to report the device a command names: an inventory row's or a panel's
+ * device's own (absent until the hub says), or, for a row of a command's view, the connection that
+ * view was read from.
+ */
+function deviceInstanceOf(ctx: SectionContext, row: Row | undefined, inventory: boolean | undefined): string | undefined {
+  if (row) {
+    if (inventory) {
+      return typeof row.instance === 'string' ? row.instance : undefined;
+    }
+    return ctx.instance;
+  }
+  return ctx.device ? ctx.device.instance : ctx.instance;
+}
+
+const keyOf = (p: Pending) => `${p.action.command}/${p.instance ?? ''}/${p.req.device ?? ''}/${p.target}`;
 
 function ActionButtons({
   actions,
@@ -399,6 +439,7 @@ function ActionButtons({
   row,
   defaultDevice,
   primary,
+  inventory,
 }: {
   actions: Action[];
   runner: Runner;
@@ -406,6 +447,8 @@ function ActionButtons({
   row?: Row;
   defaultDevice?: string;
   primary?: boolean;
+  /** The row is one of the plugin's devices, from its inventory. */
+  inventory?: boolean;
 }) {
   const target = row ? rowName(row) : ctx.device ? ctx.device.name || ctx.device.id : '';
   return (
@@ -415,12 +458,27 @@ function ActionButtons({
         if (!spec) {
           return null;
         }
+        const req = actionRequest(a, row, defaultDevice);
+        const at = commandInstance({
+          protocol: ctx.view.protocol,
+          instances: ctx.view.instances,
+          page: ctx.instance,
+          onDevice: req.device !== undefined,
+          deviceInstance: deviceInstanceOf(ctx, row, inventory),
+        });
+        if (at.blocked) {
+          // Never sent to a guessed connection: not drawn at all.
+          return null;
+        }
         const decision = decisionOf(ctx, spec);
         const stopped = ctx.runtime?.state !== 'running';
-        const p: Pending = { action: a, spec, req: actionRequest(a, row, defaultDevice), target };
+        const revoked = ctx.view.revoked !== undefined && ctx.view.revoked !== '';
+        const p: Pending = { action: a, spec, req, target, instance: at.instance };
         const busy = runner.busy === keyOf(p);
         const title =
-          decision === 'deny'
+          revoked
+            ? 'Withdrawn by its publisher: its commands are off'
+            : decision === 'deny'
             ? `Policy does not allow ${classLabel(spec.class).toLowerCase()} plugin commands from the web UI`
             : stopped
               ? `The plugin is ${ctx.runtime?.state ?? 'not running'}`
@@ -432,7 +490,7 @@ function ActionButtons({
             variant={spec.class === 'dangerous' ? 'danger' : primary ? 'secondary' : 'ghost'}
             title={title}
             aria-label={`${target ? `${a.label}: ${target}` : a.label}${decision === 'confirm' ? ' (needs approval)' : ''}`}
-            disabled={decision === 'deny' || stopped || busy}
+            disabled={revoked || decision === 'deny' || stopped || busy}
             onClick={() => {
               runner.run(p);
             }}
@@ -503,6 +561,12 @@ function ActionDialog({
                 <>
                   {' '}
                   on <span className="mono">{p.req.device}</span>
+                </>
+              ) : null}
+              {ctx.view.instances === 'many' && p.instance ? (
+                <>
+                  {' '}
+                  of connection <span className="mono">{p.instance}</span>
                 </>
               ) : null}
             </span>

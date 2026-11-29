@@ -661,13 +661,16 @@ export function deviceRows(devices: PluginDevice[]): Row[] {
   return devices.slice(0, limits.rows).map((d) => {
     const row: Row = Object.create(null) as Row;
     for (const e of d.entities) {
-      if (fieldRE.test(e.id) && !['id', 'name', 'kind'].includes(e.id)) {
+      if (fieldRE.test(e.id) && !['id', 'name', 'kind', 'instance'].includes(e.id)) {
         row[e.id] = entityValue(e);
       }
     }
     row.id = d.id;
     row.name = d.name || d.id;
     row.kind = d.kind ?? '';
+    if (d.instance) {
+      row.instance = d.instance;
+    }
     return row;
   });
 }
@@ -705,8 +708,13 @@ export function fill(v: unknown, row: Row | undefined): unknown {
     return v.map((x) => fill(x, row));
   }
   if (isObj(v)) {
-    const out: Obj = {};
+    // No prototype, and no key that could reach one: a manifest's args are data, never an object's
+    // own machinery.
+    const out = Object.create(null) as Obj;
     for (const k of Object.keys(v)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
+        continue;
+      }
       out[k] = fill(v[k], row);
     }
     return out;
@@ -724,9 +732,44 @@ export function actionRequest(
   const device = a.device !== undefined ? fill(a.device, row) : defaultDevice;
   return {
     command: a.command,
-    args: Object.keys(args).length > 0 ? args : undefined,
+    args: Object.keys(args).length > 0 ? { ...args } : undefined,
     device: typeof device === 'string' && device !== '' ? device : undefined,
   };
+}
+
+/**
+ * The instance (connection) a command goes to, or why it is not sent: never a guess.
+ *
+ * - A plugin of protocol 1 has none.
+ * - A command on a device goes to the instance that reports the device, when that is known. For a
+ *   plugin of `instances: one` that is its only instance.
+ * - A plugin of `instances: many` whose device's instance is not known gets no device commands:
+ *   two connections may each report a device "100", and the wrong one must never be touched.
+ * - Any other command goes to the connection picked on the page, if one is.
+ */
+export function commandInstance(o: {
+  protocol: number;
+  instances: 'one' | 'many';
+  /** The instance the page shows (picked, or the only one). */
+  page?: string;
+  /** The command names a device. */
+  onDevice: boolean;
+  /** The instance known to report that device. */
+  deviceInstance?: string;
+}): { instance?: string; blocked?: string } {
+  if (o.protocol < 2) {
+    return {};
+  }
+  if (o.onDevice && o.deviceInstance) {
+    return { instance: o.deviceInstance };
+  }
+  if (o.instances === 'one') {
+    return o.page ? { instance: o.page } : { blocked: 'Set it up first.' };
+  }
+  if (o.onDevice) {
+    return { blocked: 'Which connection reports this device is not known yet, so it takes no commands from here.' };
+  }
+  return o.page ? { instance: o.page } : { blocked: 'Pick a connection first.' };
 }
 
 /** What a row is called in a confirm: its name, or its id. */

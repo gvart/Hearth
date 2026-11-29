@@ -368,7 +368,10 @@ export function PluginDevicePage({ name, device: id }: { name: string; device: s
       </main>
     );
   }
-  const ctx: SectionContext = { view, runtime, decisions, device, instance: view.protocol >= 2 ? instances.data?.list[0]?.instance : undefined };
+  // The connection that reports this device: the only one of a plugin of one, or the device's own
+  // once the hub says. Never the first of many: that could be another connection's device "100".
+  const only = view.instances === 'one' ? instances.data?.list[0]?.instance : undefined;
+  const ctx: SectionContext = { view, runtime, decisions, device, instance: view.protocol >= 2 ? (device.instance ?? only) : undefined };
   const panels = ui.panels.length > 0 ? ui.panels : [{ title: 'Entities', sections: [{ type: 'card' as const, source: { kind: 'inventory' as const, view: 'device' as const }, actions: [] }] }];
   return (
     <main className="content pv-page">

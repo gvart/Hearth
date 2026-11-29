@@ -723,6 +723,9 @@ ui:
   `{{row.field}}`. An action is a plugin command like any other, decided by policy at its class: a
   read or safe one the policy allows runs at once, a risky one asks first, and one policy holds
   waits for approval in its dialog (**Waiting for approval**) and finishes once it is approved.
+  An action on a device goes to the instance that reports that device, never a guessed one: for a
+  plugin of `instances: many`, until its devices name their instance, the UI draws no device
+  actions. A withdrawn (revoked) plugin's actions are off.
 - **Panels:** `match: {plugin_device: true}` puts a panel on the page of each device the plugin
   reports (Devices, From plugins). Panels on enrolled devices' pages wait for a way to link a plugin's
   device to one.

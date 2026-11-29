@@ -10,6 +10,7 @@ import {
   actionRequest,
   deviceFields,
   viewBlocked,
+  commandInstance,
   deviceRows,
   fill,
   limits,
@@ -272,7 +273,7 @@ test('the devices and device views come from what the plugin reports', () => {
 
 test('a row action fills only exact {{row.field}} templates, keeping their type', () => {
   const row = Object.assign(Object.create(null), { id: 'vm1', vmid: 101, name: 'web' });
-  assert.deepEqual(fill({ vmid: '{{row.vmid}}', note: 'id {{row.vmid}}', list: ['{{ row.id }}'], gone: '{{row.nope}}' }, row), {
+  assert.deepEqual({ ...fill({ vmid: '{{row.vmid}}', note: 'id {{row.vmid}}', list: ['{{ row.id }}'], gone: '{{row.nope}}' }, row) }, {
     vmid: 101,
     note: 'id {{row.vmid}}',
     list: ['vm1'],
@@ -328,4 +329,39 @@ test('a view backed by a read command runs only when policy allows reads outrigh
   assert.equal(viewBlocked(undefined), undefined, 'not known yet: loading, not refused');
   assert.match(viewBlocked('deny') ?? '', /does not allow/);
   assert.match(viewBlocked('confirm') ?? '', /approval/);
+});
+
+test('a command never goes to a guessed instance', () => {
+  // Protocol 1: no instance at all.
+  assert.deepEqual(commandInstance({ protocol: 1, instances: 'one', page: 'default', onDevice: true }), {});
+  // One instance: it is the only one.
+  assert.deepEqual(commandInstance({ protocol: 2, instances: 'one', page: 'default', onDevice: true }), { instance: 'default' });
+  // Many: a device's own instance wins over the page's pick.
+  assert.deepEqual(commandInstance({ protocol: 2, instances: 'many', page: 'a', onDevice: true, deviceInstance: 'b' }), { instance: 'b' });
+  // Many, device of unknown instance: refused, even with a connection picked on the page
+  // (two connections may each report a VM "100").
+  assert.ok(commandInstance({ protocol: 2, instances: 'many', page: 'a', onDevice: true }).blocked);
+  assert.equal(commandInstance({ protocol: 2, instances: 'many', page: 'a', onDevice: true }).instance, undefined);
+  // Many, not on a device: the connection picked, or nothing.
+  assert.deepEqual(commandInstance({ protocol: 2, instances: 'many', page: 'a', onDevice: false }), { instance: 'a' });
+  assert.ok(commandInstance({ protocol: 2, instances: 'many', onDevice: false }).blocked);
+});
+
+test('a device row carries its instance only from the hub, never from an entity', () => {
+  const rows = deviceRows([
+    { id: '100', name: 'vm', instance: 'pve-b', entities: [] },
+    { id: '100', name: 'vm', entities: [{ id: 'instance', name: 'Fake', state: 'pve-a' }] },
+  ]);
+  assert.equal(rows[0].instance, 'pve-b');
+  assert.equal(rows[1].instance, undefined, 'an entity cannot claim an instance');
+});
+
+test('filled args have no prototype and drop prototype keys', () => {
+  const args = JSON.parse('{"__proto__": {"polluted": true}, "constructor": 1, "ok": "{{row.id}}"}');
+  const row = Object.assign(Object.create(null), { id: 'x' });
+  const out = fill(args, row);
+  assert.equal(Object.getPrototypeOf(out), null);
+  assert.deepEqual(Object.keys(out), ['ok']);
+  assert.equal(out.ok, 'x');
+  assert.equal({}.polluted, undefined);
 });
