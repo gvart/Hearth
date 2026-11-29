@@ -23,7 +23,7 @@ const from = (b: StepBlock) => (text(b.values.from) ? ` from ${text(b.values.fro
 
 /** The words a step type is summed up in, given its values; '' when its values say nothing yet. */
 const byType: Record<string, (b: StepBlock, v: (k: string) => string) => string> = {
-  manual: () => 'When you run it from the UI, the CLI or MCP',
+  manual: () => 'Starts only when run by hand',
   device: (_, v) => (v('to') ? `${v('device') || 'Any device'} goes ${v('to')}` : ''),
   network: (b, v) =>
     `${v('event') ? `A ${v('event')} host` : 'A new or returning host'} on the network${b.values.batch === true ? ', once per scan' : ''}`,

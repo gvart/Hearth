@@ -57,10 +57,12 @@ export default function RunbookWorkbench({
   invalid,
   view,
   setView,
+  isNew,
   onChange,
 }: {
   value: string;
   invalid: boolean;
+  isNew: boolean;
   view: RunbookView;
   setView: (v: RunbookView) => void;
   onChange: (value: string) => void;
@@ -85,6 +87,15 @@ export default function RunbookWorkbench({
   const errors = a.problems.filter((p) => p.severity === 'error').length;
   const warnings = a.problems.length - errors;
   const step = a.steps[selected];
+
+  // A step opened in YAML is opened once: back in Steps, the next YAML view starts at the selected step.
+  const [lastView, setLastView] = useState(view);
+  if (lastView !== view) {
+    setLastView(view);
+    if (view === 'steps') {
+      setLine(0);
+    }
+  }
 
   /** The file with a form's change, and the step to stay on. */
   const fromForm = (text: string | undefined, stay: number): boolean => {
@@ -161,7 +172,7 @@ export default function RunbookWorkbench({
     <div className="rb">
       <div className="rb-main">
         {a.parsed ? (
-          <About value={value} onChange={onChange} />
+          <About value={value} isNew={isNew} onChange={onChange} />
         ) : (
           <div className="error-box" role="alert">
             <strong>The file does not parse, so its steps cannot be shown.</strong>
@@ -237,12 +248,12 @@ export default function RunbookWorkbench({
 }
 
 /** The runbook's id and description, as fields. */
-function About({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function About({ value, isNew, onChange }: { value: string; isNew: boolean; onChange: (v: string) => void }) {
   const fields = topFieldsOf(value);
   const [draft, setDraft] = useState<{ key: string; text: string; refused: boolean }>();
   return (
     <section className="rb-about" aria-label="About this runbook">
-      {(['id', 'description'] as const).map((key) => {
+      {(isNew ? (['id', 'description'] as const) : (['description'] as const)).map((key) => {
         const f = fields[key];
         const mine = draft?.key === key ? draft : undefined;
         return (
@@ -505,6 +516,16 @@ function StepSettings({
         <p className="muted small">
           <strong>{entry.title}.</strong> {entry.lead}
         </p>
+        {entry.policy ? (
+          <p className="small">
+            Policy class: <span className={`pill ${entry.policy === 'dangerous' ? 'pill-bad' : 'pill-ok'}`}>{entry.policy}</span>
+          </p>
+        ) : null}
+        {entry.notes.map((n) => (
+          <p key={n} className="muted small">
+            {n}
+          </p>
+        ))}
       </header>
       {fields.length === 0 ? <p className="muted small">This step has no values yet. Write them in YAML.</p> : null}
       {fields.map((f, i) => {

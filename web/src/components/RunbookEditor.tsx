@@ -235,6 +235,7 @@ function Editor({
           invalid={problems.length > 0}
           view={view}
           setView={setView}
+          isNew={file === undefined}
           onChange={(next) => {
             setYaml(next);
             setChecked(null);

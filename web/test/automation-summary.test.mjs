@@ -50,7 +50,7 @@ test('each step is one line in plain words', () => {
     'pi5 goes offline',
     'https://nas.lan fails from pi4',
     'On the schedule 0 3 * * *',
-    'When you run it from the UI, the CLI or MCP',
+    'Starts only when run by hand',
     'Not set up yet',
   ]);
   const a = model.model.blocks.actions.map(stepSummary);

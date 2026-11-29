@@ -17,7 +17,7 @@ on its first start a hub imports its `<data-dir>/runbooks` directory (or `--runb
 planned or started, so an import needs no restart.
 
 The web UI's **Runbooks** page also creates, edits and deletes them: **New runbook**, or **Edit** on a
-runbook, opens it in the **Steps** view: its id and description, then a card per step with one line
+runbook, opens it in the **Steps** view: its description (and id, for a new one), then a card per step with one line
 on what it does and any problem marked. Pick a card to change its values in the panel beside the
 steps (a sheet on a phone); **Add step** adds one after the selected step. A value the step does not
 have yet, such as a rollback or a timeout, is added in the **YAML** view, the file itself, checked as
