@@ -419,8 +419,10 @@ func (c Change) Request() policy.Request {
 func RemoveRequest(in Installed) policy.Request {
 	return policy.Request{
 		Action: policy.PluginRegistryRemove, Target: in.Entry.Name,
-		Detail: map[string]any{"plugin": in.Entry.Name, "version": in.Entry.Version, "sha256": in.Entry.SHA256,
-			"tier": in.Tier, "source": in.Source},
+		Detail: map[string]any{
+			"plugin": in.Entry.Name, "version": in.Entry.Version, "sha256": in.Entry.SHA256,
+			"tier": in.Tier, "source": in.Source,
+		},
 	}
 }
 

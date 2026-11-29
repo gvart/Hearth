@@ -127,7 +127,7 @@ func dropInDigest(m Manifest, cache *FileHashes) (digest, program string, err er
 	}
 	sums := map[string]string{}
 	var total int64
-	err = filepath.WalkDir(root, func(path string, e fs.DirEntry, werr error) error {
+	err = filepath.WalkDir(root, func(path string, _ fs.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
 		}
@@ -243,7 +243,7 @@ func (c *FileHashes) hash(path string, fi os.FileInfo) (string, error) {
 }
 
 func hashFile(path string) (string, error) {
-	f, err := os.Open(path) //nolint:gosec // a file of a checked drop-in directory
+	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}

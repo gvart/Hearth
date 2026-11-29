@@ -19,7 +19,7 @@ func TestPluginDropInCommands(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(plugins.DropInsDir(dataDir), 0o700); err != nil {
+	if err := os.Chmod(plugins.DropInsDir(dataDir), 0o700); err != nil { //nolint:gosec // a directory
 		t.Fatal(err)
 	}
 	man := "protocol: 1\nname: lamp\nversion: 1.0.0\nruntime: wasm\ncommand: ./lamp.wasm\ncapabilities: [command]\n"

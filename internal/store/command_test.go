@@ -474,8 +474,10 @@ func runScenario(t *testing.T, s *Store) {
 	must(s.DevicePlugins().Set(ctx, lamp))
 	must(s.DevicePlugins().Remove(ctx, DevicePluginID("lamp", "linux", "amd64")))
 	wantErr(s.DevicePlugins().Remove(ctx, DevicePluginID("lamp", "linux", "amd64")), ErrNotFound)
-	inst := PluginInstall{Name: "lamp", Tier: "community", Kind: "index", Source: "community", Version: "1.0.0", SHA256: "ab",
-		Entry: []byte(`{}`), InstalledAt: at(5 * time.Hour)}
+	inst := PluginInstall{
+		Name: "lamp", Tier: "community", Kind: "index", Source: "community", Version: "1.0.0", SHA256: "ab",
+		Entry: []byte(`{}`), InstalledAt: at(5 * time.Hour),
+	}
 	must(s.PluginInstalls().Set(ctx, inst))
 	must(s.PluginInstalls().Revoke(ctx, "lamp", "ab", "bad"))
 	wantErr(s.PluginInstalls().Revoke(ctx, "lamp", "cd", "bad"), ErrNotFound)

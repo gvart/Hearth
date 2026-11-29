@@ -215,9 +215,10 @@ func (r PluginInstalls) list(ctx context.Context, where string, args ...any) ([]
 	if !ok {
 		return nil, nil
 	}
-	rows, err := r.s.db.QueryContext(ctx, `SELECT name, tier, kind, source, repo, repo_id, tag, version, sha256, digest,
+	const cols = `SELECT name, tier, kind, source, repo, repo_id, tag, version, sha256, digest,
 		entry, settings, module_url, holder, revoked, installed_at, installed_by
-		FROM plugin_installs WHERE _deleted = 0 `+where+` ORDER BY name`, args...)
+		FROM plugin_installs WHERE _deleted = 0 `
+	rows, err := r.s.db.QueryContext(ctx, cols+where+` ORDER BY name`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list plugin installs: %w", err)
 	}
@@ -389,8 +390,8 @@ func (r PluginIndexes) list(ctx context.Context, where string, args ...any) ([]P
 	if !ok {
 		return nil, nil
 	}
-	rows, err := r.s.db.QueryContext(ctx, `SELECT id, url, tier, keys, serial, added_at, added_by
-		FROM plugin_indexes WHERE _deleted = 0 `+where+` ORDER BY url`, args...)
+	const cols = `SELECT id, url, tier, keys, serial, added_at, added_by FROM plugin_indexes WHERE _deleted = 0 `
+	rows, err := r.s.db.QueryContext(ctx, cols+where+` ORDER BY url`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list plugin indexes: %w", err)
 	}

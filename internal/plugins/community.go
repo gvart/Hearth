@@ -160,7 +160,7 @@ func CheckCommunityDir(dir string) (CommunityDir, error) {
 			errs = append(errs, fmt.Errorf("revoked.yaml: %w", err))
 		}
 		for i, r := range list {
-			rv := Revocation{Name: r.Name, Versions: r.Versions, SHA256: r.SHA256, Reason: r.Reason}
+			rv := Revocation(r)
 			if err := rv.Validate(); err != nil {
 				errs = append(errs, fmt.Errorf("revoked.yaml, revocation %d: %w", i+1, err))
 				continue
