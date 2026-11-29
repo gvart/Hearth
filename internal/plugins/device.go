@@ -225,9 +225,22 @@ func RunOnce(ctx context.Context, m Manifest, pin string, req CommandRequest, o 
 		}
 		cancel(fmt.Errorf("plugin process: %w", err))
 	})
-	wg.Go(func() { cancel(p.readLoop(pctx, pr, outR, hello)) })
+	// As in runOnce: a pipe's failure waits a moment for the exit to be why
+	// it stopped, a protocol violation is why at once.
+	afterExit := func(err error) error {
+		if err != nil && !errors.Is(err, errViolation) {
+			t := time.NewTimer(exitGrace)
+			defer t.Stop()
+			select {
+			case <-pctx.Done():
+			case <-t.C:
+			}
+		}
+		return err
+	}
+	wg.Go(func() { cancel(afterExit(p.readLoop(pctx, pr, outR, hello))) })
 	wg.Go(func() { p.stderrLoop(errR) })
-	wg.Go(func() { cancel(writeLoop(pctx, pr, inW)) })
+	wg.Go(func() { cancel(afterExit(writeLoop(pctx, pr, inW))) })
 	defer func() {
 		killTree(cmd.Process)
 		_, _, _ = inW.Close(), outR.Close(), errR.Close()

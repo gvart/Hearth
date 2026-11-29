@@ -84,6 +84,25 @@ func TestRunOnce(t *testing.T) {
 	})
 }
 
+// TestRunOnceCrashIsWhyItStopped: a device plugin that exits during its run
+// fails it with its exit status, not with the pipes its exit closed, which
+// the agent may see first (#453).
+func TestRunOnceCrashIsWhyItStopped(t *testing.T) {
+	m := helperManifest(t, "bad", "crash")
+	prog, err := os.ReadFile(helperExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(prog)
+	pin := hex.EncodeToString(sum[:])
+	for i := range 20 {
+		_, err := RunOnce(t.Context(), m, pin, CommandRequest{Command: "toggle", Device: "lamp"}, fastOptions)
+		if err == nil || !strings.Contains(err.Error(), "plugin process: exit status 3") {
+			t.Fatalf("run %d: err = %v, want the exit status", i, err)
+		}
+	}
+}
+
 func TestParseManifest(t *testing.T) {
 	tests := []struct {
 		name, yaml string
