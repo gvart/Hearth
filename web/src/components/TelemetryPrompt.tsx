@@ -1,60 +1,86 @@
+import { useState } from 'react';
 import { useSession, useSetTelemetry, useTelemetry } from '../api/hooks.ts';
 import { telemetryDocsURL, telemetryFields, telemetryView } from '../telemetry.ts';
+import { Banner } from './ui/index.tsx';
 
-/** Asks the admin once, after sign-in, whether to share anonymous usage stats. Nothing is sent until yes. */
+/**
+ * Asks the admin once, after sign-in, whether to share anonymous usage stats: one line across the
+ * top of the page, the full list of what is sent behind Details. Nothing is sent until yes.
+ */
 export function TelemetryPrompt() {
   const view = telemetryView(useTelemetry().data);
   const set = useSetTelemetry();
+  const [details, setDetails] = useState(false);
   if (view !== 'ask') {
     return null;
   }
   return (
-    <aside className="telemetry-card" aria-labelledby="telemetry-title">
-      <h2 id="telemetry-title">Share anonymous usage stats?</h2>
+    <Banner
+      tone="accent"
+      label="Share anonymous usage stats?"
+      actions={
+        <>
+          <button
+            className="btn btn-ghost btn-small"
+            type="button"
+            aria-expanded={details}
+            aria-controls="telemetry-details"
+            onClick={() => {
+              setDetails(!details);
+            }}
+          >
+            {details ? 'Hide details' : 'Details'}
+          </button>
+          <button
+            className="btn btn-small"
+            type="button"
+            disabled={set.isPending}
+            onClick={() => {
+              set.mutate(false);
+            }}
+          >
+            No
+          </button>
+          <button
+            className="btn btn-primary btn-small"
+            type="button"
+            disabled={set.isPending}
+            onClick={() => {
+              set.mutate(true);
+            }}
+          >
+            Yes, share
+          </button>
+        </>
+      }
+    >
       <p>
-        Help the Hearth project count how many homelabs run it. If you say yes, this hub sends once a week, and nothing
-        else:
+        <strong>Share anonymous usage stats?</strong>{' '}
+        <span className="muted telemetry-lead">A weekly count for the Hearth project. Nothing is sent until you say yes.</span>
       </p>
-      <ul>
-        {telemetryFields.map((f) => (
-          <li key={f}>{f}</li>
-        ))}
-      </ul>
-      <p className="small muted">
-        No IP addresses, hostnames, device or cluster names, URLs or credentials. You can change this later at the bottom
-        of the page.{' '}
-        <a href={telemetryDocsURL} target="_blank" rel="noreferrer">
-          What is sent, and where
-        </a>
-      </p>
+      {details ? (
+        <div id="telemetry-details" className="telemetry-details small">
+          <p>If you say yes, this hub sends once a week, and nothing else:</p>
+          <ul>
+            {telemetryFields.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <p className="muted">
+            No IP addresses, hostnames, device or cluster names, URLs or credentials. You can change this later at the
+            bottom of the page.{' '}
+            <a href={telemetryDocsURL} target="_blank" rel="noreferrer">
+              What is sent, and where
+            </a>
+          </p>
+        </div>
+      ) : null}
       {set.isError ? (
-        <p className="error-box" role="alert">
+        <p className="error" role="alert">
           {set.error.message}
         </p>
       ) : null}
-      <div className="telemetry-actions">
-        <button
-          className="btn btn-primary"
-          type="button"
-          disabled={set.isPending}
-          onClick={() => {
-            set.mutate(true);
-          }}
-        >
-          Yes, share
-        </button>
-        <button
-          className="btn"
-          type="button"
-          disabled={set.isPending}
-          onClick={() => {
-            set.mutate(false);
-          }}
-        >
-          No, thanks
-        </button>
-      </div>
-    </aside>
+    </Banner>
   );
 }
 

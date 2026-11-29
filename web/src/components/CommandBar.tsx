@@ -9,6 +9,7 @@ import { useUniFiControllers } from '../api/unifi.ts';
 import { findCommands, type Command } from '../nav.ts';
 import { kindLabel, platformCards } from '../platforms.ts';
 import { chooseTheme, useTheme } from '../theme.ts';
+import { Icon } from './ui/Icon.tsx';
 
 /**
  * Finds a page, a device, a platform or a runbook by name and opens it, and
@@ -16,7 +17,19 @@ import { chooseTheme, useTheme } from '../theme.ts';
  * it from anywhere, the arrow keys move through the results, Enter takes one
  * and Escape clears. It never acts on a device: a runbook opens at its plan.
  */
-export function CommandBar({ cluster, className }: { cluster: boolean; className?: string }) {
+export function CommandBar({
+  cluster,
+  className,
+  autoFocus,
+  onClose,
+}: {
+  cluster: boolean;
+  className?: string;
+  /** Focus the field on mount: the bar was opened on purpose (on a phone, from its button). */
+  autoFocus?: boolean;
+  /** Called once a result opened, or Escape left the bar. */
+  onClose?: () => void;
+}) {
   const devices = useDevices().data ?? [];
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -80,12 +93,13 @@ export function CommandBar({ cluster, className }: { cluster: boolean; className
     setQuery('');
     setActive(0);
     input.current?.blur();
+    onClose?.();
   };
 
   return (
     <div className={className ? `cmd ${className}` : 'cmd'}>
       <label className="cmdbar">
-        <span className="cmdbar-label">Find</span>
+        <Icon name="search" size={16} />
         <input
           ref={input}
           type="text"
@@ -95,7 +109,8 @@ export function CommandBar({ cluster, className }: { cluster: boolean; className
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={results.length > 0 ? `${listId}-${String(current)}` : undefined}
-          placeholder="a page, a device, a runbook"
+          placeholder="Search pages, devices, runbooks"
+          autoFocus={autoFocus}
           autoComplete="off"
           spellCheck={false}
           value={query}
@@ -119,6 +134,7 @@ export function CommandBar({ cluster, className }: { cluster: boolean; className
             } else if (e.key === 'Escape') {
               setQuery('');
               setActive(0);
+              onClose?.();
             }
           }}
         />

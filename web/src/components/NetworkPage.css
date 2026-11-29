@@ -112,10 +112,7 @@
 }
 
 .topo-tier text {
-  font-family: var(--font-mono);
   font-size: var(--type-11);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   fill: var(--muted);
 }
 

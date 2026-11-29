@@ -1,8 +1,32 @@
-/* The shell: a top bar with the command bar, the sheet index down the left, and the page.
-   On a phone the index becomes a tab bar at the bottom, with the command bar above it at the thumb. */
+/* The shell: a top bar with the command bar, the sections down the left, and the page.
+   On a phone the sections become a tab bar at the bottom with More for the rest, and the
+   command bar opens from a button in the top bar. */
+
+.icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-more {
+  stroke-width: 3;
+}
+
+.topbar {
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  background: var(--surface);
+  border-bottom: var(--line-1) solid var(--border);
+}
+
 .topbar .brand {
   flex: none;
+  width: calc(var(--rail) - var(--space-4));
   color: var(--text);
+  font-size: var(--type-14);
   text-decoration: none;
 }
 
@@ -10,7 +34,14 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.topbar .search-btn,
+.tabbar,
+.shell-pages {
+  display: none;
 }
 
 .shell-body {
@@ -20,13 +51,67 @@
   min-height: 0;
 }
 
+/* Sections: a quiet list, the open one filled, its pages under it */
 .shell-rail {
   position: sticky;
   top: var(--bar);
+  display: flex;
   flex: none;
+  flex-direction: column;
+  gap: var(--space-05);
+  width: var(--rail);
   height: calc(100vh - var(--bar));
+  padding: var(--space-4) var(--space-3);
   overflow-y: auto;
-  border-width: 0 var(--line-1) 0 0;
+  border-right: var(--line-1) solid var(--border);
+  background: var(--surface);
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-05);
+}
+
+.rail-link,
+.rail-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--type-14);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.rail-link:hover,
+.rail-sub:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.rail-link[aria-current='true'] {
+  color: var(--text);
+}
+
+.rail-link[aria-current='true']:only-child,
+.rail-sub[aria-current='page'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.rail-sub {
+  min-height: var(--control-sm);
+  padding-left: calc(var(--space-3) * 2 + var(--icon-sm));
+  font-size: var(--type-13);
+  font-weight: var(--weight-regular);
+}
+
+.rail-link .badge {
+  margin-left: auto;
 }
 
 .shell-main {
@@ -34,151 +119,42 @@
   min-width: 0;
 }
 
-.shell-subnav,
-.shell-bottom {
-  display: none;
-}
-
-/* Sheet index: four numbered sheets, the open one listing its pages */
-.sheet-nav {
-  display: flex;
-  flex-direction: column;
-  width: var(--rail);
-  max-width: 100%;
-  border: var(--line-1) solid var(--line);
-  background: var(--bg);
-}
-
-.sheet-tab {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--control-lg);
-  padding: 0 var(--space-4);
-  border-top: var(--line-1) solid var(--border);
-  color: var(--text);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  text-decoration: none;
-}
-
-.sheet-tab:first-child {
-  border-top: 0;
-}
-
-.sheet-tab:hover {
-  background: var(--surface-2);
-}
-
-.sheet-no {
-  color: var(--muted);
-}
-
-.sheet-tab .badge,
-.sheet-sub .badge {
-  margin-left: auto;
-}
-
-/* The open sheet takes the inverse fill, like everything selected */
-.sheet-tab[aria-current='true'] {
-  background: var(--line);
-  color: var(--bg);
-  font-weight: var(--weight-bold);
-}
-
-.sheet-tab[aria-current='true'] .sheet-no {
-  color: var(--bg);
-}
-
-.sheet-sub {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-md);
-  padding: 0 var(--space-4) 0 var(--space-10);
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.sheet-sub:hover {
-  color: var(--text);
-}
-
-.sheet-sub[aria-current='page'] {
-  color: var(--text);
-}
-
-.sheet-sub[aria-current='page']::before {
-  content: '>';
-  margin-left: calc(var(--space-4) * -1);
-  color: var(--accent);
-  font-weight: var(--weight-bold);
-}
-
-.tabbar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: var(--line-2) solid var(--line);
-  background: var(--bg);
-}
-
-.tabbar .sheet-tab {
-  flex-direction: column;
-  justify-content: center;
-  gap: 0;
-  min-height: var(--bar);
-  padding: 0;
-  border-top: 0;
-  border-left: var(--line-1) solid var(--border);
-  font-size: var(--type-11);
-}
-
-.tabbar .sheet-tab:first-child {
-  border-left: 0;
-}
-
-/* The count of what waits sits in the tab's corner */
-.tabbar .sheet-tab {
-  position: relative;
-}
-
-.tabbar .sheet-tab .badge {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-  margin: 0;
-}
-
 /* Command bar */
 .cmd {
   position: relative;
   flex: 1;
   min-width: 0;
-  max-width: var(--dialog);
+  max-width: var(--measure);
 }
 
 .cmdbar {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   height: var(--control-md);
   padding: 0 var(--space-3);
-  border: var(--line-1) solid var(--line);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
   background: var(--bg);
+  color: var(--muted);
 }
 
 .cmdbar:focus-within {
-  outline: var(--line-2) solid var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 var(--space-05) var(--accent-soft);
 }
 
-.cmdbar-label,
 .cmdbar kbd,
 .cmd-kind {
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-11);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-size: var(--type-12);
+}
+
+.cmdbar kbd {
+  padding: 0 var(--space-1);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
 }
 
 .cmdbar input {
@@ -188,6 +164,11 @@
   background: transparent;
   color: var(--text);
   font: inherit;
+  font-size: var(--type-14);
+}
+
+.cmdbar input::placeholder {
+  color: var(--muted);
 }
 
 .cmdbar input:focus {
@@ -201,9 +182,10 @@
   left: 0;
   z-index: var(--z-bar);
   margin: 0;
-  padding: 0;
+  padding: var(--space-1);
   list-style: none;
-  border: var(--line-1) solid var(--line);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -212,14 +194,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--control-lg);
+  min-height: var(--control-md);
   padding: 0 var(--space-3);
-  border-top: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
   cursor: pointer;
-}
-
-.cmd-result:first-child {
-  border-top: 0;
 }
 
 .cmd-kind {
@@ -230,7 +208,7 @@
 .cmd-label {
   min-width: 0;
   overflow: hidden;
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -243,12 +221,7 @@
 }
 
 .cmd-result[aria-selected='true'] {
-  background: var(--line);
-  color: var(--bg);
-}
-
-.cmd-result[aria-selected='true'] :is(.cmd-kind, .cmd-hint) {
-  color: var(--bg);
+  background: var(--selected);
 }
 
 .cmd-none {
@@ -267,101 +240,202 @@
   }
 }
 
-@media (max-width: 640px) {
+/* Phones */
+@media (max-width: 760px) {
   .shell-rail,
-  .cmd-top {
+  .cmd-top,
+  .signout-btn {
     display: none;
   }
 
-  /* One line that scrolls sideways: a sheet may hold more pages than a phone is wide */
-  .shell-subnav {
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-4) 0;
-    border-bottom: var(--line-1) solid var(--line);
+  .topbar {
+    height: var(--control-xl);
+    padding: 0 var(--space-2) 0 var(--space-4);
   }
 
-  .shell-subnav a {
+  .topbar .brand {
+    width: auto;
+  }
+
+  .topbar .search-btn {
     display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--control-lg);
-    padding: 0 var(--space-3);
-    border-bottom: var(--line-2) solid transparent;
-    color: var(--muted);
-    font-size: var(--type-12);
-    font-weight: var(--weight-bold);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-    text-decoration: none;
-    white-space: nowrap;
-    flex: none;
   }
 
-  .shell-subnav a[aria-current='page'] {
-    border-bottom-color: var(--accent);
-    color: var(--text);
+  .shell-search {
+    position: sticky;
+    top: var(--control-xl);
+    z-index: var(--z-bar);
+    padding: var(--space-2) var(--space-4);
+    border-bottom: var(--line-1) solid var(--border);
+    background: var(--surface);
   }
 
-  .shell-bottom {
+  .shell-search .cmd {
+    max-width: none;
+  }
+
+  .shell-pages {
+    display: block;
+  }
+
+  .tabbar {
     position: fixed;
     right: 0;
     bottom: 0;
     left: 0;
     z-index: var(--z-bar);
-    display: block;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding-bottom: env(safe-area-inset-bottom);
-    background: var(--bg);
+    border-top: var(--line-1) solid var(--border);
+    background: var(--surface);
   }
 
-  .shell-bottom .cmd {
-    max-width: none;
-    padding: var(--space-2) var(--space-4);
-    border-top: var(--line-1) solid var(--line);
-  }
-
-  .shell-bottom .cmd-results {
-    top: auto;
-    right: var(--space-4);
-    bottom: 100%;
-    left: var(--space-4);
-  }
-
-  /* Room for the two bars fixed at the bottom */
+  /* Room for the tab bar fixed at the bottom */
   .app {
-    padding-bottom: calc(var(--bar) + var(--control-lg) + var(--space-4) + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom));
   }
 }
 
-/* Each sheet has its ink: Lab is live (cyan), Automate is automation (violet), Activity is what waits
-   (yellow), Settings stays neutral. It marks the sheet's number and rules off the page title. */
-.sheet-no-lab {
-  color: var(--online);
+/* The open section's pages above the page, where the rail cannot show them */
+.shell-subnav {
+  display: flex;
+  gap: var(--space-1);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4) 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.sheet-no-automate {
-  color: var(--violet);
+.shell-subnav a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-md);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  font-size: var(--type-14);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-.sheet-no-activity {
-  color: var(--warn);
+.shell-subnav a[aria-current='page'] {
+  background: var(--selected);
+  color: var(--text);
 }
 
-.shell-main .page-head {
-  padding-bottom: var(--space-3);
-  border-bottom: var(--line-2) solid var(--muted);
+.shell-picker {
+  display: block;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4) 0;
 }
 
-.sheet-lab .shell-main .page-head {
-  border-bottom-color: var(--online);
+.shell-picker select {
+  height: var(--control-lg);
+  max-width: 100%;
+  padding: 0 var(--space-3);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-medium);
 }
 
-.sheet-automate .shell-main .page-head {
-  border-bottom-color: var(--violet);
+.tab-link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-05);
+  min-height: var(--bar);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-11);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  cursor: pointer;
 }
 
-.sheet-activity .shell-main .page-head {
-  border-bottom-color: var(--warn);
+.tab-link[aria-current='true'] {
+  color: var(--accent);
+}
+
+/* The count of what waits sits in the tab's corner */
+.tab-link .badge {
+  position: absolute;
+  top: var(--space-1);
+  left: calc(50% + var(--space-2));
+}
+
+/* More: a sheet over the tab bar */
+.more-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  background: var(--backdrop);
+}
+
+.more-sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-sheet);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom));
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.more-sheet nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.more-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-lg);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-16);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.more-link[aria-current='true'] {
+  background: var(--selected);
+}
+
+.more-theme {
+  align-self: stretch;
+  width: auto;
+  margin: var(--space-2) var(--space-3);
+}
+
+.more-theme .range-option {
+  flex: 1;
+}
+
+.more-version {
+  padding: 0 var(--space-3);
 }

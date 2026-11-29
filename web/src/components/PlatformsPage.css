@@ -30,7 +30,6 @@
   border: var(--line-1) solid var(--online);
   color: var(--online);
   font-size: var(--type-11);
-  letter-spacing: var(--tracking-label);
 }
 
 .platform-kind-text {

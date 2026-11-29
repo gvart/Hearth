@@ -43,8 +43,8 @@
 }
 
 .wb-tools .btn[aria-pressed='true'] {
-  background: var(--line);
-  color: var(--bg);
+  background: var(--selected);
+  color: var(--text);
 }
 
 .wb-grid {
@@ -172,16 +172,16 @@ body:has(.wb-full) :is(.topbar, .shell-rail, .shell-subnav, .shell-bottom, .tele
 
 /* The step the caret is in takes the inverse fill, like everything selected */
 .wb-row[aria-current='step'] {
-  background: var(--line);
-  color: var(--bg);
+  background: var(--selected);
+  color: var(--text);
 }
 
 .wb-row[aria-current='step'] :is(.wb-sum, .wb-no) {
-  color: var(--bg);
+  color: var(--muted);
 }
 
 .wb-row[aria-current='step'] :is(.wb-kind, .wb-mark) {
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .wb-no {
@@ -220,8 +220,6 @@ body:has(.wb-full) :is(.topbar, .shell-rail, .shell-subnav, .shell-bottom, .tele
   border: var(--line-1) solid currentColor;
   font-size: var(--type-11);
   font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -263,8 +261,6 @@ body:has(.wb-full) :is(.topbar, .shell-rail, .shell-subnav, .shell-bottom, .tele
 .wb-label {
   color: var(--muted);
   font-size: var(--type-11);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
 }
 
 .wb-add {

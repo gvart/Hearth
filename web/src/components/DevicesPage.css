@@ -51,8 +51,6 @@
   gap: var(--space-2);
   color: var(--muted);
   font-size: var(--type-11);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
 }
 
 .dev-block-state {
@@ -90,8 +88,6 @@
 .meter-label {
   color: var(--muted);
   font-size: var(--type-11);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
 }
 
 .pin-lead {
@@ -190,11 +186,8 @@
 .panel-card .card-label {
   margin: 0;
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: var(--type-11);
   font-weight: var(--weight-regular);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
 }
 
 .panel-card h3.card-label {

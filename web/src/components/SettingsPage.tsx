@@ -12,19 +12,20 @@ import {
 import { ApiError } from '../api/client.ts';
 import { useSession, useTailscaleInfo, useTlsInfo } from '../api/hooks.ts';
 import { formatDateTime } from '../format.ts';
-import { chooseTheme, themes, useTheme } from '../theme.ts';
+import { chooseTheme, themeChoices, useThemeChoice } from '../theme.ts';
 import { AISettingsCard } from './AISettings.tsx';
 import { McpTokens } from './McpTokens.tsx';
 import { Tip } from './Tip.tsx';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
 import './SettingsPage.css';
+import { PageHeader } from './ui/index.tsx';
 
 export type SettingsSection = 'settings' | 'access' | 'policy' | 'backup' | 'ai';
 
 const sections: Record<SettingsSection, { title: string; lead: string }> = {
   settings: { title: 'General', lead: 'How this browser shows Hearth, and which hub it talks to.' },
-  access: { title: 'Access', lead: 'Who and what may sign in to the hub: the admin password and the tokens of MCP clients.' },
+  access: { title: 'Access & tokens', lead: 'Who and what may sign in to the hub: the admin password and the tokens of MCP clients.' },
   policy: { title: 'Policy', lead: 'What every action is checked against before it runs.' },
   backup: { title: 'Backup', lead: 'The hub’s state as one encrypted archive.' },
   ai: { title: 'AI', lead: 'The language model that explains what is wrong with a device. Off until you set one up.' },
@@ -35,14 +36,14 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   const { title, lead } = sections[section];
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
+      <PageHeader
+        title={
+          <>
             {title} {section === 'policy' ? <Tip id="policy" /> : section === 'ai' ? <Tip id="ai" /> : null}
-          </h1>
-          <p className="muted">{lead}</p>
-        </div>
-      </div>
+          </>
+        }
+        description={lead}
+      />
       <div className="settings">
         {section === 'settings' ? (
           <>
@@ -160,18 +161,18 @@ function Fact({ k, v }: { k: string; v: ReactNode }) {
 
 /** Picks the theme, for this browser. */
 function AppearanceCard() {
-  const theme = useTheme();
+  const choice = useThemeChoice();
   return (
     <section className="panel-card" aria-labelledby="appearance-title">
       <div className="panel-card-head">
         <h2 id="appearance-title">Appearance</h2>
         <div className="range-picker theme-picker" role="group" aria-label="Theme">
-          {themes.map((t) => (
+          {themeChoices.map((t) => (
             <button
               key={t.id}
               type="button"
               className="range-option"
-              aria-pressed={theme === t.id}
+              aria-pressed={choice === t.id}
               onClick={() => {
                 chooseTheme(t.id);
               }}
@@ -181,7 +182,9 @@ function AppearanceCard() {
           ))}
         </div>
       </div>
-      <p className="muted small">{themes.find((t) => t.id === theme)?.hint} Remembered in this browser.</p>
+      <p className="muted small">
+        {choice === 'system' ? 'Light or dark, as your system is set.' : `Always ${choice}.`} Remembered in this browser.
+      </p>
     </section>
   );
 }

@@ -1,59 +1,66 @@
-// The app's map: four numbered sheets, each a few pages, and the command bar's search over them.
-// Kept apart from the components so node --test can check it (web/test/nav.test.mjs).
+// The app's map: a flat list of sections down the left, some holding a few pages, and the command
+// bar's search over them. Kept apart from the components so node --test can check it
+// (web/test/nav.test.mjs).
 
 export type Page =
+  | 'home'
   | 'devices'
   | 'network'
   | 'platforms'
-  | 'runbooks'
+  | 'integrations'
   | 'automations'
-  | 'notifications'
+  | 'runbooks'
   | 'panels'
-  | 'audit'
   | 'approvals'
-  | 'cluster'
+  | 'audit'
   | 'settings'
   | 'access'
   | 'policy'
-  | 'backup'
+  | 'notifications'
   | 'ai'
-  | 'integrations'
+  | 'backup'
+  | 'plugins'
   | 'deviceplugins'
-  | 'plugins';
+  | 'cluster';
 
-export type SheetId = 'lab' | 'automate' | 'activity' | 'settings';
+export type SectionId = 'home' | 'devices' | 'network' | 'integrations' | 'automations' | 'activity' | 'settings';
 
 export interface NavPage {
   id: Page;
   label: string;
   hash: string;
+  /** A page the navigation lists under another one: that one shows as open while it is. */
+  under?: Page;
 }
 
-/** A section of the app, numbered like the sheets of a drawing set. */
-export interface Sheet {
-  id: SheetId;
-  no: string;
+/** A section of the app: one entry of the navigation, with its pages. */
+export interface Section {
+  id: SectionId;
   label: string;
   pages: NavPage[];
 }
 
-const lab: Sheet = {
-  id: 'lab',
-  no: '01',
-  label: 'Lab',
-  pages: [
-    { id: 'devices', label: 'Devices', hash: '#/' },
-    { id: 'network', label: 'Network', hash: '#/network' },
-    { id: 'platforms', label: 'Platforms', hash: '#/platforms' },
-  ],
-};
+const homePage: NavPage = { id: 'home', label: 'Home', hash: '#/' };
+const home: Section = { id: 'home', label: 'Home', pages: [homePage] };
 
-export const sheets: Sheet[] = [
-  lab,
+/** The Devices list. The bare #/ is Home. */
+export const devicesHash = '#/devices';
+
+export const sections: Section[] = [
+  home,
+  { id: 'devices', label: 'Devices', pages: [{ id: 'devices', label: 'Devices', hash: devicesHash }] },
+  { id: 'network', label: 'Network', pages: [{ id: 'network', label: 'Network', hash: '#/network' }] },
   {
-    id: 'automate',
-    no: '02',
-    label: 'Automate',
+    id: 'integrations',
+    label: 'Integrations',
+    pages: [
+      { id: 'platforms', label: 'Platforms', hash: '#/integrations' },
+      { id: 'integrations', label: 'All integrations', hash: '#/integrations/all' },
+    ],
+  },
+  {
+    id: 'automations',
+    label: 'Automations',
     pages: [
       { id: 'automations', label: 'Automations', hash: '#/automations' },
       { id: 'runbooks', label: 'Runbooks', hash: '#/runbooks' },
@@ -62,62 +69,96 @@ export const sheets: Sheet[] = [
   },
   {
     id: 'activity',
-    no: '03',
     label: 'Activity',
     pages: [
       { id: 'approvals', label: 'Approvals', hash: '#/approvals' },
-      { id: 'audit', label: 'Audit', hash: '#/audit' },
+      { id: 'audit', label: 'Audit log', hash: '#/audit' },
     ],
   },
   {
     id: 'settings',
-    no: '04',
     label: 'Settings',
     pages: [
       { id: 'settings', label: 'General', hash: '#/settings' },
-      { id: 'access', label: 'Access', hash: '#/settings/access' },
+      { id: 'access', label: 'Access & tokens', hash: '#/settings/access' },
       { id: 'policy', label: 'Policy', hash: '#/settings/policy' },
       { id: 'notifications', label: 'Notifications', hash: '#/notifications' },
       { id: 'ai', label: 'AI', hash: '#/settings/ai' },
       { id: 'backup', label: 'Backup', hash: '#/settings/backup' },
-      { id: 'integrations', label: 'Integrations', hash: '#/settings/integrations' },
       { id: 'plugins', label: 'Plugins', hash: '#/settings/plugins' },
-      { id: 'deviceplugins', label: 'Device plugins', hash: '#/settings/device-plugins' },
+      { id: 'deviceplugins', label: 'Device plugins', hash: '#/settings/device-plugins', under: 'plugins' },
       { id: 'cluster', label: 'Cluster', hash: '#/cluster' },
     ],
   },
 ];
 
-const byLength = sheets.flatMap((s) => s.pages).sort((a, b) => b.hash.length - a.hash.length);
+const allPages = sections.flatMap((s) => s.pages);
+const byLength = [...allPages].sort((a, b) => b.hash.length - a.hash.length);
 
-/** Where Kubernetes and Proxmox lived before Platforms held them: old links still land there. */
-const moved = ['#/kubernetes', '#/proxmox'];
+/** A page's entry. */
+export function navPage(id: Page): NavPage {
+  return allPages.find((p) => p.id === id) ?? homePage;
+}
 
-/** The page a URL hash names. Anything unknown, and a device link, is Devices. */
+/** Links that open a page with something already under way. */
+export const addDeviceHash = '#/add-device';
+export const connectPlatformHash = '#/integrations/connect';
+
+/**
+ * Where an old link leads now. Docs, tips and bookmarks still name the places pages had before the
+ * navigation was redrawn: Kubernetes and Proxmox had pages of their own, then lived under Platforms,
+ * and the overview of integrations was a Settings page. Undefined when the hash is current.
+ */
+export function canonicalHash(hash: string): string | undefined {
+  for (const old of ['#/kubernetes', '#/proxmox']) {
+    if (hash === old || hash.startsWith(`${old}/`)) {
+      const rest = hash.slice(old.length);
+      return rest.length > 1 ? `#/integrations/${old.slice(2)}${rest}` : '#/integrations';
+    }
+  }
+  if (hash === '#/platforms' || hash === '#/platforms/') {
+    return '#/integrations';
+  }
+  if (hash.startsWith('#/platforms/')) {
+    return `#/integrations/${hash.slice('#/platforms/'.length)}`;
+  }
+  if (hash === '#/settings/integrations') {
+    return '#/integrations/all';
+  }
+  return undefined;
+}
+
+/** The page a URL hash names. Anything unknown is Home; a device link is Devices. */
 export function pageOf(hash: string): Page {
-  if (moved.some((m) => hash.startsWith(m))) {
-    return 'platforms';
+  const h = canonicalHash(hash) ?? hash;
+  if (h === addDeviceHash) {
+    return 'devices';
   }
   // The longest link wins: #/settings/access is Access, not General at #/settings.
-  return byLength.find((p) => p.hash !== '#/' && hash.startsWith(p.hash))?.id ?? 'devices';
+  return byLength.find((p) => p.hash !== '#/' && (h === p.hash || h.startsWith(`${p.hash}/`)))?.id ?? 'home';
 }
 
-/** The sheet a page belongs to. */
-export function sheetOf(page: Page): Sheet {
-  return sheets.find((s) => s.pages.some((p) => p.id === page)) ?? lab;
+/** The section a page belongs to. */
+export function sectionOf(page: Page): Section {
+  return sections.find((s) => s.pages.some((p) => p.id === page)) ?? home;
 }
 
-/** Where a sheet's tab leads: its first page. */
-export function sheetHash(sheet: Sheet): string {
-  return sheet.pages[0]?.hash ?? '#/';
+/** Where a section's entry leads: its first page. */
+export function sectionHash(section: Section): string {
+  return section.pages[0]?.hash ?? '#/';
+}
+
+/** The page the navigation marks as open for a page: itself, or the page it is listed under. */
+export function shownPage(page: Page): Page {
+  return navPage(page).under ?? page;
 }
 
 /**
- * A sheet's pages as the navigation shows them. The Cluster page is offered on a
- * cluster member only, and stays listed while it is open.
+ * A section's pages as the navigation lists them. A page listed under another one is left out; the
+ * Cluster page is offered on a cluster member only, and stays listed while it is open.
  */
-export function pagesOf(sheet: Sheet, opts: { cluster: boolean; current: Page }): NavPage[] {
-  return sheet.pages.filter((p) => p.id !== 'cluster' || opts.cluster || opts.current === 'cluster');
+export function pagesOf(section: Section, opts: { cluster: boolean; current: Page }): NavPage[] {
+  return section.pages.filter((p) => !p.under && (p.id !== 'cluster' || opts.cluster || opts.current === 'cluster'));
 }
 
 const devicePrefix = '#/devices/';
@@ -139,9 +180,6 @@ export function deviceOfHash(hash: string): string | undefined {
   }
 }
 
-/** Links that open a page with something already under way. */
-export const addDeviceHash = '#/add-device';
-export const connectPlatformHash = '#/platforms/connect';
 const planPrefix = '#/runbooks/plan/';
 
 /** The link that opens the Runbooks page at one runbook, its plan shown and Start run a press away. */
@@ -171,12 +209,12 @@ export type CommandKind = 'Go to' | 'Device' | 'Platform' | 'Runbook' | 'Run';
 export interface Command {
   kind: CommandKind;
   label: string;
-  /** A second line: the sheet of a page, the state of a device. */
+  /** A second line: the section of a page, the state of a device. */
   hint: string;
   /** Where the command leads. */
   hash?: string;
   /** The theme the command switches to, instead of leading anywhere. */
-  theme?: 'blueprint' | 'paper';
+  theme?: 'light' | 'dark';
 }
 
 export interface CommandDevice {
@@ -195,7 +233,7 @@ export interface CommandSources {
   /** Whether this hub is a cluster member: the Cluster page is offered on one only. */
   cluster: boolean;
   /** The theme in use: the other one is offered. */
-  theme?: 'blueprint' | 'paper';
+  theme?: 'light' | 'dark';
   /** Whether runbooks can be written in the UI (the hub keeps its configuration in the store). */
   editable?: boolean;
 }
@@ -214,12 +252,14 @@ export function findCommands(query: string, src: CommandSources): Command[] {
   }
   const matches = (text: string) => words.every((w) => text.toLowerCase().includes(w));
   const out: Command[] = [];
-  for (const sheet of sheets) {
-    for (const p of sheet.pages) {
-      if ((p.id !== 'cluster' || src.cluster) && matches(`${p.label} ${sheet.label}`)) {
-        // "General" alone says nothing in a list of results: it is the Settings sheet's own page.
+  for (const section of sections) {
+    for (const p of section.pages) {
+      // A section of one page is found once, by its own name.
+      const words = section.pages.length > 1 ? `${p.label} ${section.label}` : p.label;
+      if ((p.id !== 'cluster' || src.cluster) && matches(words)) {
+        // "General" alone says nothing in a list of results: it is the Settings section's own page.
         const label = p.id === 'settings' ? 'Settings' : p.label;
-        out.push({ kind: 'Go to', label, hint: `${sheet.no} ${sheet.label}`, hash: p.hash });
+        out.push({ kind: 'Go to', label, hint: section.label, hash: p.hash });
       }
     }
   }
@@ -247,10 +287,10 @@ export function findCommands(query: string, src: CommandSources): Command[] {
     runs.push({ kind: 'Run', label: 'New runbook', hint: 'Workbench', hash: '#/runbooks/new' });
   }
   if (src.theme) {
-    const other = src.theme === 'paper' ? 'blueprint' : 'paper';
+    const other = src.theme === 'dark' ? 'light' : 'dark';
     runs.push({
       kind: 'Run',
-      label: `Switch theme to ${other === 'paper' ? 'Paper' : 'Blueprint'}`,
+      label: `Switch to the ${other} theme`,
       hint: 'This browser',
       theme: other,
     });

@@ -24,6 +24,7 @@ import { plotPosition } from '../metrics.ts';
 import { displayName, formatDateTime, relativeTime, statusLabel } from '../format.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { StatusDot } from './StatusDot.tsx';
+import { devicesHash } from '../nav.ts';
 import './ProtocolDevicePage.css';
 
 /**
@@ -42,7 +43,7 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
   const about = [facts.manufacturer, facts.model].filter(Boolean).join(' ');
   return (
     <main className="content device-page">
-      <a className="back-link" href="#/">
+      <a className="back-link" href={devicesHash}>
         ‹ Devices
       </a>
       <div className="page-head">
@@ -418,7 +419,7 @@ function RemoveProtocolDevice({ device, facts }: { device: Device; facts: Protoc
           onClose={() => {
             setOpen(false);
             if (remove.isSuccess) {
-              window.location.hash = '#/';
+              window.location.hash = devicesHash;
               void remove.forget();
             }
           }}

@@ -295,8 +295,6 @@
   color: var(--on-accent);
   font-size: var(--type-11);
   font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
   text-align: center;
-  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
