@@ -769,6 +769,38 @@ P3. Done when:
   fallback is in place);
 - a fresh hub with no network can turn on a bundled plugin.
 
+P4 settled these details:
+- **One placeholder plugin.** `plugins/hello` (one device, one read command, no network) is the only
+  official plugin until P5 moves the first integration. Its name is reserved.
+- **The bundle is one more built-in index**, `bundled`, of tier official, read from the binary
+  (`internal/plugins/bundled`, an `embed.FS` written by `task plugins:build` and not committed;
+  `internal/plugins/bundle.go`). So Browse, install, update, audit and the CLI need nothing new:
+  turning a plugin on is `plugin.registry.install` with `source: bundled`, and an install stores no
+  module URL. It has no serial and no expiry (it is part of the binary, which the release key and
+  Sigstore cover). Each master takes a module from its own bundle first, by SHA-256, then from the
+  holder; nothing is decompressed until a plugin is turned on, so the agent never touches it.
+- **Reproducible builds.** `GOOS=wasip1 GOARCH=wasm -trimpath -buildvcs=false -ldflags=-s -w`,
+  gzipped with no timestamp: two builds give the same bytes. The same bytes go into the bundle and
+  the release assets; each module is built once.
+- **The official key at build time.** `officialIndexKey` is a variable that goreleaser links in from
+  the repo variable `HEARTH_OFFICIAL_INDEX_KEY` (a public key); empty, the official index stays off.
+  The private half is the secret `HEARTH_OFFICIAL_INDEX_SIGNING_KEY` of the `release` environment.
+  The sign job signs with `internal/plugins/cmd/signindex` (standard library only, as the release
+  signer), refusing a key whose public half is not the one linked in, and skips with a warning while
+  neither is set. The goreleaser job never holds it.
+- **Module URLs are pinned to the tag** (`releases/download/<tag>/hearth-plugin-<name>_<version>.wasm`),
+  not `latest`, so an index read later still names its own release's modules. The index's serial is
+  the release commit's time.
+- **Suggestions** are the bundled plugins not installed, as `suggested` in `GET /api/v1/plugins`,
+  shown in Platforms → Connect platform. Matching them to discovered hosts (Proxmox on 8006 and so
+  on) waits for P5: no integration is a plugin yet.
+- **Measured** (linux/amd64 archive, `hello` only): see the P4 pull request. The gate counts the
+  gzipped modules, which is what the binary and so the archive grow by.
+- **Left for later:** a scheduled re-sign of the official index before its 30 days run out (as the
+  community index has), the separate archive and `hearth plugin bundle import` (only if the gate
+  fails), bundled plugins moving to the new version on a hub upgrade without an Update, and running
+  official plugins without stop-on-cancel behind a watchdog (deferred from P2).
+
 **P5 and on: one PR per integration**, in the order of §6. Pi-hole, NetAlertX and Beszel can run in
 parallel once P2 lands. Notifiers and AI can run in parallel with each other. OpenWrt, OPNsense and
 UniFi in parallel after P3. Proxmox next, then ESPHome, then Talos, then Kubernetes alone. Each PR is

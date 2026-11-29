@@ -43,7 +43,7 @@ func helloBundle(t *testing.T) (*plugins.Bundle, plugins.IndexEntry) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	mod, err := os.ReadFile(wasm) //nolint:gosec // the module just built
+	mod, err := os.ReadFile(wasm)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -123,7 +123,7 @@ func build(ctx context.Context, src, bundle, release, baseURL string, serial int
 		if !d.IsDir() {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(src, d.Name(), plugins.RepoManifestAsset)); err != nil {
+		if _, err := os.Stat(filepath.Join(src, d.Name(), plugins.RepoManifestAsset)); err != nil { //nolint:gosec // a directory of plugins/
 			continue
 		}
 		b, err := buildOne(ctx, filepath.Join(src, d.Name()), d.Name())
@@ -147,7 +147,7 @@ func build(ctx context.Context, src, bundle, release, baseURL string, serial int
 func buildOne(ctx context.Context, dir, name string) (built, error) {
 	pkg := "./" + filepath.ToSlash(dir)
 	env := append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0")
-	list := exec.CommandContext(ctx, "go", "list", "-deps", "-f", "{{.ImportPath}}", pkg)
+	list := exec.CommandContext(ctx, "go", "list", "-deps", "-f", "{{.ImportPath}}", pkg) //nolint:gosec // a directory of plugins/, as an argument
 	list.Env = env
 	deps, err := list.Output()
 	if err != nil {
@@ -209,7 +209,7 @@ func writeBundle(dir string, list []built) error {
 	}
 	for _, f := range old {
 		if f.Name() != ".gitkeep" {
-			if err := os.RemoveAll(filepath.Join(dir, f.Name())); err != nil {
+			if err := os.RemoveAll(filepath.Join(dir, f.Name())); err != nil { //nolint:gosec // the bundle's own files
 				return err
 			}
 		}
@@ -300,7 +300,7 @@ func size(dir string, maxMB int64) error {
 	}
 	var total int64
 	for _, f := range files {
-		fi, err := os.Stat(f)
+		fi, err := os.Stat(f) //nolint:gosec // a module of the bundle
 		if err != nil {
 			return err
 		}
@@ -404,7 +404,7 @@ func check(ctx context.Context, p string) error {
 		return err
 	}
 	if throwaway {
-		return os.Remove(p + plugins.IndexSigSuffix)
+		return os.Remove(p + plugins.IndexSigSuffix) //nolint:gosec // the throwaway signature just written
 	}
 	return nil
 }

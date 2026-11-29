@@ -63,7 +63,7 @@ func run(args []string, seed string) error {
 		return errors.New(keyEnv + " is not the key whose public half the hubs are built with (-want-key)")
 	}
 	file := fs.Arg(0)
-	b, err := os.ReadFile(file) //nolint:gosec // the index to sign, named by the release workflow
+	b, err := os.ReadFile(file)
 	if err != nil {
 		return err
 	}

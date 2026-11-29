@@ -93,7 +93,9 @@ func TestPluginRegistryCommands(t *testing.T) {
 	}
 
 	regFlags := []string{"--data-dir", dataDir}
-	if _, err := execute(t, "plugin", "install", "lamp", "--yes", "--data-dir", dataDir); err == nil || !strings.Contains(err.Error(), "no plugin index") {
+	// With the official plugins bundled (task plugins:build), the bundle is an index: one without lamp.
+	if _, err := execute(t, "plugin", "install", "lamp", "--yes", "--data-dir", dataDir); err == nil ||
+		(!strings.Contains(err.Error(), "no plugin index") && !strings.Contains(err.Error(), "does not list it")) {
 		t.Fatalf("install without an index = %v", err)
 	}
 	if _, err := execute(t, "plugin", "index", "add", other, "--key", key[1], "--data-dir", dataDir); err == nil {

@@ -48,10 +48,22 @@ export interface Plugin {
   stderr: string[];
 }
 
+/** An official plugin that comes with the hub and is not turned on yet: turning it on needs no download. */
+export interface SuggestedPlugin {
+  name: string;
+  version: string;
+  description?: string;
+  tier: string;
+  /** The index to install it from: bundled. */
+  index: string;
+}
+
 export interface Plugins {
   plugins: Plugin[];
   /** What policy decides now for this session's commands, by class. */
   decisions: Record<PolicyClass, PolicyDecision>;
+  /** Bundled official plugins not turned on yet. */
+  suggested?: SuggestedPlugin[];
 }
 
 export interface PluginCommand {
