@@ -223,15 +223,36 @@ func TestCluster(t *testing.T) {
 	})
 	t.Logf("TIMING promote hub-d to storage → synced in %v", since(promoteAt))
 	apis["hub-d"] = s.loginTo(ctx, "hub-d")
-	for _, path := range []string{"/api/v1/devices", "/api/v1/audit?limit=500"} {
-		want, err := apis["hub-a"].raw(ctx, path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, err := apis["hub-d"].raw(ctx, path); err != nil || !bytes.Equal(got, want) {
-			t.Errorf("%s on hub-d after its catch-up differs from hub-a's (%v)", path, err)
+	// Caught up, hub-d holds every audit entry hub-a held: none is lost.
+	held := apis["hub-a"].auditIDs(ctx)
+	got := apis["hub-d"].auditIDs(ctx)
+	for id, what := range held {
+		if _, ok := got[id]; !ok {
+			t.Errorf("audit entry %s (%s) on hub-a is missing on hub-d after its catch-up", id, what)
 		}
 	}
+	// The cluster goes on writing meanwhile (hub-d starts the hub plugins
+	// once it is a member again, and audits it): an entry written between
+	// the two reads is on one answer only until it is replicated, so the
+	// answers are compared until they are the same, byte for byte.
+	syncedAt := time.Now()
+	waitFor(ctx, t, syncedAt.Add(ConvergeWithin), "the same answers on hub-d as on hub-a", func() (bool, string) {
+		for _, path := range []string{"/api/v1/devices", "/api/v1/audit?limit=500"} {
+			want, err := apis["hub-a"].raw(ctx, path)
+			if err != nil {
+				return false, "hub-a: " + err.Error()
+			}
+			got, err := apis["hub-d"].raw(ctx, path)
+			if err != nil {
+				return false, "hub-d: " + err.Error()
+			}
+			if !bytes.Equal(got, want) {
+				return false, path + " differs"
+			}
+		}
+		return true, ""
+	})
+	t.Logf("TIMING hub-d's answers the same as hub-a's %v after its catch-up", since(syncedAt))
 	// Kills, a partition, a heal, a demotion and a promotion are no
 	// tampering: the audit log still verifies (#387).
 	if b, err := apis["hub-a"].raw(ctx, "/api/v1/audit/verify"); err != nil || !bytes.Contains(b, []byte(`"ok":true`)) {
