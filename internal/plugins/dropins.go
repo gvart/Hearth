@@ -61,6 +61,9 @@ type DropIn struct {
 	ProgramSHA256 string `json:"program_sha256,omitempty"`
 	// Err is why it cannot run: an untrusted file, a bad manifest.
 	Err error `json:"-"`
+
+	// v2 is the entry of a manifest of format 2.
+	v2 *IndexEntry
 }
 
 // DropInsDir is the drop-in directory of dataDir.
@@ -108,7 +111,7 @@ func loadDropIn(dataDir, name string, cache *FileHashes) DropIn {
 		d.Err = fmt.Errorf("drop-in %s: %w", name, err)
 		return d
 	}
-	m, err := LoadManifest(filepath.Join(dir, DropInManifest))
+	m, v2, err := loadHubManifest(filepath.Join(dir, DropInManifest))
 	if err != nil {
 		d.Err = fmt.Errorf("drop-in %s: %w", name, err)
 		return d
@@ -117,7 +120,7 @@ func loadDropIn(dataDir, name string, cache *FileHashes) DropIn {
 		d.Err = fmt.Errorf("drop-in %s: its manifest names plugin %s: name the directory after it", name, m.Name)
 		return d
 	}
-	d.Manifest = m
+	d.Manifest, d.v2 = m, v2
 	d.Digest, d.ProgramSHA256, d.Err = dropInDigest(m, cache)
 	if d.Err != nil {
 		d.Err = fmt.Errorf("drop-in %s: %w", name, d.Err)
@@ -272,6 +275,11 @@ func (d DropIn) Entry() IndexEntry {
 	sum := d.ProgramSHA256
 	if sum == "" {
 		sum = d.Digest
+	}
+	if d.v2 != nil {
+		e := *d.v2
+		e.SHA256 = sum
+		return e
 	}
 	return IndexEntry{
 		Name: m.Name, Version: m.Version, Runtime: runtime, SHA256: sum, Memory: m.Memory, Args: m.Args,

@@ -102,6 +102,7 @@ func newAPI(cfg Config) *api {
 		pluginGitHub:    cfg.PluginGitHub,
 		pluginBlobs:     cfg.PluginBlobs,
 		registryPlugins: cfg.RegistryPlugins,
+		pluginSecrets:   cfg.PluginSecrets,
 		notify:          cfg.Notify,
 		verify:          newVerifyGate(), verifyWait: verifyWait, verifyPassword: verifier,
 		logins:           newLoginLimiter(time.Now, loginBurst, loginEvery),
@@ -195,6 +196,7 @@ func (a *api) routes() http.Handler {
 	a.unifiRoutes(mux)
 	a.pluginRoutes(mux)
 	a.pluginRegistryRoutes(mux)
+	a.pluginInstanceRoutes(mux)
 	a.notifyRoutes(mux)
 	a.automationRoutes(mux)
 	mux.Handle("GET /api/v1/cluster/config-drift", a.auth(a.configDrift))
@@ -313,6 +315,7 @@ type api struct {
 	pluginGitHub    *plugins.GitHub
 	pluginBlobs     *PluginBlobs
 	registryPlugins *plugins.RegistrySync
+	pluginSecrets   plugins.Sealer
 
 	// notify is Config.Notify; nil when notification channels are not served.
 	notify *notify.Notifier

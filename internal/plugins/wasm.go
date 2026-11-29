@@ -174,7 +174,8 @@ func wasmDigest(m Manifest, moduleSHA string) string {
 		Commands     []CommandSpec `json:"commands"`
 		Memory       int           `json:"memory"`
 		Host         HostGrants    `json:"host"`
-	}{m.Name, m.Version, nonNil(m.Args), nonNil(m.Capabilities), nonNil(m.Commands), m.wasmMemory(), m.Host})
+		Permissions  *Permissions  `json:"permissions,omitempty"`
+	}{m.Name, m.Version, nonNil(m.Args), nonNil(m.Capabilities), nonNil(m.Commands), m.wasmMemory(), m.Host, m.Permissions})
 	mh := sha256.Sum256(b)
 	d := sha256.Sum256([]byte(moduleSHA + "\n" + hex.EncodeToString(mh[:])))
 	return hex.EncodeToString(d[:])

@@ -304,6 +304,12 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 		preq.Precheck = func(context.Context) error {
 			return fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 		}
+	} else if spec, _ := p.m.command(req.Command); !spec.AllowsActor(actorKind) {
+		// The manifest names who may run it: any other actor is denied
+		// before policy runs, and audited.
+		preq.Precheck = func(context.Context) error {
+			return fmt.Errorf("plugin %s command %s: actor %s may not run it: %w", name, req.Command, actorKind, policy.ErrDenied)
+		}
 	}
 	var res CommandResult
 	err = p.pol.Do(ctx, preq, func(ctx context.Context) error {
@@ -340,6 +346,9 @@ func (m *Manager) RunGranted(ctx context.Context, name string, req CommandReques
 	action, declared := p.m.commandPolicy(req.Command)
 	if !declared {
 		return CommandResult{}, fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
+	}
+	if spec, _ := p.m.command(req.Command); !spec.AllowsActor(policy.ActorAutomation) {
+		return CommandResult{}, fmt.Errorf("plugin %s command %s: an automation may not run it: %w", name, req.Command, policy.ErrDenied)
 	}
 	if !policy.Granted(ctx, action) {
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: %s was not granted by policy: %w",

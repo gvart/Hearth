@@ -526,6 +526,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		PluginSources:     pluginSources,
 		PluginRefresher:   pluginRefresher,
 		RegistryPlugins:   registryPlugins,
+		PluginSecrets:     sealers.plugin,
 		Notify:            notifier,
 		NetworkScans:      networkScans,
 		Version:           opts.version,

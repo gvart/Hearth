@@ -130,6 +130,11 @@ func allCommands() []Command {
 		RemovePluginInstall{Name: "lamp"},
 		SetPluginIndex{ID: "i1", URL: "https://x/index.json", Tier: "custom", Keys: `["k"]`, Serial: 2, AddedAt: 44},
 		RemovePluginIndex{ID: "i1"},
+		SetPluginInstance{
+			Plugin: "lamp", Instance: "a", Create: true, Settings: `{"url":"http://10.0.0.5"}`, Hosts: `["10.0.0.5:80"]`,
+			Secrets: []PluginSecret{{Field: "token", Sealed: []byte{1, 2}}}, At: 46, By: "web/10.0.0.1",
+		},
+		RemovePluginInstances{Plugin: "lamp", Instance: "a"},
 		CreateRunbookRun{
 			ID: "rr1", RunbookID: "rb", Status: "running", StartedBy: "admin/root", StartedAt: 35,
 			Source: []byte("steps: []"), State: `{"step":0}`, Keep: 100,
@@ -478,10 +483,25 @@ func runScenario(t *testing.T, s *Store) {
 		Name: "lamp", Tier: "community", Kind: "index", Source: "community", Version: "1.0.0", SHA256: "ab",
 		Entry: []byte(`{}`), InstalledAt: at(5 * time.Hour),
 	}
+	wantErr(s.PluginInstances().Set(ctx, PluginInstance{Plugin: "lamp", Instance: "a", Settings: []byte(`{}`)}, true, nil, nil), ErrNotFound)
 	must(s.PluginInstalls().Set(ctx, inst))
+	pinst := PluginInstance{
+		Plugin: "lamp", Instance: "a", Settings: []byte(`{"url":"http://10.0.0.5"}`), Hosts: []string{"10.0.0.5:80"},
+		UpdatedAt: at(5 * time.Hour), UpdatedBy: "web/10.0.0.1",
+	}
+	must(s.PluginInstances().Set(ctx, pinst, true, []PluginSecret{{Field: "token", Sealed: []byte{1, 2}}}, nil))
+	wantErr(s.PluginInstances().Set(ctx, pinst, true, nil, nil), ErrExists)
+	must(s.PluginInstances().Set(ctx, pinst, false, nil, []string{"token"}))
+	must(s.PluginInstances().Remove(ctx, "lamp", "a"))
+	wantErr(s.PluginInstances().Remove(ctx, "lamp", "a"), ErrNotFound)
+	// Removed with its plugin, secrets too.
+	must(s.PluginInstances().Set(ctx, pinst, true, []PluginSecret{{Field: "token", Sealed: []byte{3}}}, nil))
 	must(s.PluginInstalls().Revoke(ctx, "lamp", "ab", "bad"))
 	must(s.PluginInstalls().Revoke(ctx, "lamp", "cd", "bad"))
 	must(s.PluginInstalls().Remove(ctx, "lamp"))
+	if left, _ := s.PluginInstances().List(ctx, "lamp"); len(left) != 0 {
+		t.Fatalf("instances outlived their plugin: %+v", left)
+	}
 	wantErr(s.PluginInstalls().Remove(ctx, "lamp"), ErrNotFound)
 	must(s.PluginIndexes().Set(ctx, PluginIndex{URL: "https://x/index.json", Tier: "custom", Keys: []string{"k"}, AddedAt: at(5 * time.Hour)}))
 	must(s.PluginIndexes().RaiseSerial(ctx, "https://x/index.json", "custom", 3, nil))

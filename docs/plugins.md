@@ -415,7 +415,8 @@ hearth plugin install github.com/acme/hearth-lamp@v1.2.0    # that tag
 ```
 
 The release must hold `hearth-plugin.yaml`, the
-plugin's manifest (protocol 1, `runtime: wasm`, no `env`), and the module its `command` names, such as
+plugin's manifest ([format 2](#manifest-v2-permissions-and-risk), or protocol 1 with `runtime: wasm` and
+no `env`), and the module it names (`module`, or a protocol 1 manifest's `command`), such as
 `lamp.wasm`. The hub asks the GitHub API for the release, downloads both, and shows the review: tier
 custom, the repo, its numeric id, the tag and the module's SHA-256. The install pins all three. An
 update looks the repo up by its id: a repo renamed, transferred or deleted and re-created under the
@@ -495,6 +496,15 @@ offers only an older version than the one installed offers no update, and `heart
 `"downgrade": true`. The same version with another module is refused: only a changed index can offer
 one.
 
+An update whose [permissions](#manifest-v2-permissions-and-risk) did not grow is a plain confirm: it
+is still the dangerous action `plugin.registry.update`, but the web UI needs no password again. One
+that grants a new permission atom, or a wider one, asks for the password and lists exactly what is
+new (`permissions_added` in the review, **New permissions** in the CLI). The hub decides it on the
+update it planned, never on what the caller says. An update that changes the plugin's
+[settings](#settings) or the args it runs with (an index's new args included) asks too: args are no
+permission atom, but `--read-only` to `--allow-delete` changes what it does. A downgrade, a drop-in
+approved again and an exec plugin always ask for the password.
+
 ### Settings
 
 An index entry fits most labs, but not one whose device is at an address of your own: a lamp's relay
@@ -530,6 +540,100 @@ release installed, and the hub restarts the plugin with the new settings within 
 entries of an install, an update and a settings change hold the settings (`added_hosts`,
 `dropped_hosts`, `args`), the hosts it may reach with them (`http_allow`), the entry's own
 (`index_http_allow`) and, for a change, those it had (`previous_http_allow`).
+
+### Manifest v2, permissions and risk
+
+A hub plugin's manifest (`hearth-plugin.yaml` of a release or a drop-in, and the fields of an index
+entry) is format 2. A protocol 1 manifest is still read, and lifted into the same model.
+
+```yaml
+manifest: 2
+name: pve
+version: 1.0.0
+runtime: wasm                 # or exec: a drop-in only
+module: pve.wasm
+memory: 64                    # MiB
+kinds: [integration]          # integration, notifier, metrics-source, discovery-source, llm
+instances: many               # one (the default) or many: one per configured connection
+permissions:
+  net:
+    - setting: url            # the host:port typed into this settings field, per instance
+    - host: api.example.com:443
+  inventory: write            # report devices and entities
+  metrics: write
+  kv: 256KiB
+  events: [device.online, device.offline]
+  devices: read
+  notify: send
+settings:                     # an instance's settings: a JSON Schema subset
+  type: object
+  required: [url, token]
+  properties:
+    url:   {type: string, format: url, title: Server URL}
+    token: {type: string, secret: true, title: API token}
+commands:
+  - name: guest_stop
+    class: dangerous
+    actors: [web]             # of web, automation, mcp; default all three
+    dry_run: true
+    args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}
+```
+
+Unknown fields are refused, and so are a `default` or a `format` on a secret field, a `net: setting:`
+that names a secret field or a field that is not a `url` or `hostport` string, and a `url` with
+credentials in it. A command's `actors` are enforced before policy: any other actor is denied, and
+audited. `permissions`, `actors` and `dry_run` are for hub plugins: a device plugin's manifest with
+one is refused.
+
+The hub turns the manifest into **permission atoms**, shown in the review, the registry API
+(`permissions`) and every audit entry: `runtime:exec`, `net:<host>:<port>`, `net:setting:<field>`,
+`inventory:write`, `metrics:write`, `devices:read`, `notify:send`, `events:<name>`, `kv:<size>`,
+`memory:<n>MiB` and `command:<name>:<class>`. A permission **grew** when an atom is new, `kv` or
+`memory` is larger, a command's class went up, or more actors may run a command. One dropped or
+lowered never asks.
+
+From the atoms the hub rates the plugin's **risk**, with its reasons (`risk` in the API, **Risk** in
+the CLI):
+
+- **High**: the exec runtime; a dangerous command; or `devices:read` or `events` together with a
+  static internet host (a way to send your inventory out).
+- **Medium**: secrets, safe commands, or a static internet host.
+- **Low**: the rest (read-only, LAN hosts from settings).
+
+A static host named by a DNS name, or by an address that is not private, loopback or link-local, is
+an internet host: the rating resolves no name. The `default` of a settings field that grants its host
+counts as a static host: an instance that keeps it reaches it.
+
+### Instances and secrets
+
+Each configured connection of a plugin (a Proxmox server, an ntfy topic) is an **instance**, with its
+own settings and secrets. A plugin of `instances: one` has the instance `default` only.
+
+```
+GET    /api/v1/plugins/{name}/instances
+POST   /api/v1/plugins/{name}/instances/review   {"instance": "pve1", "settings": {...}}
+POST   /api/v1/plugins/{name}/instances          {"instance": "pve1", "settings": {"url": "https://10.0.0.5:8006", "token": "..."}}
+PUT    /api/v1/plugins/{name}/instances/{id}     {"settings": {...}, "clear_secrets": ["token"]}
+DELETE /api/v1/plugins/{name}/instances/{id}
+```
+
+Creating or updating an instance is the dangerous action `plugin.instance.create` or
+`plugin.instance.update`, with the password again: it stores credentials and grants the hosts typed
+into its `net: setting:` fields. The review answers them first (**will reach 10.0.0.5:8006**), and
+`hosts_added` names each new grant. Removing one (`plugin.instance.remove`) is safe; removing the
+plugin removes its instances and their secrets in the same write, and a new install of the same name
+starts with none: it never takes over the instances, or the secrets, of an earlier plugin of that name.
+
+A field with `secret: true` is sealed on its own with AES-GCM, with a key derived from the hub CA key
+(purpose `hearth plugin secret v1`) and the instance and field as associated data. The API never
+answers a secret: an instance lists its secret fields as `set` or `unset`, and a secret is replaced by
+sending a new value; one left out of an update keeps its value. Secrets are never logged, audited
+(the audit names the fields set or cleared, never a value) or exported in clear. Storage-only
+members hold ciphertext only, and a hub CA rotation re-seals them. The plugin gets its secrets, and no
+one else's, when it is configured.
+
+Until protocol 2 lands, a plugin runs as one process with its manifest, and its instances are stored
+for it but not yet handed to it.
 
 ### In a cluster
 

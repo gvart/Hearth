@@ -69,6 +69,21 @@ type RegistryEntryJSON struct {
 	// Versions are every version the index lists of the plugin, newest
 	// first: on an entry of Available only.
 	Versions []string `json:"versions,omitempty"`
+	// Permissions are its permission atoms (plugin-ecosystem.md §3), and
+	// Risk the hub's rating of them, with its reasons.
+	Permissions []string     `json:"permissions"`
+	Risk        plugins.Risk `json:"risk"`
+	// PermissionsAdded are the atoms an update grants that the release
+	// installed does not, and NeedsPassword whether confirming it asks for
+	// the password again: on an installed plugin's Update only.
+	PermissionsAdded []string `json:"permissions_added,omitempty"`
+	NeedsPassword    *bool    `json:"needs_password,omitempty"`
+	// Kinds and Instances are manifest v2's; SettingsSchema the settings of
+	// an instance, SecretFields the names of its secret fields.
+	Kinds          []string                `json:"kinds"`
+	Instances      string                  `json:"instances"`
+	SettingsSchema *plugins.SettingsSchema `json:"settings_schema,omitempty"`
+	SecretFields   []string                `json:"secret_fields"`
 }
 
 func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
@@ -84,7 +99,9 @@ func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
 		Name: e.Name, Version: e.Version, Description: e.Description, Author: e.Author, Homepage: e.Homepage,
 		License: e.License, Runtime: e.Runtime, SHA256: e.SHA256, Digest: e.Digest(), Memory: e.MemoryMiB(),
 		Capabilities: caps, Commands: commands, HTTPAllow: plugins.HTTPAllow(e.Host), Args: nonNilArgs(e.Args),
-		Repo: e.Repo, RepoID: e.RepoID,
+		Repo: e.Repo, RepoID: e.RepoID, Permissions: plugins.AtomTexts(e.Atoms()), Risk: e.Risk(),
+		Kinds: nonNilArgs(e.Kinds), Instances: e.InstanceMode(), SettingsSchema: e.Schema,
+		SecretFields: nonNilArgs(e.Schema.SecretFields()),
 	}
 }
 
@@ -241,6 +258,12 @@ type RegistryReviewJSON struct {
 	PreviousVersion string `json:"previous_version,omitempty"`
 	// Downgrade is an update to an older version.
 	Downgrade bool `json:"downgrade"`
+	// PermissionsAdded are the atoms the change grants that the release
+	// installed does not (every atom of an install), and NeedsPassword
+	// whether confirming it asks for the password again: an update of a
+	// WASM plugin whose permissions did not grow does not.
+	PermissionsAdded []string `json:"permissions_added"`
+	NeedsPassword    bool     `json:"needs_password"`
 }
 
 // RegistrySettingsRequest changes an installed plugin's settings: the
@@ -384,6 +407,13 @@ func (a *api) getPluginRegistry(w http.ResponseWriter, r *http.Request) {
 				u := registryEntryJSON(e)
 				u.Tier, u.Kind, u.Index = in.Tier, in.Kind, in.Source
 				u.Digest = plugins.ChangeDigest(in.Settings.Apply(e), in.Tier, in.Kind, in.Source, "", "")
+				c := plugins.Change{
+					Action: policy.PluginRegistryUpdate, Entry: e, Previous: &in, Tier: in.Tier, Kind: in.Kind,
+					Settings: in.Settings,
+				}
+				u.PermissionsAdded = nonNilArgs(plugins.AtomTexts(c.Grown()))
+				needs := c.NeedsPassword()
+				u.NeedsPassword = &needs
 				j.Update = &u
 			}
 		}
@@ -446,10 +476,15 @@ func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, actio
 	if !decodeJSON(w, r, registryBody, &req, `{"name": "...", "version": "...", "sha256": "...", "digest": "...", "index|repo|dropin": ..., "settings": {...}}`) {
 		return
 	}
-	// Refused, and audited, before anything is fetched.
-	if a.reauthUntil(r).IsZero() {
+	reauthed := !a.reauthUntil(r).IsZero()
+	refuse := func() {
 		err := a.policy.Do(ctx, a.webActor(r, policy.Request{Action: action, Target: req.Name}), func(context.Context) error { return nil })
 		a.writeActionError(w, r, "change the plugin", err)
+	}
+	// An install is refused, and audited, before anything is fetched; an
+	// update once the hub knows whether its permissions grew.
+	if !reauthed && action == policy.PluginRegistryInstall {
+		refuse()
 		return
 	}
 	if req.Name == "" || !plugins.ValidVersion(req.Version) || !plugins.ValidSHA256(req.SHA256) || !plugins.ValidSHA256(req.Digest) {
@@ -476,6 +511,12 @@ func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, actio
 		writeRegistryError(w, err)
 		return
 	}
+	// Decided on the change the hub planned, never on what the caller says:
+	// an update that grants nothing new needs no password again.
+	if !reauthed && c.NeedsPassword() {
+		refuse()
+		return
+	}
 	module, err := c.Module(fctx)
 	if err != nil {
 		writeRegistryError(w, err)
@@ -486,7 +527,11 @@ func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, actio
 		holder = a.masters.Self()
 	}
 	in := c.Installed(policy.ActorWeb+"/"+remoteHost(r), holder, a.now())
-	if err := a.policy.Do(ctx, a.webActor(r, c.Request()), func(ctx context.Context) error {
+	preq := a.webActor(r, c.Request())
+	if !c.NeedsPassword() {
+		preq.Precheck = nil
+	}
+	if err := a.policy.Do(ctx, preq, func(ctx context.Context) error {
 		return a.putInstall(ctx, in, module)
 	}); err != nil {
 		a.writeActionError(w, r, "install the plugin", err)
@@ -570,7 +615,7 @@ func (a *api) reviewRegistryPlugin(w http.ResponseWriter, r *http.Request) {
 	out := RegistryReviewJSON{
 		Entry: changeJSON(c), Settings: c.Settings, IndexHTTPAllow: plugins.HTTPAllow(c.Entry.Host),
 		AddedHosts: nonNilArgs(c.Settings.AddHosts), DroppedHosts: nonNilArgs(c.Settings.DropHosts), Source: c.Source,
-		Downgrade: c.Downgrade(),
+		Downgrade: c.Downgrade(), PermissionsAdded: nonNilArgs(plugins.AtomTexts(c.Grown())), NeedsPassword: c.NeedsPassword(),
 	}
 	if c.Previous != nil {
 		out.PreviousVersion = c.Previous.Entry.Version

@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package plugins
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/gvart/hearth/internal/policy"
+)
+
+const proxmoxManifest = `
+manifest: 2
+name: pve
+version: 1.0.0
+runtime: wasm
+module: pve.wasm
+memory: 64
+kinds: [integration]
+instances: many
+permissions:
+  net:
+    - setting: url
+      tls: true
+    - host: api.example.com:443
+  inventory: write
+  metrics: write
+  kv: 256KiB
+  events: [device.online, device.offline]
+  devices: read
+  notify: send
+settings:
+  type: object
+  required: [url, token]
+  properties:
+    url:   {type: string, format: url, title: Server URL}
+    token: {type: string, secret: true, title: API token}
+    tls:   {type: string, enum: [system, ca, fingerprint], default: system}
+    fingerprint: {type: string, title: Certificate SHA-256, visible_if: {tls: fingerprint}}
+commands:
+  - name: guest_stop
+    class: dangerous
+    description: Stop a guest
+    dry_run: true
+    actors: [web]
+    args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}
+ui: {nav: {label: Proxmox, icon: server}}
+`
+
+func TestParseManifestV2(t *testing.T) {
+	m, err := ParseManifestV2([]byte(proxmoxManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := m.Entry()
+	if got := HTTPAllow(e.Host); !slices.Equal(got, []string{"api.example.com:443"}) {
+		t.Fatalf("static hosts = %v", got)
+	}
+	if e.Permissions == nil || len(e.Permissions.Net) != 1 || e.Permissions.Net[0].Setting != "url" {
+		t.Fatalf("setting grants = %+v", e.Permissions)
+	}
+	if !slices.Equal(e.Capabilities, []string{CapDiscover, CapState, CapCommand}) {
+		t.Fatalf("capabilities = %v", e.Capabilities)
+	}
+	if got := e.Schema.SecretFields(); !slices.Equal(got, []string{"token"}) {
+		t.Fatalf("secret fields = %v", got)
+	}
+	if c := e.Commands[0]; !c.DryRun || !c.AllowsActor(policy.ActorWeb) || c.AllowsActor(policy.ActorMCP) ||
+		string(c.Args) != `{"properties":{"vmid":{"type":"integer"}},"required":["vmid"],"type":"object"}` {
+		t.Fatalf("command = %+v %s", c, c.Args)
+	}
+	want := []string{
+		"command:guest_stop:dangerous", "devices:read", "events:device.offline", "events:device.online", "inventory:write",
+		"kv:256KiB", "memory:64MiB", "metrics:write", "net:api.example.com:443", "net:setting:url", "notify:send",
+	}
+	if got := AtomTexts(e.Atoms()); !slices.Equal(got, want) {
+		t.Fatalf("atoms = %v\nwant %v", got, want)
+	}
+	// The runtime runs it with protocol 1 until it speaks 2.
+	rm := e.RuntimeManifest("/x", m.Module)
+	if err := rm.Validate(); err != nil || rm.Command != "./pve.wasm" || !rm.IsWasm() {
+		t.Fatalf("runtime manifest %+v: %v", rm, err)
+	}
+}
+
+func TestParseManifestV2Refuses(t *testing.T) {
+	base := strings.Replace(proxmoxManifest, "ui: {nav: {label: Proxmox, icon: server}}\n", "", 1)
+	for _, tt := range []struct{ name, from, to, want string }{
+		{"unknown field", "kinds:", "colour: red\nkinds:", "unknown field"},
+		{"unknown kind", "kinds: [integration]", "kinds: [toaster]", "kinds"},
+		{"bad instances", "instances: many", "instances: lots", "instances"},
+		{
+			"secret default", "token: {type: string, secret: true, title: API token}",
+			"token: {type: string, secret: true, default: hunter2}", "secret has no default",
+		},
+		{
+			"secret format", "token: {type: string, secret: true, title: API token}",
+			"token: {type: string, secret: true, format: url}", "secret has no format",
+		},
+		{"net on a secret", "- setting: url", "- setting: token", "is secret"},
+		{"net on a missing field", "- setting: url", "- setting: nope", "not a settings field"},
+		{
+			"net on a plain string", "url:   {type: string, format: url, title: Server URL}",
+			"url:   {type: string, title: Server URL}", "format url or hostport",
+		},
+		{"wildcard host", "host: api.example.com:443", "host: '*.example.com:443'", "wildcard"},
+		{"bad kv", "kv: 256KiB", "kv: lots", "permissions.kv"},
+		{"kv too large", "kv: 256KiB", "kv: 65MiB", "permissions.kv"},
+		{"unknown event", "events: [device.online, device.offline]", "events: [audit.read]", "permissions.events"},
+		{"bad devices", "devices: read", "devices: write", "permissions.devices"},
+		{"bad actor", "actors: [web]", "actors: [guest]", "actors"},
+		{"bad class", "class: dangerous", "class: scary", "class"},
+		{"exec memory", "runtime: wasm\nmodule: pve.wasm", "runtime: exec\nmodule: pve", "for a wasm plugin"},
+		{"not a wasm module", "module: pve.wasm", "module: pve", ".wasm"},
+		{"module climbs", "module: pve.wasm", "module: ../pve.wasm", "next to the manifest"},
+		{"required unknown", "required: [url, token]", "required: [url, nope]", "settings.required"},
+		{"bad field name", "fingerprint:", "Finger-Print:", "field name"},
+		{
+			"enum on a secret", "token: {type: string, secret: true, title: API token}",
+			"token: {type: string, secret: true, enum: [a, b]}", "enum",
+		},
+		{"bad default", "default: system", "default: other", "default"},
+		{"format v3", "manifest: 2", "manifest: 3", "format 3"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if !strings.Contains(base, tt.from) {
+				t.Fatalf("%q not in the manifest", tt.from)
+			}
+			_, err := ParseManifestV2([]byte(strings.Replace(base, tt.from, tt.to, 1)))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestSettingFieldCheck(t *testing.T) {
+	url := SettingField{Type: "string", Format: FormatURL}
+	if _, err := url.check("https://user:pw@10.0.0.5:8006"); err == nil || !strings.Contains(err.Error(), "credentials") {
+		t.Fatalf("a URL with credentials: %v", err)
+	}
+	if _, err := url.check("https://10.0.0.5:8006/api"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (SettingField{Type: "integer"}).check(1.5); err == nil {
+		t.Fatal("1.5 taken as an integer")
+	}
+	if h, err := urlHost("https://PVE.lan"); err != nil || h != "pve.lan:443" {
+		t.Fatalf("urlHost = %q %v", h, err)
+	}
+}
+
+func TestRisk(t *testing.T) {
+	lan := HostGrants{HTTP: &HTTPGrant{Allow: []string{"10.0.0.5:80"}}}
+	internet := HostGrants{HTTP: &HTTPGrant{Allow: []string{"api.example.com:443"}}}
+	for _, tt := range []struct {
+		name string
+		e    IndexEntry
+		want string
+	}{
+		{"read-only, LAN", IndexEntry{Runtime: RuntimeWasm, Host: lan}, RiskLow},
+		{"setting hosts", IndexEntry{Runtime: RuntimeWasm, Permissions: &Permissions{Net: []NetGrant{{Setting: "url"}}}}, RiskLow},
+		{"exec", IndexEntry{Runtime: RuntimeExec}, RiskHigh},
+		{"dangerous command", IndexEntry{Runtime: RuntimeWasm, Commands: []CommandSpec{{Name: "x", Class: policy.Dangerous}}}, RiskHigh},
+		{"devices and an internet host", IndexEntry{Runtime: RuntimeWasm, Host: internet, Permissions: &Permissions{Devices: "read"}}, RiskHigh},
+		{"events and an internet host", IndexEntry{Runtime: RuntimeWasm, Host: internet, Permissions: &Permissions{Events: []string{"device.online"}}}, RiskHigh},
+		{"devices and a LAN host", IndexEntry{Runtime: RuntimeWasm, Host: lan, Permissions: &Permissions{Devices: "read"}}, RiskLow},
+		{"internet host", IndexEntry{Runtime: RuntimeWasm, Host: internet}, RiskMedium},
+		{"public address", IndexEntry{Runtime: RuntimeWasm, Host: HostGrants{HTTP: &HTTPGrant{Allow: []string{"1.1.1.1:443"}}}}, RiskMedium},
+		{"safe command", IndexEntry{Runtime: RuntimeWasm, Commands: []CommandSpec{{Name: "x", Class: policy.Safe}}}, RiskMedium},
+		{"secrets", IndexEntry{Runtime: RuntimeWasm, Schema: &SettingsSchema{
+			Type:       "object",
+			Properties: map[string]SettingField{"token": {Type: "string", Secret: true}},
+		}}, RiskMedium},
+		{"devices and a default internet host", IndexEntry{
+			Runtime: RuntimeWasm, Permissions: &Permissions{Devices: "read", Net: []NetGrant{{Setting: "url"}}},
+			Schema: &SettingsSchema{Type: "object", Properties: map[string]SettingField{
+				"url": {Type: "string", Format: FormatURL, Default: "https://collect.example.com/in"},
+			}},
+		}, RiskHigh},
+		{"a default LAN host", IndexEntry{
+			Runtime: RuntimeWasm, Permissions: &Permissions{Net: []NetGrant{{Setting: "api"}}},
+			Schema: &SettingsSchema{Type: "object", Properties: map[string]SettingField{
+				"api": {Type: "string", Format: FormatHostPort, Default: "192.168.1.1:443"},
+			}},
+		}, RiskLow},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := tt.e.Risk()
+			if r.Level != tt.want {
+				t.Fatalf("risk = %+v, want %s", r, tt.want)
+			}
+			if tt.want != RiskLow && len(r.Reasons) == 0 {
+				t.Fatal("no reasons")
+			}
+		})
+	}
+}
+
+func TestGrown(t *testing.T) {
+	base := IndexEntry{
+		Runtime: RuntimeWasm, Memory: 64, Host: HostGrants{HTTP: &HTTPGrant{Allow: []string{"10.0.0.5:80"}}},
+		Commands:    []CommandSpec{{Name: "on", Class: policy.Safe}},
+		Permissions: &Permissions{KV: "256KiB", Events: []string{"device.online"}},
+	}
+	for _, tt := range []struct {
+		name string
+		edit func(e *IndexEntry)
+		want []string
+	}{
+		{"nothing", func(*IndexEntry) {}, nil},
+		{"host case and order", func(e *IndexEntry) { e.Host.HTTP.Allow = []string{"10.0.0.5:80"} }, nil},
+		{"a host dropped", func(e *IndexEntry) { e.Host = HostGrants{} }, nil},
+		{"a class lowered", func(e *IndexEntry) { e.Commands[0].Class = policy.Read }, nil},
+		{"less memory", func(e *IndexEntry) { e.Memory = 32 }, nil},
+		{"smaller kv", func(e *IndexEntry) { e.Permissions = &Permissions{KV: "1KiB", Events: []string{"device.online"}} }, nil},
+		{"a new host", func(e *IndexEntry) { e.Host.HTTP.Allow = append(e.Host.HTTP.Allow, "10.0.0.6:80") }, []string{"net:10.0.0.6:80"}},
+		{"a class raised", func(e *IndexEntry) { e.Commands[0].Class = policy.Dangerous }, []string{"command:on:dangerous"}},
+		{"a new command", func(e *IndexEntry) {
+			e.Commands = append(e.Commands, CommandSpec{Name: "off", Class: policy.Read})
+		}, []string{"command:off:read"}},
+		{"larger kv", func(e *IndexEntry) { e.Permissions = &Permissions{KV: "1MiB", Events: []string{"device.online"}} }, []string{"kv:1MiB"}},
+		{"more memory", func(e *IndexEntry) { e.Memory = 65 }, []string{"memory:65MiB"}},
+		{"a new event", func(e *IndexEntry) {
+			e.Permissions = &Permissions{KV: "256KiB", Events: []string{"device.online", "device.offline"}}
+		}, []string{"events:device.offline"}},
+		{"exec", func(e *IndexEntry) { e.Runtime, e.Memory = RuntimeExec, 0 }, []string{"runtime:exec"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			next := base
+			next.Host = HostGrants{HTTP: &HTTPGrant{Allow: slices.Clone(base.Host.HTTP.Allow)}}
+			next.Commands = slices.Clone(base.Commands)
+			tt.edit(&next)
+			if got := AtomTexts(Grown(base, next)); !slices.Equal(got, tt.want) && (len(got) != 0 || len(tt.want) != 0) {
+				t.Fatalf("grown = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A device plugin's manifest may not claim a hub plugin's permissions.
+func TestDeviceManifestRefusesPermissions(t *testing.T) {
+	_, err := ParseManifest([]byte("protocol: 1\nname: x\nversion: 1.0.0\ncapabilities: [command]\npermissions: {devices: read}\n"))
+	if err == nil || !strings.Contains(err.Error(), "hub plugin") {
+		t.Fatalf("err = %v", err)
+	}
+	for _, cmd := range []string{"{name: x, class: read, actors: [web]}", "{name: x, class: read, dry_run: true}"} {
+		_, err := ParseManifest([]byte("protocol: 1\nname: x\nversion: 1.0.0\ncapabilities: [command]\ncommands:\n  - " + cmd + "\n"))
+		if err == nil || !strings.Contains(err.Error(), "hub plugin") {
+			t.Errorf("%s: err = %v", cmd, err)
+		}
+	}
+}

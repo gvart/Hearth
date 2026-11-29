@@ -133,6 +133,10 @@ type Config struct {
 	// RegistryPlugins are the plugins installed from a registry, run by
 	// Plugins. Nil disables /api/v1/plugin-registry.
 	RegistryPlugins *plugins.RegistrySync
+	// PluginSecrets seals the secrets of plugin instances (a key derived
+	// from the hub CA key, plugins.SecretSealInfo). Nil refuses an instance
+	// with a secret.
+	PluginSecrets plugins.Sealer
 	// NetworkScans runs the network scans asked for with
 	// POST /api/v1/network/scan; run it (NetworkScans.Run). Nil disables it.
 	NetworkScans *NetworkScans

@@ -74,6 +74,12 @@ var globalTables = map[string]bool{
 	"plugin_installs":    true,
 	"plugin_indexes":     true,
 	"plugin_revocations": true,
+	// Hub plugin instances and their sealed secrets (plugin-ecosystem.md
+	// §3): global, not master-only, as kube_clusters: the secrets are
+	// ciphertext only masters can open, and members take global rows only
+	// from a peer that proved it holds the CA key.
+	"plugin_instances": true,
+	"plugin_secrets":   true,
 	// Capability ceilings (#346): global, so only masters write them (#382).
 	"device_ceilings": true,
 	"network_hosts":   true,
@@ -126,6 +132,8 @@ var criticalTables = map[string]bool{
 	"device_ceilings":    true,
 	"plugin_installs":    true,
 	"plugin_revocations": true,
+	"plugin_instances":   true,
+	"plugin_secrets":     true,
 }
 
 // GlobalTable reports whether table is global: only masters write its rows.
@@ -461,6 +469,8 @@ func RouteOf(cmd Command) (Route, error) {
 		return global(true)
 	case SetPluginIndex, RemovePluginIndex:
 		return global(false)
+	case SetPluginInstance, RemovePluginInstances:
+		return global(true)
 	}
 	return Route{}, fmt.Errorf("%w: %s", ErrNoRoute, cmd.Op())
 }

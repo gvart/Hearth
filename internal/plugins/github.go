@@ -207,11 +207,11 @@ func (g *GitHub) Resolve(ctx context.Context, ref RepoRef) (RepoRelease, error) 
 	if err != nil {
 		return RepoRelease{}, fmt.Errorf("read %s of %s %s: %w", RepoManifestAsset, ref.Repo(), rel.TagName, err)
 	}
-	m, err := ParseHubManifest(mb)
+	e, modName, err := ParseHubEntry(mb)
 	if err != nil {
 		return RepoRelease{}, fmt.Errorf("%s %s: %w", ref.Repo(), rel.TagName, err)
 	}
-	modURL, err := asset(path.Base(m.Command))
+	modURL, err := asset(modName)
 	if err != nil {
 		return RepoRelease{}, err
 	}
@@ -220,13 +220,10 @@ func (g *GitHub) Resolve(ctx context.Context, ref RepoRef) (RepoRelease, error) 
 		return RepoRelease{}, fmt.Errorf("download the module of %s %s: %w", ref.Repo(), rel.TagName, err)
 	}
 	if !bytes.HasPrefix(module, []byte("\x00asm")) {
-		return RepoRelease{}, fmt.Errorf("%s %s: %s is not a WebAssembly module: %w", ref.Repo(), rel.TagName, path.Base(m.Command), ErrNotPlugin)
+		return RepoRelease{}, fmt.Errorf("%s %s: %s is not a WebAssembly module: %w", ref.Repo(), rel.TagName, modName, ErrNotPlugin)
 	}
-	e := IndexEntry{
-		Name: m.Name, Version: m.Version, Runtime: RuntimeWasm, URL: modURL, SHA256: sha256Hex(module),
-		Homepage: "https://" + ref.Repo(), Repo: "github.com/" + repo.FullName, RepoID: repo.ID,
-		Memory: m.Memory, Args: m.Args, Capabilities: m.Capabilities, Commands: m.Commands, Host: m.Host,
-	}
+	e.Runtime, e.URL, e.SHA256 = RuntimeWasm, modURL, sha256Hex(module)
+	e.Homepage, e.Repo, e.RepoID = "https://"+ref.Repo(), "github.com/"+repo.FullName, repo.ID
 	if err := e.Validate(); err != nil {
 		return RepoRelease{}, err
 	}

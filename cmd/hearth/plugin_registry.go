@@ -220,6 +220,19 @@ func describeChange(out io.Writer, c plugins.Change) {
 	}
 	row("Capabilities", strings.Join(e.Capabilities, ", "))
 	row("Commands", strings.Join(plugins.CommandList(e.Commands), ", "))
+	row("Permissions", strings.Join(plugins.AtomTexts(e.Atoms()), ", "))
+	if c.Previous != nil {
+		added := plugins.AtomTexts(c.Grown())
+		if len(added) == 0 {
+			added = []string{"none"}
+		}
+		row("New permissions", strings.Join(added, ", "))
+	}
+	risk := e.Risk()
+	row("Risk", strings.ToUpper(risk.Level))
+	for _, reason := range risk.Reasons {
+		row("", "- "+reason)
+	}
 	_ = w.Flush()
 }
 
