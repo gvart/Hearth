@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/proxmox/pvemock"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 )
 
 type proxmoxAPIFixture struct {
@@ -35,7 +35,7 @@ func newProxmoxAPIFixture(t *testing.T, cfg policy.Config) *proxmoxAPIFixture {
 	t.Cleanup(pve.Close)
 	st := newTestStore(t)
 	log := slog.New(slog.DiscardHandler)
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), proxmox.SealInfo)
+	sealer, err := seal.New([]byte("test CA key"), proxmox.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

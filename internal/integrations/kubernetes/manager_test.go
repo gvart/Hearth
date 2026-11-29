@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -31,7 +32,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	sealer, err := NewSealer([]byte("test CA key"))
+	sealer, err := seal.New([]byte("test CA key"), SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +359,7 @@ func TestManagerWaitLoaded(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = st.Close() })
-			sealer, err := NewSealer([]byte("test CA key"))
+			sealer, err := seal.New([]byte("test CA key"), SealInfo)
 			if err != nil {
 				t.Fatal(err)
 			}

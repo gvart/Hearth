@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package kubernetes
+// Package seal encrypts secrets at rest with keys derived from the hub CA's
+// private key, one key per purpose.
+package seal
 
 import (
 	"crypto/aes"
@@ -13,11 +15,7 @@ import (
 	"sync/atomic"
 )
 
-// sealInfo binds the derived key to its one use. A new purpose, or a new
-// scheme for this one, takes a new info string and so a different key.
-const sealInfo = "hearth kubeconfig seal v1"
-
-// Sealer encrypts kubeconfigs at rest with AES-256-GCM.
+// Sealer encrypts secrets at rest with AES-256-GCM.
 //
 // Its key is derived (HKDF-SHA256) from the hub CA's private key, so it
 // exists exactly where that key does: in every master's data dir (0600),
@@ -33,13 +31,10 @@ type Sealer struct {
 	keys atomic.Pointer[[]cipher.AEAD]
 }
 
-// NewSealer derives the kubeconfig sealing key from secret, the hub CA's
-// private key in PKCS #8 DER.
-func NewSealer(secret []byte) (*Sealer, error) { return NewPurposeSealer(secret, sealInfo) }
-
-// NewPurposeSealer is NewSealer for another kind of secret: info names the
-// purpose, so each purpose seals with a key of its own.
-func NewPurposeSealer(secret []byte, info string) (*Sealer, error) {
+// New derives a sealing key from secret, the hub CA's private key in PKCS #8
+// DER. info binds the key to its one use: a new purpose, or a new scheme for
+// an old one, takes a new info string and so a different key.
+func New(secret []byte, info string) (*Sealer, error) {
 	s := &Sealer{info: info}
 	if err := s.SetSecrets(secret); err != nil {
 		return nil, err
@@ -85,8 +80,8 @@ func deriveAEAD(secret []byte, info string) (cipher.AEAD, error) {
 	return aead, nil
 }
 
-// Seal encrypts plaintext for the cluster with ID id, which is bound as
-// additional data: a sealed kubeconfig moved to another row fails to open.
+// Seal encrypts plaintext for the row with ID id, which is bound as
+// additional data: a sealed secret moved to another row fails to open.
 func (s *Sealer) Seal(id string, plaintext []byte) ([]byte, error) {
 	aead := (*s.keys.Load())[0]
 	nonce := make([]byte, aead.NonceSize())

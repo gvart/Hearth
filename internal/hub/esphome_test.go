@@ -14,8 +14,8 @@ import (
 
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/esphome/esphomemock"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 )
 
 const esphomeTestKey = "px7tsbK3C7bpXHr2OevEV2ZMg/FrNBw2+O2pNPbedtA="
@@ -41,7 +41,7 @@ func newESPHomeAPIFixture(t *testing.T, cfg policy.Config) *esphomeAPIFixture {
 	t.Cleanup(dev.Close)
 	st := newTestStore(t)
 	log := slog.New(slog.DiscardHandler)
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), esphome.SealInfo)
+	sealer, err := seal.New([]byte("test CA key"), esphome.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

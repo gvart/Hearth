@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/integrations/esphome/esphomemock"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -25,7 +25,7 @@ const webActor = "192.0.2.1"
 type fixture struct {
 	m      *Manager
 	st     *store.Store
-	sealer *kubernetes.Sealer
+	sealer *seal.Sealer
 	logs   *syncBuffer
 }
 
@@ -56,7 +56,7 @@ func newFixture(t *testing.T, cfg policy.Config) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), SealInfo)
+	sealer, err := seal.New([]byte("test CA key"), SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

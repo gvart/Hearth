@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -15,7 +15,7 @@ import (
 // notify.yaml: after the rotation the document still opens.
 func TestResealAIDoc(t *testing.T) {
 	oldKey, newKey := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
-	notify, err := kubernetes.NewPurposeSealer(oldKey, notifySealInfo)
+	notify, err := seal.New(oldKey, notifySealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

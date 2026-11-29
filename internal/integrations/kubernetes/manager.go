@@ -16,8 +16,12 @@ import (
 	"unicode"
 
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
+
+// SealInfo names the key that seals kubeconfigs: it is theirs alone.
+const SealInfo = "hearth kubeconfig seal v1"
 
 // Change operations.
 const (
@@ -103,7 +107,7 @@ var (
 // Config holds the manager's dependencies.
 type Config struct {
 	Store  *store.Store
-	Sealer *Sealer
+	Sealer *seal.Sealer
 	Policy *policy.Engine
 	Log    *slog.Logger
 	// SyncInterval defaults to DefaultSyncInterval.
@@ -121,7 +125,7 @@ type Config struct {
 // written to the store, so each hub serves its own UI from its own watch.
 type Manager struct {
 	store   *store.Store
-	sealer  *Sealer
+	sealer  *seal.Sealer
 	policy  *policy.Engine
 	log     *slog.Logger
 	every   time.Duration

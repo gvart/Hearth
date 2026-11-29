@@ -16,8 +16,8 @@ import (
 	"unicode"
 
 	"github.com/gvart/hearth/internal/discovery"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -103,7 +103,7 @@ type ActionResult struct {
 // Config holds the manager's dependencies.
 type Config struct {
 	Store  *store.Store
-	Sealer *kubernetes.Sealer
+	Sealer *seal.Sealer
 	Policy *policy.Engine
 	Log    *slog.Logger
 	// PollInterval defaults to DefaultPollInterval.
@@ -122,7 +122,7 @@ type Config struct {
 // cache of the routers, never written to the store but through discovery.
 type Manager struct {
 	store  *store.Store
-	sealer *kubernetes.Sealer
+	sealer *seal.Sealer
 	policy *policy.Engine
 	log    *slog.Logger
 	poll   time.Duration

@@ -22,6 +22,7 @@ import (
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -85,7 +86,7 @@ func passwordAgent(stream *connect.BidiStreamForClient[agentv1.AgentMessage, age
 // against model unless model is nil.
 func recordFixture(t *testing.T, model *scriptedModel, pol policy.Config) *terminalFixture {
 	t.Helper()
-	sealer, err := kubernetes.NewSealer([]byte("test secret"))
+	sealer, err := seal.New([]byte("test secret"), kubernetes.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

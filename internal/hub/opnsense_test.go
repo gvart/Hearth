@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/opnsense"
 	"github.com/gvart/hearth/internal/integrations/opnsense/opnsensemock"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -37,7 +37,7 @@ func newOPNsenseAPIFixture(t *testing.T, cfg policy.Config) *opnsenseAPIFixture 
 	sum := sha256.Sum256(firewall.Certificate().Raw)
 	st := newTestStore(t)
 	log := slog.New(slog.DiscardHandler)
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), opnsense.SealInfo)
+	sealer, err := seal.New([]byte("test CA key"), opnsense.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}
