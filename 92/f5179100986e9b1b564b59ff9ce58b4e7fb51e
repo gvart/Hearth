@@ -1,0 +1,22 @@
+web/src/components/PolicyPage.tsx
+  s_18b57982fdff93::t_3e534f444fbbe3 130
+  s_18b57982fdff93::t_0159787de27dee 127-129,131-132,157,167-168
+web/src/components/PolicyPage.css
+  s_18b57982fdff93::t_4661f45cefe2f7 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "92f5179100986e9b1b564b59ff9ce58b4e7fb51e",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
