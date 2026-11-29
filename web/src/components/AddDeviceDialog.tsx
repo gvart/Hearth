@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Device, NetworkHost } from '../api/client.ts';
-import { useCreateToken } from '../api/hooks.ts';
+import type { CreateTokenOptions, Device, NetworkHost } from '../api/client.ts';
+import { useCreateToken, useDevices } from '../api/hooks.ts';
 import { suggestedName } from '../devices.ts';
 import { displayName } from '../format.ts';
+import { deviceHash } from '../nav.ts';
 import { Modal } from './Modal.tsx';
 import { QrCode } from './QrCode.tsx';
+import { Button } from './ui/index.tsx';
+import './AddDeviceDialog.css';
 import './SettingsPage.css';
 
 const ttls = [
@@ -14,13 +17,17 @@ const ttls = [
   { value: '24h', label: '24 hours' },
 ];
 
-/** The platforms the dialog has an install command for. */
-const platforms = [
-  { id: 'unix', label: 'Linux / macOS' },
-  { id: 'windows', label: 'Windows' },
+/** How the device gets Hearth: a command in its terminal, or the app on a phone. */
+const methods = [
+  { id: 'unix', label: 'Linux or macOS', hint: 'One command in a terminal' },
+  { id: 'windows', label: 'Windows', hint: 'One command in PowerShell' },
+  { id: 'phone', label: 'Phone', hint: 'Scan a QR code with the Hearth app' },
 ] as const;
 
-type Platform = (typeof platforms)[number]['id'];
+type Method = (typeof methods)[number]['id'];
+
+/** Where the unused tokens are listed and revoked. */
+export const tokensHash = '#/settings/access';
 
 interface Label {
   key: string;
@@ -41,267 +48,286 @@ function labelsOf(rows: Label[]): Record<string, string> | undefined {
 interface Props {
   /** The discovered host the device is added for, if any: the dialog is prefilled for it. */
   host?: NetworkHost;
-  /** The first device that appeared since the dialog opened, if any. */
-  joined: Device | undefined;
   onClose: () => void;
-  onShow: (d: Device) => void;
 }
 
-export function AddDeviceDialog({ host, joined, onClose, onShow }: Props) {
+/**
+ * Adds a device in two steps: pick how it gets Hearth, then create the command. Opening the dialog
+ * changes nothing: the single-use token is made only when you ask for the command. Then it waits
+ * for the device and says when it joined.
+ */
+export function AddDeviceDialog({ host, onClose }: Props) {
   const create = useCreateToken();
-  const { mutate } = create;
+  const devices = useDevices();
+  const [method, setMethod] = useState<Method>('unix');
   const [name, setName] = useState(() => (host ? suggestedName(host) : ''));
-  // On by default: a capable device then becomes a hub, so the laptop that
-  // started the first hub can go away. It asks for the password again.
-  const [hub, setHub] = useState(true);
-  // Guards against StrictMode's double effect minting two tokens.
-  const requested = useRef(false);
-  useEffect(() => {
-    if (!requested.current) {
-      requested.current = true;
-      mutate(name === '' ? { hub } : { name, hub });
-    }
-  }, [mutate, name, hub]);
-
-  const tok = create.data;
-  /** The name the shown token gives, which edits to the field change only on a new token. */
-  const tokenName = create.variables?.name;
-  const tokenHub = create.variables?.hub === true;
+  const [hub, setHub] = useState(false);
   const [ttl, setTtl] = useState('15m');
   const [labels, setLabels] = useState<Label[]>([]);
-  // Stays open across the new token, which remounts it.
-  // Open for a discovered host, so its prefilled name shows.
-  const [optionsOpen, setOptionsOpen] = useState(host !== undefined);
-  const [platform, setPlatform] = useState<Platform>('unix');
-  const windows = platform === 'windows';
-  const install = tok ? (windows ? tok.install_command_windows : tok.install_command) : '';
-  const remint = (asHub = hub) => {
-    mutate({ ttl, labels: labelsOf(labels), name: name.trim() === '' ? undefined : name.trim(), hub: asHub });
+  // The devices there when the token was made: one not among them is the one that joined.
+  const [baseline, setBaseline] = useState<Set<string>>();
+
+  const tok = create.data;
+  const sent = create.variables;
+  const joined: Device | undefined = tok && baseline ? devices.data?.find((d) => !baseline.has(d.id)) : undefined;
+  const canHub = method === 'unix';
+
+  const make = () => {
+    const opts: CreateTokenOptions = {
+      ttl,
+      labels: labelsOf(labels),
+      name: name.trim() === '' ? undefined : name.trim(),
+      hub: canHub && hub,
+    };
+    setBaseline(new Set((devices.data ?? []).map((d) => d.id)));
+    create.mutate(opts);
+  };
+  const startOver = () => {
+    create.reset();
+    setBaseline(undefined);
+  };
+  const show = (d: Device) => {
+    onClose();
+    window.location.hash = deviceHash(d.id);
   };
 
   return (
-    <Modal className="dialog" labelledBy="add-title" onClose={onClose}>
+    <Modal className="dialog add-device" labelledBy="add-title" onClose={onClose}>
       <header className="dialog-head">
-        <h2 id="add-title">Add a device</h2>
+        <h2 id="add-title">{host ? `Add ${host.hostname || host.ip}` : 'Add a device'}</h2>
         <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
           ✕
         </button>
       </header>
-      <p className="muted">
-        Run this on {host ? <>the device at {host.ip}</> : 'the device'}. It installs the agent, enrolls it with this
-        hub and starts it.
-      </p>
-      <div className="tabs" role="tablist" aria-label="Device platform">
-        {platforms.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="tab"
-            className="tab"
-            aria-selected={platform === p.id}
-            onClick={() => {
-              setPlatform(p.id);
-            }}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
 
-      <label className="hub-opt">
-        <input
-          type="checkbox"
-          checked={hub}
-          disabled={create.isPending}
-          onChange={(e) => {
-            setHub(e.target.checked);
-            remint(e.target.checked);
+      {!tok ? (
+        <form
+          className="add-step"
+          onSubmit={(e) => {
+            e.preventDefault();
+            make();
           }}
-        />
-        <span>
-          <strong>This device may become a hub</strong>
-          <span className="muted small">
-            A capable Linux device (64-bit, 1.5 GB of memory and 2 GB of free disk or more) also stores a copy of the data and, while the
-            cluster has fewer than 3 masters, becomes a master and holds the CA key. Needs your password again.
-          </span>
-        </span>
-      </label>
+        >
+          <p className="muted">
+            Hearth runs a small agent on {host ? <>the device at {host.ip}</> : 'the device'}. It dials out to this hub,
+            so nothing on the device listens.
+          </p>
+          <fieldset className="methods">
+            <legend className="field-label">What is the device?</legend>
+            {methods.map((m) => (
+              <label key={m.id} className="method">
+                <input
+                  type="radio"
+                  name="method"
+                  value={m.id}
+                  checked={method === m.id}
+                  onChange={() => {
+                    setMethod(m.id);
+                  }}
+                />
+                <span>
+                  <strong>{m.label}</strong>
+                  <span className="muted small">{m.hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
 
-      {create.isError ? (
-        <div className="error-box" role="alert">
-          <p>Could not create an enrollment token: {create.error.message}</p>
-          {tokenHub ? (
-            <p className="muted small">Untick &ldquo;This device may become a hub&rdquo; to add it as a device only.</p>
-          ) : null}
-          <button
-            className="btn"
-            type="button"
-            onClick={() => {
-              remint();
-            }}
-          >
-            Try again
-          </button>
-        </div>
-      ) : null}
-
-      {tok ? (
-        <>
-          <div className="add-grid">
-            <div className="add-commands">
-              <Command
-                label={windows ? 'Install and join, in PowerShell run as administrator' : 'Install and join'}
-                value={install}
+          {canHub ? (
+            <label className="hub-opt">
+              <input
+                type="checkbox"
+                checked={hub}
+                onChange={(e) => {
+                  setHub(e.target.checked);
+                }}
               />
-              {windows ? (
-                <p className="muted small">A 64-bit Windows PC stays an agent: it does not become a hub.</p>
-              ) : (
-                <details className="alt">
-                  <summary>Hearth already installed?</summary>
-                  <Command label="Join only" value={tok.join_command} />
-                </details>
-              )}
-              <p className="muted small">
-                Single use · {tokenName ? <>joins as <strong>{tokenName}</strong> · </> : null}
-                {tokenHub ? <>may become a hub · </> : null}expires at{' '}
-                {new Date(tok.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </p>
-              <details
-                className="enroll-options"
-                open={optionsOpen}
-                onToggle={(e) => {
-                  setOptionsOpen(e.currentTarget.open);
+              <span>
+                <strong>This device may become a hub</strong>
+                <span className="muted small">
+                  It then keeps a copy of the hub&apos;s data, so the lab survives this hub going away. For an always-on
+                  64-bit Linux device; asks for your password.
+                </span>
+              </span>
+            </label>
+          ) : null}
+
+          <details className="enroll-options" open={host !== undefined}>
+            <summary>Name, expiry and labels</summary>
+            <label className="field">
+              Device name
+              <input
+                value={name}
+                maxLength={63}
+                pattern="\s*[A-Za-z0-9][A-Za-z0-9._\-]*\s*"
+                title="Letters, digits, ., - or _, starting with a letter or digit"
+                placeholder="its hostname"
+                onChange={(e) => {
+                  setName(e.target.value);
+                }}
+              />
+            </label>
+            <label className="field">
+              Command works for
+              <select
+                value={ttl}
+                onChange={(e) => {
+                  setTtl(e.target.value);
                 }}
               >
-                <summary>Name, expiry and labels</summary>
-                <form
-                  className="form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    remint();
-                  }}
-                >
-                  <label className="field">
-                    Device name
-                    <input
-                      value={name}
-                      maxLength={63}
-                      pattern="\s*[A-Za-z0-9][A-Za-z0-9._\-]*\s*"
-                      title="Letters, digits, ., - or _, starting with a letter or digit"
-                      placeholder="its hostname"
-                      onChange={(e) => {
-                        setName(e.target.value);
-                      }}
-                    />
-                  </label>
-                  <label className="field">
-                    Token expires after
-                    <select
-                      value={ttl}
-                      onChange={(e) => {
-                        setTtl(e.target.value);
-                      }}
-                    >
-                      {ttls.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <fieldset className="field label-rows">
-                    <legend>Labels the device gets on enrollment</legend>
-                    {labels.map((l, i) => (
-                      <div key={i} className="label-row">
-                        <input
-                          aria-label="Label key"
-                          placeholder="key, e.g. room"
-                          value={l.key}
-                          onChange={(e) => {
-                            setLabels(labels.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)));
-                          }}
-                        />
-                        <input
-                          aria-label="Label value"
-                          placeholder="value"
-                          value={l.value}
-                          onChange={(e) => {
-                            setLabels(labels.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)));
-                          }}
-                        />
-                        <button
-                          className="btn btn-ghost btn-small"
-                          type="button"
-                          aria-label="Remove label"
-                          onClick={() => {
-                            setLabels(labels.filter((_, j) => j !== i));
-                          }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      className="btn btn-small"
-                      type="button"
-                      onClick={() => {
-                        setLabels([...labels, { key: '', value: '' }]);
-                      }}
-                    >
-                      Add label
-                    </button>
-                  </fieldset>
-                  <div className="settings-actions">
-                    <button className="btn btn-primary btn-small" type="submit" disabled={create.isPending}>
-                      New token with these options
-                    </button>
-                  </div>
-                </form>
-              </details>
+                {ttls.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset className="field label-rows">
+              <legend>Labels the device gets on enrollment</legend>
+              {labels.map((l, i) => (
+                <div key={i} className="label-row">
+                  <input
+                    aria-label="Label key"
+                    placeholder="key, e.g. room"
+                    value={l.key}
+                    onChange={(e) => {
+                      setLabels(labels.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)));
+                    }}
+                  />
+                  <input
+                    aria-label="Label value"
+                    placeholder="value"
+                    value={l.value}
+                    onChange={(e) => {
+                      setLabels(labels.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)));
+                    }}
+                  />
+                  <button
+                    className="btn btn-ghost btn-small"
+                    type="button"
+                    aria-label="Remove label"
+                    onClick={() => {
+                      setLabels(labels.filter((_, j) => j !== i));
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+              <button
+                className="btn btn-small"
+                type="button"
+                onClick={() => {
+                  setLabels([...labels, { key: '', value: '' }]);
+                }}
+              >
+                Add label
+              </button>
+            </fieldset>
+          </details>
+
+          {create.isError ? (
+            <div className="error-box" role="alert">
+              <p>Could not create the command: {create.error.message}</p>
+              {sent?.hub ? (
+                <p className="muted small">
+                  Untick &ldquo;This device may become a hub&rdquo; to add it as a device only.
+                </p>
+              ) : null}
             </div>
-            <EnrollQr key={tok.token} uri={tok.enroll_uri} expiresAt={tok.expires_at} used={joined !== undefined} />
+          ) : null}
+
+          <div className="add-foot">
+            <a className="small muted" href={tokensHash} onClick={onClose}>
+              Unused commands and tokens
+            </a>
+            <Button variant="primary" type="submit" disabled={create.isPending} autoFocus>
+              {create.isPending ? 'Creating…' : method === 'phone' ? 'Create QR code' : 'Create install command'}
+            </Button>
           </div>
+        </form>
+      ) : (
+        <div className="add-step">
+          {joined ? null : method === 'phone' ? (
+            <EnrollQr key={tok.token} uri={tok.enroll_uri} expiresAt={tok.expires_at} />
+          ) : method === 'windows' ? (
+            <>
+              <p className="muted">Run this in PowerShell, opened with Run as administrator.</p>
+              <Command label="Install and join" value={tok.install_command_windows} />
+            </>
+          ) : (
+            <>
+              <p className="muted">Run this on the device. It installs the agent, enrolls it and starts it.</p>
+              <Command label="Install and join" value={tok.install_command} />
+              <details className="alt">
+                <summary>Hearth already installed, or no root?</summary>
+                <Command label="Join only" value={tok.join_command} />
+              </details>
+            </>
+          )}
+          {joined ? null : (
+            <p className="muted small">
+              Works once ·{' '}
+              {sent?.name ? (
+                <>
+                  joins as <strong>{sent.name}</strong> ·{' '}
+                </>
+              ) : null}
+              {sent?.hub ? <>may become a hub · </> : null}until{' '}
+              {new Date(tok.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </p>
+          )}
 
           <div className={`waiting${joined ? ' waiting-done' : ''}`} aria-live="polite">
             {joined ? (
               <>
                 <span className="dot dot-online" aria-hidden="true" />
-                <span>
-                  <strong>{displayName(joined)}</strong> joined.
+                <span className="waiting-text">
+                  <strong>{displayName(joined)}</strong>
+                  <span className="muted small">joined and reports to this hub.</span>
                 </span>
-                <button
-                  className="btn btn-primary"
-                  type="button"
+                <Button
+                  variant="primary"
                   onClick={() => {
-                    onShow(joined);
+                    show(joined);
                   }}
                 >
                   View device
-                </button>
+                </Button>
               </>
             ) : (
               <>
                 <span className="pulse" aria-hidden="true" />
-                <span className="muted">Waiting for the device to connect…</span>
+                <span className="waiting-text">
+                  Waiting for the device…{' '}
+                  <span className="muted small">It shows up here seconds after the command finishes.</span>
+                </span>
               </>
             )}
           </div>
-        </>
-      ) : create.isPending ? (
-        <p className="muted">Creating a single-use token…</p>
-      ) : null}
+          <div className="add-foot">
+            {joined ? (
+              <Button variant="ghost" onClick={startOver}>
+                Add another device
+              </Button>
+            ) : (
+              <Button variant="ghost" onClick={startOver}>
+                ← Change options
+              </Button>
+            )}
+            <Button onClick={onClose}>{joined ? 'Done' : 'Close'}</Button>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }
 
 /**
- * The token's hearth://enroll link as a QR code, for the Hearth app on a
- * phone (#79). It holds the token, so it is drawn only on a click, and
- * never again once the token is used or expired. Keyed on the token: a new
- * token starts hidden.
+ * The token's hearth://enroll link as a QR code, for the Hearth app on a phone (#79). It holds the
+ * token, so it goes once the token is used (the dialog then shows the device) or expired. Keyed on the token.
  */
-function EnrollQr({ uri, expiresAt, used }: { uri: string; expiresAt: string; used: boolean }) {
-  const [shown, setShown] = useState(false);
+function EnrollQr({ uri, expiresAt }: { uri: string; expiresAt: string }) {
   const [expired, setExpired] = useState(() => Date.parse(expiresAt) <= Date.now());
   useEffect(() => {
     const t = setTimeout(
@@ -315,42 +341,13 @@ function EnrollQr({ uri, expiresAt, used }: { uri: string; expiresAt: string; us
     };
   }, [expiresAt]);
 
-  if (used || expired) {
-    return (
-      <p className="qr-wrap muted small">
-        {used ? 'The token was used: its QR code is gone.' : 'The token expired: create a new one for a QR code.'}
-      </p>
-    );
-  }
-  if (!shown) {
-    return (
-      <div className="qr-wrap">
-        <button
-          className="btn btn-small"
-          type="button"
-          onClick={() => {
-            setShown(true);
-          }}
-        >
-          Show QR
-        </button>
-        <span className="muted small">For the Hearth app on a phone. The QR code holds the token.</span>
-      </div>
-    );
+  if (expired) {
+    return <p className="qr-wrap muted small">The code expired: change options to create a new one.</p>;
   }
   return (
-    <figure className="qr-wrap">
+    <figure className="qr-wrap add-qr">
       <QrCode value={uri} label="QR code of the enrollment link" />
-      <figcaption className="muted small">Scan with the Hearth app</figcaption>
-      <button
-        className="btn btn-ghost btn-small"
-        type="button"
-        onClick={() => {
-          setShown(false);
-        }}
-      >
-        Hide QR
-      </button>
+      <figcaption className="muted small">Scan with the Hearth app. The code holds a single-use token.</figcaption>
     </figure>
   );
 }
@@ -391,12 +388,9 @@ export function Command({ label, value }: { label: string; value: string }) {
       selectText();
       return;
     }
-    navigator.clipboard.writeText(value).then(
-      () => {
-        setState('copied');
-      },
-      selectText,
-    );
+    navigator.clipboard.writeText(value).then(() => {
+      setState('copied');
+    }, selectText);
   };
 
   return (

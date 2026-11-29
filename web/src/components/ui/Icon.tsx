@@ -13,7 +13,8 @@ export type IconName =
   | 'search'
   | 'sun'
   | 'moon'
-  | 'signout';
+  | 'signout'
+  | 'check';
 
 const paths: Record<IconName, string> = {
   home: 'M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z',
@@ -29,6 +30,7 @@ const paths: Record<IconName, string> = {
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
   signout: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10',
+  check: 'M5 12.5 10 17.5 19 7',
 };
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {

@@ -91,10 +91,12 @@ always does: agents never depend on it. The MCP, Homepage and panel-link snippet
 your browser is at `hearth.local`, `localhost` or a bare hostname, so a container without mDNS can
 reach the hub; any other address you opened, a reverse proxy's included, stays.
 
-Sign in with the admin password, then click **Add device**. **This device may become a hub** is
-ticked: the device may then join the hub's cluster as a hub too (step 7), so the token is as
-sensitive as the hub's CA key, and the dialog asks for your admin password again before it shows
-the command. Untick it for a device that should only run the agent. The dialog shows a command like:
+Sign in with the admin password. **Home** walks a new install through its first steps; click
+**Add device**. Opening the dialog changes nothing: pick what the device is (**Linux or macOS**,
+**Windows** or **Phone**), then click **Create install command**. Tick **This device may become a
+hub** first for a device that should also join the hub's cluster as a hub (step 7): the token is
+then as sensitive as the hub's CA key, and the dialog asks for your admin password again before it
+shows the command. It is unticked by default. The dialog shows a command like:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/gvart/Hearth/v0.0.1-rc.13/deploy/install.sh | HEARTH_TOKEN=hearth2.… sh -s -- --version v0.0.1-rc.13
@@ -107,11 +109,12 @@ to 63 letters, digits, `.`, `-` or `_`, starting with a letter or digit. The com
 installer of the hub's own release from GitHub over HTTPS and passes `--version`, so the device
 gets the same release as the hub. (A hub you built yourself serves the installer instead:
 `curl -fsSL http://192.168.1.10:7080/install.sh | HEARTH_TOKEN=hearth2.… sh`.) Keep the dialog open:
-it tells you when the device joins.
+it waits for the device and tells you when it joins, with a link to its page.
 
-For an app on a phone, **Show QR** draws the token as a QR code of a `hearth://enroll` link (see
-[Enrollment link](spec/enroll-uri-v1.md)). It holds the token, so the dialog shows it only when you
-click, and removes it once a device joined with the token or the token expired.
+For an app on a phone, pick **Phone** and click **Create QR code**: the dialog draws the token as a
+QR code of a `hearth://enroll` link (see [Enrollment link](spec/enroll-uri-v1.md)). It holds the
+token, so it is drawn only when you ask, and removed once a device joined with the token or the
+token expired.
 
 The UI also offers to switch to HTTPS. You don't need it to get started;
 [HTTPS for the web UI](https.md) explains how when you want it.
@@ -143,7 +146,7 @@ does; it says so (`This device becomes a hub (storage, master)`), installs a sec
 ### Without root
 
 No `sudo` on the device? Run the agent as your own user instead. In the "Add device" dialog, open
-**Hearth already installed?** and copy the **Join only** command. Then on the device:
+**Hearth already installed, or no root?** and copy the **Join only** command. Then on the device:
 
 ```sh
 VERSION=0.0.1-rc.13
@@ -167,14 +170,14 @@ You can also create the token on the hub machine instead of in the UI:
 ```
 
 `--hub-url` is the hub address the token names. Add `--name garage-pi` to have the device join
-under that name instead of its hostname. A token no device has used yet shows under **Unused
-enrollment tokens** on the **Devices** page and in `hearth token list`; revoke one you handed out
+under that name instead of its hostname. A token no device has used yet shows under **Enrollment
+tokens** in **Settings**, **Access & tokens** and in `hearth token list`; revoke one you handed out
 by mistake there, or with `hearth token revoke <id>`.
 
 ### Windows
 
 A Windows PC (64-bit, amd64) runs the agent as a Windows service. In the "Add device" dialog, pick
-the **Windows** tab and copy its command into an elevated PowerShell (**Run as administrator**),
+**Windows**, click **Create install command** and copy its command into an elevated PowerShell (**Run as administrator**),
 Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
@@ -237,12 +240,13 @@ SSH, a service restart or an edited unit file.
 
 ## 6. Find the rest of your network
 
-On the **Devices** page, click **Scan my network** (or run `hearth network scan` on the hub
-machine). A few seconds later **On your network** lists the hosts the hub found on its LAN, each
-with a [kind](discovery.md#kinds): router, printer, media, phone, computer, NAS, IoT or unknown.
+On **Home** or the **Devices** page, click **Scan my network** (or run `hearth network scan` on
+the hub machine). A few seconds later **Found on your network** on Home, and **On your network** on
+Devices, list the hosts the hub found on its LAN, each with a [kind](discovery.md#kinds): router,
+printer, media, phone, computer, NAS, IoT or unknown.
 
 - On a computer-like host, **Add device** opens the same dialog as in step 3, with the device name
-  prefilled from the host's name: copy the one-liner and run it there.
+  prefilled from the host's name: click **Create install command** and run it there.
 - A printer, TV or router cannot run an agent: **Adopt** keeps it as a network device, seen by
   every scan but not controlled. See [Adopting a host](discovery.md#adopting-a-host).
 

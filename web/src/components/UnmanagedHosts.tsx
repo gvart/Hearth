@@ -37,7 +37,7 @@ function byIP(a: NetworkHost, b: NetworkHost) {
 }
 
 /** The inline prompt for the name a host is adopted under, prefilled with its name. */
-function AdoptForm({ host, onDone }: { host: NetworkHost; onDone: () => void }) {
+export function AdoptForm({ host, onDone }: { host: NetworkHost; onDone: () => void }) {
   const adopt = useAdoptNetworkHost();
   const [name, setName] = useState(() => adoptPrefill(host));
   return (

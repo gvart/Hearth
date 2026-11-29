@@ -14,12 +14,17 @@ import { planOfHash } from '../nav.ts';
 import { RunbookEditor } from './RunbookEditor.tsx';
 import './RunbooksPage.css';
 import { Tip } from './Tip.tsx';
+import { runbookTemplates, templateOf, type Template } from '../templates.ts';
+import { TemplatePicker } from './TemplatePicker.tsx';
+import { EmptyState, PageHeader } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
-import { PageHeader } from './ui/index.tsx';
 
 const runHash = '#/runbooks/run/';
 const editHash = '#/runbooks/edit/';
 const newHash = '#/runbooks/new';
+const templateHash = '#/runbooks/new/';
+
+const templateHref = (t: Template) => templateHash + encodeURIComponent(t.id);
 
 /** The URL hash, kept current. */
 function useHash(): string {
@@ -97,6 +102,10 @@ export function RunbooksPage() {
   if (hash === newHash) {
     return <RunbookEditor key="new" />;
   }
+  if (hash.startsWith(templateHash)) {
+    const t = templateOf(runbookTemplates, decodeURIComponent(hash.slice(templateHash.length)));
+    return <RunbookEditor key={`new/${t?.id ?? ''}`} initial={t?.yaml} />;
+  }
   if (hash.startsWith(editHash)) {
     const file = decodeURIComponent(hash.slice(editHash.length));
     return <RunbookEditor key={file} file={file} />;
@@ -145,13 +154,20 @@ function ListPage() {
       ) : runbooks.isPending ? (
         <p className="muted">Loading runbooks…</p>
       ) : list.length === 0 ? (
-        <div className="empty">
-          <h2>No runbooks yet</h2>
-          <p className="muted">
+        files.isSuccess ? (
+          <EmptyState
+            title="Write down a procedure once"
+            action={<TemplatePicker templates={runbookTemplates} hrefOf={templateHref} label="Starter templates" />}
+          >
+            A runbook runs its steps in order, asks before it acts and can roll back. Start from a template: it opens
+            in the workbench, and nothing runs until you start it.
+          </EmptyState>
+        ) : (
+          <EmptyState title="No runbooks yet">
             Put runbook YAML files in the hub&apos;s runbooks directory (<code>--runbooks-dir</code>) and they appear
             here.
-          </p>
-        </div>
+          </EmptyState>
+        )
       ) : (
         <ul className="runbook-list">
           {list.map((r) => (

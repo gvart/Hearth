@@ -43,19 +43,22 @@ func (a *api) automationRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/automations/{id}", a.auth(a.getAutomation))
 	mux.Handle("PUT /api/v1/automations/{id}", a.auth(a.updateAutomation))
 	mux.Handle("GET /api/v1/automations/{id}/runs", a.auth(a.listAutomationRuns))
+	mux.Handle("GET /api/v1/automation-runs", a.auth(a.listAllAutomationRuns))
 }
 
 // AutomationRunJSON is one finished run of an automation, as `hearth
 // automation runs` lists it, with each step's status. A step's data, such as
 // a command's output, is left out.
 type AutomationRunJSON struct {
-	ID         string                  `json:"id"`
-	TriggerID  string                  `json:"trigger_id"`
-	StartedAt  time.Time               `json:"started_at"`
-	FinishedAt time.Time               `json:"finished_at"`
-	Status     string                  `json:"status"`
-	Error      string                  `json:"error,omitempty"`
-	Steps      []automation.StepResult `json:"steps"`
+	ID string `json:"id"`
+	// AutomationID names the automation in the list of every automation's runs.
+	AutomationID string                  `json:"automation_id,omitempty"`
+	TriggerID    string                  `json:"trigger_id"`
+	StartedAt    time.Time               `json:"started_at"`
+	FinishedAt   time.Time               `json:"finished_at"`
+	Status       string                  `json:"status"`
+	Error        string                  `json:"error,omitempty"`
+	Steps        []automation.StepResult `json:"steps"`
 }
 
 const (
@@ -89,25 +92,69 @@ func (a *api) listAutomationRuns(w http.ResponseWriter, r *http.Request) {
 		a.writeActionError(w, r, "list the automation's runs", err)
 		return
 	}
+	writeJSON(w, http.StatusOK, struct {
+		Runs []AutomationRunJSON `json:"runs"`
+	}{Runs: a.runsJSON(r.Context(), runs, false)})
+}
+
+// listAllAutomationRuns serves the newest runs of every automation, newest
+// first, each naming its automation: the Home page lists the failed ones. It
+// is the policy action automation.runs.read, one audited read.
+func (a *api) listAllAutomationRuns(w http.ResponseWriter, r *http.Request) {
+	limit := automationRunsListed
+	if q := r.URL.Query().Get("limit"); q != "" {
+		n, err := strconv.Atoi(q)
+		if err != nil || n <= 0 || n > maxAutomationRunsListed {
+			writeError(w, http.StatusBadRequest, "bad_request", "limit must be between 1 and 100")
+			return
+		}
+		limit = n
+	}
+	var runs []store.AutomationRun
+	err := a.policy.Do(r.Context(), policy.Request{
+		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.AutomationRunsRead, Target: "automations",
+	}, func(ctx context.Context) error {
+		var err error
+		runs, err = a.store.AutomationRuns().List(ctx, "", limit)
+		return err
+	})
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, struct {
+			Runs []AutomationRunJSON `json:"runs"`
+		}{Runs: a.runsJSON(r.Context(), runs, true)})
+	case errors.Is(err, policy.ErrDenied):
+		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+	case errors.Is(err, store.ErrSchemaTooOld):
+		writeError(w, http.StatusConflict, "schema_too_old", "the hub cluster's database predates run history: upgrade every hub of the cluster first")
+	default:
+		a.writeActionError(w, r, "list the automation runs", err)
+	}
+}
+
+// runsJSON is runs as the API shows them: each step's status without its data.
+func (a *api) runsJSON(ctx context.Context, runs []store.AutomationRun, named bool) []AutomationRunJSON {
 	out := make([]AutomationRunJSON, 0, len(runs))
 	for _, run := range runs {
 		steps := []automation.StepResult{}
 		if len(run.Steps) > 0 {
 			if err := json.Unmarshal(run.Steps, &steps); err != nil {
-				a.log.WarnContext(r.Context(), "automation run with unreadable steps", "run", run.ID, "err", err)
+				a.log.WarnContext(ctx, "automation run with unreadable steps", "run", run.ID, "err", err)
 			}
 		}
 		for i := range steps {
 			steps[i].Data = nil
 		}
-		out = append(out, AutomationRunJSON{
+		j := AutomationRunJSON{
 			ID: run.ID, TriggerID: run.TriggerID, StartedAt: run.StartedAt.UTC(), FinishedAt: run.FinishedAt.UTC(),
 			Status: run.Status, Error: run.Error, Steps: steps,
-		})
+		}
+		if named {
+			j.AutomationID = run.AutomationID
+		}
+		out = append(out, j)
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Runs []AutomationRunJSON `json:"runs"`
-	}{Runs: out})
+	return out
 }
 
 // AutomationJSON is one automation file in the list.
