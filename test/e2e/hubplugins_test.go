@@ -40,11 +40,13 @@ func (s *stack) hubPluginOnEveryMaster(ctx context.Context, t *testing.T, apis m
 		if err != nil {
 			return false, err.Error()
 		}
-		var list []struct{ Name, State, Error string }
-		if err := json.Unmarshal(b, &list); err != nil {
+		var resp struct {
+			Plugins []struct{ Name, State, Error string } `json:"plugins"`
+		}
+		if err := json.Unmarshal(b, &resp); err != nil {
 			return false, err.Error()
 		}
-		for _, p := range list {
+		for _, p := range resp.Plugins {
 			if p.Name == name {
 				return p.State == "running", fmt.Sprintf("%s %s", p.State, p.Error)
 			}
