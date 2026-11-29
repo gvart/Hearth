@@ -1,0 +1,21 @@
+internal/store/auditchain.go
+  s_18b57982fdff93::t_8ceb7b182570bd 280-283
+internal/store/auditchain_test.go
+  s_18b57982fdff93::t_8d5f0191d0c1e3 437-459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b1bbb8248ca08a3d1261ec96686104a0d22c1944",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
