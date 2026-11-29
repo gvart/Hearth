@@ -380,6 +380,9 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
   the hub is down](automations.md#running-on-the-device), or [fail a Pi-hole over to a standby by
   moving its address](automations.md#self-heal-pi-hole).
 - [Prometheus](prometheus.md) and [Kubernetes](kubernetes.md): bring in what you already run.
+- [Beszel](beszel.md): run Beszel? Turn on its official plugin in **Platforms → Connect platform →
+  Beszel** with its URL and a read-only user: the systems it monitors show next to your devices,
+  with their status and use, and an automation can react to one going down.
 - [Explain with AI](ai.md): optional, off by default. Point **Settings, AI** at a local Ollama (or
   Anthropic) and a device page's **Explain** asks it what is wrong, from redacted evidence you can read
   first. It never runs anything. Do something once in a terminal opened with **Record for a runbook**,

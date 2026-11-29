@@ -17,7 +17,7 @@
 //
 // It has never been compared with a real server.
 //
-// Nothing in the hearth binary imports it.
+// Nothing in the hearth binary or the plugin module imports it: only tests.
 package beszelmock
 
 import (
@@ -65,6 +65,7 @@ type Server struct {
 	body    string
 	hang    chan struct{}
 	logins  int
+	lists   int
 }
 
 // New returns a mock with Systems, accepting email and password.
@@ -100,6 +101,13 @@ func (s *Server) Hang(release chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.hang = release
+}
+
+// Lists returns how many listing pages were asked for.
+func (s *Server) Lists() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lists
 }
 
 // Logins returns how many logins succeeded.
@@ -164,6 +172,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
+	s.lists++
 	systems, body, maxPer := s.systems, s.body, s.perPage
 	s.mu.Unlock()
 	if r.Header.Get("Authorization") != token {

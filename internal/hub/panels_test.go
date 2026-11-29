@@ -322,7 +322,6 @@ func isolationRoutes(token string, mine, other PanelJSON) []isolationRoute {
 		{"devices", http.MethodPost, "/api/v1/tokens", "{}"},
 		{"devices", http.MethodGet, "/api/v1/network/hosts", ""},
 		{"devices", http.MethodPost, "/api/v1/network/hosts/aa:bb:cc:dd:ee:ff/known", ""},
-		{"devices", http.MethodGet, "/api/v1/beszel/systems", ""},
 		{"audit", http.MethodGet, "/api/v1/audit", ""},
 		{"approvals", http.MethodGet, "/api/v1/approvals", ""},
 		{"approvals", http.MethodPost, "/api/v1/approvals/x/approve", `{"password": "x"}`},

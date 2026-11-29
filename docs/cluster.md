@@ -464,7 +464,7 @@ let every runbook run finish, or stop it.
   over the masters' link; while that master is down there is no value, and the trigger does not fire.
   Network discovery, the DHCP/Pi-hole import,
   scheduled backups, telemetry and the [`hearth.local` announcement](#the-ui-on-any-master) run on
-  one master each; Beszel and Talos reads on every master. During a split both sides may run one:
+  one master each; Talos reads on every master. During a split both sides may run one:
   accepted.
 - **Tokens and approvals have an owner.** An enrollment token, a join token, an approval and an
   approval link belong to the master that created it, and only that master consumes or decides it, so
