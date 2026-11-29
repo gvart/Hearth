@@ -367,3 +367,38 @@ func TestMergeRemote(t *testing.T) {
 		t.Errorf("v1 = %+v: want it untouched", out[2])
 	}
 }
+
+// A notification for a notifier instance another master runs: one a
+// notifier sent, or that goes back to its sender, is refused before it is
+// forwarded; another plugin's is forwarded and delivered there. The
+// forwarded request does not carry its sender: the kind rule each master
+// enforces (prepareNotify) is what keeps a notifier from sending there.
+func TestPlacementNotifyForwarded(t *testing.T) {
+	r := newRing(map[string]string{PlacementKey("placed", "a"): "A", PlacementKey("placed", "b"): "B"}, "A", "B")
+	l := &link{to: map[string]*Manager{}}
+	a, _ := startPlaced(t, "A", r, l)
+	b, _ := startPlaced(t, "B", r, l)
+	man := placedManifest(t)
+	man.Kinds = []string{PluginKindNotifier}
+	a.Reconcile([]Manifest{man})
+	b.Reconcile([]Manifest{man})
+	waitFor(t, "b on B", func() bool { return slices.Equal(runningHere(b, "placed"), []string{"b"}) })
+	ctx := t.Context()
+	for name, sctx := range map[string]context.Context{
+		"from a notifier":    sentBy(ctx, "gotify", true),
+		"back to its sender": sentBy(ctx, "placed", false),
+	} {
+		if err := a.Notify(sctx, "placed", "b", Notification{Body: "loop"}); !errors.Is(err, ErrNotifyFromPlugin) {
+			t.Errorf("%s: %v, want ErrNotifyFromPlugin", name, err)
+		}
+	}
+	if len(l.sent) != 0 {
+		t.Fatalf("a refused notification was forwarded: %+v", l.sent)
+	}
+	if err := a.Notify(sentBy(ctx, "beszel", false), "placed", "b", Notification{Body: "disk full"}); err != nil {
+		t.Fatalf("an integration plugin's notification through B: %v", err)
+	}
+	if len(l.sent) != 1 || l.sent[0].Kind != typeNotify || l.sent[0].Request.Instance != "b" {
+		t.Errorf("forwarded %+v, want the notify to b", l.sent)
+	}
+}

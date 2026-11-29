@@ -220,7 +220,7 @@ what the hub may ask, not what the program does.
 | --- | --- | --- | --- |
 | I | Webhook URLs and headers leaking secrets | Errors and the audit log name only the scheme and host | [automations.md](automations.md#actions-on-devices-and-webhooks) |
 | E | A notification channel reader approving held actions | Approval links can only deny; the secret is in the URL fragment, single-use, expiring with the approval | [guardrails.md](guardrails.md#approve-from-your-phone) |
-| I | A notifier plugin (ntfy, Telegram, or another) seeing approval links | Only the channel `approval_notify` picks gets them, so only the plugin instance it sends through; a link can only deny. A plugin's own notifications never go through a plugin (`notify.send` to a plugin channel is denied), so no notifier loops | [notifications.md](notifications.md#approvals), `internal/hub/approvallinks.go`, `internal/plugins/hostfuncs.go` |
+| I | A notifier plugin (ntfy, Telegram, or another) seeing approval links | Only the channel `approval_notify` picks gets them, so only the plugin instance it sends through; a link can only deny. A notifier plugin cannot send notifications (`notify.send` is denied by its kind, on the master running it), nothing is sent while a notification is delivered or back to its sender, and `notify.send` is capped at 6 a minute per plugin, so no notifier loops | [notifications.md](notifications.md#approvals), `internal/hub/approvallinks.go`, `internal/plugins/hostfuncs.go` |
 | I | Telemetry leaking lab details | Off by default; when on, a fixed set of coarse fields and a random install ID | [telemetry.md](telemetry.md), `internal/telemetry/telemetry.go` |
 
 ### 12. Release pipeline

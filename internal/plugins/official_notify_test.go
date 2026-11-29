@@ -188,9 +188,9 @@ func TestOfficialNtfyPlugin(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "answered HTTP 403: forbidden") {
 		t.Errorf("refused send: %v", err)
 	}
-	// A notification a plugin sent never goes out through a plugin.
-	if err := m.Notify(sentByPlugin(t.Context()), "ntfy", "phone", Notification{Body: "loop"}); !errors.Is(err, ErrNotifyFromPlugin) {
-		t.Errorf("a plugin's notification through ntfy: %v, want ErrNotifyFromPlugin", err)
+	// Nothing sent while a notification is being delivered goes out.
+	if err := m.Notify(sentBy(t.Context(), "ntfy", true), "ntfy", "phone", Notification{Body: "loop"}); !errors.Is(err, ErrNotifyFromPlugin) {
+		t.Errorf("a nested notification through ntfy: %v, want ErrNotifyFromPlugin", err)
 	}
 	shownNowhere(t, m, audit, logs, topic, token)
 	if err != nil {

@@ -137,6 +137,8 @@ type plugin struct {
 	// since it started (hostfuncs.go).
 	deps  HostDeps
 	calls hostCalls
+	// notifyRate caps its notify.send calls (hostfuncs.go).
+	notifyRate notifyLimit
 	// net rolls up its allowed http calls (rollup.go).
 	net netRollup
 }

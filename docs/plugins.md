@@ -400,7 +400,7 @@ plugins and other masters, not from each other.
 | `kv.list` | `kv: <size>` | `{"prefix":"node/"}` | `{"keys":[…]}`, up to 1,000, sorted | denials only |
 | `inventory.put` | `inventory: write` | `{"devices":[…]}`, as a `devices` message: they replace the instance's devices, and only those, and carry its `instance` | `{}` | denials only; counted in the status's `host_calls` |
 | `metrics.put` | `metrics: write` | `{"samples":[{"device":"vm1","metric":"cpu","value":0.4}]}`, at most 1,000 a minute | `{}` | denials only |
-| `notify.send` | `notify: send` | `{"channel":"phone","title":"…","body":"…"}`: not a channel of `type: plugin` | `{}`; the title goes out as `[plugin <name>] …` | every send |
+| `notify.send` | `notify: send` | `{"channel":"phone","title":"…","body":"…"}`: not from a plugin of kind `notifier`; 3 at once, then 6 a minute | `{}`; the title goes out as `[plugin <name>] …` | every send; refusals past the rate once a minute |
 | `devices.list`, `devices.get` | `devices: read` | `{}`, `{"id":"…"}` | `{"devices":[{"id","name","hostname","os","arch","online","addresses","macs"}]}` | the first call of each start |
 | `events.subscribe` | `events: [device.online, device.offline]` | `{"events":["device.online"]}` | `{}`; then `{"type":"event","event":"device.online","device":"<id>"}` on stdin | the first call of each start |
 
@@ -415,10 +415,12 @@ plugins and other masters, not from each other.
   ceilings, tokens or audit.
 - **Notifications** have the plugin's secrets scrubbed from their title and body (whatever their
   case), and their title starts with `[plugin <name>]`, so that one cannot pass for Hearth's own or
-  for an approval. A notification a plugin sends never goes through a plugin: `notify.send` to a
-  channel of `type: plugin` is denied and audited, so a notifier plugin never waits on itself, and
-  two never send to each other. Every channel is of `type: plugin` since ntfy and Telegram became
-  plugins, so `notify.send` has nowhere to send for now.
+  for an approval; they never carry an approval link. Any plugin but a notifier may send to a
+  channel, which sends through a notifier plugin; a plugin of kind `notifier` calling `notify.send`
+  is denied and audited (by the kinds of the manifest it runs with, on the master running it), and
+  a notification is never sent while one is being delivered, nor back to the plugin that sent it, so
+  a notifier never waits on itself and two never send to each other. A plugin sends at most 3 at
+  once, then 6 a minute; a refusal past that is audited once a minute, not at every call.
 
 An **exec plugin** of protocol 2 calls the same functions, but `http`, `net.*` and `tls.*` (it has
 its own network, which cannot be restricted), with a message on its stdout; the hub answers on its

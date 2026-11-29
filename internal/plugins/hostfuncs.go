@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -95,25 +96,73 @@ type DeviceLister interface {
 // Notifier sends a notification to a configured channel (notify.Notifier).
 type Notifier interface {
 	Send(ctx context.Context, channel, title, message string) error
-	// ChannelType is the type of channel name, plugin;
-	// "" if there is none.
-	ChannelType(name string) string
 }
 
-// fromPluginKey marks a context a plugin's notify.send started.
-type fromPluginKey struct{}
+// senderKey marks a context with the plugin a notification comes from.
+type senderKey struct{}
 
-// sentByPlugin is ctx marked as a plugin's notify.send's: a notification
-// a plugin sends never reaches a plugin (Manager.Notify), so that no
-// notifier plugin waits on itself, nor two on each other.
-func sentByPlugin(ctx context.Context) context.Context {
-	return context.WithValue(ctx, fromPluginKey{}, true)
+// sender is the plugin a notification comes from: one that sent it with
+// notify.send, or the notifier delivering it (Manager.Notify).
+type sender struct {
+	name     string
+	notifier bool
 }
 
-// FromPlugin reports whether ctx is a plugin's notify.send's.
-func FromPlugin(ctx context.Context) bool {
-	v, _ := ctx.Value(fromPluginKey{}).(bool)
-	return v
+// sentBy is ctx marked as a notification of plugin name. Manager.Notify
+// refuses one a notifier sent, or that would go back to its sender: no
+// notifier waits on itself, nor two on each other.
+//
+// The mark stays on this master: a request forwarded to the master running
+// the instance (Forwarded) does not carry it. What keeps notifications from
+// looping there is the kind rule, which every master enforces on its own
+// plugins' calls: a notifier plugin never sends one (prepareNotify).
+func sentBy(ctx context.Context, name string, notifier bool) context.Context {
+	return context.WithValue(ctx, senderKey{}, sender{name: name, notifier: notifier})
+}
+
+// senderOf is the plugin ctx's notification comes from, if a plugin's.
+func senderOf(ctx context.Context) (sender, bool) {
+	s, ok := ctx.Value(senderKey{}).(sender)
+	return s, ok
+}
+
+// A plugin sends at most notifyBurst notifications at once, then one per
+// notifyEvery (6 a minute); a refusal past it is audited once per
+// notifyWindow, not each time.
+const (
+	notifyBurst  = 3
+	notifyEvery  = 10 * time.Second
+	notifyWindow = time.Minute
+)
+
+// notifyLimit is a plugin's notify.send rate: a token bucket.
+type notifyLimit struct {
+	mu      sync.Mutex
+	tokens  float64
+	last    time.Time
+	audited time.Time // the last refusal audited
+}
+
+// take reports whether a notification may go out at now, and, when not,
+// whether its refusal is the first of its window (audited).
+func (l *notifyLimit) take(now time.Time) (ok, audit bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.last.IsZero() {
+		l.tokens = notifyBurst
+	} else {
+		l.tokens = min(notifyBurst, l.tokens+float64(now.Sub(l.last))/float64(notifyEvery))
+	}
+	l.last = now
+	if l.tokens >= 1 {
+		l.tokens--
+		return true, false
+	}
+	if l.audited.IsZero() || now.Sub(l.audited) >= notifyWindow {
+		l.audited = now
+		return false, true
+	}
+	return false, false
 }
 
 // MetricSample is one sample metrics.put records.
@@ -459,10 +508,18 @@ func (p *plugin) prepareNotify(hr hostRequest) (func(context.Context) (any, erro
 		return nil, "", fmt.Errorf("%w: %s: a body, title and body up to %d bytes", errHostRequest, hr.name, maxNotifyText)
 	}
 	n := p.deps.Notifier
-	// A channel of type plugin would send through a plugin: this one, which
-	// would wait on itself, or another that may send back.
-	if n != nil && n.ChannelType(r.Channel) == "plugin" {
-		return nil, fmt.Sprintf("channel %q sends through a plugin", r.Channel), nil
+	// Every channel sends through a notifier plugin: a notifier sending one
+	// could wait on itself, or two on each other. Any other plugin may, by
+	// the manifest it runs with.
+	if slices.Contains(p.m.Kinds, PluginKindNotifier) {
+		return nil, "a notifier plugin never sends notifications", nil
+	}
+	if ok, audit := p.notifyRate.take(p.now()); !ok {
+		const why = "at most 6 notifications a minute"
+		if audit {
+			return nil, why, nil
+		}
+		return nil, "", fmt.Errorf("plugin %s: %s: %s: %w", p.m.Name, hr.name, why, policy.ErrDenied)
 	}
 	scrub := p.scrubber()
 	// A secret of its instances never goes out in a notification, and the
@@ -477,7 +534,10 @@ func (p *plugin) prepareNotify(hr hostRequest) (func(context.Context) (any, erro
 		if n == nil {
 			return nil, errNoHostDep
 		}
-		return struct{}{}, n.Send(sentByPlugin(ctx), r.Channel, title, body)
+		if s, ok := senderOf(ctx); ok && s.notifier {
+			return nil, fmt.Errorf("plugin %s: %w", p.m.Name, ErrNotifyFromPlugin)
+		}
+		return struct{}{}, n.Send(sentBy(ctx, p.m.Name, false), r.Channel, title, body)
 	}, "", nil
 }
 

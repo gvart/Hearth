@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/policy"
 )
 
@@ -63,27 +65,31 @@ func (f *fakeKV) List(_ context.Context, plugin, instance, prefix string) ([]str
 type fakeNotifier struct {
 	mu   sync.Mutex
 	sent []string
-	// types are the channels' types; ntfy if not named: a channel that
-	// is not a plugin's, which the notify document no longer has
-	// (notify.send refuses every channel of type plugin).
-	types map[string]string
-	// fromPlugin is whether each send's context was a plugin's.
-	fromPlugin []bool
 }
 
-func (f *fakeNotifier) Send(ctx context.Context, channel, title, body string) error {
+func (f *fakeNotifier) Send(_ context.Context, channel, title, body string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, channel+"|"+title+"|"+body)
-	f.fromPlugin = append(f.fromPlugin, FromPlugin(ctx))
 	return nil
 }
 
-func (f *fakeNotifier) ChannelType(name string) string {
-	if t, ok := f.types[name]; ok {
-		return t
-	}
-	return "ntfy"
+// pluginChannels is the notifier plugins behind notify.Notifier's
+// channels: what each delivered, and whether a send was made while
+// delivering.
+type pluginChannels struct {
+	mu   sync.Mutex
+	got  []notify.Message
+	nest []bool
+}
+
+func (c *pluginChannels) NotifyPlugin(ctx context.Context, _, _, _ string, m notify.Message) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.got = append(c.got, m)
+	s, _ := senderOf(ctx)
+	c.nest = append(c.nest, s.notifier)
+	return nil
 }
 
 type fakeLister []HostDevice
@@ -220,39 +226,118 @@ func TestHostFuncsKeepSecrets(t *testing.T) {
 	}
 }
 
-// A plugin's notification says it is the plugin's, has its secrets
-// scrubbed whatever their case, and never goes through a plugin: not to a
-// channel of type plugin, and not from a context it started (Manager.Notify).
+// A plugin's notification says it is the plugin's and has its secrets
+// scrubbed whatever their case. Any plugin but a notifier may send to a
+// channel, which sends through a notifier plugin, with no approval link;
+// a notifier may not (it could wait on itself, or two on each other), and
+// nothing is sent while a notification is being delivered.
 func TestHostNotifyFromPlugin(t *testing.T) {
-	n := &fakeNotifier{types: map[string]string{"home": "plugin"}}
-	p, audit := hostPlugin(t, "gotify", &Permissions{Notify: "send"}, HostDeps{Notifier: n})
-	if _, err := call(t, p, hostNotifySend, map[string]any{"channel": "home", "body": "loop"}); !errors.Is(err, policy.ErrDenied) {
-		t.Errorf("notify.send to a plugin channel = %v, want denied", err)
+	n, err := notify.Parse([]byte("channels:\n  home:\n    type: plugin\n    plugin: ntfy\n    instance: phone\n"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if d := audit.find(string(policy.PluginHostCall), policy.Deny); len(d) != 1 || d[0].Target != "gotify/notify.send" {
+	delivered := &pluginChannels{}
+	n.SetPlugins(delivered)
+
+	p, audit := hostPlugin(t, "beszel", &Permissions{Notify: "send"}, HostDeps{Notifier: n})
+	p.m.Kinds = []string{PluginKindIntegration}
+	upper := strings.ToUpper(hostSecret)
+	if _, err := call(t, p, hostNotifySend, map[string]any{"channel": "home", "title": "Approval needed " + upper, "body": "b " + upper}); err != nil {
+		t.Fatalf("an integration plugin's notify.send to a plugin channel: %v", err)
+	}
+	if _, err := call(t, p, hostNotifySend, map[string]any{"channel": "home", "body": "no title"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(delivered.got) != 2 || !strings.HasPrefix(strings.ToLower(delivered.got[0].Title), "[plugin beszel] approval needed ") ||
+		delivered.got[1].Title != "[plugin beszel]" {
+		t.Fatalf("delivered %+v, want titles prefixed [plugin beszel]", delivered.got)
+	}
+	for _, m := range delivered.got {
+		if strings.Contains(strings.ToLower(m.Title+m.Body), hostSecret) {
+			t.Errorf("a secret in another case went out: %+v", m)
+		}
+		if m.Link != "" || m.LinkLabel != "" {
+			t.Errorf("notify.send carried a link: %+v", m)
+		}
+	}
+	if slices.Contains(delivered.nest, true) {
+		t.Errorf("a plugin's send was seen as a nested one: %v", delivered.nest)
+	}
+	// Each send audited as started, then its outcome.
+	if a := audit.find(string(policy.PluginHostCall), policy.Allow); len(a) != 4 || a[0].Target != "beszel/notify.send" || a[3].Result != "ok" {
+		t.Errorf("the sends audited as %+v", a)
+	}
+
+	// A notifier may not send, to any channel; refused and audited.
+	q, qaudit := hostPlugin(t, "gotify", &Permissions{Notify: "send"}, HostDeps{Notifier: n})
+	q.m.Kinds = []string{PluginKindNotifier}
+	if _, err := call(t, q, hostNotifySend, map[string]any{"channel": "home", "body": "loop"}); !errors.Is(err, policy.ErrDenied) {
+		t.Errorf("a notifier's notify.send = %v, want denied", err)
+	}
+	if d := qaudit.find(string(policy.PluginHostCall), policy.Deny); len(d) != 1 || d[0].Target != "gotify/notify.send" {
 		t.Errorf("the refusal audited as %+v", d)
 	}
-	upper := strings.ToUpper(hostSecret)
-	if _, err := call(t, p, hostNotifySend, map[string]any{"channel": "phone", "title": "Approval needed " + upper, "body": "b " + upper}); err != nil {
-		t.Fatal(err)
+
+	// Nothing is sent while a notification is being delivered: not by a
+	// host call, not through Manager.Notify.
+	b, _ := json.Marshal(map[string]any{"channel": "home", "body": "nested"})
+	if _, err := p.host(sentBy(t.Context(), "ntfy", true), nil, hostNotifySend, b); !errors.Is(err, ErrNotifyFromPlugin) {
+		t.Errorf("notify.send while delivering = %v, want ErrNotifyFromPlugin", err)
 	}
-	if _, err := call(t, p, hostNotifySend, map[string]any{"channel": "phone", "body": "no title"}); err != nil {
-		t.Fatal(err)
-	}
-	if len(n.sent) != 2 || !strings.HasPrefix(strings.ToLower(n.sent[0]), "phone|[plugin gotify] approval needed ") || !strings.HasPrefix(n.sent[1], "phone|[plugin gotify]|") {
-		t.Errorf("sent %q, want titles prefixed [plugin gotify]", n.sent)
-	}
-	if strings.Contains(strings.ToLower(strings.Join(n.sent, " ")), hostSecret) {
-		t.Errorf("a secret in another case went out: %q", n.sent)
-	}
-	if len(n.fromPlugin) != 2 || !n.fromPlugin[0] || !n.fromPlugin[1] {
-		t.Errorf("sends marked as a plugin's: %v", n.fromPlugin)
-	}
-	// What a plugin sent never reaches a notifier plugin, even through a
-	// channel the check above did not see as one.
 	m := &Manager{}
-	if err := m.Notify(sentByPlugin(t.Context()), "gotify", "", Notification{Body: "b"}); !errors.Is(err, ErrNotifyFromPlugin) {
-		t.Errorf("Manager.Notify from a plugin's send = %v, want ErrNotifyFromPlugin", err)
+	if err := m.Notify(sentBy(t.Context(), "ntfy", true), "ntfy", "", Notification{Body: "b"}); !errors.Is(err, ErrNotifyFromPlugin) {
+		t.Errorf("Manager.Notify while delivering = %v, want ErrNotifyFromPlugin", err)
+	}
+	if len(delivered.got) != 2 {
+		t.Errorf("a refused send was delivered: %+v", delivered.got)
+	}
+}
+
+// A plugin sends 3 notifications at once, then one every 10 s; past that it
+// is refused, the refusal audited once a minute, not at every call.
+func TestHostNotifyRate(t *testing.T) {
+	n := &fakeNotifier{}
+	p, audit := hostPlugin(t, "beszel", &Permissions{Notify: "send"}, HostDeps{Notifier: n})
+	now := time.Unix(1_700_000_000, 0)
+	p.now = func() time.Time { return now }
+	send := func() error {
+		_, err := call(t, p, hostNotifySend, map[string]any{"channel": "phone", "body": "hi"})
+		return err
+	}
+	for i := range 3 {
+		if err := send(); err != nil {
+			t.Fatalf("send %d of the burst: %v", i, err)
+		}
+	}
+	for i := range 5 {
+		if err := send(); !errors.Is(err, policy.ErrDenied) {
+			t.Fatalf("send %d past the burst = %v, want denied", i, err)
+		}
+	}
+	if d := audit.find(string(policy.PluginHostCall), policy.Deny); len(d) != 1 {
+		t.Errorf("refusals audited %d times in a window, want once", len(d))
+	}
+	now = now.Add(10 * time.Second)
+	if err := send(); err != nil {
+		t.Errorf("a send 10 s later: %v", err)
+	}
+	if err := send(); !errors.Is(err, policy.ErrDenied) {
+		t.Errorf("a second send 10 s later = %v, want denied", err)
+	}
+	now = now.Add(time.Minute)
+	for range 3 {
+		if err := send(); err != nil {
+			t.Fatalf("a send after a quiet minute: %v", err)
+		}
+	}
+	if err := send(); !errors.Is(err, policy.ErrDenied) {
+		t.Fatal("a fourth send at once went out")
+	}
+	if d := audit.find(string(policy.PluginHostCall), policy.Deny); len(d) != 2 {
+		t.Errorf("refusals audited %d times in two windows, want twice", len(d))
+	}
+	if len(n.sent) != 7 {
+		t.Errorf("sent %d, want 7", len(n.sent))
 	}
 }
 
