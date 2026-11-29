@@ -113,6 +113,12 @@ type Device struct {
 	Name     string   `json:"name"`
 	Kind     string   `json:"kind,omitempty"`
 	Entities []Entity `json:"entities"`
+	// Links are its link keys (link.go): mac, ip, hostname, serial,
+	// k8s_node.
+	Links map[string]string `json:"links,omitempty"`
+	// LinkedDevice is the Hearth device its link keys name, set by the hub
+	// when it lists it; never the plugin's.
+	LinkedDevice string `json:"linked_device,omitempty"`
 }
 
 // Entity is one thing of a device a plugin reports: a sensor, a switch.
@@ -141,6 +147,12 @@ func validDevices(devs []Device) error {
 		seen[d.ID] = true
 		if err := validText(d.Name, d.Kind); err != nil {
 			return fmt.Errorf("device %q: %w", d.ID, err)
+		}
+		if err := validLinks(d.Links); err != nil {
+			return fmt.Errorf("device %q: %w", d.ID, err)
+		}
+		if d.LinkedDevice != "" {
+			return fmt.Errorf("device %q: linked_device is the hub's", d.ID)
 		}
 		if len(d.Entities) > maxEntities {
 			return fmt.Errorf("device %q: more than %d entities", d.ID, maxEntities)

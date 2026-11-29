@@ -80,7 +80,11 @@ type RegistrySync struct {
 	Self string
 	// Revoked are the modules this hub learned are revoked.
 	Revoked *RevokedSet
-	Log     *slog.Logger
+	// MastersChanged, if set, is signalled when the live masters change: a
+	// sync then moves the instances placed on the masters (Placement) at
+	// once, not at the next interval.
+	MastersChanged <-chan struct{}
+	Log            *slog.Logger
 	// Now is the clock; default time.Now.
 	Now func() time.Time
 
@@ -317,6 +321,7 @@ func (r *RegistrySync) Run(ctx context.Context, every time.Duration) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
+		case <-r.MastersChanged:
 		}
 	}
 }

@@ -8,7 +8,8 @@ import { isAlias, isCollection, isMap, isPair, isScalar, isSeq, parseDocument, S
 import type { Document, Node as YamlNode, Pair, YAMLMap, YAMLSeq } from 'yaml';
 import schema from './schema.json' with { type: 'json' };
 
-export type FieldKind = 'text' | 'multiline' | 'number' | 'bool' | 'select' | 'duration' | 'list' | 'map';
+/** `json` is one scalar of any type (true, 3, "on"), edited as its JSON text. */
+export type FieldKind = 'text' | 'multiline' | 'number' | 'bool' | 'select' | 'duration' | 'list' | 'map' | 'json';
 
 export interface FieldSpec {
   key: string;
@@ -214,6 +215,20 @@ function stringOf(node: unknown): string | undefined {
   return isScalar(node) && typeof node.value === 'string' && !hiddenBreak.test(node.value) ? node.value : undefined;
 }
 
+/** A scalar as its JSON text: a boolean, a plain number or a one-line string. */
+function jsonOf(node: unknown): string | undefined {
+  if (!isScalar(node)) {
+    return undefined;
+  }
+  if (typeof node.value === 'boolean') {
+    return String(node.value);
+  }
+  if (typeof node.value === 'number') {
+    return plainNumber.test(node.source ?? '') ? node.source : undefined;
+  }
+  return typeof node.value === 'string' && !node.value.includes('\n') ? JSON.stringify(node.value) : undefined;
+}
+
 /** Lists and maps are edited as lines, which are trimmed: padding would be lost. */
 function isLineValue(s: string): boolean {
   return !s.includes('\n') && s === s.trim();
@@ -229,6 +244,8 @@ function readField(spec: FieldSpec, node: unknown): FieldValue | undefined {
         : undefined;
     case 'bool':
       return isScalar(node) && typeof node.value === 'boolean' ? node.value : undefined;
+    case 'json':
+      return jsonOf(node);
     case 'multiline':
       return stringOf(node);
     case 'text':
@@ -892,6 +909,21 @@ function applyField(state: EditState, ref: StepRef, field: FieldSpec | string, v
     setList(state, ref, key, value as string[], order);
   } else if (kind === 'map') {
     setEntries(state, ref, key, value as [string, string][], order);
+  } else if (kind === 'json') {
+    const text = value as string;
+    let parsed: unknown = text;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      // Not JSON: kept as the text it is.
+    }
+    if (typeof parsed === 'boolean') {
+      setScalar(state, ref, key, parsed, order);
+    } else if (typeof parsed === 'number' && plainNumber.test(text)) {
+      setScalar(state, ref, key, { number: text }, order);
+    } else {
+      setScalar(state, ref, key, typeof parsed === 'string' ? parsed : text, order);
+    }
   } else if (kind === 'number') {
     const text = value as string;
     // Text that is no number yet stays text, for the hub to refuse.

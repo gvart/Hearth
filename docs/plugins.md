@@ -161,16 +161,71 @@ Every caller gets the class from the manifest; none can choose it:
   runs, and the dialog waits for the approval; one policy denies is shown disabled.
 - **Automations and runbooks.** The `plugin_command` action, actor `automation/<id>` (see
   [automations.md](automations.md#plugin-commands)). A dangerous command needs the automation's
-  grant, as `exec` does.
-- **MCP.** The `list_plugins` and `plugin_command` tools, actor `mcp/<token>`, capped by the
-  token's scope (see [mcp.md](mcp.md)).
+  grant, as `exec` does. The `plugin_state` trigger and the runbook check `plugin_check` read a
+  plugin (below).
+- **MCP.** The `list_plugins`, `plugin_command` (with `instance` and `dry_run`), `plugin_check` and
+  `plugin_state` tools, actor `mcp/<token>`, capped by the token's scope (see [mcp.md](mcp.md)).
+
+### Read a plugin from automations and runbooks
+
+The `plugin_state` trigger fires when an entity of a plugin's device changes state. It reads the
+state every `every` (default 10s, at least 1s); the first state it reads fires nothing, and an entity
+the plugin stops reporting changes nothing. With `to`, it fires only on a change to that JSON value.
+It reads what the plugin reports, wherever in the cluster its instance runs.
+
+```yaml
+triggers:
+  - type: plugin_state
+    plugin: go-wasm-lamp
+    device: lamp
+    entity: "on"
+    to: true          # optional: fire only on a change to true
+```
+
+Its data: `{{ .Plugin }}`, `{{ .Device }}`, `{{ .Entity }}`, `{{ .State }}` and `{{ .Previous }}`
+(JSON text).
+
+A runbook step's `check` of type `plugin_check` runs a **read** command the plugin declares, as
+`plugin.command.read` with the runbook's actor, and passes when the command's outcome is `done`. With
+`field`, a dot path into the command's JSON `data`, it passes only when that field equals `equals`
+(default `true`). An outcome `unknown` or `partial`, a missing field or another value fail it, and it
+is polled again until the step's timeout. A command of another class is refused: a check only reads.
+
+```yaml
+check:
+  type: plugin_check
+  plugin: proxmox
+  instance: pve1
+  command: guest_status
+  args: {vmid: 101}
+  field: status.running
+  equals: true
+```
+
+The MCP tool `plugin_check` runs a read command the same way and answers its `outcome` and `data`;
+`plugin_state` answers the last state of a plugin's entities, each with the Hearth device its plugin
+device is linked to (`linked_device`), audited as `device.read` of `plugins/<name>`.
+
+### Link keys
+
+A plugin device may say which Hearth device it is: `links`, with any of `mac`, `ip`, `hostname`,
+`serial` and `k8s_node`. The hub matches them, in that order, against its devices (a MAC or IP of a
+network interface, the `serial` label, the hostname) and sets `linked_device` to the one device that
+matches; a key that matches two devices links none. A plugin cannot set `linked_device` itself, and a
+link key holding a secret of its instances is dropped.
+
+```json
+{"id": "vm101", "name": "web", "links": {"mac": "bc:24:11:0a:0b:0c", "hostname": "web"}, "entities": []}
+```
+
+In the SDK: `sdk.Device{ID: "vm101", Links: map[string]string{"mac": "bc:24:11:0a:0b:0c"}}`.
 
 ## API
 
 | | |
 | --- | --- |
-| `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`), the last error, restarts, its commands, devices and entities with their last state, and the tail of its stderr. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
-| `POST /api/v1/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "args": {}}`. Answers `{"output": "..."}`, 403 when policy denies it, 503 when the plugin is not running or already runs 32 commands, 502 when the plugin reports it failed. |
+| `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`, or `elsewhere` for a protocol 2 plugin no instance of which runs on this master), the last error, restarts, its commands, devices (with `links` and `linked_device`) and entities with their last state, `instances` (each with the `master` it runs on, and `here`), and the tail of its stderr. In a cluster, a plugin that runs elsewhere is listed with the state and devices its master reports. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
+| `POST /api/v1/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "instance": "pve1", "args": {}}`. Answers `{"output": "..."}`, 403 when policy denies it, 503 when the plugin is not running or already runs 32 commands, 502 when the plugin reports it failed, or `outcome_unknown` when it was forwarded to another master and the answer was lost. |
 
 Both need the admin session. Plugins installed from a [plugin index](#hub-plugins-tiers-and-sources) are listed
 and run commands here too.
@@ -819,6 +874,21 @@ So the plugin keeps running on the others once the first master is gone. Install
 `registry-plugins/<name>/<sha256>/`, owned by the hub's user, 0600. A drop-in runs only on the hub
 whose data dir holds it.
 
+**Placement.** A plugin of protocol 2 runs each instance on **one** master: the owner of the key
+`plugin/<name>/<instance>` on the masters' ring, the ring the agents' devices are placed on. A master
+runs the plugin's module with only the instances it owns, and none if it owns none (its status is
+then `elsewhere`). A plugin with no instance yet runs on the owner of `plugin/<name>/default`. When
+the masters change (one joins, leaves or is lost), every master moves the instances at once: only the
+modules whose instances moved restart. A plugin of protocol 1 still runs on every master.
+
+**Forwarding.** A command for an instance another master runs is decided and audited where it was
+asked (the audit detail's `master` names the master that ran it), then forwarded over the masters'
+mTLS link to that master, which checks that it runs the instance, that the command is declared with
+the same class and that it runs the same release, and runs it without deciding again. Only a master
+(proved by its certificate) may forward; a master never forwards a forwarded command again. A
+command whose answer was lost after it was sent is `outcome_unknown`: it may have run. A plugin's
+status, devices and entities are read from the master that runs each instance.
+
 | Action | Class | Actors |
 | --- | --- | --- |
 | `plugin.registry.install` | dangerous | `admin`, `web` |
@@ -1021,5 +1091,7 @@ commands only.
   an upload whose manifest says `runtime: wasm` is refused.
 - Host functions beyond `http` and connections (key-value store, devices, events, notify, metrics,
   inventory), and WASM plugins on a Windows hub, which are not tested yet.
+- Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
+  whose data dir holds it, and its commands are not forwarded.
 - The official and community keys in a release build (until then, those indexes are off); paid
   plugins.

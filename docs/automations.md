@@ -46,6 +46,7 @@ type is rejected when the file is loaded.
 | `dns`      | a DNS server does not resolve a name                          |
 | `tcp`      | a TCP port does not accept connections                        |
 | `schedule` | a cron schedule comes due                                     |
+| `plugin_state` | an entity a hub plugin reports changes state ([plugins.md](plugins.md#read-a-plugin-from-automations-and-runbooks)) |
 
 ### Device online/offline
 
