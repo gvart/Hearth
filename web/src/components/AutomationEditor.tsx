@@ -239,7 +239,7 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
   const invalidSave = save.error instanceof ApiError && save.error.code === 'invalid';
 
   // Called by its name; its id is the small print.
-  const name = read.ok ? read.model.description || read.model.id : '';
+  const name = read.ok ? read.model.description : '';
   const shownId = read.ok ? read.model.id : id;
   return (
     <main
@@ -252,7 +252,7 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
         ← Automations
       </a>
       <PageHeader
-        title={name || id || 'New automation'}
+        title={name || (id === undefined ? 'New automation' : shownId) || 'Automation'}
         description={
           <span aria-live="polite">
             {shownId ? <span className="mono">{shownId}</span> : null}

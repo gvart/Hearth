@@ -1,6 +1,7 @@
-// The steps of an automation run as people say them: "pihole-pi went offline → Sent to phone",
-// not the ids the hub makes up for steps without one (device-1, notify-1). No React here: test/
-// runs this under Node (web/test/automation-runlabels.test.mjs).
+// The steps of an automation run as people say them: "A device went offline → Sent to phone",
+// not the ids the hub makes up for steps without one (device-1, notify-1). The hub keeps what a
+// trigger saw to itself, so the words come from the automation as written now. No React here:
+// web/test/runstatus.test.mjs runs this under Node.
 
 import { runStatus, type RunStatus } from '../runstatus.ts';
 
@@ -9,7 +10,6 @@ export interface RunStepIn {
   id: string;
   type: string;
   status: string;
-  data?: Record<string, unknown>;
 }
 
 /** A trigger or an action of the automation as written now: what a run's step is matched with. */
@@ -28,17 +28,13 @@ export interface RunStepLabel {
 
 const str = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 
-/**
- * What started the run: from the trigger as written (the hub keeps a run's trigger data to itself),
- * and from that data when a run carries it.
- */
+/** What started the run, from its trigger as written. */
 function triggerLabel(step: RunStepIn, t: StepIn | undefined, typeLabel: (type: string) => string): string {
-  const d = step.data ?? {};
   const v = t?.values ?? {};
   switch (step.type) {
     case 'device': {
-      const who = str(d.Name) || str(v.device) || 'A device';
-      const state = str(d.State) || str(v.to);
+      const who = str(v.device) || 'A device';
+      const state = str(v.to);
       return state === 'online' ? `${who} came online` : state === 'offline' ? `${who} went offline` : `${who} came online or went offline`;
     }
     case 'metric': {
@@ -50,9 +46,9 @@ function triggerLabel(step: RunStepIn, t: StepIn | undefined, typeLabel: (type: 
     case 'http':
     case 'tcp':
     case 'dns':
-      return `${str(d.Target) || str(v.url) || str(v.address) || str(v.name) || 'A check'} stopped answering`;
+      return `${str(v.url) || str(v.address) || str(v.name) || 'A check'} stopped answering`;
     case 'network':
-      return d.Event === 'returned' ? 'A known host came back' : 'A new host on the network';
+      return 'A host on the network';
     case 'schedule':
       return 'On schedule';
     case 'manual':

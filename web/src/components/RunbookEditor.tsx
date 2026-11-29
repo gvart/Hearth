@@ -27,7 +27,7 @@ const RunbookWorkbench = lazy(() => import('./RunbookWorkbench.tsx'));
 const listRoute = '#/runbooks';
 
 const newRunbookYaml = `id: my-runbook
-description: What this procedure does.
+description: ""
 steps:
   - id: go-ahead
     type: prompt
@@ -225,7 +225,7 @@ function Editor({
         ← Runbooks
       </a>
       <PageHeader
-        title={nameOf(yaml) || idOf(yaml) || 'New runbook'}
+        title={nameOf(yaml) || (file === undefined ? 'New runbook' : idOf(yaml)) || 'Runbook'}
         description={
           <span aria-live="polite">
             {idOf(yaml) ? <span className="mono">{idOf(yaml)}</span> : null}

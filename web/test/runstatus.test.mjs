@@ -35,23 +35,31 @@ test('every status the hub records has a word, and the words match the activity 
   assert.equal(pillOfTone(runStatus('succeeded').tone), 'pill-ok');
 });
 
-test('a run reads as what happened and what was done, not as generated ids', () => {
+test('steps without an id are matched by position, as the hub names them (type-N)', () => {
+  // internal/automation/load.go: an id-less step is "<type>-<its position in the list>".
   const steps = [
-    { id: 'device-1', type: 'device', status: 'fired', data: { Name: 'pihole-pi', State: 'offline' } },
+    { id: 'manual-1', type: 'manual', status: 'fired' },
     { id: 'notify-1', type: 'notify', status: 'ok' },
+    { id: 'restart-2', type: 'restart', status: 'ok' },
   ];
-  const actions = [{ id: '', type: 'notify', values: { channel: 'phone' } }];
-  const got = runStepLabels(steps, { triggers: [], actions });
+  const written = {
+    triggers: [{ id: '', type: 'manual', values: {} }],
+    actions: [
+      { id: '', type: 'notify', values: { channel: 'phone' } },
+      { id: '', type: 'restart', values: { service: 'docker:jellyfin' } },
+    ],
+  };
+  const got = runStepLabels(steps, written);
   assert.deepEqual(
     got.map((s) => s.label),
-    ['pihole-pi went offline', 'Sent to phone'],
+    ['Started by hand', 'Sent to phone', 'Restarted docker:jellyfin'],
   );
   assert.equal(got[1].status, undefined);
 });
 
 test('a step that failed says so; an action with its own id is matched by it', () => {
   const steps = [
-    { id: 'up', type: 'http', status: 'fired', data: { Target: 'http://grafana.lan', Error: 'timeout' } },
+    { id: 'up', type: 'http', status: 'fired' },
     { id: 'kick', type: 'restart', status: 'failed' },
     { id: 'log-2', type: 'log', status: 'cancelled' },
   ];
@@ -59,7 +67,7 @@ test('a step that failed says so; an action with its own id is matched by it', (
     { id: 'kick', type: 'restart', values: { service: 'docker:grafana' } },
     { id: '', type: 'log', values: {} },
   ];
-  const got = runStepLabels(steps, { triggers: [], actions });
+  const got = runStepLabels(steps, { triggers: [{ id: 'up', type: 'http', values: { url: 'http://grafana.lan' } }], actions });
   assert.deepEqual(
     got.map((s) => [s.label, s.status?.label]),
     [
@@ -75,7 +83,7 @@ test('an unknown step type uses the label it is given', () => {
   assert.equal(got[0].label, 'Drain a node');
 });
 
-test('without the data of a run (the hub keeps it), the trigger as written says what happened', () => {
+test('the trigger as written says what happened', () => {
   const steps = [
     { id: 'device-1', type: 'device', status: 'fired' },
     { id: 'notify-1', type: 'notify', status: 'ok' },

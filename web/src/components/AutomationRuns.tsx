@@ -46,7 +46,7 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
                         ) : null}
                         <span
                           className={s.status ? `auto-run-step-${s.tone}` : undefined}
-                          title={r.steps[i]?.error ?? r.steps[i]?.id}
+                          title={r.steps[i]?.error}
                         >
                           {s.label}
                           {s.status ? ` · ${s.status.label}` : ''}

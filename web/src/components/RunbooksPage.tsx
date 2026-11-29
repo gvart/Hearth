@@ -446,8 +446,11 @@ function Stopped({ run }: { run: RunbookRun }) {
   const undoable = run.steps.some((s) => s.rollback);
   const failure = retry.error ?? rollback.error ?? passOver.error;
   return (
-    <section className="runbook-stopped" aria-label="Run stopped">
-      <strong>{inRollback ? 'The rollback stopped' : 'The run stopped'}</strong>
+    <section className="runbook-stopped" aria-labelledby="runbook-stopped-title">
+      {/* Says why it stopped in the words of its status pill: Failed, or Stopped when no answer came. */}
+      <strong id="runbook-stopped-title">
+        {run.status === 'unknown' ? 'A step did not answer' : inRollback ? 'A rollback step failed' : 'A step failed'}
+      </strong>
       <p className="small">
         {run.status === 'unknown'
           ? 'No answer came back from this step, so it may or may not have happened. Check the device, then choose.'
