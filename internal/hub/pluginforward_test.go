@@ -67,3 +67,12 @@ func TestPluginForwardCarriesErrors(t *testing.T) {
 		t.Errorf("RemoteStatuses = %v, want a's (empty) list only", got)
 	}
 }
+
+// TestClusterPluginsEntityStateWithoutDevices: the plugin_state trigger's
+// dep reads states without a device store to link them to.
+func TestClusterPluginsEntityStateWithoutDevices(t *testing.T) {
+	c := ClusterPlugins{Manager: newTestPluginManager(t), Forwarder: PluginForwarder{Masters: &linkMasters{self: "b", live: []string{"b"}}}}
+	if state, ok := c.EntityState(t.Context(), "lamp", "desk", "on"); ok || state != nil {
+		t.Errorf("EntityState of no plugin = %s, %v", state, ok)
+	}
+}
