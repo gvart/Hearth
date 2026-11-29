@@ -440,6 +440,9 @@ type Registry struct {
 	// Client fetches over http(s); default: one that takes no redirect to
 	// another scheme and times out.
 	Client *http.Client
+	// bundle, if set, is the bundle of official plugins built into the hub
+	// (bundle.go): read from the binary, never fetched.
+	bundle *Bundle
 }
 
 // NewRegistry checks the source and keys of an index the admin adds: tier
@@ -527,6 +530,13 @@ func (r *Registry) Fetch(ctx context.Context) (*Index, error) {
 	if r == nil {
 		return nil, ErrRegistryOff
 	}
+	if r.bundle != nil {
+		idx, err := r.bundle.Index()
+		if err == nil && idx == nil {
+			err = ErrRegistryOff
+		}
+		return idx, err
+	}
 	b, err := r.read(ctx, r.Source, maxIndex)
 	if err != nil {
 		return nil, fmt.Errorf("read the plugin index: %w", err)
@@ -590,6 +600,9 @@ func (r *Registry) ModuleLocation(e IndexEntry) (string, error) {
 // Download fetches e's module and checks it against the SHA-256 the index
 // pins: a module that differs is refused.
 func (r *Registry) Download(ctx context.Context, e IndexEntry) ([]byte, error) {
+	if r.bundle != nil {
+		return r.bundle.Module(e.SHA256)
+	}
 	loc, err := r.ModuleLocation(e)
 	if err != nil {
 		return nil, fmt.Errorf("plugin %s %s: %w", e.Name, e.Version, err)

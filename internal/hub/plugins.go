@@ -51,7 +51,9 @@ func (a *api) listPlugins(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		Plugins   []plugins.Status        `json:"plugins"`
 		Decisions map[policy.Class]string `json:"decisions"`
-	}{Plugins: list, Decisions: decisions})
+		// Suggested are the bundled official plugins not turned on yet.
+		Suggested []SuggestedPluginJSON `json:"suggested"`
+	}{Plugins: list, Decisions: decisions, Suggested: a.suggestedPlugins(r.Context())})
 }
 
 // pluginCommand runs a command of a plugin, through policy. One policy holds

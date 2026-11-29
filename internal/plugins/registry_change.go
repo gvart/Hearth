@@ -273,6 +273,12 @@ func (p Planner) fromIndex(ctx context.Context, action policy.Action, reg *Regis
 	if err := p.notRevoked(ctx, e.Name, e.SHA256); err != nil {
 		return Change{}, err
 	}
+	if reg.Bundled() {
+		// Every master reads it from its own binary, or from this one.
+		return Change{
+			Action: action, Entry: e, Previous: prev, Tier: tier, Kind: KindIndex, Source: reg.ID(), registry: reg,
+		}, nil
+	}
 	loc, err := reg.ModuleLocation(e)
 	if err != nil {
 		return Change{}, err

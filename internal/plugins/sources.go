@@ -30,8 +30,18 @@ const (
 	CommunityIndexURL = "https://github.com/gvart/hearth/releases/download/plugins-index/index.json"
 )
 
-// BuiltinRegistries are the built-in indexes whose keys are compiled in.
+// BuiltinRegistries are the built-in indexes whose keys are compiled in,
+// then the official plugins bundled into the binary, if any (bundle.go).
 func BuiltinRegistries() []*Registry {
+	out := builtinIndexes()
+	if b := DefaultBundle().Registry(); b != nil {
+		out = append(out, b)
+	}
+	return out
+}
+
+// builtinIndexes are the built-in indexes whose keys are compiled in.
+func builtinIndexes() []*Registry {
 	var out []*Registry
 	for _, b := range []struct{ name, url, key string }{
 		{TierOfficial, OfficialIndexURL, officialIndexKey},
@@ -145,6 +155,11 @@ func (s *Sources) Fetch(ctx context.Context, r *Registry) (*Index, string, error
 	if err != nil {
 		return nil, "", err
 	}
+	if r.Bundled() {
+		// Part of the binary: no serial to hold it to, no expiry, and its
+		// names are reserved by OfficialNames.
+		return idx, "", nil
+	}
 	var names []string
 	if r.TierName() == TierOfficial {
 		names = make([]string, 0, len(idx.Plugins))
@@ -222,6 +237,13 @@ func (s *Sources) OfficialNames(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
 	names := slices.Clone(s.official)
 	s.mu.Unlock()
+	for _, r := range s.Builtin {
+		if r.Bundled() {
+			for _, e := range r.bundle.Entries() {
+				names = append(names, e.Name)
+			}
+		}
+	}
 	if s.Store == nil {
 		return names, nil
 	}

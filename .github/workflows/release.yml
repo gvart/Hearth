@@ -61,6 +61,10 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The official plugin index's public key, linked into the hub
+          # (internal/plugins/keys.go). A repo variable, not a secret: only
+          # the public half. Unset, the hubs read no official index.
+          HEARTH_OFFICIAL_INDEX_KEY: ${{ vars.HEARTH_OFFICIAL_INDEX_KEY }}
 
   # goreleaser leaves the GitHub release a draft (.goreleaser.yaml
   # release.draft). This job signs its checksums.txt with the Ed25519 key
@@ -115,6 +119,27 @@ jobs:
           "$RUNNER_TEMP/sign" "$RUNNER_TEMP/release/checksums.txt"
       - name: Upload checksums.txt.sig
         run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/release/checksums.txt.sig"
+      # The official plugin index (docs/plugins.md, "Official plugins"), which
+      # checksums.txt above covers: signed with the official key, held only
+      # in this environment, by a signer of the standard library only. Until
+      # the owner makes that key, nothing is signed: the hubs of the release
+      # are built without an official key (vars.HEARTH_OFFICIAL_INDEX_KEY
+      # unset) and read no official index; their bundled plugins need none.
+      - name: Sign official-index.json
+        env:
+          HEARTH_OFFICIAL_INDEX_SIGNING_KEY: ${{ secrets.HEARTH_OFFICIAL_INDEX_SIGNING_KEY }}
+          OFFICIAL_INDEX_KEY: ${{ vars.HEARTH_OFFICIAL_INDEX_KEY }}
+        run: |
+          if [ -z "$HEARTH_OFFICIAL_INDEX_SIGNING_KEY" ] && [ -z "$OFFICIAL_INDEX_KEY" ]; then
+            echo "::warning::official-index.json is not signed: the release environment has no HEARTH_OFFICIAL_INDEX_SIGNING_KEY yet. The hubs of this release read no official index; bundled plugins still work."
+            exit 0
+          fi
+          if [ -z "$HEARTH_OFFICIAL_INDEX_SIGNING_KEY" ] || [ -z "$OFFICIAL_INDEX_KEY" ]; then
+            echo "::error::set both the secret HEARTH_OFFICIAL_INDEX_SIGNING_KEY (release environment) and the variable HEARTH_OFFICIAL_INDEX_KEY (its public half), or neither"
+            exit 1
+          fi
+          go run ./internal/plugins/cmd/signindex -want-key "$OFFICIAL_INDEX_KEY" "$RUNNER_TEMP/release/official-index.json"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/release/official-index.json.sig"
       - name: Publish the release
         run: |
           # A pre-release (vX.Y.Z-rc.N) is never "latest"; a release is.

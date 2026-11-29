@@ -9,7 +9,11 @@ vars:
     sh: git rev-parse --short=12 HEAD 2>/dev/null || echo unknown
   DATE:
     sh: date -u +%Y-%m-%dT%H:%M:%SZ
-  LDFLAGS: -s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.DATE}}
+  # The official plugin index's public key (internal/plugins/keys.go), if the
+  # environment gives one; empty leaves the official index off.
+  OFFICIAL_INDEX_KEY:
+    sh: echo "${HEARTH_OFFICIAL_INDEX_KEY:-}"
+  LDFLAGS: -s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.DATE}} -X github.com/gvart/hearth/internal/plugins.officialIndexKey={{.OFFICIAL_INDEX_KEY}}
   WEBUI_DIST: internal/hub/webui/dist
   # Build tags of the release: Tailscale (tsnet, docs/tailscale.md) without the
   # Tailscale features the hub does not use. Keep in step with .goreleaser.yaml.
@@ -27,11 +31,14 @@ tasks:
     desc: Build the web UI and the hearth binary into ./bin (honours GOOS/GOARCH)
     cmds:
       - task: web:embed
+      - task: plugins:build
       - task: go:build
 
   test:
     desc: Run Go tests with the race detector
     cmds:
+      # The bundled official plugins, so the tests see the bundle that ships.
+      - task: plugins:build
       # Inline (not `env:`) so it overrides any CGO_ENABLED in the caller's shell;
       # the race detector needs cgo, release builds stay CGO_ENABLED=0.
       - CGO_ENABLED=1 go test -race ./...
@@ -106,6 +113,23 @@ tasks:
     desc: Build all release archives and the image locally with goreleaser, without publishing (pass `-- --skip=docker` without Docker buildx)
     cmds:
       - go run github.com/goreleaser/goreleaser/v2@{{.GORELEASER_VERSION}} release --snapshot --clean --skip=publish {{.CLI_ARGS}}
+      # The official plugins' release assets: sign official-index.json (with the
+      # official key if HEARTH_OFFICIAL_INDEX_SIGNING_KEY holds it, else with a
+      # throwaway one) and verify it and every module it lists.
+      - go run ./internal/plugins/cmd/official check build/plugins
+
+  plugins:build:
+    desc: Build the official plugins of plugins/ (WASM, reproducibly) into the bundle the hub embeds
+    cmds:
+      # The tool runs on this machine whatever GOOS/GOARCH the caller builds
+      # for (the CI build matrix); it builds the modules for wasip1/wasm itself.
+      - GOOS= GOARCH= GOARM= go run ./internal/plugins/cmd/official build
+
+  plugins:size:
+    desc: Check the bundled official plugins against the 15 MB size gate
+    deps: [plugins:build]
+    cmds:
+      - GOOS= GOARCH= GOARM= go run ./internal/plugins/cmd/official size
 
   go:build:
     internal: true
