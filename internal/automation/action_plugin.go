@@ -27,7 +27,9 @@ type Plugins interface {
 // pluginAction runs a command an exec plugin's manifest declares. Its
 // policy action is plugin.command.<class>, of the class the manifest
 // declares: the automation never chooses it. A command the hub's plugins do
-// not declare is plugin.command.dangerous, and denied.
+// not declare is plugin.command.dangerous, and denied. The class is looked
+// up each time it is asked for, not when the file loads: a plugin installed,
+// started or updated since is decided by the manifest the hub has now.
 type pluginAction struct {
 	plugins         Plugins
 	plugin, command string
@@ -36,10 +38,8 @@ type pluginAction struct {
 	instance string
 	device   Text
 	// target is plugin/command, then @device when the action names one.
-	target   Text
-	args     json.RawMessage
-	policy   policy.Action
-	declared bool
+	target Text
+	args   json.RawMessage
 }
 
 func buildPluginCommand(p Params, pl Plugins) (Action, error) {
@@ -62,11 +62,8 @@ func buildPluginCommand(p Params, pl Plugins) (Action, error) {
 	if cfg.Command == "" {
 		return nil, errors.New("command is required")
 	}
-	a := &pluginAction{plugins: pl, plugin: cfg.Plugin, command: cfg.Command, instance: cfg.Instance, policy: policy.PluginCommandDangerous}
-	if pl != nil {
-		a.policy, a.declared = pl.CommandPolicy(cfg.Plugin, cfg.Command)
-	}
-	// The class is decided when the file loads: neither may be a template.
+	a := &pluginAction{plugins: pl, plugin: cfg.Plugin, command: cfg.Command, instance: cfg.Instance}
+	// The class follows from these alone: neither may be a template.
 	if strings.Contains(cfg.Plugin, "{{") || strings.Contains(cfg.Command, "{{") {
 		return nil, errors.New("plugin and command may not be templates")
 	}
@@ -94,16 +91,30 @@ func (a *pluginAction) Describe() string {
 	if a.device.raw != "" {
 		d += fmt.Sprintf(" on its device %s", a.device)
 	}
+	_, declared := a.class()
 	switch {
 	case a.plugins == nil:
 		return d + "; its class is the one the plugin's manifest declares on the hub"
-	case !a.declared:
+	case !declared:
 		return d + "; this hub's plugins declare no such command, so it is denied"
 	}
 	return d
 }
 
-func (a *pluginAction) Policy() policy.Action { return a.policy }
+func (a *pluginAction) Policy() policy.Action {
+	action, _ := a.class()
+	return action
+}
+
+// class is the policy action of the command, of the class the hub's plugins
+// declare for it now, and whether they declare it: plugin.command.dangerous,
+// and false, when they do not.
+func (a *pluginAction) class() (policy.Action, bool) {
+	if a.plugins == nil {
+		return policy.PluginCommandDangerous, false
+	}
+	return a.plugins.CommandPolicy(a.plugin, a.command)
+}
 
 // Target is plugin/command, as the web UI's commands are audited, then
 // @device, rendered, when the action names a device: the audit entry and an
@@ -117,7 +128,7 @@ func (a *pluginAction) Precheck(context.Context, Event) error {
 	if a.plugins == nil {
 		return fmt.Errorf("this hub runs no plugin %s: %w", a.plugin, policy.ErrDenied)
 	}
-	if !a.declared {
+	if _, declared := a.class(); !declared {
 		return fmt.Errorf("plugin %s declares no command %q on this hub: %w", a.plugin, a.command, policy.ErrDenied)
 	}
 	return nil
@@ -141,9 +152,10 @@ func (a *pluginAction) Run(ctx context.Context, ev Event) error {
 	switch {
 	case err == nil, errors.Is(err, policy.ErrDenied):
 		return err
-	case errors.Is(err, plugins.ErrNotFound), errors.Is(err, plugins.ErrBadRequest), errors.Is(err, plugins.ErrBusy),
-		errors.Is(err, plugins.ErrCommandFailed):
-		// The plugin never got it, or answered that it failed.
+	case errors.Is(err, plugins.ErrNotFound), errors.Is(err, plugins.ErrNotStarted), errors.Is(err, plugins.ErrBadRequest),
+		errors.Is(err, plugins.ErrBusy), errors.Is(err, plugins.ErrCommandFailed):
+		// The plugin never got it (it is not running here yet, say), or
+		// answered that it failed.
 		return definiteFailure{err}
 	}
 	// Sent and not answered: the plugin stopped or did not answer in time,

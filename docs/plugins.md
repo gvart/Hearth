@@ -144,7 +144,9 @@ the command's arguments, which may hold secrets.
 | `plugin.command.dangerous` | dangerous | `web`, `automation`, `mcp` |
 
 A command the manifest does not declare is denied, and audited as a denied
-`plugin.command.dangerous`. The plugin never sees it. With no `policy.yaml`, a signed-in admin may
+`plugin.command.dangerous`. The plugin never sees it. An installed plugin's commands keep the
+class of its installed manifest while it starts, as after a hub restart: a command sent before it
+runs is decided at that class and fails as not started yet (503 in the API), and is not sent. With no `policy.yaml`, a signed-in admin may
 run commands of every class, as they may stop a Proxmox guest. To hold the dangerous ones for
 approval, or deny them, set the class's mode for `web` in [`policy.yaml`](guardrails.md):
 

@@ -604,10 +604,15 @@ actions:
   dangerous actions, or a mode that lets them run unasked, needs a person to approve the save.
 - A `device` template that renders empty fails the action; the command is not sent. In a runbook,
   prompt answers cannot fill `device`: they are data, never a target.
-- A command the hub's plugins do not declare, or a plugin the hub does not run, still loads (a
+- A command the hub's plugins do not declare, or a plugin not installed on the hub, still loads (a
   hub of a cluster may run other plugins), as a dangerous command: when it runs it is denied, and
   audited as a denied `plugin.command.dangerous`. The plugin never sees it.
-- `plugin` and `command` may not be templates: the class is known when the file loads.
+- `plugin` and `command` may not be templates: the class follows from them alone. It is looked up
+  each time the action runs, in the manifest the plugin has then: an automation loaded before its
+  plugin started, or before it was installed or updated, runs at the class the plugin declares now.
+- An installed plugin that is not running on the hub yet, as right after a restart, keeps the class
+  its installed manifest declares: the run fails, the command not sent, as `plugin not running yet`,
+  and the next run tries again.
 
 ## Using the trigger's event in actions
 
