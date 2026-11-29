@@ -1,0 +1,40 @@
+# The official Telegram plugin (docs/notifications.md): built by `task plugins:build`, bundled into
+# the hub and suggested under Platforms → Connect platform. Each instance is one chat a bot sends to;
+# a notification channel of type plugin sends through it. It reaches the Telegram Bot API at
+# api.telegram.org, or a self-hosted Bot API server whose URL an admin types in.
+manifest: 2
+name: telegram
+version: 0.1.0
+runtime: wasm
+module: telegram.wasm
+memory: 16
+description: Phone notifications through a Telegram bot, to a chat, a group or a channel.
+kinds: [notifier]
+instances: many
+permissions:
+  net:
+    # The Telegram Bot API.
+    - host: api.telegram.org:443
+    # A self-hosted Bot API server, only if an admin types one in.
+    - setting: api_url
+settings:
+  type: object
+  required: [bot_token, chat_id]
+  properties:
+    bot_token:
+      type: string
+      secret: true
+      title: Bot token
+      description: The token @BotFather gave the bot.
+    chat_id:
+      type: string
+      secret: true
+      title: Chat id
+      description: The chat's id, such as -1001234567890, or @channelname. Send the bot a message, then read it from getUpdates.
+    api_url:
+      type: string
+      format: url
+      title: Bot API server
+      description: Optional. Leave it empty for api.telegram.org; a self-hosted Bot API server's URL otherwise.
+ui:
+  nav: {label: Telegram}

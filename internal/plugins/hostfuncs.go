@@ -95,7 +95,7 @@ type DeviceLister interface {
 // Notifier sends a notification to a configured channel (notify.Notifier).
 type Notifier interface {
 	Send(ctx context.Context, channel, title, message string) error
-	// ChannelType is the type of channel name: ntfy, telegram, plugin;
+	// ChannelType is the type of channel name, plugin;
 	// "" if there is none.
 	ChannelType(name string) string
 }

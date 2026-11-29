@@ -612,7 +612,9 @@ func (p *plugin) handle(pr *proc, m message) error {
 		p.setEntityState(m.Device, m.Entity, p.scrubber().ScrubJSON(m.State))
 		return nil
 	case typeResult:
-		if !p.m.Has(CapCommand) && !pr.wants(m.ID) {
+		// A kind's request answered after the hub stopped waiting is a late
+		// reply, dropped as any other: not a result it was never asked for.
+		if !p.m.Has(CapCommand) && !pr.wants(m.ID) && !pr.issued(m.ID) {
 			return violation("result without the command capability")
 		}
 		return pr.deliver(m)
@@ -831,6 +833,12 @@ func (pr *proc) wants(id string) bool {
 	defer pr.mu.Unlock()
 	_, ok := pr.pending[id]
 	return ok
+}
+
+// issued reports whether id is one the hub gave a request of pr.
+func (pr *proc) issued(id string) bool {
+	n, err := strconv.ParseUint(id, 10, 64)
+	return err == nil && n > 0 && n <= pr.seq.Load()
 }
 
 func (pr *proc) deliver(m message) error {

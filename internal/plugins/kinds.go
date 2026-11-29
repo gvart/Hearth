@@ -41,6 +41,8 @@ type Notification struct {
 	Title   string `json:"title,omitempty"`
 	Body    string `json:"body"`
 	Link    string `json:"link,omitempty"`
+	// LinkLabel names Link's button, such as Review; empty for Open.
+	LinkLabel string `json:"link_label,omitempty"`
 }
 
 // MetricsQuery asks a metrics-source plugin for a series.
