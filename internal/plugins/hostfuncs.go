@@ -95,6 +95,25 @@ type DeviceLister interface {
 // Notifier sends a notification to a configured channel (notify.Notifier).
 type Notifier interface {
 	Send(ctx context.Context, channel, title, message string) error
+	// ChannelType is the type of channel name: ntfy, telegram, plugin;
+	// "" if there is none.
+	ChannelType(name string) string
+}
+
+// fromPluginKey marks a context a plugin's notify.send started.
+type fromPluginKey struct{}
+
+// sentByPlugin is ctx marked as a plugin's notify.send's: a notification
+// a plugin sends never reaches a plugin (Manager.Notify), so that no
+// notifier plugin waits on itself, nor two on each other.
+func sentByPlugin(ctx context.Context) context.Context {
+	return context.WithValue(ctx, fromPluginKey{}, true)
+}
+
+// FromPlugin reports whether ctx is a plugin's notify.send's.
+func FromPlugin(ctx context.Context) bool {
+	v, _ := ctx.Value(fromPluginKey{}).(bool)
+	return v
 }
 
 // MetricSample is one sample metrics.put records.
@@ -440,14 +459,25 @@ func (p *plugin) prepareNotify(hr hostRequest) (func(context.Context) (any, erro
 		return nil, "", fmt.Errorf("%w: %s: a body, title and body up to %d bytes", errHostRequest, hr.name, maxNotifyText)
 	}
 	n := p.deps.Notifier
+	// A channel of type plugin would send through a plugin: this one, which
+	// would wait on itself, or another that may send back.
+	if n != nil && n.ChannelType(r.Channel) == "plugin" {
+		return nil, fmt.Sprintf("channel %q sends through a plugin", r.Channel), nil
+	}
 	scrub := p.scrubber()
-	// A secret of its instances never goes out in a notification.
-	title, body := scrub.Scrub(r.Title), scrub.Scrub(r.Body)
+	// A secret of its instances never goes out in a notification, and the
+	// title says the plugin sent it: it cannot pass for Hearth's own, an
+	// approval or an alert.
+	title := "[plugin " + p.m.Name + "]"
+	if t := scrub.ScrubFold(r.Title); t != "" {
+		title += " " + t
+	}
+	body := scrub.ScrubFold(r.Body)
 	return func(ctx context.Context) (any, error) {
 		if n == nil {
 			return nil, errNoHostDep
 		}
-		return struct{}{}, n.Send(ctx, r.Channel, title, body)
+		return struct{}{}, n.Send(sentByPlugin(ctx), r.Channel, title, body)
 	}, "", nil
 }
 
@@ -581,7 +611,14 @@ func (p *plugin) subscribe(events []string) {
 			p.calls.events = append(p.calls.events, e)
 		}
 	}
-	if p.calls.stopEvents != nil || p.proc == nil {
+	p.deliverEventsLocked()
+}
+
+// deliverEventsLocked starts delivering the events subscribed to, once the
+// plugin runs and has subscribed: a subscription made while it starts (a
+// WASM module's configure) begins as it runs. p.mu is held.
+func (p *plugin) deliverEventsLocked() {
+	if p.calls.stopEvents != nil || p.proc == nil || len(p.calls.events) == 0 || p.deps.Events == nil {
 		return
 	}
 	ch, stop := p.deps.Events.SubscribeEvents()

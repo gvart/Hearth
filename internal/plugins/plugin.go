@@ -364,6 +364,7 @@ func (p *plugin) runOnce(ctx context.Context) error {
 		}
 		p.mu.Lock()
 		p.state, p.proc = StateRunning, pr
+		p.deliverEventsLocked()
 		p.mu.Unlock()
 		p.log.InfoContext(ctx, "plugin running", "plugin", p.m.Name, "version", p.m.Version)
 		wg.Go(func() { cancel(p.keepalive(pctx, pr)) })

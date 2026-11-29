@@ -248,6 +248,20 @@ func (n *Notifier) Send(ctx context.Context, channel, title, message string) err
 	return n.SendMessage(ctx, channel, Message{Title: title, Body: message})
 }
 
+// ChannelType is the type of channel name: ntfy, telegram or plugin; "" if
+// there is none.
+func (n *Notifier) ChannelType(name string) string {
+	if n == nil {
+		return ""
+	}
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	if c, ok := n.channels[name]; ok {
+		return c.typ
+	}
+	return ""
+}
+
 // SendMessage sends m to channel, as Send does.
 func (n *Notifier) SendMessage(ctx context.Context, channel string, m Message) error {
 	if n == nil {

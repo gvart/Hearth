@@ -66,8 +66,15 @@ type ChatMessage struct {
 	Content string `json:"content"`
 }
 
+// ErrNotifyFromPlugin is a notification a plugin sent that would go out
+// through a plugin.
+var ErrNotifyFromPlugin = errors.New("a notification a plugin sent never goes through a plugin")
+
 // Notify has notifier plugin name's instance send n.
 func (m *Manager) Notify(ctx context.Context, name, instance string, n Notification) error {
+	if FromPlugin(ctx) {
+		return fmt.Errorf("plugin %s: %w", name, ErrNotifyFromPlugin)
+	}
 	_, err := m.kindRequestTo(ctx, name, instance, typeNotify, n)
 	return err
 }

@@ -58,6 +58,28 @@ func TestPluginKV(t *testing.T) {
 	if err := kv.Delete(ctx, "pve", "a", "never"); err != nil {
 		t.Fatalf("delete a key not there: %v", err)
 	}
+	// A deleted key no longer counts: 22 + 16 + 23 = 61 bytes.
+	if err := kv.Put(ctx, "pve", "a", "big", make([]byte, 20), 64); err != nil {
+		t.Fatalf("put once a key was deleted: %v", err)
+	}
+	// Keys count in bytes, not characters: "éé" is 4 bytes, 65 in all.
+	if err := kv.Put(ctx, "pve", "a", "éé", []byte{}, 64); !errors.Is(err, ErrKVQuota) {
+		t.Fatalf("a 4-byte key past the quota by its bytes: %v", err)
+	}
+	// A stored key counts in bytes too: with "éé" stored (65 bytes, 63
+	// characters), one more byte is past 65.
+	if err := kv.Put(ctx, "pve", "a", "éé", []byte{}, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := kv.Put(ctx, "pve", "a", "x", []byte{}, 65); !errors.Is(err, ErrKVQuota) {
+		t.Fatalf("stored keys counted by characters: %v", err)
+	}
+	if err := kv.Delete(ctx, "pve", "a", "éé"); err != nil {
+		t.Fatal(err)
+	}
+	if err := kv.Delete(ctx, "pve", "a", "big"); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.PluginInstances().Remove(ctx, "pve", "a"); err != nil {
 		t.Fatal(err)
 	}

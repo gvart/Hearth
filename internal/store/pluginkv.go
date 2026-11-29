@@ -59,19 +59,11 @@ func (c SetPluginKV) apply(ctx context.Context, w *writer) (Result, error) {
 	} else if in == nil {
 		return Result{}, fmt.Errorf("plugin %s: %w", c.Plugin, ErrNotFound)
 	}
-	rows, err := w.query(ctx, "plugin_kv", `plugin = ? AND instance = ?`, "", c.Plugin, c.Instance)
+	others, err := kvUsed(ctx, w, c.Plugin, c.Instance, id)
 	if err != nil {
 		return Result{}, err
 	}
-	used := int64(len(c.Key) + len(c.Value))
-	for _, r := range rows {
-		if r["id"] == id {
-			continue
-		}
-		k, _ := r["key"].(string)
-		v, _ := r["value"].([]byte)
-		used += int64(len(k) + len(v))
-	}
+	used := others + int64(len(c.Key)+len(c.Value))
 	if used > c.Quota {
 		return Result{}, fmt.Errorf("plugin %s instance %s: %d bytes, quota %d: %w", c.Plugin, c.Instance, used, c.Quota, ErrKVQuota)
 	}
@@ -81,6 +73,23 @@ func (c SetPluginKV) apply(ctx context.Context, w *writer) (Result, error) {
 		return Result{}, err
 	}
 	return Result{Count: 1}, nil
+}
+
+// kvUsed is the bytes the keys and values of an instance take, but key id's:
+// summed by SQLite, never read row by row.
+func kvUsed(ctx context.Context, w *writer, plugin, instance, id string) (int64, error) {
+	if w.s.readHook != nil {
+		w.s.readHook("plugin_kv")
+	}
+	q := `SELECT COALESCE(SUM(length(CAST(key AS BLOB)) + length(value)), 0) FROM plugin_kv WHERE plugin = ? AND instance = ? AND id != ?`
+	if w.versioned {
+		q += ` AND _deleted = 0`
+	}
+	var used int64
+	if err := w.tx.QueryRowContext(ctx, q, plugin, instance, id).Scan(&used); err != nil {
+		return 0, fmt.Errorf("kv used: %w", err)
+	}
+	return used, nil
 }
 
 func nonNilBytes(b []byte) []byte {

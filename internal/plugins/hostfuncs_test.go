@@ -63,13 +63,25 @@ func (f *fakeKV) List(_ context.Context, plugin, instance, prefix string) ([]str
 type fakeNotifier struct {
 	mu   sync.Mutex
 	sent []string
+	// types are the channels' types; ntfy if not named.
+	types map[string]string
+	// fromPlugin is whether each send's context was a plugin's.
+	fromPlugin []bool
 }
 
-func (f *fakeNotifier) Send(_ context.Context, channel, title, body string) error {
+func (f *fakeNotifier) Send(ctx context.Context, channel, title, body string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, channel+"|"+title+"|"+body)
+	f.fromPlugin = append(f.fromPlugin, FromPlugin(ctx))
 	return nil
+}
+
+func (f *fakeNotifier) ChannelType(name string) string {
+	if t, ok := f.types[name]; ok {
+		return t
+	}
+	return "ntfy"
 }
 
 type fakeLister []HostDevice
@@ -203,6 +215,74 @@ func TestHostFuncsKeepSecrets(t *testing.T) {
 		if strings.Contains(string(e.Detail), hostSecret) || strings.Contains(e.Target, hostSecret) {
 			t.Errorf("a secret in the audit log: %+v", e)
 		}
+	}
+}
+
+// A plugin's notification says it is the plugin's, has its secrets
+// scrubbed whatever their case, and never goes through a plugin: not to a
+// channel of type plugin, and not from a context it started (Manager.Notify).
+func TestHostNotifyFromPlugin(t *testing.T) {
+	n := &fakeNotifier{types: map[string]string{"home": "plugin"}}
+	p, audit := hostPlugin(t, "gotify", &Permissions{Notify: "send"}, HostDeps{Notifier: n})
+	if _, err := call(t, p, hostNotifySend, map[string]any{"channel": "home", "body": "loop"}); !errors.Is(err, policy.ErrDenied) {
+		t.Errorf("notify.send to a plugin channel = %v, want denied", err)
+	}
+	if d := audit.find(string(policy.PluginHostCall), policy.Deny); len(d) != 1 || d[0].Target != "gotify/notify.send" {
+		t.Errorf("the refusal audited as %+v", d)
+	}
+	upper := strings.ToUpper(hostSecret)
+	if _, err := call(t, p, hostNotifySend, map[string]any{"channel": "phone", "title": "Approval needed " + upper, "body": "b " + upper}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, p, hostNotifySend, map[string]any{"channel": "phone", "body": "no title"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.sent) != 2 || !strings.HasPrefix(strings.ToLower(n.sent[0]), "phone|[plugin gotify] approval needed ") || !strings.HasPrefix(n.sent[1], "phone|[plugin gotify]|") {
+		t.Errorf("sent %q, want titles prefixed [plugin gotify]", n.sent)
+	}
+	if strings.Contains(strings.ToLower(strings.Join(n.sent, " ")), hostSecret) {
+		t.Errorf("a secret in another case went out: %q", n.sent)
+	}
+	if len(n.fromPlugin) != 2 || !n.fromPlugin[0] || !n.fromPlugin[1] {
+		t.Errorf("sends marked as a plugin's: %v", n.fromPlugin)
+	}
+	// What a plugin sent never reaches a notifier plugin, even through a
+	// channel the check above did not see as one.
+	m := &Manager{}
+	if err := m.Notify(sentByPlugin(t.Context()), "gotify", "", Notification{Body: "b"}); !errors.Is(err, ErrNotifyFromPlugin) {
+		t.Errorf("Manager.Notify from a plugin's send = %v, want ErrNotifyFromPlugin", err)
+	}
+}
+
+// fakeEvents is an event source of one subscriber.
+type fakeEvents struct{ ch chan HostEvent }
+
+func (f fakeEvents) SubscribeEvents() (<-chan HostEvent, func()) { return f.ch, func() {} }
+
+// A subscription made before the plugin runs (a WASM module's configure)
+// is delivered once it runs, not dropped; an event not subscribed to is not.
+func TestHostEventsSubscribedWhileStarting(t *testing.T) {
+	src := fakeEvents{ch: make(chan HostEvent, 2)}
+	p, _ := hostPlugin(t, "p", &Permissions{Events: []string{"device.online", "device.offline"}}, HostDeps{Events: src})
+	if _, err := call(t, p, hostEventsSubscribe, map[string]any{"events": []string{"device.online"}}); err != nil {
+		t.Fatal(err)
+	}
+	dead := make(chan struct{})
+	defer close(dead)
+	pr := &proc{send: make(chan []byte, 4), dead: dead}
+	p.mu.Lock()
+	p.proc = pr
+	p.deliverEventsLocked()
+	p.mu.Unlock()
+	src.ch <- HostEvent{Name: "device.offline", Device: "d0"}
+	src.ch <- HostEvent{Name: "device.online", Device: "d1"}
+	select {
+	case b := <-pr.send:
+		if !strings.Contains(string(b), `"event":"device.online"`) || !strings.Contains(string(b), `"device":"d1"`) {
+			t.Errorf("delivered %s", b)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("an event subscribed to while starting never came")
 	}
 }
 
