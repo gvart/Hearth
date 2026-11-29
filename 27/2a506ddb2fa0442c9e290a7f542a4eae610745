@@ -1,0 +1,26 @@
+.github/workflows/dbg454.yml
+  s_18b57982fdff93::t_f061e3db11e951 1-34
+test/e2e/cluster_test.go
+  s_18b57982fdff93::t_87c597aec902a1 14
+  s_18b57982fdff93::t_44e6c7a7e05d23 254-257
+internal/cluster/membership.go
+  s_18b57982fdff93::t_a30023d44b51a1 940,943-946
+internal/cluster/promote.go
+  s_18b57982fdff93::t_bd1daf552de46a 311,314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "272a506ddb2fa0442c9e290a7f542a4eae610745",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
