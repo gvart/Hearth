@@ -1,0 +1,30 @@
+internal/plugins/instances.go
+  s_18b57982fdff93::t_4a52dc45667d16 329-348
+internal/plugins/conns.go
+  s_18b57982fdff93::t_4a52dc45667d16 506,508,510
+internal/plugins/protocol2_test.go
+  s_18b57982fdff93::t_c6516133b72d1e 495-533
+internal/plugins/dialguard.go
+  s_18b57982fdff93::t_4a52dc45667d16 115,121
+internal/plugins/testdata/wasmv2/main.go
+  s_18b57982fdff93::t_5ac7b76f24fc12 81-84,99-105
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_4a52dc45667d16 411-416,427,443,459,461-468,497-499,505-513
+  s_18b57982fdff93::t_62792035ece8d6 514
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "187c80422fd389c78dce3f21c22f862f97056fab",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
