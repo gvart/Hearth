@@ -1,3 +1,4 @@
+import { classHint, classLabel } from '../actionclass.ts';
 import { useState } from 'react';
 import type { KubeActionName, KubeActionRequest, KubeCluster } from '../api/client.ts';
 import { useKubeAction, useKubeActionPlan } from '../api/hooks.ts';
@@ -109,7 +110,11 @@ export function KubeActionDialog({
         <section className="plan" aria-label="Dry run" aria-busy={plan.isFetching}>
           <div className="plan-head">
             <span className="muted small">Dry run</span>
-            {p ? <span className={`pill pill-${dangerous ? 'bad' : 'ok'}`}>{p.class}</span> : null}
+            {p ? (
+              <span className={`pill pill-${dangerous ? 'bad' : 'ok'}`} title={classHint(p.class)}>
+                {classLabel(p.class)}
+              </span>
+            ) : null}
           </div>
           {!replicasOk ? (
             <p className="muted">Enter a number of replicas.</p>

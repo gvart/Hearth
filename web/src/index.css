@@ -221,8 +221,7 @@ a.btn {
   font-weight: var(--weight-regular);
 }
 
-.field :is(input, select, textarea):focus,
-.filter :is(input, select):focus {
+.field :is(input, select, textarea):focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 var(--space-05) var(--accent-soft);
@@ -1471,52 +1470,6 @@ dialog::backdrop {
 }
 
 /* Audit log */
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface);
-  border: var(--line-1) solid var(--border);
-  border-radius: var(--radius);
-}
-
-.filter {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--type-11);
-  font-weight: var(--weight-bold);
-  color: var(--muted);
-}
-
-.filter select,
-.filter input {
-  height: var(--control-sm);
-  min-width: 8.5rem;
-  padding: 0 var(--space-2);
-  border: var(--line-1) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--type-12);
-  font-weight: var(--weight-regular);
-}
-
-.filter select:focus,
-.filter input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 var(--line-2) var(--accent-soft);
-}
-
-.filters-clear {
-  margin-left: auto;
-}
-
 .pill-muted {
   color: var(--muted);
   background: var(--surface-2);
@@ -1629,10 +1582,6 @@ dialog::backdrop {
   .audit th:nth-child(7),
   .audit td:nth-child(7) {
     display: none;
-  }
-
-  .filter {
-    flex: 1 1 8rem;
   }
 
   .brand span {
@@ -1842,7 +1791,6 @@ dialog::backdrop {
   .tab,
   .range-option,
   .field :is(input, select),
-  .filter :is(input, select),
   .ns-filter select,
   .logs-filter,
   .label-row input {

@@ -10,7 +10,7 @@ Open a device and scroll to **Containers**.
 ## Turn it on, per device
 
 The hub reaches no container until you turn **Containers** on in the device's **Capabilities**
-card: **Read** lists them and reads their logs, **Control** also starts, stops and restarts them (it
+card: **View** lists them and reads their logs, **Control** also starts, stops and restarts them (it
 asks for your password again). From a hub host:
 
 ```sh

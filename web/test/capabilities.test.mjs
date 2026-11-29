@@ -7,6 +7,7 @@ import {
   allLogs,
   allowsService,
   applied,
+  capGroups,
   capStates,
   cardMode,
   emptyCeiling,
@@ -68,6 +69,18 @@ test('what a flag grants shows as set on the device', () => {
   assert.equal(shell.local, true);
   assert.equal(shell.hubOn, false);
   assert.deepEqual(logs.localList, ['systemd:nginx.service']);
+});
+
+test('capabilities group by risk: view-only first, then the ones that change the device', () => {
+  const groups = capGroups(capStates(caps()));
+  assert.deepEqual(
+    groups.map((g) => [g.id, g.states.map((s) => s.info.key)]),
+    [
+      ['safe', ['logs', 'net_edges', 'probe', 'scan']],
+      ['risky', ['docker', 'restart', 'exec', 'vip', 'shell']],
+    ],
+  );
+  assert.deepEqual(capGroups([]), []);
 });
 
 test('platforms without a capability say so', () => {

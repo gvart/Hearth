@@ -10,7 +10,7 @@ export function DeviceNetEdges({ device }: { device: Device }) {
     return (
       <p className="muted small">
         Not reported. Turn Neighbors on in{" "}
-        <CapabilitiesLink>Capabilities</CapabilitiesLink> (Linux) to see its
+        <CapabilitiesLink>Settings</CapabilitiesLink> (Linux) to see its
         neighbours and connections here.
       </p>
     );

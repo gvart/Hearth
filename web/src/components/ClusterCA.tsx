@@ -11,14 +11,15 @@ import {
   type CAStep,
   type ClusterCA,
 } from '../cluster.ts';
+import { classHint, classLabel } from '../actionclass.ts';
 import { Modal } from './Modal.tsx';
 
 const stepLabels: Record<CAStep, string> = { rotate: 'Start rotation', finish: 'Finish rotation', abort: 'Abort rotation' };
 
 const stepTitles: Record<CAStep, string> = {
-  rotate: 'Start a hub CA rotation',
-  finish: 'Finish the hub CA rotation',
-  abort: 'Abort the hub CA rotation',
+  rotate: 'Start rotating the hub certificates',
+  finish: 'Finish rotating the hub certificates',
+  abort: 'Abort rotating the hub certificates',
 };
 
 function when(iso: string): string {
@@ -36,12 +37,12 @@ export function ClusterCASection() {
   return (
     <section className="unmanaged" aria-labelledby="ca-title">
       <div className="section-head">
-        <h2 id="ca-title">Hub CA</h2>
+        <h2 id="ca-title">Hub certificates</h2>
         {st ? (
           <p className="muted">
             {rot?.active
-              ? `Rotation under way, owned by ${rot.owner}`
-              : `${self?.serving ? `Serving CA ${self.serving} · ` : ''}${
+              ? `Rotation under way, run by ${rot.owner}`
+              : `${self?.serving ? `Certificate authority ${self.serving} · ` : ''}${
                   rot ? `last rotation ${rot.stage} ${when(rot.updated_at)}` : 'never rotated'
                 }`}
           </p>
@@ -50,10 +51,10 @@ export function ClusterCASection() {
 
       {q.isError ? (
         <div className="error-box" role="alert">
-          Could not load the hub CA: {q.error.message}
+          Could not load the hub certificates: {q.error.message}
         </div>
       ) : !st ? (
-        <p className="muted">Loading the hub CA…</p>
+        <p className="muted">Loading the hub certificates…</p>
       ) : (
         <>
           {rot?.active ? <RotationProgress st={st} /> : null}
@@ -72,8 +73,8 @@ export function ClusterCASection() {
             ))}
             {!rot?.active ? (
               <span className="muted small">
-                Replaces the CA every hub and agent trusts, without downtime. Rotate when a master&apos;s data dir or a
-                backup with the CA key may have leaked.
+                Replaces the certificate authority every hub and agent trusts, with no downtime. Do it when a hub&apos;s
+                data folder, or a backup with its key, may have leaked.
               </span>
             ) : null}
           </div>
@@ -193,7 +194,9 @@ function CAStepDialog({ step, st, onClose }: { step: CAStep; st: ClusterCA; onCl
         <section className="plan" aria-label="What this does">
           <div className="plan-head">
             <span className="muted small">What this does</span>
-            <span className="pill pill-bad">dangerous</span>
+            <span className="pill pill-bad" title={classHint('dangerous')}>
+              {classLabel('dangerous')}
+            </span>
           </div>
           {caStepEffect(step).map((line) => (
             <p key={line}>{line}</p>

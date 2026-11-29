@@ -1,3 +1,4 @@
+import { classHint, classLabel } from '../actionclass.ts';
 import { useProxmoxAction, type ProxmoxActionName, type ProxmoxGuest, type ProxmoxServer } from '../api/proxmox.ts';
 import { Modal } from './Modal.tsx';
 
@@ -52,7 +53,9 @@ export function ProxmoxActionDialog({
         <section className="plan" aria-label="What this does">
           <div className="plan-head">
             <span className="muted small">What this does</span>
-            <span className={`pill pill-${dangerous ? 'bad' : 'ok'}`}>{actionClass}</span>
+            <span className={`pill pill-${dangerous ? 'bad' : 'ok'}`} title={classHint(actionClass)}>
+              {classLabel(actionClass)}
+            </span>
           </div>
           <p>{effects[action]}</p>
         </section>
