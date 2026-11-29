@@ -3,7 +3,7 @@ title: Explain with AI
 description: Ask a language model you choose (a local Ollama, any OpenAI-compatible server, or Anthropic) what is wrong with a device, to draft an automation, or to turn a recorded terminal session into a runbook. Off by default, redacted, audited, and it never runs anything.
 ---
 
-A device page has an **Explain** card: ask "why is it slow?", or nothing at all, and the hub sends what it
+Once AI is set up, the **Overview** of a device page has an **Explain** card: ask "why is it slow?", or nothing at all, and the hub sends what it
 knows about the device to a language model and shows the answer. `hearth ai explain <device>` does the
 same from a terminal. The **New automation** editor has a **Write it with AI** card: describe what you want,
 and the model drafts the file for you to review and save ([below](#draft-an-automation)). A terminal

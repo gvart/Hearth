@@ -17,9 +17,9 @@ import { Modal } from './Modal.tsx';
 const stepLabels: Record<CAStep, string> = { rotate: 'Start rotation', finish: 'Finish rotation', abort: 'Abort rotation' };
 
 const stepTitles: Record<CAStep, string> = {
-  rotate: 'Replace the hub certificates',
-  finish: 'Finish replacing the hub certificates',
-  abort: 'Stop replacing the hub certificates',
+  rotate: 'Start rotating the hub certificates',
+  finish: 'Finish rotating the hub certificates',
+  abort: 'Abort rotating the hub certificates',
 };
 
 function when(iso: string): string {
@@ -41,9 +41,9 @@ export function ClusterCASection() {
         {st ? (
           <p className="muted">
             {rot?.active
-              ? `Being replaced, by ${rot.owner}`
+              ? `Rotation under way, run by ${rot.owner}`
               : `${self?.serving ? `Certificate authority ${self.serving} · ` : ''}${
-                  rot ? `last replacement ${rot.stage} ${when(rot.updated_at)}` : 'never replaced'
+                  rot ? `last rotation ${rot.stage} ${when(rot.updated_at)}` : 'never rotated'
                 }`}
           </p>
         ) : null}

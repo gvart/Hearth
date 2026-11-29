@@ -23,6 +23,7 @@ import {
 } from "../topology.ts";
 import "./NetworkPage.css";
 import { Tip } from "./Tip.tsx";
+import { Button, PageHeader } from "./ui/index.tsx";
 
 const width = 1000;
 const height = 640;
@@ -41,28 +42,29 @@ export function NetworkPage() {
   return (
     <>
       <main className="content">
-        <div className="page-head">
-          <div>
-            <h1>
+        <PageHeader
+          title={
+            <>
               Network <Tip id="network" />
-            </h1>
-            <p className="muted">
-              {t && t.reporting > 0
-                ? `Neighbours and connections, as ${String(t.reporting)} ${t.reporting === 1 ? "agent reports" : "agents report"} them${t.updated_at ? `; last changed ${formatDateTime(t.updated_at)}` : ""}`
-                : "Neighbours and connections, as agents report them"}
-            </p>
-          </div>
-          <button
-            className="btn btn-ghost"
-            type="button"
-            disabled={topology.isFetching}
-            onClick={() => {
-              void topology.refetch();
-            }}
-          >
-            Refresh
-          </button>
-        </div>
+            </>
+          }
+          description={
+            t && t.reporting > 0
+              ? `Who your devices see and talk to, as ${String(t.reporting)} ${t.reporting === 1 ? "device reports" : "devices report"} it${t.updated_at ? `; last changed ${formatDateTime(t.updated_at)}` : ""}`
+              : "Who your devices see and talk to, as they report it"
+          }
+          actions={
+            <Button
+              variant="ghost"
+              disabled={topology.isFetching}
+              onClick={() => {
+                void topology.refetch();
+              }}
+            >
+              Refresh
+            </Button>
+          }
+        />
         {topology.isError ? (
           <div className="error-box" role="alert">
             Cannot read the network edges: {topology.error.message}

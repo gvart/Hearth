@@ -1,6 +1,7 @@
 // The audit log in plain words: who acted, what they did, on what. Run with `npm test` in web/.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { classHint, classLabel } from '../src/actionclass.ts';
 import { actionLabel, actorKinds, actorLabel, targetLabel } from '../src/audit.ts';
@@ -46,11 +47,23 @@ test('every actor kind policy knows is offered by the Who filter', () => {
 test('actions read as what happened, and a new one is spelled out from its name', () => {
   assert.equal(actionLabel('network.topology'), 'Viewed the network map');
   assert.equal(actionLabel('admin.login'), 'Signed in');
-  assert.equal(actionLabel('cluster.ca.rotate'), 'Started replacing the hub certificates');
+  assert.equal(actionLabel('cluster.ca.rotate'), 'Started rotating the hub certificates');
   assert.equal(actionLabel('kube.node.drain'), 'Kubernetes node drain');
   assert.equal(actionLabel('unifi.ap.restart'), 'UniFi access point restart');
   assert.equal(actionLabel('runbook.pass_over'), 'Runbook pass over');
   assert.equal(actionLabel('something'), 'Something');
+});
+
+test('no two actions policy knows read the same in the What filter', () => {
+  const src = readFileSync(new URL('../../internal/policy/policy.go', import.meta.url), 'utf8');
+  const actions = [...src.matchAll(/Action = "([a-z_.]+)"/g)].map((m) => m[1]);
+  assert.ok(actions.length > 50, 'found the actions');
+  const seen = new Map();
+  for (const a of actions) {
+    const label = actionLabel(a);
+    assert.equal(seen.get(label), undefined, `${a} and ${seen.get(label)} both read "${label}"`);
+    seen.set(label, a);
+  }
 });
 
 test('a device id reads as its name; anything else stays as it is', () => {

@@ -30,6 +30,7 @@ export function ClusterPage() {
   const ca = useClusterCA();
   const [pending, setPending] = useState<{ member: ClusterMember; action: ClusterAction }>();
   const [adding, setAdding] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
   const data = status.data;
   const members = [...(data?.members ?? [])].sort((a, b) => a.id.localeCompare(b.id));
   // No hub joins during a rotation: every member takes part from its start.
@@ -46,7 +47,7 @@ export function ClusterPage() {
         setAdding(true);
       }}
     >
-      Add a hub
+      Add hub
     </Button>
   );
 
@@ -126,34 +127,31 @@ export function ClusterPage() {
       ) : status.isPending ? (
         <p className="muted">Loading the cluster…</p>
       ) : alone ? (
-        <>
-          <Card className="cluster-alone">
-            <h2>This hub runs on its own</h2>
-            <p className="muted">
-              Everything works. If this computer stops, Hearth stops with it until it is back. Add another hub for high
-              availability: each record is then kept on two hubs, and either one serves this page.
-            </p>
-            <div>{addHub}</div>
-          </Card>
-          <details className="cluster-advanced">
-            <summary>Advanced</summary>
-            {details}
-            <ClusterCASection />
-          </details>
-        </>
+        <Card className="cluster-alone">
+          <h2>This hub runs on its own</h2>
+          <p className="muted">
+            Everything works. If this computer stops, Hearth stops with it until it is back. Add another hub for high
+            availability: each record is then kept on two hubs, and either one serves this page.
+          </p>
+          <div>{addHub}</div>
+        </Card>
       ) : (
-        <>
-          {details}
-          {rotating ? (
-            <ClusterCASection />
-          ) : (
-            <details className="cluster-advanced">
-              <summary>Hub certificates</summary>
-              <ClusterCASection />
-            </details>
-          )}
-        </>
+        details
       )}
+
+      {/* One place for the hub certificates, so a dialog open in it survives the page changing shape
+          when a rotation starts or ends; held open while one is under way. */}
+      <details
+        className="cluster-advanced"
+        open={advanced || rotating}
+        onToggle={(e) => {
+          setAdvanced(e.currentTarget.open);
+        }}
+      >
+        <summary>Advanced</summary>
+        {alone ? details : null}
+        <ClusterCASection />
+      </details>
 
       {adding ? (
         <AddHubDialog

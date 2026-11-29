@@ -412,7 +412,7 @@ function RevokeDevice({ device }: { device: Device }) {
   return (
     <>
       <DangerRow
-        title="Remove this device"
+        title="Revoke this device"
         action={
           <Button
             variant="danger"
