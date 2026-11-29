@@ -45,6 +45,16 @@ export function friendly(message: string): string {
   return /[.!?]$/.test(m) ? m : `${m}.`;
 }
 
+/** The field a message is about, when it names one of the step's keys first ("message is required"). */
+function fieldOfMessage(message: string, keys: string[]): string | undefined {
+  const m = message.replace(/^(trigger|condition|action) [\w-]+: /, '');
+  if (/^no notification channel |^channel is required/.test(m)) {
+    return 'channel';
+  }
+  const first = /^([a-z_]+) (is|must|needs|has)\b/.exec(m)?.[1];
+  return first !== undefined && keys.includes(first) ? first : undefined;
+}
+
 /** Places each problem on the step and field whose lines it points at. */
 export function placeProblems(model: AutomationModel, problems: Problem[]): Placement {
   const out: Placement = { about: [], steps: {}, general: [] };
@@ -66,7 +76,10 @@ export function placeProblems(model: AutomationModel, problems: Problem[]): Plac
         if (!lines || p.line < lines.start || p.line > lines.end) {
           continue;
         }
-        const field = Object.entries(lines.keys).find(([, line]) => line === p.line)?.[0];
+        // The hub points at the field's line, or at the step's with the field named in the message.
+        const field =
+          (p.line !== lines.start ? Object.entries(lines.keys).find(([, line]) => line === p.line)?.[0] : undefined) ??
+          fieldOfMessage(p.message, Object.keys(lines.keys));
         const key = stepKey(section, block.index);
         (out.steps[key] ??= []).push(field && field !== 'type' ? { field, message } : { message });
         placed = true;

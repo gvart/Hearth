@@ -36,9 +36,17 @@ test('a missing channel lands on the channel field, in words without the CLI fla
   assert.doesNotMatch(all, /--notify-config|notify-1|Line \d/);
 });
 
-test('a problem on a step but no field of it goes on the step', () => {
-  const placed = placeProblems(model(), [{ line: 7, message: 'action notify-1: message is required' }]);
-  assert.deepEqual(placed.steps[stepKey('actions', 0)], [{ message: 'Message is required.' }]);
+test('a problem on the step\'s own line goes on the field it names, else on the step', () => {
+  const placed = placeProblems(model(), [
+    { line: 7, message: 'action notify-1: message is required' },
+    { line: 7, message: 'action notify-1: no notification channel "x" on this hub (see hearth hub --notify-config)' },
+    { line: 7, message: 'action notify-1: something odd' },
+  ]);
+  assert.deepEqual(placed.steps[stepKey('actions', 0)], [
+    { field: 'message', message: 'Message is required.' },
+    { field: 'channel', message: 'There is no channel called "x" on this hub. Pick one, or add a new channel.' },
+    { message: 'Something odd.' },
+  ]);
 });
 
 test('a bad id goes to the id; what has no place is kept, never dropped', () => {

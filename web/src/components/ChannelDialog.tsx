@@ -97,6 +97,8 @@ export function ChannelDialog({
         className="form channel-form"
         onSubmit={(e) => {
           e.preventDefault();
+          // Opened from another form (a template's questions): this submit is not that form's.
+          e.stopPropagation();
           submit();
         }}
       >
