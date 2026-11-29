@@ -1,0 +1,36 @@
+docs/plugins.md
+  s_18b57982fdff93::t_3e854f4ad77d50 420-421,446,1101-1102
+  s_18b57982fdff93::t_a4f838a8e47996 1084-1090
+docs/security.md
+  s_18b57982fdff93::t_bdaa5acd513528 126-127,458-464
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_6aed88f2d0b1c7 829-850
+docs/getting-started.md
+  s_18b57982fdff93::t_534a7d346011a1 372-374
+docs/guardrails.md
+  s_18b57982fdff93::t_bdaa5acd513528 186-190,212-214
+docs/notifications.md
+  s_18b57982fdff93::t_f3a1363163a0a8 3,7-52,58-59,63-66,69-70,73-76,78-80,85-87,114-118,123-126,131-134,138-141,146
+docs/comparison.md
+  s_18b57982fdff93::t_bdaa5acd513528 23
+docs/threat-model.md
+  s_18b57982fdff93::t_bdaa5acd513528 22,45-46,192,223
+docs/automations.md
+  s_18b57982fdff93::t_bdaa5acd513528 350
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c6047df8c1a977fe7d150f01375c3993718e3da8",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
