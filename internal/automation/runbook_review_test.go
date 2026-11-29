@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -956,5 +957,62 @@ func TestRunbookKubeActionOutcome(t *testing.T) {
 				t.Errorf("error = %q, want the text unchanged", err)
 			}
 		})
+	}
+}
+
+// secretsAtSave records, as each write of a stopped or finished run becomes
+// readable, how many secret answers the engine still holds for it.
+type secretsAtSave struct {
+	RunbookStore
+	rb   *Runbooks
+	mu   sync.Mutex
+	seen []string
+}
+
+func (s *secretsAtSave) Save(ctx context.Context, run store.RunbookRun) (int64, error) {
+	v, err := s.RunbookStore.Save(ctx, run)
+	if err == nil && (runbookStopped(run.Status) || runbookFinished(run.Status)) {
+		s.mu.Lock()
+		s.seen = append(s.seen, fmt.Sprintf("%s:%d", run.Status, len(s.rb.secretsOf(run.ID))))
+		s.mu.Unlock()
+	}
+	return v, err
+}
+
+// TestRunbookRunReadableAsStoppedHoldsNoSecrets: by the time anyone can read
+// a run as stopped, its secret answers are gone.
+func TestRunbookRunReadableAsStoppedHoldsNoSecrets(t *testing.T) {
+	h := newRBHarness(t, `id: rb
+steps:
+  - id: token
+    type: prompt
+    message: The token?
+    secret: true
+  - id: use
+    type: action
+    action: {type: script, name: use}
+`, policy.Config{})
+	spy := &secretsAtSave{RunbookStore: h.st.RunbookRuns()}
+	h.rb = NewRunbooks(RunbooksConfig{
+		Dir: h.dir, Kinds: h.kinds, Policy: policy.NewWithConfig(h.audit, nil, h.cfg),
+		Runs: spy, Sealer: xorSealer{}, Poll: 5 * time.Millisecond, Now: h.now,
+	})
+	spy.rb = h.rb
+	h.script.failNext("use", 1)
+	gate := h.script.gate("use")
+	h.run(h.rb)
+	id := h.start("rb")
+	h.await(id, RunbookWaiting)
+	h.answer(id, "token", "a-secret-value")
+	if got := h.rb.secretsOf(id); len(got) != 1 {
+		t.Fatalf("the answered run holds %d secret answers, want 1", len(got))
+	}
+	close(gate)
+	h.await(id, RunbookFailed)
+
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	if want := []string{RunbookFailed + ":0"}; !slices.Equal(spy.seen, want) {
+		t.Errorf("status:secrets held as each stop became readable = %v, want %v", spy.seen, want)
 	}
 }
