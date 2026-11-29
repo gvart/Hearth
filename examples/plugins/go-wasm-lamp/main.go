@@ -10,7 +10,8 @@
 //
 //   - plugin.yaml (protocol 1): one lamp; the relay URL is its argument.
 //   - hearth-plugin.yaml (manifest 2): the lamps, the relay URL and its
-//     password are an instance's settings, the password a secret; its ui
+//     password are an instance's settings, the password a secret, sent as
+//     a bearer token and only to an https relay URL; its ui
 //     gives it a page, a table of lamps with Turn on and Turn off on each
 //     row, and a panel on each lamp's page, with no web code of its own.
 //
@@ -51,7 +52,7 @@ type lamps struct {
 	p *sdk.Plugin
 
 	mu sync.Mutex
-	// url is the relay; password its bearer token, if any.
+	// url is the relay; password its bearer token, if any, sent only to an https relay.
 	url, password string
 	byID          map[string]*lamp
 	order         []string
@@ -148,7 +149,8 @@ func (l *lamps) handle(ctx context.Context, c sdk.Command) (sdk.Result, error) {
 	if url != "" {
 		turn := map[bool]string{true: "on", false: "off"}[on]
 		req := sdk.HTTPRequest{URL: url + "?turn=" + turn}
-		if password != "" {
+		// The password crosses the network only encrypted: over plain http it is never sent.
+		if password != "" && strings.HasPrefix(url, "https://") {
 			req.Header = map[string]string{"Authorization": "Bearer " + password}
 		}
 		resp, err := sdk.HTTP(ctx, req)

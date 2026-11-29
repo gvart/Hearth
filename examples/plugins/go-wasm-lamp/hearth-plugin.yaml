@@ -30,12 +30,12 @@ settings:
       type: string
       format: url
       title: Relay URL
-      description: Called with ?turn=on or ?turn=off, as a Shelly relay takes. Leave it empty to simulate.
+      description: Called with ?turn=on or ?turn=off. Leave it empty to simulate.
     password:
       type: string
       secret: true
       title: Relay password
-      description: Sent to the relay as a bearer token.
+      description: Sent as a bearer token, and only to an https relay URL.
 commands:
   - name: turn_on
     class: safe
