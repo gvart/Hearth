@@ -437,6 +437,7 @@ function Row({
       </td>
       <td className="wrap" title={e.action}>
         {words?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id)}
+        {target ? <span className="audit-what-on muted">{target}</span> : null}
       </td>
       <td className="wrap" title={e.target || undefined}>
         <Target entry={e} label={target} />

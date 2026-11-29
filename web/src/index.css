@@ -1567,9 +1567,18 @@ dialog::backdrop {
     display: none;
   }
 
+  /* Its On column is hidden there, so what it was done on goes under the action. */
+  .audit .audit-what-on {
+    display: block;
+  }
+
   .brand span {
     display: none;
   }
+}
+
+.audit-what-on {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
