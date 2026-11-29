@@ -10,6 +10,8 @@ import {
 import type { RunbookPlanStep } from '../api/client.ts';
 import { clearRunbookDraft, readRunbookDraft, runbookDraftNotice, type StashedRunbookDraft } from '../runbookdraft.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import type { RunbookView } from './RunbookWorkbench.tsx';
+import { Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx';
 import { ProblemList } from './SettingsPage.tsx';
 import './SettingsPage.css';
 
@@ -86,6 +88,7 @@ function Editor({
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [note, setNote] = useState('');
+  const [view, setView] = useState<RunbookView>('steps');
   const validate = useValidateRunbook();
   const save = useSaveRunbook();
   const del = useDeleteRunbook();
@@ -114,62 +117,63 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the draft opens
   }, []);
 
+  const startSave = () => {
+    setNote('');
+    validate.mutate(
+      { yaml, file: target },
+      {
+        onSuccess: (v) => {
+          setChecked(v);
+          setConfirming(v.valid);
+        },
+      },
+    );
+  };
+
   return (
-    <main className="content doc-editor doc-wide">
-      <div className="page-head">
-        <div className="doc-title">
-          <a className="muted small" href={listRoute}>
-            Runbooks
-          </a>
-          <h1 className={file ? 'mono' : undefined}>{file ?? 'New runbook'}</h1>
-          <p className="muted small">{file ? 'A runbook file of the hub' : target ? `Will be saved as ${target}` : 'Not saved yet'}</p>
-        </div>
-        <div className="settings-actions">
-          {file ? (
-            <button
-              className="btn btn-ghost"
-              type="button"
-              onClick={() => {
-                setDeleting(true);
-              }}
-            >
-              Delete
-            </button>
-          ) : null}
-          <button className="btn" type="button" disabled={validate.isPending || target === ''} onClick={check}>
-            {validate.isPending ? 'Checking…' : 'Check and plan'}
-          </button>
-          <button
-            className="btn btn-primary"
-            type="button"
-            disabled={save.isPending || target === ''}
-            onClick={() => {
-              setNote('');
-              validate.mutate(
-                { yaml, file: target },
-                {
-                  onSuccess: (v) => {
-                    setChecked(v);
-                    setConfirming(v.valid);
-                  },
-                },
-              );
-            }}
-          >
-            Save…
-          </button>
-        </div>
-      </div>
+    <main className="content rb-editor">
+      <a className="back-link" href={listRoute}>
+        ← Runbooks
+      </a>
+      <PageHeader
+        title={file ?? 'New runbook'}
+        description={file ? 'A runbook file of the hub' : target ? `Will be saved as ${target}` : 'Not saved yet'}
+        actions={
+          <>
+            <div className="range-picker rb-view" role="group" aria-label="Editor view">
+              {(['steps', 'yaml'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="range-option"
+                  aria-pressed={view === v}
+                  onClick={() => {
+                    setView(v);
+                  }}
+                >
+                  {v === 'steps' ? 'Steps' : 'YAML'}
+                </button>
+              ))}
+            </div>
+            <Button disabled={validate.isPending || target === ''} onClick={check}>
+              {validate.isPending ? 'Checking…' : 'Check and plan'}
+            </Button>
+            <Button variant="primary" disabled={save.isPending || validate.isPending || target === ''} onClick={startSave}>
+              Save
+            </Button>
+          </>
+        }
+      />
 
       {draft ? (
         <p className={draft.valid ? 'notice' : 'warn-box'} role="status">
           {runbookDraftNotice(draft)}
         </p>
       ) : null}
-      {target === '' ? <p className="error">The file needs an id: lowercase letters, digits, - and _.</p> : null}
+      {target === '' ? <p className="error">The runbook needs an id: lowercase letters, digits, - and _.</p> : null}
       {problems.length > 0 ? (
         <div className="error-box" role="alert">
-          <strong>Not valid</strong>
+          <strong>The hub would refuse this runbook</strong>
           <ProblemList problems={problems} />
         </div>
       ) : null}
@@ -178,74 +182,41 @@ function Editor({
           {validate.error.message}
         </div>
       ) : null}
-      {save.isError && problemsOf(save.error).length === 0 ? (
-        <div className="error-box" role="alert">
-          Not saved: {save.error.message}
-        </div>
-      ) : null}
       {note ? (
-        <p className="notice" role="status">
+        <p className="ok-box" role="status">
           {note}
         </p>
       ) : null}
-      {confirming ? (
-        <div className="notice" role="status">
-          <strong>The runbook is valid. Save {target}?</strong>
-          <span>
-            Saving is <code>config.import</code>, a dangerous action decided by policy. Every hub has the new file
-            within seconds; runs already started keep the version they started from.
-          </span>
-          {save.isPending ? (
-            <span className="muted small">Saving. If policy holds this for approval, approve it on the Approvals page.</span>
-          ) : null}
-          <div className="settings-actions">
-            <button
-              className="btn btn-danger"
-              type="button"
-              disabled={save.isPending}
-              onClick={() => {
-                save.mutate(
-                  { file: target, yaml, revision },
-                  {
-                    onSuccess: (doc) => {
-                      setRevision(doc.revision);
-                      setConfirming(false);
-                      setNote('Saved. Every hub has it within seconds.');
-                      if (file === undefined) {
-                        window.location.hash = `#/runbooks/edit/${encodeURIComponent(doc.file)}`;
-                      }
-                    },
-                  },
-                );
-              }}
-            >
-              {save.isPending ? 'Saving…' : 'Save runbook'}
-            </button>
-            <button
-              className="btn btn-ghost"
-              type="button"
-              onClick={() => {
-                setConfirming(false);
-              }}
-            >
-              Keep editing
-            </button>
-          </div>
-        </div>
-      ) : null}
       {checked?.valid && checked.plan ? (
-        <section aria-label="Plan">
-          <p className="muted small">Plan only: nothing has been executed.</p>
-          <ol className="runbook-steps">
-            {checked.plan.steps.map((s) => (
-              <li key={s.id} className="runbook-step">
-                <PlanLine step={s} />
-                {s.rollback ? (
-                  <div className="runbook-sub">
-                    <span className="muted small">Rollback</span>
-                    <PlanLine step={s.rollback} />
-                  </div>
-                ) : null}
+        <section className="rb-plan" aria-labelledby="rb-plan-title">
+          <header className="rb-plan-head">
+            <h2 id="rb-plan-title">Plan</h2>
+            <span className="muted small">What a run would do, and what policy decides now. Nothing has run.</span>
+            <button
+              type="button"
+              className="btn btn-small btn-ghost"
+              onClick={() => {
+                setChecked(null);
+              }}
+            >
+              Hide
+            </button>
+          </header>
+          <ol className="rb-plan-list">
+            {checked.plan.steps.map((s, i) => (
+              <li key={s.id}>
+                <span className="rb-no" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <div className="rb-plan-main">
+                  <PlanLine step={s} />
+                  {s.rollback ? (
+                    <div className="rb-plan-rollback">
+                      <span className="muted small">If a later step fails, undo with</span>
+                      <PlanLine step={s.rollback} />
+                    </div>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ol>
@@ -262,6 +233,8 @@ function Editor({
         <RunbookWorkbench
           value={yaml}
           invalid={problems.length > 0}
+          view={view}
+          setView={setView}
           onChange={(next) => {
             setYaml(next);
             setChecked(null);
@@ -271,10 +244,65 @@ function Editor({
           }}
         />
       </Suspense>
-      <p className="muted small">
-        See <a href="https://github.com/gvart/hearth/blob/main/docs/runbooks.md">docs/runbooks.md</a> for the steps a
-        runbook can take.
-      </p>
+
+      {file ? (
+        <DangerZone>
+          <DangerRow
+            title="Delete this runbook"
+            action={
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setDeleting(true);
+                }}
+              >
+                Delete
+              </Button>
+            }
+          >
+            Every hub stops offering it within seconds. Runs already started can finish.
+          </DangerRow>
+        </DangerZone>
+      ) : null}
+
+      {confirming ? (
+        <ConfirmDialog
+          title={`Save ${target}?`}
+          actionClass="dangerous"
+          confirmLabel="Save runbook"
+          pendingLabel="Saving…"
+          pending={save.isPending}
+          error={save.isError && problemsOf(save.error).length === 0 ? save.error.message : undefined}
+          onConfirm={() => {
+            save.mutate(
+              { file: target, yaml, revision },
+              {
+                onSuccess: (doc) => {
+                  setRevision(doc.revision);
+                  setConfirming(false);
+                  setNote('Saved. Every hub has it within seconds.');
+                  if (file === undefined) {
+                    window.location.hash = `#/runbooks/edit/${encodeURIComponent(doc.file)}`;
+                  }
+                },
+                onError: (err) => {
+                  if (problemsOf(err).length > 0) {
+                    setConfirming(false);
+                  }
+                },
+              },
+            );
+          }}
+          onClose={() => {
+            setConfirming(false);
+          }}
+        >
+          <p>
+            The runbook is valid. Saving is <code>config.import</code>, decided by policy and audited. Every hub has
+            the new file within seconds; runs already started keep the version they started from.
+          </p>
+        </ConfirmDialog>
+      ) : null}
 
       {deleting && file ? (
         <ConfirmDialog
@@ -305,23 +333,23 @@ function Editor({
   );
 }
 
-const decisionPill = {
-  allow: 'pill-ok',
-  confirm: 'pill-warn',
-  deny: 'pill-bad',
+const decision = {
+  allow: { tone: 'ok', label: 'Allowed' },
+  confirm: { tone: 'warn', label: 'Needs approval' },
+  deny: { tone: 'danger', label: 'Denied' },
 } as const;
 
 function PlanLine({ step }: { step: RunbookPlanStep }) {
   return (
     <>
-      <div className="runbook-row">
+      <div className="rb-plan-row">
         <span>
           <strong>{step.id}</strong> <span className="muted small">{step.type}</span>
         </span>
-        {step.decision ? <span className={`pill ${decisionPill[step.decision]}`}>policy: {step.decision}</span> : null}
+        {step.decision ? <Badge tone={decision[step.decision].tone}>{decision[step.decision].label}</Badge> : null}
       </div>
       <span className="small">{step.what}</span>
-      {step.reason ? <span className="error">{step.reason}</span> : null}
+      {step.reason ? <span className="error small">{step.reason}</span> : null}
     </>
   );
 }

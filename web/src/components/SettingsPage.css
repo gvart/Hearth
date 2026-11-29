@@ -171,28 +171,6 @@
   font-weight: var(--weight-regular);
 }
 
-/* A YAML document's page: a runbook. */
-.doc-editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  max-width: var(--content-narrow);
-}
-
-.doc-editor .page-head {
-  flex-wrap: wrap;
-  margin-bottom: 0;
-}
-
-.doc-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.doc-title h1 {
-  font-size: var(--type-20);
-}
-
 .label-rows legend {
   margin-bottom: var(--space-1);
   padding: 0;

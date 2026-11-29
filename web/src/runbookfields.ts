@@ -241,3 +241,54 @@ export function moveStep(source: string, steps: StepLines[], index: number, by: 
   [ids[lo], ids[lo + 1]] = [ids[lo + 1] ?? '', ids[lo] ?? ''];
   return reads(text, ids) ? text : undefined;
 }
+
+/** The runbook's own id and description as written, or undefined when the file has no such plain value. */
+export function topFieldsOf(source: string): { id?: string; description?: string } {
+  const doc = parseDocument(source);
+  const out: { id?: string; description?: string } = {};
+  if (!isMap(doc.contents)) {
+    return out;
+  }
+  for (const key of ['id', 'description'] as const) {
+    const n = doc.contents.get(key, true);
+    if (isScalar(n) && !isBlock(n)) {
+      out[key] = shown(n, source);
+    }
+  }
+  return out;
+}
+
+/**
+ * The file with its id or description changed, as setField changes a step's
+ * value: only the value's characters, written the way they were when that reads
+ * back the same, else in double quotes; undefined when not even that leaves
+ * the rest of the file as it was.
+ */
+export function setTopField(source: string, key: 'id' | 'description', value: string): string | undefined {
+  const doc = parseDocument(source);
+  const n = isMap(doc.contents) ? doc.contents.get(key, true) : undefined;
+  if (!isScalar(n) || !n.range || isBlock(n)) {
+    return undefined;
+  }
+  const want = value.trim();
+  if (want === shown(n, source)) {
+    return source;
+  }
+  const [start, end] = n.range;
+  const keys = (d: Document) => (isMap(d.contents) ? d.contents.items.map((p) => String(isScalar(p.key) ? p.key.value : '')) : []);
+  for (const { written, tail } of candidates(n, source.slice(start, end), want)) {
+    const text = source.slice(0, start) + written + tail + source.slice(end);
+    const after = parseDocument(text);
+    const now = isMap(after.contents) ? after.contents.get(key, true) : undefined;
+    if (
+      after.errors.length <= doc.errors.length &&
+      keys(after).join() === keys(doc).join() &&
+      isScalar(now) &&
+      now.range?.[0] === start &&
+      asText(now.value) === want
+    ) {
+      return text;
+    }
+  }
+  return undefined;
+}
