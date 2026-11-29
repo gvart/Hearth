@@ -71,11 +71,10 @@ export function AddDeviceDialog({ host, onClose }: Props) {
   const reach = tls.data ? installReach(window.location.hostname, tls.data.lan_origin) : undefined;
   // The first option, focused when the dialog opens: the dialog itself would focus Close.
   const firstOption = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    firstOption.current?.focus();
-  }, []);
-
   const tok = create.data;
+  useEffect(() => {
+    if (!tok) firstOption.current?.focus();
+  }, [tok]);
   const sent = create.variables;
   const joined: Device | undefined = tok && baseline ? devices.data?.find((d) => !baseline.has(d.id)) : undefined;
   const canHub = method === 'unix';
