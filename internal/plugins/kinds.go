@@ -50,6 +50,9 @@ type MetricsQuery struct {
 	From   time.Time `json:"from"`
 	To     time.Time `json:"to"`
 	Step   string    `json:"step,omitempty"`
+	// Query is a query in the source's own language (PromQL), instead of
+	// Device and Metric.
+	Query string `json:"query,omitempty"`
 }
 
 // DiscoveredHost is a network host a discovery-source plugin knows.
