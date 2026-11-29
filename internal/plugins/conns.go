@@ -153,10 +153,14 @@ func newConnTable(ctx context.Context, p *plugin, events chan<- []byte) *connTab
 
 // hostConn is one connection.
 type hostConn struct {
-	id   int
-	host string
-	mode string
-	t    *connTable
+	id       int
+	function string
+	host     string
+	// static is a host only the manifest grants: its dial is checked by
+	// the address it reaches.
+	static bool
+	mode   string
+	t      *connTable
 
 	mu     sync.Mutex
 	c      net.Conn
@@ -187,7 +191,7 @@ func (t *connTable) event(m message) {
 
 // open starts a dial of hostport with tlsc, if any: the plugin gets an
 // open or an error event.
-func (t *connTable) open(hostport string, tlsc *dialTLS) (int, error) {
+func (t *connTable) open(function, hostport string, static bool, tlsc *dialTLS) (int, error) {
 	host, _, _ := net.SplitHostPort(hostport)
 	var cfg *tls.Config
 	if tlsc != nil {
@@ -208,7 +212,7 @@ func (t *connTable) open(hostport string, tlsc *dialTLS) (int, error) {
 	ctx, cancel := context.WithCancel(t.ctx)
 	now := t.now()
 	hc := &hostConn{
-		id: t.next, host: hostport, mode: tlsc.mode(), t: t, armed: true, room: make(chan struct{}, 1), queued: make(chan struct{}, 1),
+		id: t.next, function: function, host: hostport, static: static, mode: tlsc.mode(), t: t, armed: true, room: make(chan struct{}, 1), queued: make(chan struct{}, 1),
 		opened: now, lastUse: now, cancel: cancel,
 	}
 	t.conns[hc.id] = hc
@@ -224,13 +228,16 @@ func (hc *hostConn) run(ctx context.Context, cfg *tls.Config) {
 		c   net.Conn
 		err error
 	)
-	d := &net.Dialer{}
+	d := hc.t.p.dialer(hc.static, 0)
 	if cfg != nil {
 		c, err = (&tls.Dialer{NetDialer: d, Config: cfg}).DialContext(dctx, "tcp", hc.host)
 	} else {
 		c, err = d.DialContext(dctx, "tcp", hc.host)
 	}
 	cancel()
+	if errors.Is(err, errDialRefused) {
+		hc.t.p.auditRefused(ctx, hc.function, hc.host, unwrapOp(err))
+	}
 	if err != nil {
 		hc.fail(fmt.Errorf("dial %s: %w", hc.host, unwrapOp(err)))
 		return

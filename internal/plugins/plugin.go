@@ -61,7 +61,13 @@ type Options struct {
 	// ConnIdle is how long a WASM plugin's connection may carry nothing
 	// before the hub closes it. Default 5m.
 	ConnIdle time.Duration
+	// HubAddrs are the hub's listening addresses (host:port): a static
+	// host a WASM plugin's manifest grants is refused a dial to one of
+	// this machine's addresses at one of their ports.
+	HubAddrs []string
 
+	// allowLocalStatic lets static hosts reach loopback: tests only.
+	allowLocalStatic bool
 	// wasmCache shares compiled WASM modules between the plugins that share
 	// it; withDefaults makes one.
 	wasmCache *wasmCache
@@ -504,24 +510,23 @@ func (p *plugin) readLoop(pctx context.Context, pr *proc, r io.Reader, hello cha
 		if len(b) == 0 {
 			continue
 		}
-		// No secret of its instances goes further: not into its devices,
-		// their states, nor its results.
-		if s := p.scrubber(); s.MaxLen() > 0 {
-			b = []byte(s.Scrub(string(b)))
-		}
 		var m message
 		if err := json.Unmarshal(b, &m); err != nil {
 			return violation("a line is not a JSON message (%d bytes)", len(b))
 		}
+		// No secret of its instances goes further: what it wrote is
+		// scrubbed once decoded, field by field (handle, command), and
+		// before a violation quotes it cut short.
+		scrub := p.scrubber()
 		if !greeted {
 			if m.Type != typeHello {
-				return violation("first message is %.32q, not hello", m.Type)
+				return violation("first message is %.32q, not hello", scrub.Scrub(m.Type))
 			}
 			if m.Protocol != p.m.Protocol {
 				return violation("plugin speaks protocol %d, its manifest %d", m.Protocol, p.m.Protocol)
 			}
 			if m.Name != p.m.Name {
-				return violation("plugin says it is %.64q, its manifest %q", m.Name, p.m.Name)
+				return violation("plugin says it is %.64q, its manifest %q", scrub.Scrub(m.Name), p.m.Name)
 			}
 			greeted = true
 			close(hello)
@@ -562,11 +567,13 @@ func (p *plugin) handle(pr *proc, m message) error {
 		if !p.m.Has(CapDiscover) {
 			return violation("devices without the discover capability")
 		}
-		if err := validDevices(m.Devices); err != nil {
+		scrub := p.scrubber()
+		devs := scrubDevices(scrub, m.Devices)
+		if err := validDevices(devs); err != nil {
 			return violation("devices: %v", err)
 		}
 		p.mu.Lock()
-		p.devices = m.Devices
+		p.devices = devs
 		p.mu.Unlock()
 		if m.ID != "" {
 			return pr.deliver(m)
@@ -579,7 +586,7 @@ func (p *plugin) handle(pr *proc, m message) error {
 		if len(m.State) > maxState {
 			return violation("state larger than %d bytes", maxState)
 		}
-		p.setEntityState(m.Device, m.Entity, m.State)
+		p.setEntityState(m.Device, m.Entity, p.scrubber().ScrubJSON(m.State))
 		return nil
 	case typeResult:
 		if !p.m.Has(CapCommand) {
@@ -587,7 +594,36 @@ func (p *plugin) handle(pr *proc, m message) error {
 		}
 		return pr.deliver(m)
 	}
-	return violation("unknown message type %.32q", m.Type)
+	return violation("unknown message type %.32q", p.scrubber().Scrub(m.Type))
+}
+
+// scrubDevices are devs with their secrets scrubbed from their names,
+// kinds, units and states. A device or an entity whose id holds a secret is
+// dropped: its id is how it is addressed, and is shown.
+func scrubDevices(scrub *Scrubber, devs []Device) []Device {
+	if scrub.MaxLen() == 0 {
+		return devs
+	}
+	holds := func(s string) bool { return scrub.Scrub(s) != s }
+	out := make([]Device, 0, len(devs))
+	for _, d := range devs {
+		if holds(d.ID) {
+			continue
+		}
+		d.Name, d.Kind = scrub.Scrub(d.Name), scrub.Scrub(d.Kind)
+		ents := make([]Entity, 0, len(d.Entities))
+		for _, e := range d.Entities {
+			if holds(e.ID) {
+				continue
+			}
+			e.Name, e.Kind, e.Unit = scrub.Scrub(e.Name), scrub.Scrub(e.Kind), scrub.Scrub(e.Unit)
+			e.State = scrub.ScrubJSON(e.State)
+			ents = append(ents, e)
+		}
+		d.Entities = ents
+		out = append(out, d)
+	}
+	return out
 }
 
 // setEntityState sets an entity's state. A state of a device or entity the

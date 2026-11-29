@@ -76,3 +76,19 @@ func TestScrubber(t *testing.T) {
 		t.Fatal("nil scrubber")
 	}
 }
+
+// A JSON value keeps being JSON once scrubbed, whatever the secret: its
+// strings and keys are scrubbed, a number holding one becomes a string.
+func TestScrubJSON(t *testing.T) {
+	for _, c := range []struct{ secret, in, want string }{
+		{"true", `{"ok":true,"s":"is true"}`, `{"ok":true,"s":"is [secret]"}`},
+		{"1234", `{"n":12345,"m":5,"list":["a1234",1234]}`, `{"list":["a[secret]","[secret]"],"m":5,"n":"[secret]"}`},
+		{"hunter2", `{"hunter2":"x"}`, `{"[secret]":"x"}`},
+		{"hunter2", `{"b": 1}`, `{"b": 1}`},
+		{"hunter2", `"no secret"`, `"no secret"`},
+	} {
+		if got := string(NewScrubber(c.secret).ScrubJSON(json.RawMessage(c.in))); got != c.want {
+			t.Errorf("%s in %s = %s, want %s", c.secret, c.in, got, c.want)
+		}
+	}
+}

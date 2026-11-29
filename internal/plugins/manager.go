@@ -511,16 +511,13 @@ func (p *plugin) command(ctx context.Context, req CommandRequest) (CommandResult
 		case "", OutcomeDone, OutcomeUnknown, OutcomePartial:
 			res.Outcome = r.Outcome
 		default:
-			return CommandResult{}, fmt.Errorf("%w: outcome %.32q", ErrCommandFailed, r.Outcome)
+			return CommandResult{}, fmt.Errorf("%w: outcome %.32q", ErrCommandFailed, scrub.Scrub(r.Outcome))
 		}
 		if len(r.Data) > maxData {
 			return CommandResult{}, fmt.Errorf("%w: data larger than %d bytes", ErrCommandFailed, maxData)
 		}
 		if len(r.Data) > 0 {
-			res.Data = json.RawMessage(scrub.Scrub(string(r.Data)))
-			if !json.Valid(res.Data) {
-				return CommandResult{}, fmt.Errorf("%w: data is not JSON once its secrets are scrubbed", ErrCommandFailed)
-			}
+			res.Data = scrub.ScrubJSON(r.Data)
 		}
 	}
 	return res, nil

@@ -177,6 +177,9 @@ func v2Options() Options {
 	o := fastOptions
 	o.ReplyTimeout = 3 * time.Second
 	o.StartTimeout = 20 * time.Second
+	// Commands in a tight loop: a fast machine answers more than
+	// fastOptions' 100 lines a second.
+	o.MaxRate = 2000
 	return o
 }
 
@@ -341,6 +344,39 @@ func TestProtocol2SecretsNeverShow(t *testing.T) {
 				t.Errorf("%q shows the secret", truncate(text, 300))
 			}
 		}
+	}
+}
+
+// A secret that is also JSON, "true" or "1234", does not break the
+// plugin's lines: they are scrubbed once decoded, so the plugin is never
+// taken for one breaking the protocol. Its output, data and states are
+// still scrubbed.
+func TestProtocol2SecretLikeJSONKeepsLinesWhole(t *testing.T) {
+	for _, secret := range []string{"true", "1234"} {
+		t.Run(secret, func(t *testing.T) {
+			srv := newStreamServer(t, secret)
+			r := startV2(t, secret, v2Options(), v2Manifest(t, srv.addr()))
+			waitFor(t, "the stream flowing", func() bool { return srv.auths() == 1 && entityState(r.m, "stream", "s", "n") != "" })
+			for range 3 {
+				if _, err := v2Command(t, r.m, "count", nil); err != nil {
+					t.Fatalf("count: %v", err)
+				}
+			}
+			res, err := v2Command(t, r.m, "leak-output", nil)
+			if err != nil {
+				t.Fatalf("leak-output: %v", err)
+			}
+			if res.Output != "token [secret]" || string(res.Data) != `{"token":"[secret]"}` {
+				t.Errorf("output %q, data %s", res.Output, res.Data)
+			}
+			if _, err := v2Command(t, r.m, "leak-state", nil); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "the leaked state", func() bool { return entityState(r.m, "stream", "s", "n") == `"state [secret]"` })
+			if s := status(r.m, "stream"); s.Restarts != 0 || s.State != StateRunning {
+				t.Fatalf("status %+v: restarted", s)
+			}
+		})
 	}
 }
 

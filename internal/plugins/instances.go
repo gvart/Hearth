@@ -3,6 +3,7 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -323,6 +324,51 @@ func (s *Scrubber) Scrub(line string) string {
 		line = strings.ReplaceAll(line, v, "[secret]")
 	}
 	return line
+}
+
+// ScrubJSON is the JSON value v with every secret replaced in its strings
+// and object keys; a number that holds one becomes the string [secret].
+// The value stays JSON whatever the secret, "true" or "1234" included. A v
+// that holds no secret, or is not JSON, is returned as it is.
+func (s *Scrubber) ScrubJSON(v json.RawMessage) json.RawMessage {
+	if s == nil || len(v) == 0 || s.Scrub(string(v)) == string(v) {
+		return v
+	}
+	dec := json.NewDecoder(bytes.NewReader(v))
+	dec.UseNumber()
+	var x any
+	if err := dec.Decode(&x); err != nil {
+		return v
+	}
+	b, err := json.Marshal(s.scrubValue(x))
+	if err != nil {
+		return v
+	}
+	return b
+}
+
+func (s *Scrubber) scrubValue(x any) any {
+	switch x := x.(type) {
+	case string:
+		return s.Scrub(x)
+	case json.Number:
+		if s.Scrub(string(x)) != string(x) {
+			return "[secret]"
+		}
+		return x
+	case []any:
+		for i := range x {
+			x[i] = s.scrubValue(x[i])
+		}
+		return x
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, v := range x {
+			out[s.Scrub(k)] = s.scrubValue(v)
+		}
+		return out
+	}
+	return x
 }
 
 // MaxLen is the length of the longest secret s scrubs.

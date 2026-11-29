@@ -464,8 +464,9 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 		case !p.httpAllowed(hostport):
 			deny("its grants do not allow %s", hostport)
 		default:
+			_, static := p.hostGrant(hostport)
 			run = func(context.Context) (any, error) {
-				id, err := inst.conns.open(hostport, dr.TLS)
+				id, err := inst.conns.open(name, hostport, static, dr.TLS)
 				if err != nil {
 					return nil, err
 				}
@@ -550,18 +551,27 @@ func allowedHost(a string) (string, error) {
 // httpAllowed reports whether the plugin's grants allow hostport: its
 // static hosts, or a host its instances' settings grant.
 func (p *plugin) httpAllowed(hostport string) bool {
+	ok, _ := p.hostGrant(hostport)
+	return ok
+}
+
+// hostGrant reports whether the plugin's grants allow hostport, and
+// whether only a static host does: the dial is then checked by the address
+// it reaches (dialguard.go). A host an instance's setting grants, an admin
+// typed: it is not checked, even when the manifest names it too.
+func (p *plugin) hostGrant(hostport string) (allowed, static bool) {
 	if slices.Contains(p.instanceHosts(), hostport) {
-		return true
+		return true, false
 	}
 	if p.m.Host.HTTP == nil {
-		return false
+		return false, false
 	}
 	for _, a := range p.m.Host.HTTP.Allow {
 		if n, err := allowedHost(a); err == nil && n == hostport {
-			return true
+			return true, true
 		}
 	}
-	return false
+	return false, false
 }
 
 // instanceHosts are the hosts the settings of the plugin's instances grant,
@@ -609,16 +619,22 @@ func (p *plugin) hostRaw(inst *wasmInstance, mod api.Module, write bool, conn in
 func (p *plugin) doHTTP(ctx context.Context, req *http.Request) (httpResponse, error) {
 	w := p.wasm
 	if w.client == nil {
-		d := &net.Dialer{Timeout: 5 * time.Second}
 		w.client = &http.Client{
 			Timeout: httpTimeout,
 			Transport: &http.Transport{
 				Proxy: nil,
 				DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-					if !p.httpAllowed(strings.ToLower(addr)) {
+					hostport := strings.ToLower(addr)
+					ok, static := p.hostGrant(hostport)
+					if !ok {
 						return nil, fmt.Errorf("dial %s: not allowed: %w", addr, policy.ErrDenied)
 					}
-					return d.DialContext(ctx, network, addr)
+					c, err := p.dialer(static, 5*time.Second).DialContext(ctx, network, addr)
+					if errors.Is(err, errDialRefused) {
+						p.auditRefused(ctx, hostHTTP, hostport, err)
+						return nil, fmt.Errorf("dial %s: %w: %w", addr, unwrapOp(err), policy.ErrDenied)
+					}
+					return c, err
 				},
 				TLSHandshakeTimeout: 5 * time.Second,
 				MaxIdleConns:        4,
