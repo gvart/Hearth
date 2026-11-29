@@ -198,6 +198,23 @@ export function deviceTabOfHash(hash: string): DeviceTab {
   return (deviceTabs as readonly string[]).includes(tab) ? (tab as DeviceTab) : 'overview';
 }
 
+const pluginsPrefix = '#/settings/plugins';
+
+/** The tabs of Settings, Plugins; Installed is the bare link. Device plugins is a page of its own. */
+export const pluginTabs = ['installed', 'browse', 'sources', 'dropins'] as const;
+export type PluginTab = (typeof pluginTabs)[number];
+
+/** The link that opens Settings, Plugins at one of its tabs. */
+export function pluginsHash(tab: PluginTab = 'installed'): string {
+  return tab === 'installed' ? pluginsPrefix : `${pluginsPrefix}/${tab}`;
+}
+
+/** The tab of a plugins link; Installed when it names none, or one there is not. */
+export function pluginTabOfHash(hash: string): PluginTab {
+  const tab = hash.startsWith(`${pluginsPrefix}/`) ? (hash.slice(pluginsPrefix.length + 1).split('/')[0] ?? '') : '';
+  return (pluginTabs as readonly string[]).includes(tab) ? (tab as PluginTab) : 'installed';
+}
+
 const planPrefix = '#/runbooks/plan/';
 
 /** The link that opens the Runbooks page at one runbook, its plan shown and Start run a press away. */

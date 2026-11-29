@@ -2,7 +2,7 @@
 // what each may do once installed, and whether one is installed or has an update.
 // Kept apart from the components so node --test can check it (web/test/pluginregistry.test.mjs).
 
-import type { InstalledPlugin, RegistryEntry, RegistrySettings } from './api/pluginregistry.ts';
+import type { DropIn, InstalledPlugin, PluginIndex, RegistryEntry, RegistrySettings, Tier } from './api/pluginregistry.ts';
 
 /** Whether an entry's name, description or author holds the search text. */
 export function matches(e: RegistryEntry, query: string): boolean {
@@ -15,6 +15,12 @@ export function matches(e: RegistryEntry, query: string): boolean {
 
 /** What installing an entry grants, line by line, as the install dialog lists it. */
 export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
+  if (isExec(e)) {
+    return [
+      'Run as a program on this hub, as the hub’s user, with everything that user can reach',
+      'Not limited to any host or file: a program cannot be fenced in like a WASM module',
+    ];
+  }
   const lines =
     e.http_allow.length > 0
       ? e.http_allow.map((h) =>
@@ -32,6 +38,9 @@ export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
 
 /** A short summary of an entry's host access, for a table cell. */
 export function accessSummary(e: RegistryEntry): string {
+  if (isExec(e)) {
+    return 'A program: no sandbox';
+  }
   return e.http_allow.length > 0 ? `HTTP: ${e.http_allow.join(', ')}` : 'No network';
 }
 
@@ -162,4 +171,232 @@ export function changeKind(installed: string | undefined, version: string): Chan
   }
   const c = compareVersions(version, installed);
   return c > 0 ? 'update' : c < 0 ? 'downgrade' : 'installed';
+}
+
+/** Whether an entry is a native program: only a drop-in can be one, and nothing fences it in. */
+export function isExec(e: Pick<RegistryEntry, 'runtime'>): boolean {
+  return e.runtime !== 'wasm';
+}
+
+export interface TierInfo {
+  label: string;
+  tone: 'accent' | 'neutral' | 'danger';
+  /** One line for the hover: who vouches for it. */
+  about: string;
+}
+
+const tiers: Record<Tier, TierInfo> = {
+  official: {
+    label: 'Official',
+    tone: 'accent',
+    about: 'Built and signed by the Hearth project, and reviewed by its maintainers.',
+  },
+  community: {
+    label: 'Community',
+    tone: 'neutral',
+    about: 'Listed in the community index after automated checks only. Written by others, not reviewed by the Hearth project.',
+  },
+  custom: {
+    label: 'Custom',
+    tone: 'danger',
+    about: 'Not reviewed by anyone. Run it only if you trust its author.',
+  },
+};
+
+/** What a tier is called and what it means; an unknown one is treated as custom, the least trusted. */
+export function tierInfo(tier: string | undefined): TierInfo {
+  return tiers[tier === 'official' || tier === 'community' ? tier : 'custom'];
+}
+
+export interface Risk {
+  level: 'low' | 'medium' | 'high';
+  label: string;
+  /** Plain words: what it can do. */
+  words: string;
+}
+
+/** How much a plugin can do, from what its entry grants: not a rating anyone assigned. */
+export function riskOf(e: Pick<RegistryEntry, 'runtime' | 'http_allow'>): Risk {
+  if (isExec(e)) {
+    return {
+      level: 'high',
+      label: 'High risk',
+      words: 'A program on the hub host, as the hub’s user. Nothing limits what it can read, change or reach.',
+    };
+  }
+  if (e.http_allow.length > 0) {
+    const n = e.http_allow.length;
+    return {
+      level: 'medium',
+      label: 'Medium risk',
+      words: `Sandboxed. May talk to ${n === 1 ? 'one host' : `${String(n)} hosts`} over HTTP; no files, nothing else.`,
+    };
+  }
+  return { level: 'low', label: 'Low risk', words: 'Sandboxed. No network, no files: it can only answer the hub.' };
+}
+
+/** What an installed plugin or a drop-in is installed from, in a few words. */
+export function sourceLabel(p: Pick<InstalledPlugin, 'kind' | 'repo' | 'tag' | 'index'> & { source?: string }, short = false): string {
+  switch (p.kind) {
+    case 'repo':
+      return `${p.repo ?? p.source ?? ''}${p.tag ? `@${p.tag}` : ''}`;
+    case 'dropin':
+      return short ? `Drop-in ${(p.source ?? '').split('/').pop() ?? ''}` : `Drop-in ${p.source ?? ''}`;
+    default:
+      return short ? indexLabel(p.index ?? p.source ?? '') : (p.index ?? p.source ?? '');
+  }
+}
+
+/** What a newer version asks for that the installed one did not: the "permissions changed" a person must see. */
+export interface PermissionDiff {
+  addedHosts: string[];
+  removedHosts: string[];
+  addedCapabilities: string[];
+  addedCommands: string[];
+  memoryFrom?: number;
+  memoryTo?: number;
+}
+
+export function permissionDiff(
+  from: Pick<RegistryEntry, 'http_allow' | 'capabilities' | 'commands' | 'memory'>,
+  to: Pick<RegistryEntry, 'http_allow' | 'capabilities' | 'commands' | 'memory'>,
+): PermissionDiff {
+  const norm = (h: string) => normalHost(h);
+  const had = new Set(from.http_allow.map(norm));
+  const has = new Set(to.http_allow.map(norm));
+  const d: PermissionDiff = {
+    addedHosts: to.http_allow.filter((h) => !had.has(norm(h))),
+    removedHosts: from.http_allow.filter((h) => !has.has(norm(h))),
+    addedCapabilities: to.capabilities.filter((c) => !from.capabilities.includes(c)),
+    addedCommands: to.commands.map((c) => c.name).filter((n) => !from.commands.some((c) => c.name === n)),
+  };
+  if (to.memory > from.memory) {
+    d.memoryFrom = from.memory;
+    d.memoryTo = to.memory;
+  }
+  return d;
+}
+
+/** Whether the update asks for more than the installed version had: more hosts, capabilities, commands or memory. */
+export function permissionsGrew(d: PermissionDiff): boolean {
+  return d.addedHosts.length + d.addedCapabilities.length + d.addedCommands.length > 0 || d.memoryTo !== undefined;
+}
+
+/** The diff as lines for the review: what is new, in words. */
+export function diffLines(d: PermissionDiff): string[] {
+  const lines = [
+    ...d.addedHosts.map((h) => `New: may make HTTP requests to ${h}`),
+    ...d.addedCapabilities.map((c) => `New capability: ${c}`),
+    ...d.addedCommands.map((c) => `New command: ${c}`),
+  ];
+  if (d.memoryTo !== undefined) {
+    lines.push(`More memory: up to ${String(d.memoryTo)} MiB, was ${String(d.memoryFrom ?? 0)} MiB`);
+  }
+  return lines;
+}
+
+export type IndexState = 'ok' | 'expired' | 'unreadable';
+
+/** Whether an index can be installed from: expired ones are read for revocations only. */
+export function indexState(ix: Pick<PluginIndex, 'warning' | 'error'>): IndexState {
+  return ix.error ? 'unreadable' : ix.warning ? 'expired' : 'ok';
+}
+
+/** Whether nothing new installs from the index an entry came from. */
+export function entryInstallable(e: Pick<RegistryEntry, 'index'>, indexes: PluginIndex[]): boolean {
+  const ix = indexes.find((i) => i.name === e.index);
+  return ix === undefined || indexState(ix) === 'ok';
+}
+
+/** The plugins installed from an index: what keeps it from being removed. */
+export function installedFrom(ix: Pick<PluginIndex, 'name'>, installed: InstalledPlugin[]): InstalledPlugin[] {
+  return installed.filter((p) => p.kind === 'index' && p.source === ix.name);
+}
+
+export type DropInState = 'new' | 'changed' | 'enabled' | 'refused' | 'taken';
+
+/** What the hub does with a drop-in: the states `hearth plugin reload` prints. */
+export function dropInState(d: DropIn, installed: InstalledPlugin[]): { state: DropInState; reason?: string } {
+  if (d.error) {
+    return { state: 'refused', reason: d.error };
+  }
+  const other = installed.find((p) => p.name === d.name && p.kind !== 'dropin');
+  if (other) {
+    return { state: 'taken', reason: `A plugin of that name is installed from ${other.source}. Remove it first.` };
+  }
+  return { state: d.enabled ? (d.changed ? 'changed' : 'enabled') : 'new' };
+}
+
+export type RepoParse = { repo: string } | { error: string };
+
+const repoRE = /^github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]+)$/;
+const tagRE = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
+
+/** A GitHub repo URL and an optional tag as the hub names them: github.com/owner/repo[@tag]. */
+export function parseRepo(url: string, tag: string): RepoParse {
+  let s = url.trim().replace(/^https:\/\//, '').replace(/\/+$/, '');
+  let t = tag.trim();
+  const at = s.indexOf('@');
+  if (at >= 0) {
+    if (t === '') {
+      t = s.slice(at + 1);
+    }
+    s = s.slice(0, at);
+  }
+  const m = repoRE.exec(s);
+  const name = m?.[2] ?? '';
+  if (!m || name === '.' || name === '..' || name.endsWith('.git')) {
+    return { error: 'Want a GitHub repo, such as github.com/acme/hearth-lamp.' };
+  }
+  if (t !== '' && !tagRE.test(t)) {
+    return { error: 'That is not a release tag, such as v1.2.0.' };
+  }
+  return { repo: t === '' ? s : `${s}@${t}` };
+}
+
+/** The keys of an add-index form: one per line, blanks dropped. */
+export function keysFromText(text: string): string[] {
+  return text
+    .split(/[\n,]/)
+    .map((k) => k.trim())
+    .filter((k) => k !== '');
+}
+
+/** Checks an index location as the hub does: an https URL (no credentials, query or fragment) or an absolute path. */
+export function checkIndexLocation(input: string): string | undefined {
+  const s = input.trim();
+  if (s === '') {
+    return 'Give the index’s https URL or its absolute file path.';
+  }
+  if (s.startsWith('/') || /^[A-Za-z]:[\\/]/.test(s)) {
+    return undefined;
+  }
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return 'That is neither an https URL nor an absolute file path.';
+  }
+  if (u.protocol !== 'https:') {
+    return 'Only https: plain http could let someone on the way hold back a revocation.';
+  }
+  if (u.username || u.password || u.search || u.hash) {
+    return 'No credentials, query or fragment: the address is shown and audited.';
+  }
+  return undefined;
+}
+
+/** An index's name short enough for a line: official and community as they are, a URL as its host and file, a path as its last two parts. */
+export function indexLabel(name: string): string {
+  if (name === 'official' || name === 'community') {
+    return name;
+  }
+  try {
+    const u = new URL(name);
+    const file = u.pathname.split('/').filter(Boolean).pop();
+    return file ? `${u.host}/…/${file}` : u.host;
+  } catch {
+    const parts = name.split('/').filter(Boolean);
+    return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : name;
+  }
 }
