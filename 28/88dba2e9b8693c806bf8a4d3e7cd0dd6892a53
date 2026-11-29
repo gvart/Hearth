@@ -1,0 +1,95 @@
+web/src/nav.ts
+  s_18b57982fdff93::t_6df94ee90fdc2e 201-217
+web/src/components/PluginInstalled.tsx
+  s_18b57982fdff93::t_6c60e62eab2c41 7
+  s_18b57982fdff93::t_3428de1f3ebde5 332
+  s_18b57982fdff93::t_2032315a7c9a54 1-6,8-10,13-78,82-205,209-331,333-346
+  s_18b57982fdff93::t_ce1b887c9dbc26 79-81
+  s_18b57982fdff93::t_00285a25c1cbf4 206-208
+  s_18b57982fdff93::t_11ea44a99cafb0 11-12
+web/src/components/PluginDropIns.tsx
+  s_18b57982fdff93::t_ae2b2ca9a5b646 1-73,77-133
+  s_18b57982fdff93::t_a0ef29095362d2 74-76
+web/src/components/PluginRegistryPage.tsx
+  s_18b57982fdff93::t_287835c1df2f58 2-11,13,19-21,23,25-29,38-62,64,70,72-77,79,82-101,104,108-115,117,119-136,139,143,145-148,155,157-165
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_b3696d53315ac3 41-43
+  s_18b57982fdff93::t_ce1b887c9dbc26 239,244,246,387-402
+  s_18b57982fdff93::t_6c60e62eab2c41 242
+  s_18b57982fdff93::t_665797408891b8 5,18-23,175-238,240-241,243,245,247-386
+web/src/components/PluginBits.tsx
+  s_18b57982fdff93::t_9632e15396de62 1-3,5-7,9-37
+  s_18b57982fdff93::t_6c60e62eab2c41 4,8
+web/test/pluginsources.test.mjs
+  s_18b57982fdff93::t_0221ef1a43aa38 1-156
+web/src/components/pluginErrors.ts
+  s_18b57982fdff93::t_6c60e62eab2c41 1-52
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_ce800f2d7dc346 228,230-231,258,260-261
+  s_18b57982fdff93::t_a2a18b3caff9ff 11-17,39-46,65-66,73-110,112,115,117,119,121-122,124-131,135,145,162-163,181-185,238-257,259,262-266
+  s_18b57982fdff93::t_375bcc3aa73c34 186
+web/src/tips.ts
+  s_18b57982fdff93::t_f1ba2676152dd1 158-160
+web/src/components/PluginTabs.tsx
+  s_18b57982fdff93::t_ddb3e27f69f196 1,4-16
+web/src/components/pluginDialog.ts
+  s_18b57982fdff93::t_1a0f8b765c131c 1-23
+web/src/components/DevicePluginsPage.css
+  s_18b57982fdff93::t_1c99f688d4f6d7 62,65-67,73-74,112,117-121,131-132,134-176,178-223,225-237
+  s_18b57982fdff93::t_bea3c04d6d9602 82-89,92-94
+  s_18b57982fdff93::t_edc8b442a62c13 122-126
+  s_18b57982fdff93::t_a0ef29095362d2 133
+  s_18b57982fdff93::t_7d5f70025907e0 77-81
+  s_18b57982fdff93::t_1d289f75240a75 75,95-96,98-100,105-111
+  s_18b57982fdff93::t_1ffc3608306db7 97,101-104
+  s_18b57982fdff93::t_c61f82663996ca 177
+  s_18b57982fdff93::t_2ea31c00229c99 90-91
+  s_18b57982fdff93::t_135ba901641ffb 68-69
+  s_18b57982fdff93::t_6234f1a46ed5ea 224
+  s_18b57982fdff93::t_7d35668a8d9081 64
+  s_18b57982fdff93::t_9d4efed07d3307 58-61
+  s_18b57982fdff93::t_4b50684a45e103 127-130
+  s_18b57982fdff93::t_fccf304ebea982 76,238
+docs/plugins.md
+  s_18b57982fdff93::t_0e83ab3228b34e 447-461,490
+  s_18b57982fdff93::t_016cf56d4a0106 527
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_c4e2080461d23b 92,206
+  s_18b57982fdff93::t_bb567fea9b2337 1-25,27-91,93-97,99-134,138-205,207-256,258-408
+  s_18b57982fdff93::t_2dc021852c9365 98
+  s_18b57982fdff93::t_be0ddc44d14df6 135-137,257
+  s_18b57982fdff93::t_6c60e62eab2c41 26
+web/src/components/PluginSources.tsx
+  s_18b57982fdff93::t_bea3c04d6d9602 9,80-83
+  s_18b57982fdff93::t_6c60e62eab2c41 11
+  s_18b57982fdff93::t_2c5884e2992b18 1-8,10,12-79,84-124,126-217,219-233
+  s_18b57982fdff93::t_5bc042e1f49abd 125
+  s_18b57982fdff93::t_3428de1f3ebde5 218
+web/src/components/PluginBrowse.tsx
+  s_18b57982fdff93::t_02920dcaa0bd24 47
+  s_18b57982fdff93::t_1de713f7368fba 1-4,6-46,48-87,89-132,134-150
+  s_18b57982fdff93::t_efdc8d69285eed 133
+  s_18b57982fdff93::t_50bb23b1cb834b 88
+  s_18b57982fdff93::t_bdb531bba60961 5
+web/src/components/PluginGithubDialog.tsx
+  s_18b57982fdff93::t_6813cd2ebfcd7c 1-67
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_8d0f32d08cc1e3 9
+  s_18b57982fdff93::t_6df94ee90fdc2e 365
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2888dba2e9b8693c806bf8a4d3e7cd0dd6892a53",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
