@@ -1,0 +1,66 @@
+web/src/components/DeviceCapabilities.tsx
+  s_18b57982fdff93::t_a5a68be6628535 208
+web/src/components/DevicePage.tsx
+  s_18b57982fdff93::t_00946123943bcb 1,363
+  s_18b57982fdff93::t_a5a68be6628535 37,355-362,364-376,378,382-427
+  s_18b57982fdff93::t_32fe9ad0c44e53 377,379-381
+  s_18b57982fdff93::t_a47fd6cd90ae5f 428,434-435,437,549
+web/src/index.css
+  s_18b57982fdff93::t_66e6aab9812fbd 629
+  s_18b57982fdff93::t_986e16387e4539 606
+web/src/audit.ts
+  s_18b57982fdff93::t_a480b3f91328c3 51-54,117-118,129,171-174,179-181,199-229
+  s_18b57982fdff93::t_74d542baaf89f3 230-238,252,269
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_d0abac39112211 9,167-178
+  s_18b57982fdff93::t_7a7c7e8325526c 179-180
+web/src/components/UnmanagedHosts.tsx
+  s_18b57982fdff93::t_9335334ceb6775 317-318
+  s_18b57982fdff93::t_b040b4537ccb2f 227-230,241-242,265,297,299,319
+  s_18b57982fdff93::t_32fe9ad0c44e53 243-244
+  s_18b57982fdff93::t_092cc3ce89333b 300-303,305-307,309-316
+  s_18b57982fdff93::t_48d12823e22ace 17,232,250-252,304
+web/src/components/RunbooksPage.tsx
+  s_18b57982fdff93::t_bd195d3441ccc0 14,395
+web/src/nav.ts
+  s_18b57982fdff93::t_d0abac39112211 172-197,206,222
+web/test/networkscan.test.mjs
+  s_18b57982fdff93::t_32fe9ad0c44e53 5-6,64-81
+  s_18b57982fdff93::t_ff5e812155a851 50-63
+web/test/audit.test.mjs
+  s_18b57982fdff93::t_f7f7f36a646e6f 14,17-18,27,118,161-187
+  s_18b57982fdff93::t_40d901bc7b2216 67-68
+  s_18b57982fdff93::t_284bbce8ff01d6 188-192
+web/src/components/DevicePage.css
+  s_18b57982fdff93::t_a5a68be6628535 90-92,94-103
+  s_18b57982fdff93::t_00946123943bcb 93
+docs/telemetry.md
+  s_18b57982fdff93::t_8559a8860f0d86 12,16
+web/src/components/NetworkPage.tsx
+  s_18b57982fdff93::t_32fe9ad0c44e53 30,86-91
+  s_18b57982fdff93::t_b45cf74f320c78 92-93
+web/src/networkscan.ts
+  s_18b57982fdff93::t_32fe9ad0c44e53 5,83-108
+  s_18b57982fdff93::t_ff5e812155a851 22-45
+web/src/components/TelemetryPrompt.tsx
+  s_18b57982fdff93::t_6f6d0b09ac60d1 36-38,48-55,64,79-80
+web/src/components/AuditPage.tsx
+  s_18b57982fdff93::t_98290e353c4148 12,15,193,429,459-486
+  s_18b57982fdff93::t_ce3553d4749ea8 487-488
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f929265442b23c62254c5b6f307fa1ccca4ba7d7",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
