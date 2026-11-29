@@ -153,6 +153,9 @@ const (
 	// directory, for an MCP client or the web UI's automation editor; the hub
 	// then loads and runs it.
 	AutomationApply Action = "automation.apply"
+	// AutomationRunsRead lists the newest runs of every automation at once,
+	// for the web UI's Home page: which ones failed.
+	AutomationRunsRead Action = "automation.runs.read"
 	// DeviceLogs opens a stream of a device's log source (a systemd unit or
 	// Docker container), through its agent.
 	DeviceLogs Action = "device.logs"
@@ -577,6 +580,8 @@ var rules = map[Action]rule{
 	DeviceNetEdges: {class: Read, actors: []string{ActorWeb}},
 	// As device.net_edges, for every device at once.
 	NetworkTopology: {class: Read, actors: []string{ActorWeb}},
+	// The run history of every automation, as Home lists failures.
+	AutomationRunsRead: {class: Read, actors: []string{ActorWeb}},
 	// Listing containers changes nothing; a log may carry secrets, so every
 	// read is audited. Starting, stopping and restarting a container is
 	// bounded and undone by the next one, as a service restart is. The
