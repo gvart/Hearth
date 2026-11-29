@@ -47,7 +47,7 @@ const (
 	// the hub reads and writes no faster.
 	connRate = 8 << 20
 	// maxRawCalls is the most net.read, and net.write, calls a plugin may
-	// make in a second; one that makes more is stopped.
+	// make in a second; more are answered rawBusy.
 	maxRawCalls = 2000
 	// dialTimeout bounds a dial, TLS handshake included.
 	dialTimeout = 10 * time.Second
@@ -58,7 +58,7 @@ const (
 	rawUnknown = -1 // no such connection
 	rawEOF     = -2 // the connection ended, and its buffer is empty
 	rawFailed  = -3 // the connection failed, or net.write: it is closed
-	rawBusy    = -4 // net.write: connBuffer bytes wait already
+	rawBusy    = -4 // net.write: connBuffer bytes wait already; either: over maxRawCalls
 )
 
 // dialRequest is a net.dial or tls.dial host call's request.

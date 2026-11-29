@@ -663,7 +663,9 @@ hello the hub sends it one `configure` per instance, with its settings and secre
 or removing an instance (a setting, a secret, a host) restarts the plugin with the new set, and its
 connections with it. The hub scrubs every secret of its instances (4 bytes or more) from the
 plugin's stderr tail, its error, and its commands' output, data and errors before anything shows or
-stores them. A hub that cannot open an instance's secrets (no hub CA key) does not start the plugin.
+stores them, and from its devices and their states (as they are, and as JSON escapes them). A hub
+that cannot open an instance's secrets (no hub CA key) does not start the plugin; one that cannot
+read its instances for a moment keeps it running as it is.
 
 ### Protocol, version 2
 
@@ -698,7 +700,7 @@ imports of the `hearth` module never block:
 
 | Function | |
 | --- | --- |
-| `read(conn, buf_ptr, buf_len: i32) -> i32` | Copies what the hub read ahead of `conn` into `buf`: the count, 0 when nothing waits yet (a `readable` event follows when something does), -2 at the end, -3 if it failed, -1 for no such connection. |
+| `read(conn, buf_ptr, buf_len: i32) -> i32` | Copies what the hub read ahead of `conn` into `buf`: the count, 0 when nothing waits yet (a `readable` event follows when something does), -2 at the end, -3 if it failed, -4 when busy (try again in a moment), -1 for no such connection. |
 | `write(conn, buf_ptr, buf_len: i32) -> i32` | Queues bytes to send: the count taken, -4 while 256 KiB wait already, -3 once it is closed or failed, -1 for no such connection. |
 
 | Host function | Grant | Request | Result |
@@ -711,8 +713,9 @@ A dial is decided by policy and audited (`plugin.host.call`, with the `host:port
 so is the end of every connection, closed by the plugin or the hub, with its duration and the bytes
 that went each way. Reads and writes are not decided one by one: the dial granted them. A plugin
 holds at most 16 connections, each carrying at most 8 MiB a second each way; a dial times out after
-10 seconds, an idle connection is closed after 5 minutes, and a module that calls `read` or `write`
-more than 2,000 times a second is stopped. Every connection ends when the plugin stops or restarts.
+10 seconds, and an idle connection is closed after 5 minutes. A module may call `read`, and `write`,
+2,000 times a second each; past that they answer -4 until the next second, so read and write in
+large chunks (the SDK buffers its reads). Every connection ends when the plugin stops or restarts.
 A host an instance granted is no grant any more once the instance changes it.
 
 Not yet: TLS client certificates, and TLS without checking the server.

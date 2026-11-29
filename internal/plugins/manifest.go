@@ -386,9 +386,6 @@ func LoadManifest(path string) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("plugin manifest %s: %w", resolved, err)
 	}
 	m.Dir = filepath.Dir(resolved)
-	if err := m.checkFormat1(); err != nil {
-		return Manifest{}, fmt.Errorf("plugin manifest %s: %w", resolved, err)
-	}
 	if err := m.Validate(); err != nil {
 		return Manifest{}, fmt.Errorf("plugin manifest %s: %w", resolved, err)
 	}

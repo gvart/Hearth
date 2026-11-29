@@ -112,6 +112,12 @@ func main() {
 					return sdk.Result{}, errors.New("no instance")
 				}
 				return sdk.Result{}, fmt.Errorf("failed with token %s", inst.token)
+			case "leak-state":
+				// Into its devices' states, which the API shows.
+				if err := p.SetState("s", "n", "state "+inst.token); err != nil {
+					return sdk.Result{}, err
+				}
+				return sdk.Result{Output: "set"}, nil
 			case "leak-output":
 				return sdk.Result{Output: "token " + inst.token, Data: map[string]string{"token": inst.token}, Outcome: sdk.OutcomeUnknown}, nil
 			case "http":

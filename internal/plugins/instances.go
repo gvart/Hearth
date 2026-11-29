@@ -298,8 +298,15 @@ type Scrubber struct {
 func NewScrubber(values ...string) *Scrubber {
 	s := &Scrubber{}
 	for _, v := range values {
-		if len(v) >= minSecret {
-			s.values = append(s.values, v)
+		if len(v) < minSecret {
+			continue
+		}
+		s.values = append(s.values, v)
+		// As it is written in a JSON string too, when that differs.
+		if b, err := json.Marshal(v); err == nil {
+			if e := string(b[1 : len(b)-1]); e != v && !slices.Contains(s.values, e) {
+				s.values = append(s.values, e)
+			}
 		}
 	}
 	// The longest first: one secret that holds another is scrubbed whole.

@@ -20,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,6 +28,7 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -38,7 +40,9 @@ type streamServer struct {
 	mu     sync.Mutex
 	authed int
 	open   atomic.Int64
-	wg     sync.WaitGroup
+	// accepts counts connections.
+	accepts atomic.Int64
+	wg      sync.WaitGroup
 }
 
 func newStreamServer(t *testing.T, token string) *streamServer {
@@ -63,6 +67,7 @@ func newStreamServer(t *testing.T, token string) *streamServer {
 
 func (s *streamServer) serve(c net.Conn) {
 	defer func() { _ = c.Close() }()
+	s.accepts.Add(1)
 	s.open.Add(1)
 	defer s.open.Add(-1)
 	line, err := bufio.NewReader(c).ReadString('\n')
@@ -97,7 +102,7 @@ func v2Manifest(t *testing.T, addr string) Manifest {
 		Protocol: 2, Name: "stream", Version: "test", Runtime: RuntimeWasm, Command: "./plugin.wasm",
 		Memory: 64, Dir: filepath.Dir(path), Capabilities: []string{CapDiscover, CapState, CapCommand},
 	}
-	for _, c := range []string{"count", "dial", "tls", "leak", "leak-output", "http", "spin"} {
+	for _, c := range []string{"count", "dial", "tls", "leak", "leak-output", "leak-state", "http", "spin"} {
 		m.Commands = append(m.Commands, CommandSpec{Name: c, Class: policy.Read})
 	}
 	settings, _ := json.Marshal(map[string]string{"addr": addr})
@@ -271,10 +276,11 @@ func TestProtocol2DialOutsideGrantsDenied(t *testing.T) {
 }
 
 // A secret a plugin leaks never shows: not in its stderr tail (a line cut
-// across it included), its error, a command's output, error or data, an
-// http error naming the URL, the hub's log or the audit log.
+// across it included), its error, a command's output, error or data, a
+// device's state, an http error naming the URL, the hub's log or the audit
+// log; nor as JSON writes it, escaped.
 func TestProtocol2SecretsNeverShow(t *testing.T) {
-	const secret = "s3cret-0123456789-leaky-token"
+	const secret = `s3cret-0123456789-"leaky"<token>`
 	srv := newStreamServer(t, secret)
 	r := startV2(t, secret, v2Options(), v2Manifest(t, srv.addr()))
 	waitFor(t, "the stream flowing", func() bool { return srv.auths() == 1 })
@@ -293,6 +299,15 @@ func TestProtocol2SecretsNeverShow(t *testing.T) {
 		t.Errorf("outcome %q", res.Outcome)
 	}
 	shown = append(shown, res.Output, string(res.Data))
+	if _, err := v2Command(t, r.m, "leak-state", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the leaked state", func() bool { return strings.HasPrefix(entityState(r.m, "stream", "s", "n"), `"state `) })
+	if st := entityState(r.m, "stream", "s", "n"); st != `"state [secret]"` {
+		t.Errorf("state %s, want the secret scrubbed", st)
+	}
+	api, _ := json.Marshal(r.m.Plugins())
+	shown = append(shown, string(api))
 	// A closed port: the http call fails, and its error is audited.
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	closed := ln.Addr().String()
@@ -320,7 +335,8 @@ func TestProtocol2SecretsNeverShow(t *testing.T) {
 	shown = append(shown, r.logs.String())
 	for _, text := range shown {
 		// A part of it too: a cut line would keep its prefix.
-		for _, part := range []string{secret, secret[:12]} {
+		escaped, _ := json.Marshal(secret)
+		for _, part := range []string{secret, secret[:12], string(escaped[1 : len(escaped)-1])} {
 			if strings.Contains(text, part) {
 				t.Errorf("%q shows the secret", truncate(text, 300))
 			}
@@ -471,4 +487,115 @@ func TestProtocol2RequestChecks(t *testing.T) {
 			t.Errorf("protocol %d %+v: %v", c.m.Protocol, c.req, err)
 		}
 	}
+}
+
+// From the store to configure: an installed plugin of protocol 2 runs with
+// the instances stored for it and their secrets, opened with the sealer. A
+// sync that changes nothing restarts nothing; a changed address restarts it
+// with the new grant only; a replaced secret restarts it too.
+func TestProtocol2InstancesFromTheStore(t *testing.T) {
+	ctx := t.Context()
+	const token = "store-token-1"
+	srv, other := newStreamServer(t, token), newStreamServer(t, token)
+	b, err := os.ReadFile(buildWasm(t, "./testdata/wasmv2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := testStore(t)
+	sealer, err := seal.New(bytes.Repeat([]byte{7}, 32), SecretSealInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := newTestSource(t, st, TierCommunity)
+	src.add("stream", "1.0.0", b)
+	e := &src.idx.Plugins[len(src.idx.Plugins)-1]
+	e.Protocol, e.Instances, e.Memory = 2, InstancesMany, 64
+	e.Host = HostGrants{}
+	e.Schema = &SettingsSchema{Type: "object", Required: []string{"addr"}, Properties: map[string]SettingField{
+		"addr":  {Type: "string", Format: FormatHostPort},
+		"token": {Type: "string", Secret: true},
+	}}
+	e.Permissions = &Permissions{Net: []NetGrant{{Setting: "addr"}}}
+	e.Commands = nil
+	for _, c := range []string{"count", "dial"} {
+		e.Commands = append(e.Commands, CommandSpec{Name: c, Class: policy.Read})
+	}
+	entry := *e
+	src.publish()
+	src.install(ctx, "stream", "1.0.0")
+
+	write := func(addr, secret string) {
+		t.Helper()
+		prev, ok, err := st.PluginInstances().Get(ctx, "stream", "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pp *store.PluginInstance
+		if ok {
+			pp = &prev
+		}
+		in := InstanceInput{Settings: map[string]json.RawMessage{"addr": json.RawMessage(strconv.Quote(addr))}}
+		if secret != "" {
+			in.Settings["token"] = json.RawMessage(strconv.Quote(secret))
+		}
+		c, err := PlanInstance(entry, "a", in, pp, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Write(ctx, st, sealer, "admin/test", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(srv.addr(), token)
+
+	audit := &memAudit{}
+	mgr, err := New(Config{
+		Policy: policy.NewWithConfig(audit, nil, policy.Config{}), Options: v2Options(), Log: slog.New(slog.DiscardHandler),
+		Secrets: func(ctx context.Context, plugin, instance string) (map[string]string, error) {
+			return OpenSecrets(ctx, st, sealer, plugin, instance)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	go func() { defer close(done); _ = mgr.Run(mctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	sync := &RegistrySync{Installs: src.plan.Installs, Cache: NewModuleCache(tempDir(t)), Manager: mgr}
+	starts := func() int { return len(audit.find(string(policy.PluginStart), "allow")) }
+
+	sync.Sync(ctx)
+	waitFor(t, "the stored instance streaming", func() bool { return srv.auths() == 1 && status(mgr, "stream").State == StateRunning })
+	if errs := sync.Errors(); len(errs) != 0 {
+		t.Fatalf("errors %v", errs)
+	}
+	before := starts()
+	sync.Sync(ctx)
+	if _, err := mgr.Command(ctx, policy.ActorWeb, "x", "stream", CommandRequest{Command: "count", Instance: "a"}); err != nil {
+		t.Fatalf("after a sync that changed nothing: %v", err)
+	}
+	if starts() != before || srv.accepts.Load() != 1 {
+		t.Fatalf("a sync that changed nothing restarted it: %d starts, %d connections", starts()-before, srv.accepts.Load())
+	}
+
+	write(other.addr(), "")
+	sync.Sync(ctx)
+	waitFor(t, "the moved instance streaming", func() bool { return other.auths() == 1 && status(mgr, "stream").State == StateRunning })
+	dial := func(addr string) error {
+		args, _ := json.Marshal(map[string]string{"addr": addr})
+		_, err := mgr.Command(ctx, policy.ActorWeb, "x", "stream", CommandRequest{Command: "dial", Instance: "a", Args: args})
+		return err
+	}
+	if err := dial(srv.addr()); err == nil || !strings.Contains(err.Error(), "denied") {
+		t.Fatalf("dial to the address before: %v", err)
+	}
+	if err := dial(other.addr()); err != nil {
+		t.Fatalf("dial to the address now: %v", err)
+	}
+
+	n := other.accepts.Load()
+	write(other.addr(), "store-token-2")
+	sync.Sync(ctx)
+	waitFor(t, "a restart with the new secret", func() bool { return other.accepts.Load() > n })
 }

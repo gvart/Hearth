@@ -125,7 +125,11 @@ const (
 	rawBusy    = -4
 )
 
+// readAhead is how much a Read asks the hub for at once.
+const readAhead = 64 << 10
+
 // hostConn is a connection the hub holds for a WASM plugin: a net.Conn.
+// Like a net.Conn, it takes one Read at a time.
 type hostConn struct {
 	id     int
 	addr   string
@@ -134,6 +138,11 @@ type hostConn struct {
 	opened chan struct{}
 	// signal wakes a Read waiting for the hub.
 	signal chan struct{}
+
+	// ahead is what a raw read took beyond what its Read asked for: reads
+	// go to the hub in readAhead chunks, whatever the caller's buffer.
+	ahead []byte
+	chunk []byte
 
 	mu       sync.Mutex
 	alpn     string
@@ -208,6 +217,14 @@ func (c *hostConn) Read(b []byte) (int, error) {
 	if len(b) == 0 {
 		return 0, nil
 	}
+	if len(c.ahead) > 0 {
+		n := copy(b, c.ahead)
+		c.ahead = c.ahead[n:]
+		return n, nil
+	}
+	if c.chunk == nil {
+		c.chunk = make([]byte, readAhead)
+	}
 	for {
 		c.mu.Lock()
 		closed, dl := c.closed, c.readDL
@@ -215,11 +232,17 @@ func (c *hostConn) Read(b []byte) (int, error) {
 		if closed {
 			return 0, net.ErrClosed
 		}
-		n := rawRead(c.id, b)
+		n := rawRead(c.id, c.chunk)
 		switch {
 		case n > 0:
+			got := copy(b, c.chunk[:n])
+			c.ahead = c.chunk[got:n]
 			Yield()
-			return int(n), nil
+			return got, nil
+		case n == rawBusy:
+			// Over the hub's calls a second: a moment, and again.
+			time.Sleep(time.Millisecond)
+			continue
 		case n == rawEOF:
 			return 0, io.EOF
 		case n == rawFailed, n == rawUnknown:

@@ -504,6 +504,11 @@ func (p *plugin) readLoop(pctx context.Context, pr *proc, r io.Reader, hello cha
 		if len(b) == 0 {
 			continue
 		}
+		// No secret of its instances goes further: not into its devices,
+		// their states, nor its results.
+		if s := p.scrubber(); s.MaxLen() > 0 {
+			b = []byte(s.Scrub(string(b)))
+		}
 		var m message
 		if err := json.Unmarshal(b, &m); err != nil {
 			return violation("a line is not a JSON message (%d bytes)", len(b))

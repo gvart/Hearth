@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 )
@@ -115,6 +116,7 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 			reconcile = len(list) > 0
 		}
 		keep := map[string]string{}
+		running := r.Manager.Running()
 		for _, in := range list {
 			if in.Kind != KindDropIn {
 				keep[in.Entry.Name] = in.Entry.SHA256
@@ -122,6 +124,15 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 				continue // another hub's drop-in
 			}
 			m, err := r.prepare(ctx, in)
+			if errors.Is(err, errInstancesUnread) {
+				// The store cannot be read now: the plugin keeps running
+				// as it is, if it runs.
+				errs[in.Entry.Name] = err
+				if i := slices.IndexFunc(running, func(m Manifest) bool { return m.Name == in.Entry.Name }); i >= 0 {
+					manifests = append(manifests, running[i])
+				}
+				continue
+			}
 			if err != nil {
 				errs[in.Entry.Name] = err
 				continue
@@ -208,12 +219,15 @@ func (r *RegistrySync) prepare(ctx context.Context, in Installed) (Manifest, err
 	if m.Protocol >= 2 {
 		insts, err := r.instances(ctx, name)
 		if err != nil {
-			return Manifest{}, err
+			return Manifest{}, fmt.Errorf("%w: %w", errInstancesUnread, err)
 		}
 		m.Instances = insts
 	}
 	return m, nil
 }
+
+// errInstancesUnread is a plugin whose instances cannot be read now.
+var errInstancesUnread = errors.New("its instances cannot be read now")
 
 // instances are the instances plugin name runs with: their settings, the
 // hosts those grant, and which secrets are set, never their values. A

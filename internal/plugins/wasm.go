@@ -132,11 +132,11 @@ func (p *plugin) wasmRuntimeFor(ctx context.Context) (*wasmRuntime, error) {
 		NewFunctionBuilder().WithFunc(func(_ context.Context, mod api.Module, ptr, capacity uint32) int32 {
 		return hostReply(w.cur, mod, ptr, capacity)
 	}).Export("reply").
-		NewFunctionBuilder().WithFunc(func(ctx context.Context, mod api.Module, conn int32, ptr, capacity uint32) int32 {
-		return p.hostRaw(ctx, w.cur, mod, false, conn, ptr, capacity)
+		NewFunctionBuilder().WithFunc(func(_ context.Context, mod api.Module, conn int32, ptr, capacity uint32) int32 {
+		return p.hostRaw(w.cur, mod, false, conn, ptr, capacity)
 	}).Export("read").
-		NewFunctionBuilder().WithFunc(func(ctx context.Context, mod api.Module, conn int32, ptr, n uint32) int32 {
-		return p.hostRaw(ctx, w.cur, mod, true, conn, ptr, n)
+		NewFunctionBuilder().WithFunc(func(_ context.Context, mod api.Module, conn int32, ptr, n uint32) int32 {
+		return p.hostRaw(w.cur, mod, true, conn, ptr, n)
 	}).Export("write").
 		Instantiate(ctx)
 	if err != nil {
@@ -580,14 +580,13 @@ func (p *plugin) instanceHosts() []string {
 
 // hostRaw is net.read (write false) or net.write of conn on the n bytes at
 // ptr: it never blocks.
-func (p *plugin) hostRaw(ctx context.Context, inst *wasmInstance, mod api.Module, write bool, conn int32, ptr, n uint32) int32 {
+func (p *plugin) hostRaw(inst *wasmInstance, mod api.Module, write bool, conn int32, ptr, n uint32) int32 {
 	if inst == nil {
 		return rawUnknown
 	}
 	if !inst.conns.rawCall(write) {
-		inst.fail(violation("more than %d net.read or net.write calls a second", maxRawCalls))
-		_ = mod.CloseWithExitCode(ctx, 1)
-		panic(sys.NewExitError(1)) //nolint:forbidigo // wazero's way to end a module from a host function
+		// Over the second's budget: busy, for the plugin to wait a moment.
+		return rawBusy
 	}
 	n = min(n, connBuffer)
 	if write {
