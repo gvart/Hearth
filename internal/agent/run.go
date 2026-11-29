@@ -597,6 +597,8 @@ func (r *runner) sendLoop(ctx context.Context, stream *connect.BidiStreamForClie
 	defer facts.Stop()
 	metrics := time.NewTicker(r.metricsInterval)
 	defer metrics.Stop()
+	// The first batch, one interval from now, then has CPU and network rates.
+	r.metrics.prime(ctx, time.Now())
 	// Network edges are read only when the ceiling allows them; otherwise
 	// edgesC stays nil and never fires.
 	var edgesC <-chan time.Time

@@ -11,7 +11,7 @@ import {
 import { useRunbookFiles } from '../api/admin.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
 import { planOfHash } from '../nav.ts';
-import { startedByLabel } from '../audit.ts';
+import { runLogText, startedByLabel } from '../audit.ts';
 import { RunbookEditor } from './RunbookEditor.tsx';
 import './RunbooksPage.css';
 import { Tip } from './Tip.tsx';
@@ -392,9 +392,7 @@ function RunDetail({ run }: { run: RunbookRun }) {
       <ol className="runbook-log" aria-label="Run log">
         {run.log.map((l, i) => (
           <li key={`${l.at}-${String(i)}`}>
-            <span className="muted">{new Date(l.at).toLocaleTimeString()}</span>
-            {l.step ? ` [${l.step}]` : ''}
-            {l.actor ? ` ${l.actor}:` : ''} {l.message}
+            <span className="muted">{new Date(l.at).toLocaleTimeString()}</span> {runLogText(l)}
           </li>
         ))}
       </ol>

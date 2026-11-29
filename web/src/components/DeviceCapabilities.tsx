@@ -205,7 +205,7 @@ function CapRow({ s, hub, readOnly, effective, busy, editing, onEdit, onChange }
   const { info } = s;
   const disabled = readOnly || busy || s.unsupported !== undefined;
   return (
-    <li className="caps-row">
+    <li className="caps-row" id={`cap-${info.key}`}>
       <div className="caps-what">
         <span className="caps-name">{info.label}</span>
         <span className="muted small">{info.what}</span>
