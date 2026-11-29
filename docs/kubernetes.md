@@ -10,7 +10,7 @@ DaemonSets), pods with their status, events, and pod logs, and writes only when 
 
 ## Adding a cluster
 
-In the UI, open **Platforms**, press **Connect platform** and pick **Kubernetes cluster**, then paste a
+In the UI, open **Integrations → Platforms**, press **Connect platform** and pick **Kubernetes cluster**, then paste a
 kubeconfig or load the file:
 
 | Distribution | Kubeconfig                                                   |
@@ -63,7 +63,7 @@ other action. The kubeconfig never appears in the audit log, the hub log or the 
 ## Actions
 
 Deploys stay with your GitOps tool (Argo CD, Flux); Hearth has the few day-two actions a homelab needs.
-They are buttons on the cluster's page (open it from **Platforms**), `POST /api/v1/kube/clusters/{id}/actions`, and the
+They are buttons on the cluster's page (open it from **Integrations → Platforms**), `POST /api/v1/kube/clusters/{id}/actions`, and the
 `kube_*` [automation actions](automations.md#kubernetes-actions):
 
 | Action                                    | Policy action           | Class     | What it does                                                                |

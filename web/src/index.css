@@ -1,4 +1,5 @@
-/* Base rules. Tokens live in styles/tokens.css; the look is set in styles/blueprint.css. */
+/* Base rules and the look shared by the whole app. Tokens live in styles/tokens.css; the shared UI
+   primitives in components/ui/ui.css. */
 *,
 *::before,
 *::after {
@@ -8,6 +9,33 @@
 body {
   margin: 0;
   background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--type-14);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: var(--space-05);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
 }
 
 /* The secure-address banner, when shown, sits above the page. */
@@ -26,8 +54,9 @@ h3 {
 }
 
 h1 {
-  font-size: var(--type-28);
+  font-size: var(--type-24);
   font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
 }
 
 h2 {
@@ -36,10 +65,8 @@ h2 {
 }
 
 h3 {
-  font-size: var(--type-11);
+  font-size: var(--type-13);
   font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-label);
   color: var(--muted);
 }
 
@@ -51,7 +78,7 @@ code,
 pre,
 .mono {
   font-family: var(--font-mono);
-  font-size: var(--type-12);
+  font-size: var(--type-mono);
 }
 
 .muted {
@@ -79,7 +106,9 @@ pre,
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-weight: var(--weight-bold);
+  font-size: var(--type-13);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   white-space: nowrap;
   transition: background var(--duration-fast), border-color var(--duration-fast);
@@ -92,6 +121,7 @@ a.btn {
 
 .btn:hover {
   background: var(--surface-2);
+  border-color: var(--line);
 }
 
 .btn:disabled {
@@ -113,11 +143,14 @@ a.btn {
 .btn-ghost {
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
   color: var(--muted);
 }
 
 .btn-ghost:hover {
   color: var(--text);
+  background: var(--surface-2);
+  border-color: transparent;
 }
 
 .btn-small {
@@ -168,25 +201,31 @@ a.btn {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  font-size: var(--type-12);
-  font-weight: var(--weight-bold);
+  font-size: var(--type-13);
+  font-weight: var(--weight-medium);
 }
 
-.field input {
+.field :is(.muted, .auto-hint) {
+  font-weight: var(--weight-regular);
+}
+
+.field input,
+.field select {
   height: var(--control-md);
   padding: 0 var(--space-3);
-  border: var(--line-1) solid var(--border);
+  border: var(--line-1) solid var(--line);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-weight: var(--weight-regular);
 }
 
-.field input:focus {
+.field :is(input, select, textarea):focus,
+.filter :is(input, select):focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 var(--line-2) var(--accent-soft);
+  box-shadow: 0 0 0 var(--space-05) var(--accent-soft);
 }
 
 .field input[aria-invalid='true'] {
@@ -296,43 +335,26 @@ a.btn {
   border-bottom-color: var(--border);
 }
 
-/* Telemetry prompt: asked once, after sign-in. */
-.telemetry-card {
-  max-width: var(--content-max);
-  margin: var(--space-4) auto 0;
-  padding: var(--space-4) var(--space-5);
-  border: var(--line-1) solid var(--border);
-  border-left: var(--line-2) solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--surface);
+/* Telemetry prompt: asked once, after sign-in, as a banner; the list of what is sent behind Details. */
+.telemetry-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--content-narrow);
+  margin-top: var(--space-2);
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 72rem) {
-  .telemetry-card {
-    margin-inline: var(--space-4);
-  }
-}
-
-.telemetry-card h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--type-16);
-}
-
-.telemetry-card p,
-.telemetry-card ul {
-  margin: 0 0 var(--space-2);
-}
-
-.telemetry-card ul {
+.telemetry-details ul {
+  margin: 0;
   padding-left: var(--space-5);
 }
 
-.telemetry-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+/* On a phone the question alone: Details has the rest */
+@media (max-width: 760px) {
+  .telemetry-lead {
+    display: none;
+  }
 }
 
 .telemetry-status {
@@ -380,18 +402,6 @@ a.btn {
   padding: var(--space-8) var(--space-4) var(--space-16);
 }
 
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
-}
-
-.page-head p {
-  margin-top: var(--space-05);
-}
-
 /* The way back from a page opened from a list, above its title */
 .back-link {
   display: inline-block;
@@ -423,7 +433,6 @@ a.btn {
   border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: var(--type-12);
   font-weight: var(--weight-regular);
   letter-spacing: 0;
@@ -451,7 +460,6 @@ a.btn {
   background: var(--bg);
   box-shadow: var(--shadow);
   color: var(--text);
-  font-family: var(--font-mono);
   font-size: var(--type-13);
   font-weight: var(--weight-regular);
   letter-spacing: 0;
@@ -493,10 +501,8 @@ table {
 }
 
 .devices th {
-  font-size: var(--type-11);
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-label);
+  font-size: var(--type-12);
+  font-weight: var(--weight-medium);
   color: var(--muted);
   border-bottom: var(--line-1) solid var(--border);
 }
@@ -548,13 +554,16 @@ table {
 }
 
 .badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-5);
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--on-accent);
   font-size: var(--type-11);
   font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
+  line-height: var(--leading-normal);
 }
 
 /* Status dots */
@@ -572,16 +581,18 @@ table {
   box-shadow: 0 0 0 var(--line-2) var(--ok-soft);
 }
 
+/* Never colour alone: offline is a ring, unknown a dashed ring, unmanaged a dotted one. */
 .dot-offline {
-  background: var(--offline);
-}
-
-.dot-unknown {
+  background: transparent;
   border: var(--line-2) solid var(--offline);
 }
 
+.dot-unknown {
+  border: var(--line-1) dashed var(--offline);
+}
+
 .dot-unmanaged {
-  border: var(--line-2) dashed var(--offline);
+  border: var(--line-1) dotted var(--offline);
 }
 
 /* Unmanaged hosts from network discovery, and those adopted as devices */
@@ -910,6 +921,7 @@ dialog::backdrop {
   margin-bottom: var(--space-3);
   border: var(--line-1) solid var(--border);
   border-radius: var(--radius);
+  background: var(--surface-2);
 }
 
 .range-option {
@@ -930,9 +942,10 @@ dialog::backdrop {
 }
 
 .range-option[aria-pressed='true'] {
-  background: var(--accent-soft);
+  background: var(--surface);
   color: var(--text);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--shadow-sm), 0 0 0 var(--line-1) var(--border);
 }
 
 .metric-charts {
@@ -1170,7 +1183,7 @@ dialog::backdrop {
 
 .nav-link[aria-current='page'] {
   color: var(--text);
-  background: var(--surface-2);
+  background: var(--selected);
 }
 
 /* One platform: a Kubernetes cluster or a Proxmox server */
@@ -1274,8 +1287,10 @@ dialog::backdrop {
   background: var(--danger-soft);
 }
 
+/* An error is a square: not told from online by colour alone */
 .dot-error {
   background: var(--danger);
+  border-radius: var(--space-05);
 }
 
 .link {
@@ -1284,11 +1299,9 @@ dialog::backdrop {
   background: none;
   color: var(--accent);
   font: inherit;
-  cursor: pointer;
-}
-
-.link:hover {
   text-decoration: underline;
+  text-underline-offset: var(--space-05);
+  cursor: pointer;
 }
 
 .events {
@@ -1810,4 +1823,63 @@ dialog::backdrop {
 
 .log-source-form input {
   flex: 1;
+}
+
+/* The Hearth mark: the flame on an ember tile */
+.logo rect {
+  fill: var(--accent);
+}
+
+.logo path {
+  fill: var(--on-accent);
+}
+
+/* Taller controls where a finger presses them */
+@media (pointer: coarse) {
+  .btn,
+  .btn-small,
+  .nav-link,
+  .tab,
+  .range-option,
+  .field :is(input, select),
+  .filter :is(input, select),
+  .ns-filter select,
+  .logs-filter,
+  .label-row input {
+    min-height: var(--control-lg);
+  }
+}
+
+/* Scroll bars: thin and quiet */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: var(--space-1) solid transparent;
+  border-radius: var(--radius-full);
+  background-color: var(--line);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+
+/* The theme picker in Settings */
+.theme-picker {
+  margin: 0;
 }

@@ -201,7 +201,7 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
           >
             Automations
           </a>
-          <h1 className="mono">{id ?? 'New automation'}</h1>
+          <h1 className={id ? 'mono' : undefined}>{id ?? 'New automation'}</h1>
           <p className="muted small" aria-live="polite">
             {file ?? 'Not saved yet'}
             {dirty ? ' · unsaved changes' : ''}

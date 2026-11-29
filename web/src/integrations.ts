@@ -92,7 +92,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'Kubernetes',
       gives: 'Nodes, workloads, pods, events and logs of a cluster, and actions on them.',
       ...connected(x.clusters, 'error', 'cluster', 'Connect a cluster on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/platforms' },
+      where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'kubernetes.md',
     },
     {
@@ -100,7 +100,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'Proxmox VE',
       gives: 'Hosts, VMs, LXCs and storage of a server, and starting and stopping guests.',
       ...connected(x.servers, 'unavailable', 'server', 'Connect a server on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/platforms' },
+      where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'proxmox.md',
     },
     {
@@ -108,7 +108,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'ESPHome',
       gives: 'Sensors, binary sensors, switches and buttons of ESPHome devices, live, through their native API.',
       ...connected(x.esphome, 'unavailable', 'device', 'Adopt a device on the Platforms page, or from On your network.'),
-      where: { label: 'Platforms', hash: '#/platforms' },
+      where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'esphome.md',
     },
     {
@@ -116,7 +116,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'OpenWrt',
       gives: 'Clients (DHCP leases and Wi-Fi), interface traffic and system info of OpenWrt routers, through ubus. Their clients feed discovery.',
       ...connected(x.openwrt, 'unavailable', 'router', 'Connect a router on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/platforms' },
+      where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'openwrt.md',
     },
     {
@@ -124,7 +124,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'OPNsense',
       gives: 'DHCP leases, the ARP table, interface traffic, system info and firmware status of OPNsense firewalls, through their REST API. Their clients feed discovery.',
       ...connected(x.opnsense, 'unavailable', 'firewall', 'Connect a firewall on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/platforms' },
+      where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'opnsense.md',
     },
     {
@@ -132,7 +132,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'UniFi',
       gives: 'Gateways, switches, access points, clients and WAN health of a UniFi Network site. Its clients feed discovery.',
       ...connected(x.unifi, 'unavailable', 'controller', 'Connect a controller on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/platforms' },
+      where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'unifi.md',
     },
     {
@@ -140,7 +140,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'Talos API',
       gives: 'Each Talos node: its version, its system services and their health.',
       ...read(x.talos && { ...x.talos, n: x.talos.nodes.length }, 'node', '--talosconfig'),
-      where: { label: 'Devices', hash: '#/' },
+      where: { label: 'Devices', hash: '#/devices' },
       docs: 'talos.md',
     },
     {
@@ -148,7 +148,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'Beszel',
       gives: 'The systems a Beszel hub monitors, matched to devices and hosts.',
       ...read(x.beszel && { ...x.beszel, n: x.beszel.systems.length }, 'system', '--beszel-url'),
-      where: { label: 'Devices', hash: '#/' },
+      where: { label: 'Devices', hash: '#/devices' },
       docs: 'beszel.md',
     },
     {
@@ -161,7 +161,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
             detail: `${count(x.plugins.length, 'plugin')}, ${String(running)} running`,
           }
         : { state: 'off' as const, detail: 'Put a plugin in the hub’s plugins directory.' }),
-      where: { label: 'Devices', hash: '#/' },
+      where: { label: 'Devices', hash: '#/devices' },
       docs: 'plugins.md',
     },
     {
@@ -169,7 +169,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'Pi-hole',
       gives: 'Names and addresses of hosts on the network, from its clients and leases.',
       ...learned(x.hosts, 'pihole', '--pihole-url'),
-      where: { label: 'Devices', hash: '#/' },
+      where: { label: 'Devices', hash: '#/devices' },
       docs: 'pihole.md',
     },
     {
@@ -177,7 +177,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'DHCP leases',
       gives: 'Hosts from a DHCP server’s lease files, on VLANs a scan cannot reach.',
       ...learned(x.hosts, 'dhcp', '--dhcp-leases'),
-      where: { label: 'Devices', hash: '#/' },
+      where: { label: 'Devices', hash: '#/devices' },
       docs: 'pihole.md',
     },
     {
@@ -185,7 +185,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
       name: 'NetAlertX',
       gives: 'Hosts NetAlertX has seen, with their names.',
       ...learned(x.hosts, 'netalertx', '--netalertx-url'),
-      where: { label: 'Devices', hash: '#/' },
+      where: { label: 'Devices', hash: '#/devices' },
       docs: 'netalertx.md',
     },
     {

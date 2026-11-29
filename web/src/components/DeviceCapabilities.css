@@ -36,8 +36,6 @@
 .caps-risk {
   color: var(--warn);
   font-weight: var(--weight-regular);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   font-size: var(--type-11);
 }
 
@@ -102,8 +100,8 @@
 .caps-switch:not(.is-on) .caps-switch-off,
 .caps-switch.is-on .caps-switch-on,
 .caps-levels > button.is-on {
-  background: var(--line);
-  color: var(--bg);
+  background: var(--selected);
+  color: var(--text);
 }
 
 .caps-switch:disabled,

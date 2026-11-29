@@ -109,8 +109,6 @@
 .cluster-fact dt {
   color: var(--muted);
   font-size: var(--type-11);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
 }
 
 .cluster-fact dd {
@@ -181,14 +179,12 @@
   border: var(--line-1) solid var(--line);
   font-size: var(--type-11);
   font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
   text-align: center;
-  text-transform: uppercase;
 }
 
 .role-held .role-name {
-  background: var(--line);
-  color: var(--bg);
+  background: var(--selected);
+  color: var(--text);
 }
 
 .role-open .role-name {

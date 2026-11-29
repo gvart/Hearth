@@ -3,6 +3,7 @@ import type { ActionClass, AuditEntry, AuditFilter, AuditReport, AuditVerificati
 import { useAudit, useAuditVerify, useDevices } from '../api/hooks.ts';
 import { displayName, relativeTime } from '../format.ts';
 import { Tip } from './Tip.tsx';
+import { PageHeader } from './ui/index.tsx';
 
 const actorKinds: { id: string; label: string }[] = [
   { id: 'admin', label: 'CLI (admin)' },
@@ -127,14 +128,14 @@ export function AuditPage() {
 
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
+      <PageHeader
+        title={
+          <>
             Audit log <Tip id="audit" />
-          </h1>
-          <p className="muted">Every action from the CLI, the web UI and automations, and what policy decided.</p>
-        </div>
-      </div>
+          </>
+        }
+        description="Every action from the CLI, the web UI and automations, and what policy decided."
+      />
 
       {verify.data && !verify.data.ok ? <VerifyBanner report={verify.data} /> : null}
 

@@ -290,7 +290,7 @@ their card asks to upgrade them first.
 
 ## Audit log
 
-Every decision above lands in the audit log. The web UI's **Audit** page lists it, newest first,
+Every decision above lands in the audit log. The web UI's **Audit log** page (under **Activity**) lists it, newest first,
 with filters for time range, actor kind and id, action, class, decision and device. Click a row
 for its detail (approval id, automation run, step). Dry runs carry a "dry run" tag.
 

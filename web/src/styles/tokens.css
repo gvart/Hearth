@@ -2,98 +2,113 @@
    Every other stylesheet reads these with var(--name) and holds no literal of its own;
    web/test/tokens.test.mjs fails the build if one does. See README.md beside this file.
 
-   Two themes. Blueprint is the default: white lines on blue. Paper is the light one, for
-   bright rooms and print. The theme is the data-theme attribute on <html> (src/theme.ts). */
+   Two themes, light and dark. The page follows the system (prefers-color-scheme) unless the
+   viewer picked one: then src/theme.ts sets data-theme on <html>. The dark colours are written
+   twice, once for the system preference and once for the manual choice; the test keeps the two
+   identical. */
 
-@font-face {
-  font-family: 'Space Grotesk';
-  src: url('../fonts/space-grotesk-latin-wght-normal.woff2') format('woff2');
-  font-weight: 300 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Space Mono';
-  src: url('../fonts/space-mono-latin-400-normal.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Space Mono';
-  src: url('../fonts/space-mono-latin-700-normal.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Colour: blueprint */
-:root,
-[data-theme='blueprint'] {
-  color-scheme: dark;
-  --bg: #0f2f5c;
-  --surface: #123768;
-  --surface-2: #173e75;
-  --grid: #1b3d6e;
-  --line: #eaf1fb;
-  --border: #3d6096;
-  --text: #eaf1fb;
-  --muted: #a9c0e0;
-  --accent: #ff8a3d;
-  --accent-hover: #ffa466;
-  --accent-soft: rgb(255 138 61 / 16%);
-  --on-accent: #0f2f5c;
-  --online: #8fe6ff;
-  --ok: #8ff0b4;
-  --violet: #cfbdff;
-  --ok-soft: rgb(143 230 255 / 12%);
-  --offline: #86a3cc;
-  --warn: #ffd166;
-  --warn-soft: rgb(255 209 102 / 14%);
-  --danger: #ff9a9a;
-  --danger-hover: #ffb9b9;
-  --danger-soft: rgb(255 154 154 / 14%);
-  --on-danger: #0f2f5c;
-  --backdrop: rgb(5 16 34 / 72%);
-  --shadow: 8px 8px 0 rgb(5 16 34 / 70%);
-}
-
-/* Colour: paper */
-[data-theme='paper'] {
+/* Colour: light */
+:root {
   color-scheme: light;
-  --bg: #f4f7fb;
+  --bg: #f7f7f8;
   --surface: #ffffff;
-  --surface-2: #ebf1f9;
-  --grid: #e2e9f3;
-  --line: #12305a;
-  --border: #b7c6dc;
-  --text: #12305a;
-  --muted: #47618a;
-  --accent: #b84a08;
-  --accent-hover: #9a3d05;
-  --accent-soft: rgb(184 74 8 / 10%);
+  --surface-2: #f0f0f2;
+  --grid: #ececef;
+  --line: #c9c9d0;
+  --border: #e3e3e8;
+  --text: #1b1b1f;
+  --muted: #5e5e6a;
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
+  --accent-soft: rgb(194 65 12 / 9%);
   --on-accent: #ffffff;
-  --online: #0b6480;
-  --ok: #176b3a;
-  --violet: #5a3ec8;
-  --ok-soft: rgb(11 100 128 / 9%);
-  --offline: #6a80a3;
-  --warn: #7d5200;
-  --warn-soft: rgb(125 82 0 / 10%);
-  --danger: #b3261e;
-  --danger-hover: #8f1d17;
-  --danger-soft: rgb(179 38 30 / 8%);
+  --online: #15803d;
+  --ok: #15803d;
+  --violet: #6d28d9;
+  --ok-soft: rgb(21 128 61 / 10%);
+  --offline: #8b8b96;
+  --warn: #a35200;
+  --warn-soft: rgb(217 119 6 / 11%);
+  --danger: #c0262d;
+  --danger-hover: #9b1c22;
+  --danger-soft: rgb(192 38 45 / 8%);
   --on-danger: #ffffff;
-  --backdrop: rgb(18 48 90 / 45%);
-  --shadow: 8px 8px 0 rgb(18 48 90 / 22%);
+  --selected: #e9e9ed;
+  --backdrop: rgb(15 15 20 / 40%);
+  --shadow: 0 12px 32px rgb(15 15 20 / 14%), 0 2px 6px rgb(15 15 20 / 6%);
+  --shadow-sm: 0 1px 2px rgb(15 15 20 / 5%);
+}
+
+/* Colour: dark, when the system asks for it and no theme was picked */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #111114;
+    --surface: #18181c;
+    --surface-2: #222228;
+    --grid: #1d1d22;
+    --line: #3a3a43;
+    --border: #2a2a31;
+    --text: #ececf1;
+    --muted: #9d9daa;
+    --accent: #fb8c4b;
+    --accent-hover: #fda872;
+    --accent-soft: rgb(251 140 75 / 13%);
+    --on-accent: #1b1006;
+    --online: #4ade80;
+    --ok: #4ade80;
+    --violet: #b9a2ff;
+    --ok-soft: rgb(74 222 128 / 12%);
+    --offline: #7a7a86;
+    --warn: #f5b942;
+    --warn-soft: rgb(245 185 66 / 12%);
+    --danger: #f87171;
+    --danger-hover: #fca5a5;
+    --danger-soft: rgb(248 113 113 / 12%);
+    --on-danger: #1d0707;
+    --selected: #26262d;
+    --backdrop: rgb(0 0 0 / 60%);
+    --shadow: 0 16px 40px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 30%);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  }
+}
+
+/* Colour: dark, picked by hand */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #111114;
+  --surface: #18181c;
+  --surface-2: #222228;
+  --grid: #1d1d22;
+  --line: #3a3a43;
+  --border: #2a2a31;
+  --text: #ececf1;
+  --muted: #9d9daa;
+  --accent: #fb8c4b;
+  --accent-hover: #fda872;
+  --accent-soft: rgb(251 140 75 / 13%);
+  --on-accent: #1b1006;
+  --online: #4ade80;
+  --ok: #4ade80;
+  --violet: #b9a2ff;
+  --ok-soft: rgb(74 222 128 / 12%);
+  --offline: #7a7a86;
+  --warn: #f5b942;
+  --warn-soft: rgb(245 185 66 / 12%);
+  --danger: #f87171;
+  --danger-hover: #fca5a5;
+  --danger-soft: rgb(248 113 113 / 12%);
+  --on-danger: #1d0707;
+  --selected: #26262d;
+  --backdrop: rgb(0 0 0 / 60%);
+  --shadow: 0 16px 40px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 30%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
 }
 
 :root {
-  /* Type families: Space Grotesk for titles and names, Space Mono for everything else */
-  --font-sans: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* Type families: the system's own sans for the UI; monospace only for addresses, ids, hashes and code */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* Spacing */
   --space-05: 2px;
@@ -108,32 +123,38 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* Corners: everything is square */
-  --radius: 0px;
+  /* Corners */
+  --radius: 6px;
+  --radius-lg: 10px;
   --radius-full: 999px;
 
   /* Type sizes */
   --type-11: 11px;
   --type-12: 12px;
   --type-13: 13px;
+  --type-14: 14px;
   --type-16: 16px;
   --type-20: 20px;
+  --type-24: 24px;
   --type-28: 28px;
   --type-36: 36px;
+  /* Monospace runs a touch large beside the sans: it is set this much smaller than the text around it */
+  --type-mono: 0.92em;
 
   /* Line heights, weights and tracking */
   --leading-flat: 1;
-  --leading-tight: 1.2;
+  --leading-tight: 1.25;
   --leading-normal: 1.5;
   --leading-loose: 1.6;
   --weight-regular: 400;
-  --weight-bold: 700;
-  --tracking-label: 0.08em;
-  --tracking-display: 0.04em;
+  --weight-medium: 500;
+  --weight-bold: 600;
+  --tracking-label: 0;
+  --tracking-display: -0.01em;
 
   /* Controls, marks and icons */
   --control-sm: 28px;
-  --control-md: 36px;
+  --control-md: 34px;
   --control-lg: 44px;
   --control-xl: 64px;
   --bar: 56px;
@@ -150,15 +171,16 @@
   --line-2: 2px;
 
   /* Layout widths */
-  --content-max: 1152px;
+  --content-max: 1120px;
   --content-narrow: 896px;
   --measure: 448px;
   --dialog: 640px;
   --dialog-wide: 960px;
-  --rail: 216px;
+  --rail: 232px;
 
   /* Layers, timing and opacity */
   --z-bar: 10;
+  --z-sheet: 20;
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-pulse: 1400ms;

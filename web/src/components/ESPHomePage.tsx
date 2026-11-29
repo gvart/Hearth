@@ -11,6 +11,7 @@ import {
 import { entityKindLabel, entityStateText } from '../esphome.ts';
 import { platformsHash } from '../platforms.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { DangerRow, DangerZone } from './ui/index.tsx';
 import './ProxmoxPage.css';
 
 const stateLabel: Record<ESPHomeState, string> = {
@@ -90,16 +91,6 @@ function DeviceView({ device }: { device: ESPHomeDevice }) {
           </p>
           {about.length > 0 ? <p className="muted small">{about.join(' · ')}</p> : null}
         </div>
-        <button
-          className="btn btn-ghost btn-small"
-          type="button"
-          disabled={remove.isPending}
-          onClick={() => {
-            setRemoving(true);
-          }}
-        >
-          Remove
-        </button>
       </div>
       {removing ? (
         <ConfirmDialog
@@ -190,6 +181,25 @@ function DeviceView({ device }: { device: ESPHomeDevice }) {
           </table>
         </div>
       )}
+      <DangerZone>
+        <DangerRow
+          title="Remove this device"
+          action={
+            <button
+              className="btn btn-danger btn-small"
+              type="button"
+              disabled={remove.isPending}
+              onClick={() => {
+                setRemoving(true);
+              }}
+            >
+              Remove
+            </button>
+          }
+        >
+          Hearth stops reading it. Nothing on the device itself changes.
+        </DangerRow>
+      </DangerZone>
     </section>
   );
 }

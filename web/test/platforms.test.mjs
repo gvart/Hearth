@@ -14,9 +14,9 @@ const servers = [
 ];
 
 test('platformHash and platformOfHash round-trip, and refuse anything else', () => {
-  assert.equal(platformHash('kubernetes', 'c1'), '#/platforms/kubernetes/c1');
+  assert.equal(platformHash('kubernetes', 'c1'), '#/integrations/kubernetes/c1');
   assert.deepEqual(platformOfHash(platformHash('proxmox', 'a b/c')), { kind: 'proxmox', id: 'a b/c' });
-  for (const hash of ['', '#/platforms', '#/platforms/', '#/platforms/talos/x', '#/platforms/proxmox/', '#/platforms/proxmox/a/b', '#/platforms/proxmox/%E0%A4%A', '#/kubernetes/c1']) {
+  for (const hash of ['', '#/integrations', '#/integrations/', '#/integrations/talos/x', '#/integrations/all', '#/integrations/connect', '#/integrations/proxmox/', '#/integrations/proxmox/a/b', '#/integrations/proxmox/%E0%A4%A', '#/kubernetes/c1']) {
     assert.equal(platformOfHash(hash), undefined, hash);
   }
 });
@@ -30,7 +30,7 @@ test('platformCards lists every platform, the unreachable first', () => {
   const homelab = cards.find((c) => c.name === 'homelab');
   assert.equal(homelab.line, '3 nodes · 41 pods');
   assert.equal(homelab.address, 'https://10.0.0.10:6443');
-  assert.equal(homelab.hash, '#/platforms/kubernetes/c1');
+  assert.equal(homelab.hash, '#/integrations/kubernetes/c1');
   assert.equal(cards.find((c) => c.name === 'pve').line, '1 host · 9 guests');
   assert.equal(cards[0].error, 'dial tcp: timeout');
 });
@@ -49,11 +49,11 @@ test('an ESPHome device is a platform card, read-only unless calls are allowed',
   assert.deepEqual(
     cards.map((c) => [c.name, c.state, c.line, c.hash]),
     [
-      ['porch', 'unreachable', '0 entities · calls allowed', '#/platforms/esphome/e2'],
-      ['kitchen', 'connected', '5 entities · read-only', '#/platforms/esphome/e1'],
+      ['porch', 'unreachable', '0 entities · calls allowed', '#/integrations/esphome/e2'],
+      ['kitchen', 'connected', '5 entities · read-only', '#/integrations/esphome/e1'],
     ],
   );
-  assert.deepEqual(platformOfHash('#/platforms/esphome/e1'), { kind: 'esphome', id: 'e1' });
+  assert.deepEqual(platformOfHash('#/integrations/esphome/e1'), { kind: 'esphome', id: 'e1' });
 });
 
 test('an OpenWrt router is a platform card counting its clients', () => {
@@ -64,11 +64,11 @@ test('an OpenWrt router is a platform card counting its clients', () => {
   assert.deepEqual(
     cards.map((c) => [c.name, c.state, c.line, c.hash]),
     [
-      ['attic', 'unreachable', '0 clients', '#/platforms/openwrt/o2'],
-      ['gateway', 'connected', '14 clients', '#/platforms/openwrt/o1'],
+      ['attic', 'unreachable', '0 clients', '#/integrations/openwrt/o2'],
+      ['gateway', 'connected', '14 clients', '#/integrations/openwrt/o1'],
     ],
   );
-  assert.deepEqual(platformOfHash('#/platforms/openwrt/o1'), { kind: 'openwrt', id: 'o1' });
+  assert.deepEqual(platformOfHash('#/integrations/openwrt/o1'), { kind: 'openwrt', id: 'o1' });
 });
 
 test('an OPNsense firewall is a platform card counting its clients', () => {
@@ -79,11 +79,11 @@ test('an OPNsense firewall is a platform card counting its clients', () => {
   assert.deepEqual(
     cards.map((c) => [c.name, c.state, c.line, c.hash]),
     [
-      ['lab', 'unreachable', '0 clients', '#/platforms/opnsense/f2'],
-      ['edge', 'connected', '6 clients', '#/platforms/opnsense/f1'],
+      ['lab', 'unreachable', '0 clients', '#/integrations/opnsense/f2'],
+      ['edge', 'connected', '6 clients', '#/integrations/opnsense/f1'],
     ],
   );
-  assert.deepEqual(platformOfHash('#/platforms/opnsense/f1'), { kind: 'opnsense', id: 'f1' });
+  assert.deepEqual(platformOfHash('#/integrations/opnsense/f1'), { kind: 'opnsense', id: 'f1' });
 });
 
 test('a UniFi controller is a platform card counting its devices and clients', () => {
@@ -92,7 +92,7 @@ test('a UniFi controller is a platform card counting its devices and clients', (
   ]);
   assert.deepEqual(
     cards.map((c) => [c.name, c.state, c.line, c.hash]),
-    [['home', 'connected', '4 devices · 1 client', '#/platforms/unifi/u1']],
+    [['home', 'connected', '4 devices · 1 client', '#/integrations/unifi/u1']],
   );
-  assert.deepEqual(platformOfHash('#/platforms/unifi/u1'), { kind: 'unifi', id: 'u1' });
+  assert.deepEqual(platformOfHash('#/integrations/unifi/u1'), { kind: 'unifi', id: 'u1' });
 });
