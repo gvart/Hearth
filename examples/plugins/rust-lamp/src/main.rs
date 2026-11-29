@@ -10,7 +10,7 @@
 //! rustup target add wasm32-wasip1
 //! cargo build --release --target wasm32-wasip1
 //! cp target/wasm32-wasip1/release/rust-lamp.wasm lamp.wasm
-//! hearth hub --plugin ./plugin.yaml
+//! # then a drop-in: see docs/plugins.md, Run a plugin
 //! ```
 
 use serde_json::{json, Value};

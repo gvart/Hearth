@@ -367,10 +367,11 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
   sensor, uploaded once and run on the device within its **Capabilities**.
 - [WASM plugins](plugins.md#wasm-plugins): an integration in Go, Rust or any language that builds
   for WebAssembly, run by the hub in a sandbox that reaches only the hosts its manifest allows.
-- [Plugin registry](plugins.md#plugin-registry): install WASM plugins from a signed index in
-  **Settings → Plugins**, pick a version, and add your own device's address before it runs. There is
-  no official index yet; to use one (yours, or one you trust), start the hub with
-  `--plugin-index https://…/index.json --plugin-index-key <its public key>`.
+- [Hub plugins](plugins.md#hub-plugins-tiers-and-sources): install WASM plugins from a signed index
+  or a GitHub release in **Settings → Plugins**, see each one's tier, pick a version, and add your own
+  device's address before it runs. Add an index (yours, or one you trust) with
+  `hearth plugin index add https://…/index.json --key <its public key>`, or run your own plugin from
+  the hub's `plugins.d/` with `hearth plugin enable`.
 - [Cluster mode](cluster.md): several hubs, no leader, that keep working when one dies. Started on a
   laptop? Before you stop it, its Cluster page (or `hearth cluster status`) says whether it is
   [safe to stop](cluster.md#is-it-safe-to-stop-this-hub).

@@ -12,9 +12,10 @@ A [WASM plugin](#wasm-plugins) speaks the same protocol, but the hub runs it as 
 module in a sandbox: no files, no network, no environment, capped memory, and only the host
 functions its manifest grants, each one decided and audited by policy.
 
-Plugins are off unless you turn them on: the hub runs a plugin only when you name its manifest with
-`--plugin`, or install it from a [plugin index](#plugin-registry) you trust. A plugin can also run on
-a device, through its agent, within the device's capability ceiling: see
+Plugins are off unless you turn them on: the hub runs a plugin only once you
+[enable a drop-in](#run-a-plugin) of its data dir, or install one from a
+[plugin index or a GitHub release](#hub-plugins-tiers-and-sources). A plugin can also run on a
+device, through its agent, within the device's capability ceiling: see
 [Plugins on devices](#plugins-on-devices).
 
 Four examples live in the repository:
@@ -31,20 +32,30 @@ Four examples live in the repository:
 
 ## Run a plugin
 
+A plugin of your own is a **drop-in**: a directory of `<data-dir>/plugins.d/` (by default
+`/var/lib/hearth/hub/plugins.d/`) named after the plugin, holding its manifest as
+`hearth-plugin.yaml` and its files. The hub runs it once you enable it, on a hub host, as the hub's
+user:
+
 ```sh
-cd examples/plugins/go-lamp && go build -o lamp .
-hearth hub --plugin ./plugin.yaml --plugin ../python-load/plugin.yaml
+sudo -u hearth mkdir -p /var/lib/hearth/hub/plugins.d/go-lamp
+cd examples/plugins/go-lamp && go build -o lamp . && chmod g-w lamp
+sudo -u hearth cp lamp /var/lib/hearth/hub/plugins.d/go-lamp/
+sudo -u hearth cp plugin.yaml /var/lib/hearth/hub/plugins.d/go-lamp/hearth-plugin.yaml
+hearth plugin reload                  # lists the drop-ins, and what the hub does with each
+hearth plugin enable go-lamp          # shows what it may do and asks first; --yes to skip
 ```
 
-| Flag | Env | |
-| --- | --- | --- |
-| `--plugin` | `HEARTH_PLUGINS` (comma-separated) | Manifest of a plugin to run. Repeatable. Default: none. |
+Enabling it is the dangerous policy action `plugin.registry.install`, audited with a digest of every
+file of its directory (and of its program, if that lives elsewhere). A drop-in is tier
+[custom](#tiers). The hub checks every drop-in every two seconds: once any of its files changes, or
+one becomes writable by others, it stops the plugin and says **changed on disk** until you enable
+it again (`plugin.registry.update`). A symlink in the directory, or more than 1000 files or 512 MiB,
+is refused. A drop-in's manifest may set `env`, kept on that hub only. **Settings → Plugins** in the
+web UI lists the drop-ins too.
 
-The hub reads every manifest when it starts and refuses to start if one is invalid. To change a
-plugin's manifest, restart the hub.
-
-On a hub cluster, every hub runs the plugins of its own `--plugin` flags. A command runs on the hub
-that receives it.
+Only the hub whose data dir holds a drop-in runs it. A command runs on the hub that receives it.
+`hearth plugin remove go-lamp` stops it; its files stay.
 
 ## The manifest
 
@@ -100,8 +111,9 @@ right mode for every manifest.
 - Its environment is clean: `PATH=/usr/local/bin:/usr/bin:/bin`, `HEARTH_PLUGIN` (the plugin's
   name) and the manifest's `env`. Nothing of the hub's own environment reaches it.
 - Every start, and every restart, is the audited hub action `plugin.start` (class `dangerous`,
-  actor `hub/plugins`). Naming the manifest with `--plugin` is the grant. If the audit log cannot
-  take the entry, the plugin does not start.
+  actor `hub/plugins`), its detail with the plugin's tier, source and repo id. Enabling or
+  installing the plugin is the grant. If the audit log cannot take the entry, the plugin does not
+  start.
 - A plugin that crashes, hangs (does not answer a ping or a discover in time), prints a line that is
   not JSON, prints a line longer than 1 MiB, prints more than 200 lines a second, or breaks the
   protocol in any other way is killed and started again, with a backoff that doubles from 1 second
@@ -124,7 +136,7 @@ the command's arguments, which may hold secrets.
 
 | Action | Class | Actors |
 | --- | --- | --- |
-| `plugin.start` | dangerous | `hub` (fixed: the `--plugin` flag is the grant) |
+| `plugin.start` | dangerous | `hub` (fixed: enabling or installing the plugin is the grant) |
 | `plugin.command.read` | read | `web`, `automation`, `mcp` |
 | `plugin.command.safe` | safe | `web`, `automation`, `mcp` |
 | `plugin.command.dangerous` | dangerous | `web`, `automation`, `mcp` |
@@ -158,7 +170,7 @@ Every caller gets the class from the manifest; none can choose it:
 | `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`), the last error, restarts, its commands, devices and entities with their last state, and the tail of its stderr. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
 | `POST /api/v1/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "args": {}}`. Answers `{"output": "..."}`, 403 when policy denies it, 503 when the plugin is not running or already runs 32 commands, 502 when the plugin reports it failed. |
 
-Both need the admin session. Plugins installed from a [plugin index](#plugin-registry) are listed
+Both need the admin session. Plugins installed from a [plugin index](#hub-plugins-tiers-and-sources) are listed
 and run commands here too.
 
 ## Protocol, version 1
@@ -238,11 +250,12 @@ A WASM plugin is a WebAssembly module for WASI preview 1 (`wasm32-wasip1`) that 
 protocol above on its stdin and stdout. The hub runs it in-process with
 [wazero](https://wazero.io), a pure Go runtime: nothing to install, and nothing of it is set up
 until a WASM plugin first starts. Everything said above of exec plugins holds (the manifest,
-`--plugin`, policy, restarts with backoff, the stderr tail, the API), except as below.
+drop-ins, policy, restarts with backoff, the stderr tail, the API), except as below.
 
 ```sh
 cd examples/plugins/go-wasm-lamp && GOOS=wasip1 GOARCH=wasm go build -o lamp.wasm .
-hearth hub --plugin ./plugin.yaml
+# copy lamp.wasm, and plugin.yaml as hearth-plugin.yaml, to <data-dir>/plugins.d/go-wasm-lamp/
+hearth plugin enable go-wasm-lamp
 ```
 
 ```yaml
@@ -338,43 +351,100 @@ is one in Rust:
 ```sh
 rustup target add wasm32-wasip1
 cd examples/plugins/rust-lamp && cargo build --release --target wasm32-wasip1
-cp target/wasm32-wasip1/release/rust-lamp.wasm lamp.wasm && hearth hub --plugin ./plugin.yaml
+cp target/wasm32-wasip1/release/rust-lamp.wasm lamp.wasm   # then a drop-in, as above
 ```
 
 The repository's tests build and run it only where a Rust toolchain with that target is installed;
 CI does not have one.
 
-## Plugin registry
+## Hub plugins: tiers and sources
 
-A plugin index is a JSON file that lists [WASM plugins](#wasm-plugins): what each is, where its
-module is, the module's SHA-256, and the manifest it runs with, its host grants included. Anyone may
-publish one, on any web server or as a file for an air-gapped lab, and sign it with an Ed25519 key.
-The hub installs plugins only from an index signed with a key you gave it; with none, the registry
-is off. There is no official index yet: once there is, its public key will be in this section, to
-pass with `--plugin-index-key`.
+Besides drop-ins, the hub installs [WASM plugins](#wasm-plugins) from a signed **plugin index** or
+from a **GitHub release**. What is installed is a row of the cluster's store: every master runs it,
+whichever master or `hearth plugin` installed it (see [In a cluster](#in-a-cluster)).
+
+### Tiers
+
+Every hub plugin has a tier, shown on its card in the web UI, in `hearth plugin search|list` and in
+the install review, and recorded in every audit entry of it:
+
+| Tier | Where from | |
+| --- | --- | --- |
+| **Official** | the official index, signed by the Hearth project's key, built into the binary | Built and maintained in this repository. |
+| **Community** | the community index, built from [`plugins-index/`](https://github.com/gvart/hearth/tree/main/plugins-index) of this repository and signed in its CI | Written by others, listed after a review of its entry; the module is pinned by its SHA-256. |
+| **Custom** | an index you added, a GitHub release, or a drop-in | Reviewed by no one: the web UI shows a red banner, the CLI says **CUSTOM: not reviewed by anyone**. Run it only if you trust its author. |
+
+The official plugins' names (such as `proxmox`, `pihole`, `talos`, `kubernetes`) are reserved,
+whatever their case, and so is every name the official index lists: a community or custom plugin
+with one of them is refused (409 `reserved_name`).
+
+This build has no official or community key compiled in yet: until a release has them, those two
+indexes are off, and only the indexes you add, GitHub releases and drop-ins install.
+
+### Indexes
+
+The hub reads the built-in indexes, and those an admin adds, with the key their signature must verify
+with:
 
 ```sh
-hearth hub --plugin-index https://plugins.example.com/index.json \
-  --plugin-index-key <base64 public key>
+hearth plugin index add https://plugins.example.com/index.json --key <base64 public key>
+hearth plugin index list
+hearth plugin index remove https://plugins.example.com/index.json
 ```
+
+Adding one is the dangerous action `plugin.index.add` (the password again in the web UI): the hub
+reads it first and refuses one that does not verify with the key. An index you add is always tier
+custom: it is refused if it claims another tier. Removing one (`plugin.index.remove`, safe) is
+refused while a plugin installed from it is. The indexes added are stored in the cluster: every hub
+reads them.
+
+An index has a `serial` that only rises. The cluster records the highest it read of each index, and
+refuses one with a lower serial (`index_replay`): an old copy, served again, may hide a revocation.
+An index past its `expires` is still read, with a warning in **Browse**, `hearth plugin search` and
+the index list.
+
+### Install from a GitHub release
+
+```sh
+hearth plugin install github.com/acme/hearth-lamp           # the latest release
+hearth plugin install github.com/acme/hearth-lamp@v1.2.0    # that tag
+```
+
+In the web UI: **Settings → Plugins → Add from URL**. The release must hold `hearth-plugin.yaml`, the
+plugin's manifest (protocol 1, `runtime: wasm`, no `env`), and the module its `command` names, such as
+`lamp.wasm`. The hub asks the GitHub API for the release, downloads both, and shows the review: tier
+custom, the repo, its numeric id, the tag and the module's SHA-256. The install pins all three. An
+update looks the repo up by its id: a repo renamed, transferred or deleted and re-created under the
+name since (`repo_changed`), and a release whose tag now holds another module (`module_changed`,
+`pin_mismatch`), are refused.
+
+### Revocation
+
+An index lists the releases it revokes (`revoked`, [below](#publish-an-index)): by SHA-256, or by
+name and versions. An index revokes by name only its own plugins; the official index also revokes any
+module by its SHA-256. One master reads the indexes again every `--plugin-index-refresh` (12 hours by
+default), but only while a plugin installed from one is, and every time **Settings → Plugins** opens.
+A revoked plugin stops on every master within that refresh, is marked **revoked** with the index's
+reason, never starts again and cannot be installed again: there is no override. The revocation is the
+hub action `plugin.revoke` (dangerous, actor `hub/plugins`, fixed), audited with the plugin, its
+SHA-256, the index and its serial. The master that read it stops the plugin first, even if the store
+or the audit log cannot take the write.
 
 | Flag | Env | |
 | --- | --- | --- |
-| `--plugin-index` | `HEARTH_PLUGIN_INDEX` | The index: an `http(s)://` URL (no credentials, query or fragment: it is shown and audited) or a file path. Default: none. |
-| `--plugin-index-key` | `HEARTH_PLUGIN_INDEX_KEYS` (comma-separated) | A base64 Ed25519 public key the index must be signed with. Repeatable: any one of them will do. Required with `--plugin-index`. |
-
-`hearth plugin search|install|update|list` on a hub host take the same flags, or read the same
-environment variables, so set them where both the hub and your shell see them.
+| `--plugin-index-refresh` | `HEARTH_PLUGIN_INDEX_REFRESH` | How often the indexes are read again for revocations, while a plugin from one is installed: a duration (at least `1m`), or `off`. Default `12h`. With `off`, the hub reads an index only when you browse or install. |
 
 ### Browse and install
 
-In the web UI, **Settings → Plugins** lists what the index offers (**Browse**, with a search) and what
-this hub installed. On a hub host, as the hub's user (`sudo -u hearth`):
+In the web UI, **Settings → Plugins** lists what the indexes offer (**Browse**, with a search, each
+plugin with its tier and index) and what the cluster installed. On a master's host, as the hub's user
+(`sudo -u hearth`):
 
 ```sh
 hearth plugin search lamp
 hearth plugin install go-wasm-lamp        # shows what it may do and asks first; --yes to skip
-hearth plugin list                        # installed plugins, and the updates the index offers
+hearth plugin install relay --index https://plugins.example.com/index.json   # from that index
+hearth plugin list                        # installed plugins, and the updates their indexes offer
 hearth plugin update go-wasm-lamp         # to the newest version; --version to pick one
 hearth plugin settings go-wasm-lamp --allow-host 192.168.1.50:80   # see Settings below
 hearth plugin remove go-wasm-lamp
@@ -390,9 +460,9 @@ and your [settings](#settings) included) you saw, and the hub refuses if the sig
 meanwhile, even to widen the grants of the same module.
 
 The plugin runs with the manifest its index entry gives it, changed only by the settings you gave it:
-it gets no more host access than the entry grants and you added. A registry installs WASM plugins only; an entry of another runtime makes
-the whole index invalid. The hub starts a plugin as soon as it is installed and stops it once removed,
-within two seconds when the CLI did it.
+it gets no more host access than the entry grants and you added. An index or a release installs WASM
+plugins only; an entry of another runtime makes the whole index invalid. The hubs start a plugin as
+soon as it is installed and stop it once removed, within two seconds when the CLI did it.
 
 Updates are never automatic. When the index offers a newer version, **Settings → Plugins** and
 `hearth plugin list` say so, and you apply it. In the web UI, **Update…** (or **Version…** when no
@@ -439,9 +509,16 @@ entries of an install, an update and a settings change hold the settings (`added
 `dropped_hosts`, `args`), the hosts it may reach with them (`http_allow`), the entry's own
 (`index_http_allow`) and, for a change, those it had (`previous_http_allow`).
 
-Each hub of a cluster runs the plugins installed on it, as it runs those of its own `--plugin` flags:
-install a plugin on each hub that should run it. The files live in the hub's data dir,
-`registry-plugins/<name>/`, owned by the hub's user, 0600, one directory per release.
+### In a cluster
+
+An install is a row of the cluster's store, written to every member: every **master** runs the
+plugin; a storage-only member runs none. The master that installed it keeps the module (in its data
+dir's `plugin-blobs/`), and each other master fetches it as soon as the row arrives, over the
+masters' mTLS link, else from where the index or release has it, and checks its SHA-256 either way.
+So the plugin keeps running on the others once the first master is gone. Install on a master's host
+(the CLI refuses on a storage-only member) or in the web UI. Each master keeps its modules in
+`registry-plugins/<name>/<sha256>/`, owned by the hub's user, 0600. A drop-in runs only on the hub
+whose data dir holds it.
 
 | Action | Class | Actors |
 | --- | --- | --- |
@@ -449,26 +526,38 @@ install a plugin on each hub that should run it. The files live in the hub's dat
 | `plugin.registry.update` | dangerous | `admin`, `web` |
 | `plugin.registry.remove` | safe | `admin`, `web` |
 | `plugin.registry.settings` | dangerous | `admin`, `web` |
+| `plugin.index.add` | dangerous | `admin`, `web` |
+| `plugin.index.remove` | safe | `admin`, `web` |
+| `plugin.revoke` | dangerous | `hub` (fixed: an index's revocation) |
 
 Installing or updating runs third-party code with the host access its entry grants, so both are
 dangerous and the web UI asks for the admin password again. Their audit entries hold the plugin, its
-version (and the one it replaces), the module's SHA-256, the index, the memory cap, the hosts it may
-reach and its commands. Every start is then `plugin.start`, as for any plugin.
+version (and the one it replaces), the module's SHA-256, its tier, kind (`index`, `repo` or
+`dropin`) and source (the index, the repo with its id and tag, or the drop-in's directory and files
+digest), the memory cap, the hosts it may reach and its commands. Every start is then
+`plugin.start`, as for any plugin. These keep the `plugin.registry.*` names for every source.
 
 | | |
 | --- | --- |
-| `GET /api/v1/plugin-registry` | Whether an index is configured, its location and key ids, the plugins installed (as they run, with their `settings`, the entry's own `index_http_allow`, an available update and why one does not run), the newest version of each plugin the index offers with every version it lists (`versions`), why the index cannot be used if so, and what policy decides now for `install`, `update`, `remove` and `settings`. |
+| `GET /api/v1/plugin-registry` | The `indexes` (each with its `tier`, `serial`, key ids, whether it is `builtin`, and a `warning` or `error`), the plugins installed (as they run, with their `tier`, `kind`, `source`, `settings`, the entry's own `index_http_allow`, `revoked`, an available update and why one does not run), the newest version of each plugin each index offers with its `tier`, `index` and every version it lists (`versions`), the `dropins` of `plugins.d` (`enabled`, `changed`, `error`), and what policy decides now for `install`, `update`, `remove`, `settings`, `index_add` and `index_remove`. Reading it applies the indexes' revocations. |
 | `POST /api/v1/plugin-registry/review` | `{"action": "install", "name": "go-wasm-lamp", "version": "0.1.0", "settings": {"args": ["…"], "add_hosts": ["192.168.1.50:80"], "drop_hosts": ["192.168.1.40:80"]}}` (`action` `install`, `update` with `allow_downgrade` for an older version, or `settings`): what it would run, `entry` with its `digest`, the `settings` normalized, `added_hosts`, `dropped_hosts`, `downgrade`. Changes nothing. 400 `invalid_settings` for a host that is not `host:port` or has a wildcard. |
-| `POST /api/v1/plugin-registry/install` | `{"name": "go-wasm-lamp", "version": "0.1.0", "sha256": "…", "digest": "…", "settings": {…}}`: the version, SHA-256 and digest reviewed (with no settings, the entry's as `GET` gave it). Needs the password again. 409 `index_changed` when the index now says otherwise or the settings are not those reviewed, 502 `index_untrusted` or `pin_mismatch` when the index or the module cannot be trusted. |
+| `POST /api/v1/plugin-registry/install` | `{"name": "go-wasm-lamp", "version": "0.1.0", "sha256": "…", "digest": "…", "index": "…", "settings": {…}}`: the version, SHA-256 and digest reviewed (with no settings, the entry's as `GET` gave it). `index` names the index (default: the first that lists it); `"repo": "github.com/owner/name@tag"` installs a release instead, `"dropin": true` the drop-in. Review takes the same. Needs the password again. 409 `index_changed` when the source now says otherwise or the settings are not those reviewed, `reserved_name`, `revoked`, `repo_changed` or `changed_on_disk`; 422 `not_plugin` for a release that is not a WASM plugin; 502 `index_untrusted`, `index_replay` or `pin_mismatch` when the index or the module cannot be trusted. |
 | `POST /api/v1/plugin-registry/update` | The same, and `"allow_downgrade": true` for an older version. The hub keeps nothing of the plugin's settings by itself: an update sent without `settings` runs the index entry's args and hosts. |
 | `POST /api/v1/plugin-registry/settings` | `{"name": "go-wasm-lamp", "sha256": "…", "digest": "…", "settings": {…}}`: the digest review answered. Needs the password again. 409 `settings_unchanged` when they are the plugin's settings already. |
 | `DELETE /api/v1/plugin-registry/{name}` | Uninstalls it. |
+| `POST /api/v1/plugin-registry/indexes` | `{"url": "https://…/index.json", "keys": ["<base64 key>"]}`: adds an index. Needs the password again. 409 `index_exists`. |
+| `DELETE /api/v1/plugin-registry/indexes/{id}` | Removes an index added, by the `id` `GET` gives it. 409 `index_in_use`. |
 
 ### Publish an index
 
 ```json
 {
-  "format": 1,
+  "format": 2,
+  "serial": 7,
+  "issued_at": "2026-11-01T00:00:00Z",
+  "expires": "2026-12-01T00:00:00Z",
+  "tier": "custom",
+  "revoked": [{"sha256": "9f1e…", "reason": "sends the inventory elsewhere"}],
   "plugins": [
     {
       "name": "go-wasm-lamp",
@@ -490,21 +579,49 @@ reach and its commands. Every start is then `plugin.start`, as for any plugin.
 }
 ```
 
+`serial` (raise it at every release: hubs refuse a lower one), `issued_at`, `expires` and `tier`
+(`custom` for an index of your own) are required. `revoked` lists the releases it revokes, each by
+`sha256`, or by `name` and `versions`, with a `reason`.
+
 Each entry is one version of one plugin: list several versions of a plugin as several entries. `name`,
 `version` (a semantic version), `runtime` (`wasm`), `url`, `sha256` and `capabilities` are required;
-the rest are the [manifest](#the-manifest)'s fields of the same names. `url` is the module's
-`http(s)://` URL, or a path relative to the index's own location. Unknown fields are refused.
+the rest are the [manifest](#the-manifest)'s fields of the same names, and `repo` and `repo_id`, the
+GitHub repo it is built from. `url` is the module's `http(s)://` URL, or a path relative to the
+index's own location. Unknown fields are refused.
 
 Sign it with a key of your own, kept offline; the key is never printed:
 
 ```sh
-hearth plugin index keygen --key-file signing.key   # prints the public key, for --plugin-index-key
+hearth plugin index keygen --key-file signing.key   # prints the public key, for index add --key
 hearth plugin index sign index.json --key-file signing.key   # or HEARTH_PLUGIN_INDEX_SIGNING_KEY
 hearth plugin index verify index.json --key <public key>
 ```
 
 `sign` checks the index first and writes `index.json.sig`, the base64 of the signature over the
-file's exact bytes. Publish both side by side; sign again after every change.
+file's exact bytes. Publish both side by side; sign again after every change, and before it expires.
+
+### Community index
+
+The community index is built from
+[`plugins-index/`](https://github.com/gvart/hearth/tree/main/plugins-index) of this repository. To
+list a plugin, open a pull request adding `plugins-index/plugins/<name>.yaml`:
+
+```yaml
+name: hearth-lamp                  # the release manifest's name, and the file's
+repo: github.com/acme/hearth-lamp
+repo_id: 123456789                 # gh api repos/acme/hearth-lamp --jq .id
+tag: v1.2.0
+sha256: 5f2c…                      # the module's: sha256sum lamp.wasm
+maintainer: acme                   # your GitHub handle
+description: A lamp over HTTP      # optional; so is license
+```
+
+CI checks the entry with the checker of the main branch: the fields, a reserved name, and the
+release itself against GitHub (the repo's id, its manifest, the module's SHA-256). A bad entry fails
+the check. Once merged, CI builds the index from the releases, signs it with the community key,
+which only a protected environment holds, and publishes it to the `plugins-index` release; a weekly
+run signs it again before it expires. Revocations go in `plugins-index/revoked.yaml`. To check
+locally: `go run ./plugins-index/tool check --online plugins-index`.
 
 Paid plugins and license keys are not part of the registry: a business decision still open.
 
@@ -604,4 +721,5 @@ commands only.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
 - Host functions beyond `http`, and WASM plugins on a Windows hub, which are not tested yet.
-- An official plugin index and its key; paid plugins.
+- The official and community keys in a release build (until then, those indexes are off); paid
+  plugins.

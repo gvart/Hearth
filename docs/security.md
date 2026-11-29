@@ -321,9 +321,15 @@ does.
   entry holds the program's SHA-256 and the release digest. Allowing a plugin on a device, raising its
   class, or moving it to another release ("approve" in the Capabilities card, `@latest` in the CLI) is
   `device.capabilities.raise` (dangerous, the password again). All are audited.
-- A WASM plugin installed from a plugin index (docs/plugins.md, Plugin registry) comes only from an
-  index signed with an Ed25519 key the operator passed with `--plugin-index-key` (none by default), and
-  only as the module whose SHA-256 the signed entry pins. It runs with the manifest of that entry, so
+- A WASM plugin installed from a plugin index (docs/plugins.md, Hub plugins) comes only from an
+  index signed with an Ed25519 key built in (official, community) or that an admin added with the index
+  (`plugin.index.add`, dangerous, the password again), and only as the module whose SHA-256 the signed
+  entry pins. A hub refuses an index whose serial is lower than one the cluster read, or that claims
+  another tier than its key's; a community or custom plugin may not take an official plugin's name.
+  An index's revocation stops the plugin on every master and is audited (`plugin.revoke`), with no
+  override. A GitHub release installs as tier custom, pinned by the repo's numeric id, the tag and the
+  module's SHA-256; a drop-in of `plugins.d` runs only once enabled, pinned by a digest of all its
+  files, and stops when one changes. It runs with the manifest of that entry, so
   with no more host access than it grants, shown before the install. Installing or updating one is
   dangerous (`plugin.registry.install`, `.update`, the password again in the web UI), removing it safe;
   updates are never automatic, and a downgrade only when asked for. All are audited.
