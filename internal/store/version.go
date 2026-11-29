@@ -192,6 +192,11 @@ var tables = map[string]tableSpec{
 	"device_routes":   {pk: []string{"device_id"}, since: mastersSchema},
 	"device_ceilings": {pk: []string{"device_id"}, since: deviceCeilingsSchema},
 	"device_plugins":  {pk: []string{"id"}, deletable: true, since: devicePluginsSchema},
+	// Hub plugins (plugin-ecosystem.md, P1). An index's serial only rises.
+	"plugin_installs": {pk: []string{"name"}, deletable: true, since: pluginSourcesSchema},
+	"plugin_indexes":  {pk: []string{"id"}, deletable: true, maxOf: []string{"serial"}, since: pluginSourcesSchema},
+	// A revocation is never undone (set-once revoked_at, no tombstones).
+	"plugin_revocations": {pk: []string{"sha256"}, setOnce: []string{"revoked_at"}, since: pluginSourcesSchema},
 	// The sealed audit MAC keys of earlier hub CAs (#387).
 	"audit_keys": {pk: []string{"id"}, since: auditChainSchema},
 }

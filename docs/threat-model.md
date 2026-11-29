@@ -170,6 +170,11 @@ CA key.
 | R | Not knowing what ran | Every hub plugin start is the audited `plugin.start` with the program's real path and SHA-256 | [plugins.md](plugins.md#isolation) |
 | E | A device plugin release swapped after approval | A grant pins a release digest (program + manifest); the agent checks the SHA-256 before keeping it and before every start | [security.md](security.md#plugins-on-devices), `internal/plugins/device.go` |
 | D | A plugin flooding or hanging the hub | Line and rate limits, ping timeouts, restart with backoff, 32 commands in flight | [plugins.md](plugins.md#isolation) |
+| S | A community or custom plugin posing as official | The tier comes from the key that signed its source, never from the entry; official names are reserved; the tier is shown at install and audited | [plugins.md](plugins.md#tiers), `internal/plugins/tiers.go` |
+| T | A replayed old index hiding a revocation | A rising `serial`, the highest read kept in the cluster's store, a removed index's too; a lower one is refused; nothing installs from an expired index; custom indexes are https or a local file | [plugins.md](plugins.md#indexes), `internal/plugins/sources.go` |
+| T | A GitHub tag moved to another module, or a repo renamed, transferred or re-created | A repo install pins the repo's numeric id, the tag and the SHA-256; an update with another is refused | [plugins.md](plugins.md#install-from-a-github-release), `internal/plugins/github.go` |
+| T | A drop-in's files changed after it was enabled | A digest of every file is pinned at enable and checked every two seconds; a change stops it until enabled again | [plugins.md](plugins.md#run-a-plugin), `internal/plugins/dropins.go` |
+| E | A revoked plugin still running | Every master stops it within one refresh, fail-closed (also when the installs cannot be read), audited as `plugin.revoke`; the module is revoked for good, from every source, whatever write of the install follows; no override. Not mitigated while no index can be read (offline) | [plugins.md](plugins.md#revocation), `internal/plugins/revoke.go` |
 
 A plugin grant is arbitrary code as the agent's (or hub's) user, whatever its class. The class limits
 what the hub may ask, not what the program does.

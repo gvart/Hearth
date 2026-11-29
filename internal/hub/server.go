@@ -121,9 +121,15 @@ type Config struct {
 	// Plugins serves the hub's exec plugins under /api/v1/plugins. Nil
 	// disables it.
 	Plugins *plugins.Manager
-	// PluginRegistry is the signed plugin index the hub installs plugins
-	// from (#75). Nil: no index is configured.
-	PluginRegistry *plugins.Registry
+	// PluginSources are the plugin indexes the hub reads: the built-in
+	// ones and those the admin added. Nil reads only the added ones.
+	PluginSources *plugins.Sources
+	// PluginRefresher applies the revocations of an index read to open
+	// Browse. Nil applies none there.
+	PluginRefresher *plugins.Refresher
+	// PluginGitHub reads repo releases; nil reads api.github.com.
+	PluginGitHub *plugins.GitHub
+
 	// RegistryPlugins are the plugins installed from a registry, run by
 	// Plugins. Nil disables /api/v1/plugin-registry.
 	RegistryPlugins *plugins.RegistrySync

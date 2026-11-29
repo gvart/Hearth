@@ -122,6 +122,14 @@ func allCommands() []Command {
 			Manifest: `{}`, Holder: "hub-a", UploadedAt: 42, UploadedBy: "web/10.0.0.1",
 		},
 		RemoveDevicePlugin{ID: "p1"},
+		SetPluginInstall{
+			Name: "lamp", Tier: "community", Kind: "index", Source: "community", Version: "1.0.0", SHA256: "ab",
+			Entry: `{}`, Settings: `{}`, InstalledAt: 43, InstalledBy: "web/10.0.0.1",
+		},
+		RevokePluginInstall{Name: "lamp", SHA256: "ab", Reason: "bad", At: 45},
+		RemovePluginInstall{Name: "lamp"},
+		SetPluginIndex{ID: "i1", URL: "https://x/index.json", Tier: "custom", Keys: `["k"]`, Serial: 2, AddedAt: 44},
+		RemovePluginIndex{ID: "i1"},
 		CreateRunbookRun{
 			ID: "rr1", RunbookID: "rb", Status: "running", StartedBy: "admin/root", StartedAt: 35,
 			Source: []byte("steps: []"), State: `{"step":0}`, Keep: 100,
@@ -466,6 +474,19 @@ func runScenario(t *testing.T, s *Store) {
 	must(s.DevicePlugins().Set(ctx, lamp))
 	must(s.DevicePlugins().Remove(ctx, DevicePluginID("lamp", "linux", "amd64")))
 	wantErr(s.DevicePlugins().Remove(ctx, DevicePluginID("lamp", "linux", "amd64")), ErrNotFound)
+	inst := PluginInstall{
+		Name: "lamp", Tier: "community", Kind: "index", Source: "community", Version: "1.0.0", SHA256: "ab",
+		Entry: []byte(`{}`), InstalledAt: at(5 * time.Hour),
+	}
+	must(s.PluginInstalls().Set(ctx, inst))
+	must(s.PluginInstalls().Revoke(ctx, "lamp", "ab", "bad"))
+	must(s.PluginInstalls().Revoke(ctx, "lamp", "cd", "bad"))
+	must(s.PluginInstalls().Remove(ctx, "lamp"))
+	wantErr(s.PluginInstalls().Remove(ctx, "lamp"), ErrNotFound)
+	must(s.PluginIndexes().Set(ctx, PluginIndex{URL: "https://x/index.json", Tier: "custom", Keys: []string{"k"}, AddedAt: at(5 * time.Hour)}))
+	must(s.PluginIndexes().RaiseSerial(ctx, "https://x/index.json", "custom", 3, nil))
+	must(s.PluginIndexes().Remove(ctx, "https://x/index.json"))
+	wantErr(s.PluginIndexes().Remove(ctx, "https://x/index.json"), ErrNotFound)
 
 	// A hub CA rotation: started, a second refused, cut over, its secrets
 	// re-sealed (a stale one refused), finished.

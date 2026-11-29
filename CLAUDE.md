@@ -64,6 +64,7 @@ docs/                  user docs (*.md, rendered by site/), design notes, task s
 site/                  docs site: Astro Starlight; publishes the docs/*.md listed in site/src/pages.mjs
 test/e2e/              end-to-end tests (compose: hub + agents)
 examples/              example exec plugins (Go, Python), exercised by internal/plugins tests
+plugins-index/         community plugin index entries (plugins/<name>.yaml, revoked.yaml) and its check/build tool
 ```
 
 ## Stack

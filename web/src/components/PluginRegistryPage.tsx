@@ -296,9 +296,9 @@ function BrowseCard({ reg, onDialog }: { reg: PluginRegistry; onDialog: (d: Dial
           Browse
         </h2>
         <p className="muted small">
-          No plugin index is configured, so there is nothing to browse. Start the hub with{' '}
-          <code>--plugin-index URL-or-file</code> and <code>--plugin-index-key KEY</code>: the hub installs only from
-          an index signed with a key you trust.
+          No plugin index is configured, so there is nothing to browse. Add one on a hub host with{' '}
+          <code>hearth plugin index add URL-or-file --key KEY</code>: the hub installs only from an index signed
+          with a key you trust.
         </p>
       </section>
     );

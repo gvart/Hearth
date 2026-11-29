@@ -40,6 +40,9 @@ type apLoops struct {
 	scheduledScans bool
 	// lanName announces discovery.LANName over mDNS (--no-lan-name).
 	lanName bool
+	// pluginRefresh reads the plugin indexes again for revocations
+	// (--plugin-index-refresh); nil reads none.
+	pluginRefresh func(context.Context) error
 }
 
 // runAPLoops runs those loops on a master of an AP cluster
@@ -108,5 +111,10 @@ func runAPLoops(ctx context.Context, g *errgroup.Group, node *cluster.APNode, l 
 	if l.lanName {
 		a := &discovery.Announcer{Name: discovery.LANName, Log: l.log.With("component", "lan-name")}
 		singleton("lan-name", a.Run)
+	}
+	// One master reads the plugin indexes again and writes the revocations
+	// to the installs, which every master's sync applies.
+	if l.pluginRefresh != nil {
+		singleton("plugin-refresh", l.pluginRefresh)
 	}
 }

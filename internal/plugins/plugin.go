@@ -312,7 +312,7 @@ func (p *plugin) startExec(ctx, _ context.Context) (*running, error) {
 		ActorID:   actorID,
 		Action:    policy.PluginStart,
 		Target:    p.m.Name,
-		Detail:    map[string]any{"version": p.m.Version, "command": path, "sha256": digest},
+		Detail:    p.m.originDetail(map[string]any{"version": p.m.Version, "command": path, "sha256": digest}),
 	}, func(context.Context) error { return cmd.Start() })
 	// The child holds its ends now, if it started.
 	_, _, _ = inR.Close(), outW.Close(), errW.Close()

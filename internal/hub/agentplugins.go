@@ -3,6 +3,7 @@
 package hub
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -191,6 +192,28 @@ func (b *PluginBlobs) fetch(ctx context.Context, sum, master string) error {
 		return fmt.Errorf("fetch program %.12s from hub %s: %w", sum, master, err)
 	}
 	return nil
+}
+
+// Put stores module, a hub plugin's, under its SHA-256 sum, refusing other
+// bytes: the other masters fetch it from this hub (FetchModule).
+func (b *PluginBlobs) Put(module []byte, sum string) error {
+	p, err := b.stage(bytes.NewReader(module), sum)
+	if err != nil {
+		return err
+	}
+	return p.Commit()
+}
+
+// FetchModule is the module of SHA-256 sum: this hub's copy, or one fetched
+// from holder, a live master, and checked. It makes b a
+// plugins.ModuleFetcher.
+func (b *PluginBlobs) FetchModule(ctx context.Context, sum, holder string) ([]byte, error) {
+	f, err := b.Open(ctx, sum, holder)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, plugins.MaxProgramSize+1))
 }
 
 // Remove deletes this hub's copy of the program of SHA-256 sum, if any.

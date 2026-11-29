@@ -146,7 +146,7 @@ func (m *Manager) Reconcile(manifests []Manifest) map[string]error {
 		case man.Validate() != nil:
 			errs[man.Name] = fmt.Errorf("plugin %s: %w", man.Name, man.Validate())
 		case slices.ContainsFunc(m.plugins, func(p *plugin) bool { return !m.dynamic[p] && p.m.Name == man.Name }):
-			errs[man.Name] = fmt.Errorf("plugin %s is configured with --plugin too: remove one", man.Name)
+			errs[man.Name] = fmt.Errorf("plugin %s is configured twice", man.Name)
 		case want[man.Name].Name != "":
 			errs[man.Name] = fmt.Errorf("plugin %s named twice", man.Name)
 		default:
@@ -210,6 +210,19 @@ type Status struct {
 	// Stderr is the tail of what the plugin printed on stderr, each line
 	// cut short.
 	Stderr []string `json:"stderr"`
+}
+
+// Running are the manifests of the plugins Reconcile runs now.
+func (m *Manager) Running() []Manifest {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Manifest
+	for _, p := range m.plugins {
+		if m.dynamic[p] {
+			out = append(out, p.m)
+		}
+	}
+	return out
 }
 
 // Plugins returns the status of every plugin, in configuration order.

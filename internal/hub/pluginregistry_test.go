@@ -14,18 +14,21 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 )
 
-// testRegistry is a signed index in a directory, with its modules.
+// testRegistry is a signed index in a directory, with its modules: a
+// custom index named "test".
 type testRegistry struct {
-	t     *testing.T
-	dir   string
-	pub   ed25519.PublicKey
-	priv  ed25519.PrivateKey
-	index string
+	t      *testing.T
+	dir    string
+	pub    ed25519.PublicKey
+	priv   ed25519.PrivateKey
+	index  string
+	serial int64
 }
 
 func newTestRegistry(t *testing.T) *testRegistry {
@@ -56,10 +59,22 @@ func (r *testRegistry) module(version string) plugins.IndexEntry {
 	}
 }
 
-// publish writes the index of entries, signed.
+// publish writes the index of entries, signed, its serial one higher.
 func (r *testRegistry) publish(entries ...plugins.IndexEntry) {
 	r.t.Helper()
-	b, err := json.Marshal(plugins.Index{Format: plugins.IndexFormat, Plugins: entries})
+	r.publishIndex(plugins.Index{Plugins: entries})
+}
+
+// publishIndex writes idx, made format 2 and signed, its serial one higher.
+func (r *testRegistry) publishIndex(idx plugins.Index) {
+	r.t.Helper()
+	r.serial++
+	now := time.Now().UTC().Truncate(time.Second)
+	idx.Format, idx.Serial, idx.IssuedAt, idx.Expires, idx.Tier = plugins.IndexFormat, r.serial, now, now.Add(30*24*time.Hour), plugins.TierCustom
+	if idx.Plugins == nil {
+		idx.Plugins = []plugins.IndexEntry{}
+	}
+	b, err := json.Marshal(idx)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -71,8 +86,13 @@ func (r *testRegistry) publish(entries ...plugins.IndexEntry) {
 	}
 }
 
-// withPluginRegistry serves reg (nil: no index) and the plugins installed
-// in dataDir.
+// registry is r as the hub reads it.
+func (r *testRegistry) registry() *plugins.Registry {
+	return &plugins.Registry{Name: "test", Tier: plugins.TierCustom, Source: r.index, Keys: []ed25519.PublicKey{r.pub}}
+}
+
+// withPluginRegistry serves reg (nil: no index) and the hub plugins
+// installed in the store, with drop-ins in dataDir.
 func withPluginRegistry(reg *testRegistry, dataDir string) func(*Config) {
 	return func(c *Config) {
 		mgr, err := plugins.New(plugins.Config{Policy: c.Policy})
@@ -80,16 +100,32 @@ func withPluginRegistry(reg *testRegistry, dataDir string) func(*Config) {
 			panic(err)
 		}
 		c.Plugins = mgr
-		c.RegistryPlugins = &plugins.RegistrySync{Store: plugins.NewInstalledStore(dataDir), Manager: mgr}
-		if reg != nil {
-			c.PluginRegistry = &plugins.Registry{Source: reg.index, Keys: []ed25519.PublicKey{reg.pub}}
+		c.RegistryPlugins = &plugins.RegistrySync{
+			Installs: plugins.Installs{Store: c.Store}, Cache: plugins.NewModuleCache(dataDir), DataDir: dataDir, Manager: mgr,
+			Revoked: &plugins.RevokedSet{},
 		}
+		c.PluginSources = &plugins.Sources{Store: c.Store}
+		if reg != nil {
+			c.PluginSources.Builtin = []*plugins.Registry{reg.registry()}
+		}
+		c.PluginRefresher = &plugins.Refresher{
+			Sources: c.PluginSources, Installs: c.RegistryPlugins.Installs, Policy: c.Policy, Revoked: c.RegistryPlugins.Revoked,
+		}
+		c.PluginBlobs = NewPluginBlobs(dataDir)
 	}
 }
 
-func changeBody(e plugins.IndexEntry, extra string) string {
-	return fmt.Sprintf(`{"name":%q,"version":%q,"sha256":%q,"digest":%q%s}`, e.Name, e.Version, e.SHA256, e.Digest(), extra)
+// digestOf is the digest that confirms installing e from the test index.
+func digestOf(e plugins.IndexEntry) string {
+	return plugins.ChangeDigest(e, plugins.TierCustom, plugins.KindIndex, "test", "", "")
 }
+
+func changeBody(e plugins.IndexEntry, extra string) string {
+	return fmt.Sprintf(`{"name":%q,"version":%q,"sha256":%q,"digest":%q%s}`, e.Name, e.Version, e.SHA256, digestOf(e), extra)
+}
+
+// installsOf are the hub plugins installed in f's store.
+func installsOf(f *apiFixture) plugins.Installs { return plugins.Installs{Store: f.st} }
 
 func registrySession(t *testing.T, f *apiFixture) *http.Cookie {
 	t.Helper()
@@ -129,7 +165,7 @@ func TestPluginRegistryInstallUpdateRemove(t *testing.T) {
 	dataDir := t.TempDir()
 	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withPluginRegistry(reg, dataDir))
 	f.api.argon = testArgon
-	st := plugins.NewInstalledStore(dataDir)
+	st := installsOf(f)
 
 	stale := staleSession(t, f)
 	resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/install", changeBody(v1, ""), stale)
@@ -189,7 +225,7 @@ func TestPluginRegistryInstallUpdateRemove(t *testing.T) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("install = %d %s", resp.StatusCode, resp.body)
 	}
-	if in, ok, err := st.Get("lamp"); err != nil || !ok || in.Entry.SHA256 != v1.SHA256 || !strings.HasPrefix(in.InstalledBy, "web/") {
+	if in, ok, err := st.Get(t.Context(), "lamp"); err != nil || !ok || in.Entry.SHA256 != v1.SHA256 || !strings.HasPrefix(in.InstalledBy, "web/") {
 		t.Fatalf("installed %+v %v %v", in, ok, err)
 	}
 	e := auditOf(t, f, policy.PluginRegistryInstall)
@@ -257,7 +293,7 @@ func TestPluginRegistryRefusesUntrusted(t *testing.T) {
 	f := newAPIFixture(t, true, withPluginRegistry(reg, dataDir))
 	f.api.argon = testArgon
 	cookie := registrySession(t, f)
-	st := plugins.NewInstalledStore(dataDir)
+	st := installsOf(f)
 
 	if err := os.WriteFile(filepath.Join(reg.dir, v1.URL), []byte("tampered"), 0o600); err != nil {
 		t.Fatal(err)
@@ -286,7 +322,7 @@ func TestPluginRegistryRefusesUntrusted(t *testing.T) {
 	if resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/install", changeBody(v1, ""), cookie); errorCode(t, resp) != "index_untrusted" {
 		t.Fatalf("unsigned index = %d %s", resp.StatusCode, resp.body)
 	}
-	if l, _ := st.List(); len(l) != 0 {
+	if l, _ := st.List(t.Context()); len(l) != 0 {
 		t.Fatalf("installed %+v", l)
 	}
 	if e := auditOf(t, f, policy.PluginRegistryInstall); len(e) != 0 {
@@ -306,7 +342,7 @@ func TestPluginRegistryPolicyDenies(t *testing.T) {
 	}}), withPluginRegistry(reg, dataDir))
 	f.api.argon = testArgon
 	cookie := registrySession(t, f)
-	st := plugins.NewInstalledStore(dataDir)
+	st := installsOf(f)
 
 	got := decode[PluginRegistryJSON](t, f.do(t, http.MethodGet, "/api/v1/plugin-registry", "", cookie))
 	if got.Decisions["install"] != policy.Deny || got.Decisions["update"] != policy.Deny || got.Decisions["remove"] != policy.Deny {
@@ -316,7 +352,7 @@ func TestPluginRegistryPolicyDenies(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "forbidden" {
 		t.Fatalf("denied install = %d %s", resp.StatusCode, resp.body)
 	}
-	if l, _ := st.List(); len(l) != 0 {
+	if l, _ := st.List(t.Context()); len(l) != 0 {
 		t.Fatalf("a denied install installed %+v", l)
 	}
 	if e := auditOf(t, f, policy.PluginRegistryInstall); len(e) != 1 || e[0].Decision != policy.Deny {
@@ -324,17 +360,26 @@ func TestPluginRegistryPolicyDenies(t *testing.T) {
 	}
 
 	// Installed by the CLI meanwhile; the web may not remove it.
-	b, _ := os.ReadFile(filepath.Join(reg.dir, v1.URL))
-	if err := st.Put(v1, plugins.Settings{}, b, reg.index, "admin/root", f.api.now()); err != nil {
-		t.Fatal(err)
-	}
+	putInstalled(t, st, v1)
 	if resp := f.do(t, http.MethodDelete, "/api/v1/plugin-registry/lamp", "", cookie); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("denied remove = %d %s", resp.StatusCode, resp.body)
 	}
-	if _, ok, _ := st.Get("lamp"); !ok {
+	if _, ok, _ := st.Get(t.Context(), "lamp"); !ok {
 		t.Fatal("a denied removal removed the plugin")
 	}
 	if e := auditOf(t, f, policy.PluginRegistryRemove); len(e) != 1 || e[0].Decision != policy.Deny {
 		t.Fatalf("denied remove audit = %+v", e)
+	}
+}
+
+// putInstalled installs e from the test index, as `hearth plugin install`
+// would have.
+func putInstalled(t *testing.T, st plugins.Installs, e plugins.IndexEntry) {
+	t.Helper()
+	in := plugins.Installed{
+		Entry: e, Tier: plugins.TierCustom, Kind: plugins.KindIndex, Source: "test", InstalledAt: time.Now(), InstalledBy: "admin/root",
+	}
+	if err := st.Put(t.Context(), in); err != nil {
+		t.Fatal(err)
 	}
 }

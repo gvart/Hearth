@@ -6,7 +6,7 @@
 //
 // Build it next to its manifest and point the hub at the manifest:
 //
-//	go build -o lamp . && hearth hub --plugin ./plugin.yaml
+//	go build -o lamp . # then a drop-in: see docs/plugins.md, Run a plugin
 package main
 
 import (

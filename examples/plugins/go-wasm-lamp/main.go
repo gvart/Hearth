@@ -8,7 +8,7 @@
 //
 // The same source builds as a WASM plugin, which the hub runs in a sandbox:
 //
-//	GOOS=wasip1 GOARCH=wasm go build -o lamp.wasm . && hearth hub --plugin ./plugin.yaml
+//	GOOS=wasip1 GOARCH=wasm go build -o lamp.wasm . # then a drop-in: see docs/plugins.md, Run a plugin
 //
 // and as an exec plugin: go build -o lamp . (with runtime and command set
 // to match in the manifest).

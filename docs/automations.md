@@ -577,9 +577,9 @@ to 256 bytes of its stderr.
 ## Plugin commands
 
 A `plugin_command` action runs a command an [exec plugin](plugins.md) declares. Automations and
-runbooks run on the master that owns them, so that master's own plugins (its `--plugin` flags) run it:
-in a cluster, give every master the same `--plugin` flags, or the action is denied on a master without
-the plugin.
+runbooks run on the master that owns them: a plugin installed from an index or a GitHub release runs
+on every master, so any of them runs the command; a [drop-in](plugins.md#run-a-plugin) runs only on
+the hub whose data dir holds it, so in a cluster the action is denied on a master without it.
 
 ```yaml
 actions:

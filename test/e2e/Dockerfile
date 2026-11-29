@@ -17,6 +17,12 @@ RUN CGO_ENABLED=0 go build -trimpath -tags e2etestkey -ldflags "-s -w $E2E_TEST_
 # e2e_test.go (#347): only the version linked in differs.
 RUN CGO_ENABLED=0 go build -trimpath -tags e2etestkey -ldflags "-s -w $E2E_TEST_ONLY_LDFLAGS -X main.version=v0.0.2-e2e" -o /out/hearth-next ./cmd/hearth
 RUN CGO_ENABLED=0 go build -trimpath -tags e2etestkey -ldflags "-s -w $E2E_TEST_ONLY_LDFLAGS" -o /out/sign ./internal/release/cmd/sign
+# A hub plugin for cluster_test.go: the example WASM lamp, and an index of
+# it (format 2, tier custom, unsigned: the test signs it on hub-a only, so
+# the other masters fetch the module from hub-a over the masters' link).
+RUN mkdir -p /out/e2e-plugins && GOOS=wasip1 GOARCH=wasm go build -trimpath -o /out/e2e-plugins/lamp.wasm ./examples/plugins/go-wasm-lamp && \
+    sum=$(sha256sum /out/e2e-plugins/lamp.wasm | cut -d' ' -f1) && \
+    printf '{"format":2,"serial":1,"issued_at":"2026-01-01T00:00:00Z","expires":"2099-01-01T00:00:00Z","tier":"custom","plugins":[{"name":"go-wasm-lamp","version":"0.1.0","runtime":"wasm","url":"lamp.wasm","sha256":"%s","memory":32,"capabilities":["discover","state","command"],"commands":[{"name":"turn_on","class":"safe"},{"name":"turn_off","class":"safe"}]}]}\n' "$sum" >/out/e2e-plugins/index.json
 
 # A fresh device for autohub.compose.yaml: no hearth installed, curl to run
 # the pasted install command, and /srv, a release server's files (the
@@ -43,6 +49,7 @@ RUN set -e; case "$(uname -m)" in aarch64) arch=arm64 ;; x86_64) arch=amd64 ;; *
 # hub healthcheck needs `nc`.
 FROM alpine:3.22
 COPY --from=build /out/hearth /usr/bin/hearth
+COPY --from=build /out/e2e-plugins /e2e-plugins
 # A journalctl stand-in for the logs step (capabilities_test.go): alpine has no
 # systemd. It prints one entry in journalctl's export format, then follows.
 RUN printf '#!/bin/sh\nprintf "__REALTIME_TIMESTAMP=1700000000000000\\nMESSAGE=hearth e2e log line\\n\\n"\nexec sleep 3600\n' >/usr/bin/journalctl && \

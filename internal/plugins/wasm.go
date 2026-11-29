@@ -254,10 +254,10 @@ func (p *plugin) startWasm(ctx, pctx context.Context) (*running, error) {
 		ActorID:   actorID,
 		Action:    policy.PluginStart,
 		Target:    p.m.Name,
-		Detail: map[string]any{
+		Detail: p.m.originDetail(map[string]any{
 			"version": p.m.Version, "runtime": RuntimeWasm, "module": path, "sha256": sum,
 			"digest": wasmDigest(p.m, sum), "memory_mib": p.m.wasmMemory(), "host": nonNil(grants),
-		},
+		}),
 	}, func(context.Context) error {
 		started = true
 		compiled := w.compiled

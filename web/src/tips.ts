@@ -155,7 +155,7 @@ export const tips: Record<TipId, TipText> = {
   plugins: {
     about: "plugins",
     lines: [
-      "WASM plugins from a plugin index: a JSON file you or someone you trust publishes, signed with a key the hub trusts (--plugin-index and --plugin-index-key). Without one, Browse is empty.",
+      "WASM plugins from a signed plugin index (official, community, or one you add with hearth plugin index add), a GitHub release, or your own drop-in in plugins.d. Custom ones are reviewed by no one.",
       "It runs in the hub's sandbox and reaches only the hosts shown before you install, yours included: add your device's host:port there. Pick any version; an older one is a labelled downgrade.",
       "Changes ask for your password again; updates are never automatic.",
     ],
