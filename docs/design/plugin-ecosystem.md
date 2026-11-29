@@ -317,6 +317,178 @@ The Go SDK wraps a handle in a `net.Conn`, so plugin code uses `net/http` with a
 watches and pod logs are long HTTP responses on such a connection. This has to be proven in the P2
 spike: Go's `net/http` client on wasip1 over a custom dialer, and HTTP/2 through it.
 
+#### Spike results
+
+**Verdict: it works.** HTTP/1.1, HTTP/2, and gRPC with trailers all run over a host-dialled handle,
+with the client certificate held by the host. Talos fits the model as designed, except for the
+`net.write` budget. Kubernetes fits after the changes listed at the end.
+
+**Setup.** The prototype was a throwaway, not committed. The guest is a Go 1.26.6 `GOOS=wasip1`
+module. The host is wazero 1.12 in compiler mode, set up as `startWasm` is: a real pipe on stdin,
+a memory cap, and the module stopped when its context is cancelled. The host played the hub's part
+of the handle model: `net.dial` returns at once, `open`, `eof` and data events arrive on stdin, and
+`net.write` queues. It did the TLS 1.3 handshake itself, with the client certificate and ALPN. The
+fake server ran in a separate process, required a client certificate, and offered `h2` and
+`http/1.1`. Its pods are realistic at 3.9 KB of JSON each (3.8 MiB for 1,000). The Kubernetes run
+sends 1,000 `ADDED` events, then 2,000 `MODIFIED` events at 200 a second, and the plugin keeps a
+cache of all of them. The Talos run makes 200 unary calls back to back, then reads a server stream
+of 2,000 messages at 500 a second, using the connect-go client and raw codec of
+`internal/integrations/talos`. A ping went to the module every 20 ms throughout.
+
+Everything ran on an Apple M2 Pro (darwin/arm64). It was not run on a Raspberry Pi or a real
+cluster; expect a Pi 4 to be several times slower.
+
+Three inbound paths were compared:
+
+- **json:** as designed above, base64 in `io` JSON lines decoded with `encoding/json`.
+- **fast:** the same lines, parsed by hand in the SDK.
+- **pull:** a `readable` event on stdin, then a `net.read(conn, buf)` host call that copies into
+  module memory.
+
+**What works, per protocol:**
+
+- **HTTP/1.1 watch.** `net/http` with a custom `DialContext` returning the handle as a `net.Conn`,
+  and an `http://` URL, because the host already did TLS. It works.
+- **HTTP/2.** `x/net/http2` is not needed. `http.Transport{Protocols: UnencryptedHTTP2 only}`
+  speaks h2 with prior knowledge over the handle, and the host's TLS negotiates `h2`. The `open`
+  event should carry the ALPN the host negotiated (`{"event":"open","alpn":"h2"}`), so the SDK can
+  refuse a mismatch. It works.
+- **gRPC (Talos).** Connect's `WithGRPC` over that client, unary and server streaming. Trailers
+  arrive. It works on all three paths. On the json path as designed, with stop on cancel on and no
+  yields: unary p50 1.1 ms (p99 2.8 ms), stream p50 0.26 ms, ping p99 0.8 ms, 19 % CPU, 14.5 MiB
+  of module memory.
+- **TLS in the module** (`crypto/tls` with the client certificate, over a raw handle) also works:
+  the first call takes 17 ms, handshake included, against 6 ms with host TLS. Host TLS stays the
+  design, because the key never enters the module.
+
+**Inbound transport:** the time to take in one 3.8 MiB initial watch body, with the module
+discarding it.
+
+| Inbound path | Stop on cancel on (today) | Stop on cancel off |
+| --- | --- | --- |
+| json (as designed above) | 1.22 s | 0.21 s |
+| fast | 0.16 s | 0.05 s |
+| pull | 0.05 s | 0.06 s |
+
+**Kubernetes watch:** 1,000 pods, then 2,000 events at 200 a second. The fast and pull paths, with
+the yields of finding 4, come out within 10 % of each other: the column "on" is fast and pull, the
+column "off" is pull.
+
+| | Stop on cancel on (today) | Stop on cancel off |
+| --- | --- | --- |
+| Initial 1,000 pods, h1 / h2 | 2.4–3.0 s / 2.6–3.3 s | 0.40 s / 0.45 s |
+| CPU over the 10 s run (host and module) | 8.3–9.1 s (71–80 % of a core) | 2.4 s (23 %) |
+| CPU per event after the initial list | about 3 ms | about 1 ms |
+| Event latency p50, h1 | 3.0 ms | 1.0 ms |
+| Event latency p50, h2 | 0.35–0.39 s: the module falls behind | 1.0 ms |
+| Event latency p99 (the backlog behind the initial list) | 0.7–2.8 s | 85–284 ms |
+| Ping round trip, p99 / max | 8–43 ms / 66 ms | 2 ms / 9 ms |
+| Module linear memory, high-water (typed cache) | 14–20 MiB | 14–20 MiB |
+
+On the json path as designed (h2, stop on cancel on, no yields), the initial list takes 4.7 s, the
+run takes 98 % of a core, and ping p99 is 234 ms.
+
+- **Module memory.** Module memory never shrinks, so the high-water mark is the cost.
+  - An idle module that links `net/http`, `crypto/tls` and connect starts at about 11 MiB.
+  - The spike's typed cache holds one kind, pods, with eight fields: name, namespace, node, phase,
+    ready, restarts, images and IP. For 1,000 pods it peaks at 19 MiB on h2, and at 22.5 MiB for a
+    single 3.8 MiB `LIST`. A cache of `map[string]any` peaks at 61.5 MiB.
+  - At 5,000 pods the typed cache peaks at 25 MiB, and the unstructured one at 197 MiB.
+  - The smallest memory limit that passes the watch, the list and gRPC is 24 MiB; 16 MiB runs out.
+  - The real plugin caches more kinds and fields than this (see `internal/integrations/kubernetes`),
+    so its `memory` must be measured, not taken from these numbers.
+- **Host memory: compiling is the cost.** The host process's resident memory (RSS) goes from
+  29 MiB to 200 MiB when wazero compiles the 15.5 MiB module. After a GC and `FreeOSMemory` it stays
+  at 205 MiB. The interpreter peaks at 348 MiB. Running a module then adds little: 2 MiB for the
+  typed watch or gRPC. The unstructured cache took it to 360 MiB, because growing linear memory
+  copies it. These are darwin numbers, and darwin may count freed pages late; measure on Linux and a
+  Pi in P2. If they hold, every enabled module of this size costs a hub about 170 MiB, and §5's
+  "a disabled plugin costs nothing" stays true only while it is disabled.
+- **Interpreter** (wazero without its compiler, stop on cancel on), the worst case. Kubernetes does
+  not fit: the initial list takes 17 s, and events fall 8 s behind at 200 a second. Talos does fit:
+  unary p50 6.5 ms, stream p50 1.2 ms.
+
+**Talos:** 200 unary calls and a stream of 2,000 messages, with host TLS and a client certificate.
+
+| | json, on | pull, on | pull, off |
+| --- | --- | --- | --- |
+| Unary p50 / p99 | 1.1 / 2.8 ms | 0.90 / 2.7 ms | 0.42 / 1.1 ms |
+| Stream message p50 / p99 | 0.26 / 0.61 ms | 0.40 / 2.6 ms | 0.26 / 2.2 ms |
+| CPU | 19 % | 26 % | 17 % |
+| Peak calls a second | `net.write` 406 | `net.write` 409, `net.read` 996 | `net.write` 372, `net.read` 1,280 |
+
+The peaks come from 200 unary calls back to back. A Talos plugin polling a few nodes makes far
+fewer calls, but a burst like this is what a budget per second has to allow.
+
+**Findings that change the model above:**
+
+1. **The cost is `encoding/json` on each data line, not base64.** With stop on cancel on, the
+   module takes in about 3 MiB/s on the json path. Either of two changes is about 20 times faster:
+   - Keep the lines and have the SDK parse `io` data lines by hand (`fast`).
+   - Switch to pull: the hub buffers up to 256 KiB per connection, sends `readable` once when the
+     buffer goes from empty to not empty, and `net.read` copies into module memory and never blocks
+     (it returns 0 once the buffer is empty).
+
+   The two measured the same in every run. Pull adds a third raw import next to `hearth.call` and
+   `hearth.reply`, but it drops `net.ack` (the host buffer is the flow-control window) and base64.
+   The fast path keeps the ABI and needs acks. The choice belongs to P2.
+2. **Call budgets per second are too low.** Each host call takes microseconds, and the observed
+   peaks are far above the proposed limits:
+   - `net.write` peaked at 406–409 calls a second for gRPC, and 555 for an h2 watch, where h2 sends
+     a frame for every window update.
+   - `net.read` peaked at 996–1,341.
+   - `net.ack` peaked at 15–62 a second, against the 10 a second of "the others".
+
+   Budget by bytes (some MiB/s per connection), with a generous cap on calls (about 2,000 a second
+   each), rather than 200 or 10 a second.
+3. **Stop on cancel (`WithCloseOnContextDone`) costs 4 to 6 times the CPU of a Go module.**
+   - The same binary, with only that flag changed: SHA-256 of 16 MiB takes 730 vs 170 ms, 2 M map
+     operations 614 vs 122 ms, and 20,000 small `json.Unmarshal` calls 1.94 vs 0.52 s. Native Go
+     (`GOMAXPROCS=1`) takes 61, 19 and 28 ms.
+   - With the flag on, a 1,000-pod initial list takes 2.6 s instead of 0.4 s.
+   - Without the flag, the hub cannot stop a module stuck in a loop that makes no host call.
+   - **This is a P2 decision.** One option is to keep the flag for community and custom plugins,
+     and turn it off for official modules: they are bundled and signed, so their runaway loop is a
+     bug in a release.
+   - Even with the flag on, Kubernetes at a homelab's few events a second is cheap, at about 3 ms
+     of CPU per event. Only the initial list and resyncs are slow.
+4. **The SDK must yield, or pings wait.** Go on wasm has no preemption, so the stdin loop runs only
+   when every other goroutine is parked.
+   - **Without yields**, a ping waits behind CPU work. On the json and fast paths the module parks
+     whenever its buffer runs dry, and ping p99 is 147–234 ms (max 388 ms). On pull, `Read` copies
+     straight from the host and never parks, and a ping waited 0.7–3.3 s.
+   - **What does not help:** `runtime.Gosched()` (p99 836 ms) and a 1 µs sleep. Our guess is that
+     the timer has fired before the scheduler polls stdin.
+   - **What works** is parking for 100 µs at most every 2 ms, in the handle's `Read` and once per
+     decoded item. Ping p99 is then 8–43 ms with stop on cancel on (max 66 ms), and 2 ms with it off
+     (max 9 ms). The 100 µs depends on timing: P2 should check it on a Pi.
+   - **What the SDK should do:** yield in its `net.Conn` and its stream helpers, and export
+     `sdk.Yield()` for plugin loops.
+   - **A single CPU burst still blocks.** One 3.8 MiB `json.Decode` of a `LIST` held a ping for
+     139 ms. So plugins should decode a list one item at a time, and the P2 test "still answers ping
+     and commands on time" needs a bound that covers a burst, for example 250 ms.
+
+**Other numbers:**
+
+- The module is 15.5 MiB (3.6 MiB gzipped) with `net/http`, `crypto/tls` and connect. That is
+  above the 3–8 MB estimate in §5, so P4's size gate should count about 16 MiB each for Talos and
+  Kubernetes. It is within `MaxProgramSize` (64 MiB).
+- Compiling the module takes 3.1 s on the M2 Pro. The compilation cache is in memory, so every hub
+  start pays this again for each enabled module, as does each new SHA-256.
+
+**Recommendation:**
+
+- **Talos:** WASM, as planned, with the `net.write` budget raised.
+- **Kubernetes:** WASM, once findings 1, 2 and 4 are in the SDK and runtime and finding 3 is
+  decided, with a typed cache and a `memory` limit measured on the real plugin. Keep the official
+  exec plugin as the fallback. Decide between them at its extraction PR, after the read-only run on
+  the homelab cluster this note already asks for. Exec becomes the better choice in any of these
+  cases:
+  - stop on cancel stays on for official modules, and 2.6 s per 1,000 pods for the initial list
+    (longer on a Pi) is too slow;
+  - the host memory of compiling holds up on Linux and is too much for a Pi hub;
+  - a platform without wazero's compiler must run it.
+
 ### Protocol v2 (WASM and exec)
 
 The same JSON lines; v1 messages keep their meaning. New messages:
