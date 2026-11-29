@@ -33,10 +33,10 @@
   margin: 0;
 }
 
-/* Id and description */
+/* Its name, and a new one's id behind More options */
 .rb-about {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
   border: var(--line-1) solid var(--border);
@@ -44,8 +44,28 @@
   background: var(--surface);
 }
 
-.rb-about > :only-child {
-  grid-column: 1 / -1;
+.rb-more > summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: var(--type-13);
+  cursor: pointer;
+}
+
+.rb-more > summary:hover {
+  color: var(--text);
+}
+
+.rb-more[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+.rb-more .rb-about-id {
+  max-width: 24rem;
+}
+
+/* A step's id, after its title: small print */
+.rb-card-stepid {
+  font-size: var(--type-12);
 }
 
 /* Steps */
@@ -444,10 +464,6 @@
 
 @media (max-width: 900px) {
   .rb {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .rb-about {
     grid-template-columns: minmax(0, 1fr);
   }
 }

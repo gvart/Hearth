@@ -18,6 +18,8 @@ import { Tip } from './Tip.tsx';
 import { runbookTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { TemplateStart } from './TemplateSetup.tsx';
+import { ResumeDrafts } from './ResumeDrafts.tsx';
+import { pillOfTone, runStatus, sentence } from '../runstatus.ts';
 import { EmptyState, PageHeader } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 
@@ -73,29 +75,24 @@ function useOpenRun(): string {
   return id;
 }
 
-function pillOf(status: string): string {
-  switch (status) {
-    case 'ok':
-    case 'succeeded':
-    case 'rolled_back':
-      return 'pill-ok';
-    case 'failed':
-    case 'denied':
-    case 'rollback_failed':
-    case 'unknown':
-      return 'pill-bad';
-    case 'running':
-    case 'waiting':
-    case 'rolling_back':
-      return 'pill-warn';
-    default:
-      return 'pill-muted';
-  }
+function Status({ status }: { status: string }) {
+  const st = runStatus(status);
+  return <span className={`pill ${pillOfTone(st.tone)}`}>{st.label}</span>;
 }
 
-function Status({ status }: { status: string }) {
-  return <span className={`pill ${pillOf(status)}`}>{status.replace('_', ' ')}</span>;
+/** A runbook's name: its description, or its id when it has none. */
+function useRunbookName(): (id: string) => string {
+  const runbooks = useRunbooks();
+  return (id) => runbooks.data?.runbooks.find((r) => r.id === id)?.description || id;
 }
+
+/** Where a kept draft opens again, by what its editor was opened with. */
+const draftHref = (name: string) =>
+  name === 'new'
+    ? newHash
+    : name.startsWith('new:')
+      ? templateHash + encodeURIComponent(name.slice(4))
+      : editHash + encodeURIComponent(name);
 
 /** The runbooks on the hub and their recent runs, or the run the URL opens. */
 export function RunbooksPage() {
@@ -115,7 +112,7 @@ export function RunbooksPage() {
         template={t}
         kind="runbook"
         back={{ href: '#/runbooks', label: 'Runbooks' }}
-        editor={(yaml) => <RunbookEditor initial={yaml} draftName={`new:${t.id}`} />}
+        editor={(yaml, pristine) => <RunbookEditor initial={yaml} pristine={pristine} draftName={`new:${t.id}`} />}
       />
     );
   }
@@ -136,6 +133,7 @@ function ListPage() {
   // Absent on a hub that keeps its configuration in files.
   const files = useRunbookFiles();
   const fileOf = (id: string) => files.data?.find((f) => f.id === id)?.file;
+  const nameOf = (id: string) => list.find((r) => r.id === id)?.description || id;
 
   return (
     <main className="content">
@@ -155,6 +153,7 @@ function ListPage() {
         }
       />
 
+      <ResumeDrafts kind="runbook" templates={runbookTemplates} hrefOf={draftHref} />
       {runbooks.data?.errors.map((e) => (
         <div key={e} className="error-box" role="alert">
           {e}
@@ -207,9 +206,10 @@ function ListPage() {
           {runs.data.map((r) => (
             <li key={r.id} className="runbook-card">
               <div className="runbook-row">
-                <a className="mono" href={runHash + encodeURIComponent(r.id)}>
-                  {r.runbook_id}
-                </a>
+                <span className="runbook-name">
+                  <a href={runHash + encodeURIComponent(r.id)}>{nameOf(r.runbook_id)}</a>
+                  <span className="muted small mono">{r.runbook_id}</span>
+                </span>
                 <Status status={r.status} />
               </div>
               <span className="muted small" title={formatDateTime(r.started_at)}>
@@ -236,12 +236,15 @@ function RunbookCard({ runbook, file, planned }: { runbook: Runbook; file?: stri
   return (
     <li ref={card} className={planned ? 'runbook-card runbook-card-planned' : 'runbook-card'}>
       <div className="runbook-row">
-        <strong className="mono">{runbook.id}</strong>
+        {/* Called by its name; its id is the small print. */}
+        <span className="runbook-name">
+          <strong>{runbook.description || runbook.id}</strong>
+          <span className="muted small mono">{runbook.id}</span>
+        </span>
         <span className="muted small">
           {runbook.steps} {runbook.steps === 1 ? 'step' : 'steps'}
         </span>
       </div>
-      {runbook.description ? <p className="muted">{runbook.description}</p> : null}
       <div className="runbook-actions">
         <button
           className="btn"
@@ -251,7 +254,7 @@ function RunbookCard({ runbook, file, planned }: { runbook: Runbook; file?: stri
             setPlanning(!planning);
           }}
         >
-          {planning ? 'Hide plan' : 'Plan'}
+          {planning ? 'Hide test' : 'Test'}
         </button>
         <button
           className="btn btn-primary"
@@ -288,16 +291,16 @@ function Plan({ id }: { id: string }) {
   if (plan.isError) {
     return (
       <p className="error" role="alert">
-        Could not plan this runbook: {plan.error.message}
+        Could not test this runbook: {plan.error.message}
       </p>
     );
   }
   if (!plan.data) {
-    return <p className="muted">Working out the plan…</p>;
+    return <p className="muted">Testing…</p>;
   }
   return (
     <>
-      <p className="muted small">Plan only: nothing has been executed.</p>
+      <p className="muted small">What a run would do, and what policy decides now. Nothing has run.</p>
       <ol className="runbook-steps">
         {plan.data.steps.map((s) => (
           <li key={s.id} className="runbook-step">
@@ -315,18 +318,21 @@ function Plan({ id }: { id: string }) {
   );
 }
 
-const decisionPill = { allow: 'pill-ok', confirm: 'pill-warn', deny: 'pill-bad' } as const;
+const decision = {
+  allow: { pill: 'pill-ok', label: 'Allowed' },
+  confirm: { pill: 'pill-warn', label: 'Needs approval' },
+  deny: { pill: 'pill-bad', label: 'Denied' },
+} as const;
 
 function PlanStep({ step }: { step: RunbookPlanStep }) {
   return (
     <>
       <div className="runbook-row">
         <span>
-          <strong>{step.id}</strong> <span className="muted small">{step.type}</span>
+          <strong>{sentence(step.what)}</strong> <span className="muted small mono">{step.id}</span>
         </span>
-        {step.decision ? <span className={`pill ${decisionPill[step.decision]}`}>policy: {step.decision}</span> : null}
+        {step.decision ? <span className={`pill ${decision[step.decision].pill}`}>{decision[step.decision].label}</span> : null}
       </div>
-      <span className="small">{step.what}</span>
       {step.action ? (
         <span className="muted small mono">
           {step.action} ({step.class})
@@ -361,13 +367,14 @@ function RunPage({ id }: { id: string }) {
 
 function RunDetail({ run }: { run: RunbookRun }) {
   const awaiting = run.steps.find((s) => s.id === run.awaiting);
+  const nameOf = useRunbookName();
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>{run.runbook_id}</h1>
+          <h1>{nameOf(run.runbook_id)}</h1>
           <p className="muted small" title={formatDateTime(run.started_at)}>
-            Started by {startedByLabel(run.started_by)}
+            <span className="mono">{run.runbook_id}</span> · started by {startedByLabel(run.started_by)}
           </p>
         </div>
         <Status status={run.status} />
@@ -406,11 +413,11 @@ function Step({ step }: { step: RunbookStep }) {
     <li className="runbook-step">
       <div className="runbook-row">
         <span>
-          <strong>{step.id}</strong> <span className="muted small">{step.type}</span>
+          <strong>{sentence(step.description || step.what)}</strong>{' '}
+          <span className="muted small mono">{step.id}</span>
         </span>
         <Status status={step.status} />
       </div>
-      <span className="small">{step.what}</span>
       {step.attempts > 1 ? <span className="muted small">{step.attempts} attempts</span> : null}
       {step.error ? <pre className="runbook-step-error">{step.error}</pre> : null}
       {rollback && rollback.status !== 'pending' ? (
@@ -437,8 +444,11 @@ function Stopped({ run }: { run: RunbookRun }) {
   const undoable = run.steps.some((s) => s.rollback);
   const failure = retry.error ?? rollback.error ?? passOver.error;
   return (
-    <section className="runbook-stopped" aria-label="Run stopped">
-      <strong>{inRollback ? 'The rollback stopped' : 'The run stopped'}</strong>
+    <section className="runbook-stopped" aria-labelledby="runbook-stopped-title">
+      {/* Says why it stopped in the words of its status pill: Failed, or Stopped when no answer came. */}
+      <strong id="runbook-stopped-title">
+        {run.status === 'unknown' ? 'A step did not answer' : inRollback ? 'A rollback step failed' : 'A step failed'}
+      </strong>
       <p className="small">
         {run.status === 'unknown'
           ? 'No answer came back from this step, so it may or may not have happened. Check the device, then choose.'

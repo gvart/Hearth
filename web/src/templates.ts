@@ -52,7 +52,7 @@ export const automationTemplates: Template[] = [
     needsChannel: true,
     questions: [channel],
     yaml: `id: offline-alert
-description: Tell me when a device goes offline.
+description: Tell me when a device goes offline
 triggers:
   - type: device
     to: offline        # leave out device: any device
@@ -60,7 +60,7 @@ actions:
   - type: notify
     channel: \${channel}
     title: "{{ .Trigger.Name }} is offline"
-    message: "{{ .Trigger.Hostname }} stopped reporting at {{ .Trigger.At }}"
+    message: "{{ .Trigger.Name }} stopped reporting at {{ .Trigger.Time }}"
 `,
   },
   {
@@ -86,7 +86,7 @@ actions:
       },
     ],
     yaml: `id: restart-unhealthy
-description: Restart a container when its health check fails.
+description: Restart a container when its health check fails
 triggers:
   - type: http
     url: \${url}   # as the device sees it
@@ -105,7 +105,7 @@ actions:
     needsChannel: true,
     questions: [{ key: 'device', label: 'Which device?', kind: 'device' }, channel],
     yaml: `id: disk-almost-full
-description: Warn me before a disk fills up.
+description: Warn me before a disk fills up
 triggers:
   - type: metric
     device: \${device}
@@ -134,7 +134,7 @@ actions:
       channel,
     ],
     yaml: `id: site-down
-description: Tell me when a website stops answering.
+description: Tell me when a website stops answering
 triggers:
   - type: http
     url: \${url}
@@ -173,7 +173,7 @@ export const runbookTemplates: Template[] = [
       },
     ],
     yaml: `id: restart-and-verify
-description: Restart a service and check it came back.
+description: Restart a service and check it came back
 steps:
   - id: go-ahead
     type: prompt
@@ -199,7 +199,7 @@ steps:
     title: 'Take a pause for maintenance',
     detail: 'A confirmation, a wait while you work, then a final go-ahead.',
     yaml: `id: maintenance-window
-description: Pause for maintenance, with a check-in at each end.
+description: Pause for maintenance, with a check-in at each end
 steps:
   - id: start
     type: prompt

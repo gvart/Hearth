@@ -1,0 +1,65 @@
+/* A text input with suggestions (components/ui/Combobox.tsx). Tokens only, like every stylesheet. */
+
+.ui-combobox {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-combobox > input {
+  width: 100%;
+  padding-right: var(--space-6);
+}
+
+/* A quiet chevron: there is a list to open. */
+.ui-combobox-caret {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-top: calc(var(--space-1) * -1);
+  border-right: var(--line-1) solid var(--muted);
+  border-bottom: var(--line-1) solid var(--muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.ui-combobox-list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  left: 0;
+  z-index: var(--z-sheet);
+  max-height: 240px;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.ui-combobox-list[hidden] {
+  display: none;
+}
+
+.ui-combobox-option {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--type-13);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.ui-combobox-option:hover,
+.ui-combobox-option[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.ui-combobox-option.is-current {
+  font-weight: var(--weight-medium);
+}

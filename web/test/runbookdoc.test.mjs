@@ -72,6 +72,11 @@ test('a valid file has its steps, in order, with what each does', () => {
   );
   assert.equal(stepAt(a.steps, 15), 1);
   assert.equal(stepAt(a.steps, 3), -1);
+  // A card is called by what the step does, its id beside it.
+  assert.deepEqual(
+    a.steps.map((s) => s.title),
+    ['Ask: Restart Pi-hole on pi5 now?', 'Restart a service', 'Check: DNS resolves'],
+  );
 });
 
 test('problems the hub would refuse a file for, each on its line', () => {

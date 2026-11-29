@@ -1,8 +1,10 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useDevices } from '../api/hooks.ts';
 import type { Device } from '../api/client.ts';
 import { fillTemplate, literalServices, type Question, type Template } from '../templates.ts';
-import { draftKey, readDraft } from '../editordraft.ts';
+import { draftKey, dropDraft, keepDraft, readAnswers, readDraft } from '../editordraft.ts';
+import { Combobox } from './ui/Combobox.tsx';
+import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { ChannelPicker } from './ChannelPicker.tsx';
 import { Button, PageHeader } from './ui/index.tsx';
 import './TemplatePicker.css';
@@ -13,7 +15,8 @@ const deviceOf = (devices: Device[] | undefined, name: string) =>
 /**
  * A template opened from its card: its questions first, then the editor with the answers filled
  * in. A template with no questions, or one this tab has an unsaved draft of, opens the editor at
- * once (the editor offers the draft back).
+ * once (the editor offers the draft back). The answers are edits: the editor counts its file as
+ * changed from the template as written, and answers given are kept for this tab like a draft.
  */
 export function TemplateStart({
   template,
@@ -24,17 +27,17 @@ export function TemplateStart({
   template: Template;
   kind: 'automation' | 'runbook';
   back: { href: string; label: string };
-  editor: (yaml: string) => ReactNode;
+  editor: (yaml: string, pristine: string) => ReactNode;
 }) {
+  const key = draftKey(kind, `new:${template.id}`);
+  const pristine = fillTemplate(template.yaml, {});
   const [yaml, setYaml] = useState<string | null>(() =>
-    (template.questions ?? []).length === 0 || readDraft(draftKey(kind, `new:${template.id}`), '') !== null
-      ? fillTemplate(template.yaml, {})
-      : null,
+    (template.questions ?? []).length === 0 || readDraft(key, '') !== null ? pristine : null,
   );
   if (yaml === null) {
-    return <TemplateSetup template={template} back={back} onDone={setYaml} />;
+    return <TemplateSetup template={template} back={back} draftKey={key} onDone={setYaml} />;
   }
-  return editor(yaml);
+  return editor(yaml, pristine);
 }
 
 /**
@@ -45,17 +48,33 @@ export function TemplateStart({
 export function TemplateSetup({
   template,
   back,
+  draftKey: key,
   onDone,
 }: {
   template: Template;
   back: { href: string; label: string };
+  /** Where the answers given so far are kept for this tab. */
+  draftKey: string;
   onDone: (yaml: string) => void;
 }) {
   const questions = template.questions ?? [];
   const devices = useDevices();
-  const [answers, setAnswers] = useState<Record<string, string>>(() =>
+  const [defaults] = useState<Record<string, string>>(() =>
     Object.fromEntries(questions.map((q) => [q.key, q.initial ?? ''])),
   );
+  const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...defaults, ...readAnswers(key) }));
+  const answered = questions.some((q) => (answers[q.key] ?? '') !== (defaults[q.key] ?? ''));
+  // Kept as they are given, so a reload or a slip of Back loses nothing; the list offers them back.
+  useEffect(() => {
+    if (answered) {
+      keepDraft(key, { yaml: '', revision: '', answers });
+    } else {
+      dropDraft(key);
+    }
+  }, [key, answered, answers]);
+  const leaveGuard = useLeaveGuard(answered, () => {
+    dropDraft(key);
+  });
   // A text answer filled in from a device follows the device until it is typed in.
   const [typed, setTyped] = useState<string[]>([]);
   const set = (key: string, value: string) => {
@@ -107,6 +126,7 @@ export function TemplateSetup({
           </Button>
         </div>
       </form>
+      {leaveGuard}
     </main>
   );
 }
@@ -126,7 +146,6 @@ function QuestionField({
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
-  const listId = `${id}-list`;
   const suggestions = literalServices(servicesFrom);
   let hint = q.hint;
   if (q.kind === 'device' && devices?.length === 0) {
@@ -154,29 +173,30 @@ function QuestionField({
             </option>
           ))}
         </select>
+      ) : !q.servicesOf ? (
+        <input
+          id={id}
+          type="text"
+          value={value}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoComplete="off"
+          aria-describedby={hint ? hintId : undefined}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        />
       ) : (
-        <>
-          <input
-            id={id}
-            type="text"
-            value={value}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-            list={suggestions.length > 0 ? listId : undefined}
-            aria-describedby={hint ? hintId : undefined}
-            onChange={(e) => {
-              onChange(e.target.value);
-            }}
-          />
-          {suggestions.length > 0 ? (
-            <datalist id={listId}>
-              {suggestions.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          ) : null}
-        </>
+        <Combobox
+          id={id}
+          value={value}
+          suggestions={suggestions}
+          label="Services the device allows"
+          spellCheck={false}
+          autoCapitalize="off"
+          aria-describedby={hint ? hintId : undefined}
+          onChange={onChange}
+        />
       )}
       {hint ? (
         <span id={hintId} className="muted small">
