@@ -1,0 +1,42 @@
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_f445adffae5d2a 76-78,80-82,84,87
+internal/plugins/hostfuncs.go
+  s_18b57982fdff93::t_f930753141bddc 511,514-515,538
+  s_18b57982fdff93::t_f445adffae5d2a 101-102,104-143,146-165,512-513,516-522,537,539-540
+  s_18b57982fdff93::t_967acc2fbf32fe 14
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_81b46390cf9743 140-141
+internal/plugins/hostfuncs_test.go
+  s_18b57982fdff93::t_f445adffae5d2a 90-91,284,288
+  s_18b57982fdff93::t_09c1f62d8e7b68 10,16,70,77-89,92,229-233,235-237,239-243,245-246,248,251-264,268-275,277-278,280-283,285,289-292,294
+  s_18b57982fdff93::t_eec331c3022b7a 266-267
+  s_18b57982fdff93::t_8fd24086224d9e 265,293,296-340
+  s_18b57982fdff93::t_5c99b4b6bb8cab 295
+docs/threat-model.md
+  s_18b57982fdff93::t_c23f1663528a64 223
+docs/security.md
+  s_18b57982fdff93::t_c23f1663528a64 369
+internal/plugins/placement_test.go
+  s_18b57982fdff93::t_34cbbeffcaa82d 370-404
+docs/plugins.md
+  s_18b57982fdff93::t_c23f1663528a64 403,418-423
+internal/plugins/official_notify_test.go
+  s_18b57982fdff93::t_92e24dbef98219 191,193
+  s_18b57982fdff93::t_f445adffae5d2a 192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "23ad9b9cf92962b30771b36af0fb7dc605761c4d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
