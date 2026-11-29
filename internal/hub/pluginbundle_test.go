@@ -94,8 +94,8 @@ type suggestions struct {
 }
 
 // TestBundledPluginNoNetwork turns on a bundled official plugin on a fresh
-// hub whose network is down: suggested, listed as Available: Official,
-// installed through policy with the password again, audited, and run, its
+// hub whose network is down: not suggested (hello is an example), listed as
+// Available: Official and Example, installed through policy with the password again, audited, and run, its
 // module read from the bundle.
 func TestBundledPluginNoNetwork(t *testing.T) {
 	b, e := helloBundle(t)
@@ -116,10 +116,8 @@ func TestBundledPluginNoNetwork(t *testing.T) {
 	body := fmt.Sprintf(`{"name":"hello","version":%q,"sha256":%q,"digest":%q,"index":"bundled"}`, e.Version, e.SHA256, digest)
 
 	stale := staleSession(t, f)
-	got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", stale))
-	if len(got.Suggested) != 1 || got.Suggested[0].Name != "hello" || got.Suggested[0].Tier != plugins.TierOfficial ||
-		got.Suggested[0].Index != plugins.BundledIndex {
-		t.Fatalf("suggested %+v", got.Suggested)
+	if got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", stale)); len(got.Suggested) != 0 {
+		t.Fatalf("an example suggested: %+v", got.Suggested)
 	}
 	// Turning it on is an install: the password again first.
 	resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/install", body, stale)
@@ -135,7 +133,7 @@ func TestBundledPluginNoNetwork(t *testing.T) {
 			avail = &reg.Available[i]
 		}
 	}
-	if avail == nil || avail.Tier != plugins.TierOfficial || avail.Index != plugins.BundledIndex || avail.Digest != digest {
+	if avail == nil || avail.Tier != plugins.TierOfficial || avail.Index != plugins.BundledIndex || avail.Digest != digest || !avail.Example {
 		t.Fatalf("available %+v", reg.Available)
 	}
 	if len(reg.Indexes) != 2 || reg.Indexes[0].Error == "" || reg.Indexes[1].Error != "" || !reg.Indexes[1].Builtin {
@@ -164,9 +162,6 @@ func TestBundledPluginNoNetwork(t *testing.T) {
 			t.Fatalf("hello not running: %+v, errors %v", s, f.api.registryPlugins.Errors())
 		}
 	}
-	if got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie)); len(got.Suggested) != 0 {
-		t.Fatalf("an installed plugin suggested: %+v", got.Suggested)
-	}
 	if net.calls.Load() == 0 {
 		t.Fatal("the official index was never tried: the test does not show the network is down")
 	}
@@ -191,5 +186,39 @@ func TestBundledPluginPolicyDenies(t *testing.T) {
 	}
 	if a := auditOf(t, f, policy.PluginRegistryInstall); len(a) != 1 || a[0].Decision != policy.Deny {
 		t.Fatalf("denied install audit %+v", a)
+	}
+}
+
+// Suggested are the bundled plugins that are not examples and not
+// installed.
+func TestSuggestedPlugins(t *testing.T) {
+	entry := func(name string, example bool) plugins.IndexEntry {
+		return plugins.IndexEntry{
+			Name: name, Version: "1.0.0", Runtime: plugins.RuntimeWasm, URL: name + ".wasm", Example: example,
+			SHA256: hex.EncodeToString(make([]byte, sha256.Size)), Capabilities: []string{plugins.CapDiscover},
+		}
+	}
+	plain, example := entry("zz-plain", false), entry("zz-example", true)
+	idx, err := json.Marshal(plugins.Index{
+		Format: plugins.IndexFormat, Serial: 1, Tier: plugins.TierOfficial, Plugins: []plugins.IndexEntry{plain, example},
+		IssuedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Expires: time.Date(2126, 1, 1, 0, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := plugins.NewBundle(fstest.MapFS{plugins.BundleIndexFile: {Data: idx}})
+	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withBundle(b, &noNetwork{}, t.TempDir()))
+	cookie := registrySession(t, f)
+	got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie))
+	if len(got.Suggested) != 1 || got.Suggested[0].Name != plain.Name || got.Suggested[0].Tier != plugins.TierOfficial ||
+		got.Suggested[0].Index != plugins.BundledIndex {
+		t.Fatalf("suggested %+v", got.Suggested)
+	}
+	in := plugins.Installed{Entry: plain, Tier: plugins.TierOfficial, Kind: plugins.KindIndex, Source: plugins.BundledIndex}
+	if err := installsOf(f).Put(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie)); len(got.Suggested) != 0 {
+		t.Fatalf("an installed plugin suggested: %+v", got.Suggested)
 	}
 }

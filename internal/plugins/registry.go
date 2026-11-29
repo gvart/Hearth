@@ -141,6 +141,9 @@ type IndexEntry struct {
 	Author      string `json:"author,omitempty"`
 	Homepage    string `json:"homepage,omitempty"`
 	License     string `json:"license,omitempty"`
+	// Example marks a plugin that only shows how plugins work: the hub
+	// lists it, labelled, and never suggests it.
+	Example bool `json:"example,omitempty"`
 	// Runtime is RuntimeWasm: the registry installs only sandboxed plugins.
 	Runtime string `json:"runtime"`
 	// URL is the module's location: an http(s) URL, or a path relative to

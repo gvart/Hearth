@@ -791,8 +791,9 @@ P4 settled these details:
 - **Module URLs are pinned to the tag** (`releases/download/<tag>/hearth-plugin-<name>_<version>.wasm`),
   not `latest`, so an index read later still names its own release's modules. The index's serial is
   the release commit's time.
-- **Suggestions** are the bundled plugins not installed, as `suggested` in `GET /api/v1/plugins`,
-  shown in Platforms → Connect platform. Matching them to discovered hosts (Proxmox on 8006 and so
+- **Suggestions** are the bundled plugins not installed and not marked `example: true` in their
+  manifest, as `suggested` in `GET /api/v1/plugins`, shown in Platforms → Connect platform. `hello`
+  is an example: bundled and installable from Browse, labelled Example, never suggested. Matching them to discovered hosts (Proxmox on 8006 and so
   on) waits for P5: no integration is a plugin yet.
 - **Measured** (`hello` only, Go 1.26.6): its module is 5.2 MB, 1.49 MB gzipped. The linux/amd64
   binary grows by 1.49 MB and its archive by 1.43 MB, a tenth of the gate (the gate counts the
@@ -832,6 +833,13 @@ done when:
 7. **Community key in CI:** acceptable that a leaked CI secret can forge community entries (never
    official ones)? The alternative is a maintainer signing each merge by hand.
 8. **When to move `plugins-index/`** to its own repo or org.
+9. **Re-signing the official index (open since P4).** A release's `official-index.json` expires 30
+   days after its commit, and nothing signs it again: the community index has a weekly re-sign, the
+   official one waits for a release. Hubs warn once it expires. Add a scheduled re-sign in the
+   `release` environment, or a longer validity?
+10. **Two official sources (open since P4).** Once the official key exists, a bundled plugin is
+    offered both by `official` (over the network) and by `bundled` (from the binary). An install
+    that names no index takes the bundled one, which comes first. Keep both, or hide the official index's copy of a plugin the binary holds?
 
 ## Decisions
 

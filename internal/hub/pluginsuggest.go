@@ -20,9 +20,9 @@ type SuggestedPluginJSON struct {
 	Index       string `json:"index"`
 }
 
-// suggestedPlugins are the bundled official plugins no one has installed:
-// none if the installs cannot be read, so a suggestion never names one
-// that is installed.
+// suggestedPlugins are the bundled official plugins no one has installed,
+// examples left out (they stay in Browse): none if the installs cannot be
+// read, so a suggestion never names one that is installed.
 func (a *api) suggestedPlugins(ctx context.Context) []SuggestedPluginJSON {
 	out := []SuggestedPluginJSON{}
 	if a.pluginSources == nil || a.registryPlugins == nil {
@@ -37,7 +37,7 @@ func (a *api) suggestedPlugins(ctx context.Context) []SuggestedPluginJSON {
 		return out
 	}
 	for _, e := range bundled {
-		if slices.ContainsFunc(installed, func(in plugins.Installed) bool { return in.Entry.Name == e.Name }) {
+		if e.Example || slices.ContainsFunc(installed, func(in plugins.Installed) bool { return in.Entry.Name == e.Name }) {
 			continue
 		}
 		out = append(out, SuggestedPluginJSON{

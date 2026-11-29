@@ -163,7 +163,8 @@ func TestBundledPluginOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Tier != TierOfficial || c.Kind != KindIndex || c.Source != BundledIndex || c.ModuleURL != "" || c.Entry.SHA256 != e.SHA256 {
+	if c.Tier != TierOfficial || c.Kind != KindIndex || c.Source != BundledIndex || c.ModuleURL != "" || c.Entry.SHA256 != e.SHA256 ||
+		!c.Entry.Example {
 		t.Fatalf("change %+v", c)
 	}
 	if d := c.Request().Detail; d["tier"] != TierOfficial || d["source"] != BundledIndex || d["needs_password"] != true {

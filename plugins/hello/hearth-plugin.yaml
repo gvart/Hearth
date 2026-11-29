@@ -4,6 +4,7 @@
 manifest: 2
 name: hello
 version: 0.1.0
+example: true
 runtime: wasm
 module: hello.wasm
 memory: 16

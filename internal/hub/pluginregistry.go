@@ -84,6 +84,8 @@ type RegistryEntryJSON struct {
 	Instances      string                  `json:"instances"`
 	SettingsSchema *plugins.SettingsSchema `json:"settings_schema,omitempty"`
 	SecretFields   []string                `json:"secret_fields"`
+	// Example marks a plugin that only shows how plugins work.
+	Example bool `json:"example,omitempty"`
 }
 
 func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
@@ -101,7 +103,7 @@ func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
 		Capabilities: caps, Commands: commands, HTTPAllow: plugins.HTTPAllow(e.Host), Args: nonNilArgs(e.Args),
 		Repo: e.Repo, RepoID: e.RepoID, Permissions: plugins.AtomTexts(e.Atoms()), Risk: e.Risk(),
 		Kinds: nonNilArgs(e.Kinds), Instances: e.InstanceMode(), SettingsSchema: e.Schema,
-		SecretFields: nonNilArgs(e.Schema.SecretFields()),
+		SecretFields: nonNilArgs(e.Schema.SecretFields()), Example: e.Example,
 	}
 }
 

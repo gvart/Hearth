@@ -53,6 +53,8 @@ export interface RegistryEntry {
   settings_schema?: SettingsSchema;
   /** The names of its secret fields. */
   secret_fields?: string[];
+  /** It only shows how plugins work: never suggested. */
+  example?: boolean;
 }
 
 /** How much a plugin may do, as the hub rates it: never computed by the UI. */

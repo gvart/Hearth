@@ -83,6 +83,14 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
                     <div>
                       <span className="name">{e.name}</span> <span className="muted small mono">{e.version}</span>{' '}
                       <TierBadge tier={e.tier} />
+                      {e.example ? (
+                        <>
+                          {' '}
+                          <span className="pill pill-muted" title="Shows how plugins work; it does nothing useful">
+                            Example
+                          </span>
+                        </>
+                      ) : null}
                       {e.description ? <div className="small">{e.description}</div> : null}
                       <div className="muted small">
                         {[e.author, e.license, e.index ? indexLabel(e.index) : ''].filter(Boolean).join(' · ')}

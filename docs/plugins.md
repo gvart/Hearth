@@ -1079,12 +1079,13 @@ The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/m
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
 library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
 For now there is one, `hello`, a placeholder that reports one device saying hello; the integrations
-move there one by one.
+move there one by one. Its manifest says `example: true`: a plugin marked so is listed and
+installable, labelled **Example**, but never suggested.
 
 **Bundled.** Every hub binary carries the official plugins of its release, each module gzipped
 inside the binary. They show in **Settings → Plugins → Browse** as **Official**, from the index
-`bundled`, and in **Platforms → Connect platform**; `GET /api/v1/plugins` lists the ones not turned on
-yet as `suggested`. Turning one on is an install like any other (`plugin.registry.install`,
+`bundled`; `GET /api/v1/plugins` lists the ones not turned on yet, examples left out, as `suggested`,
+and **Platforms → Connect platform** shows them. Turning one on is an install like any other (`plugin.registry.install`,
 dangerous, the password again, audited with `tier: official` and `source: bundled`), but needs no
 network: the module comes out of the binary, checked against the SHA-256 its bundle pins. A hub
 with no internet access can turn them on.
