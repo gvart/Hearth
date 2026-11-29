@@ -122,6 +122,11 @@
   height: var(--control-lg);
 }
 
+.chip-filters-sheet .chip-toggle {
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+
 .chip-filters-sheet .chip-filter select {
   max-width: 60%;
   text-align: right;
@@ -155,6 +160,19 @@
   .chip-filters-clear {
     flex-basis: 100%;
     justify-content: flex-start;
+  }
+
+  /* Three columns fit the screen: none keeps a desktop minimum, and a long outcome wraps. */
+  .audit td.wrap {
+    min-width: 6.5rem;
+  }
+
+  .audit td.audit-result {
+    min-width: 0;
+  }
+
+  .audit-result .pill {
+    white-space: normal;
   }
 }
 
