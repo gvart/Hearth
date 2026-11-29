@@ -368,8 +368,8 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
 - [WASM plugins](plugins.md#wasm-plugins): an integration in Go, Rust or any language that builds
   for WebAssembly, run by the hub in a sandbox that reaches only the hosts its manifest allows.
 - [Hub plugins](plugins.md#hub-plugins-tiers-and-sources): install WASM plugins from a signed index
-  or a GitHub release in **Settings → Plugins**, see each one's tier, pick a version, and add your own
-  device's address before it runs. Add an index (yours, or one you trust) with
+  in **Settings → Plugins** (or a GitHub release with `hearth plugin install github.com/owner/repo`),
+  pick a version, and add your own device's address before it runs. Add an index (yours, or one you trust) with
   `hearth plugin index add https://…/index.json --key <its public key>`, or run your own plugin from
   the hub's `plugins.d/` with `hearth plugin enable`.
 - [Cluster mode](cluster.md): several hubs, no leader, that keep working when one dies. Started on a

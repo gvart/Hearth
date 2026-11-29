@@ -27,8 +27,9 @@ network mappers discover. Nothing **acts**. Hearth adds the missing layer:
 - **Adopt, don't replace** — plugs into your kubeconfig, talosconfig, Pi-hole, Prometheus and Proxmox,
   and reads ESPHome devices, OpenWrt routers, OPNsense firewalls and UniFi controllers (those four
   tested against fakes so far, not real hardware).
-- **Plugins from sources you trust** — install sandboxed WASM plugins from a signed plugin index or a
-  GitHub release in **Settings → Plugins** or with `hearth plugin install`, or drop your own into the
+- **Plugins from sources you trust** — install sandboxed WASM plugins from a signed plugin index
+  (**Settings → Plugins** or `hearth plugin install`) or a GitHub release
+  (`hearth plugin install github.com/owner/repo`), or drop your own into the
   hub's `plugins.d/`: every plugin shows its tier (official, community or custom) and every host it
   may reach (you can add your own device's) before it runs, and every master of a cluster runs it.
   Add an index with `hearth plugin index add`. See

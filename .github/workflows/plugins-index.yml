@@ -57,7 +57,10 @@ jobs:
 
   publish:
     name: Build, sign and publish
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Off until the owner creates the protected plugins-index environment
+    # with its signing key and sets the repo variable
+    # PLUGINS_INDEX_PUBLISH=true: skipped, not failed, until then.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PLUGINS_INDEX_PUBLISH == 'true'
     runs-on: ubuntu-latest
     # The community signing key lives only in this environment, which
     # requires a review to deploy.

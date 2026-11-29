@@ -51,8 +51,7 @@ file of its directory (and of its program, if that lives elsewhere). A drop-in i
 [custom](#tiers). The hub checks every drop-in every two seconds: once any of its files changes, or
 one becomes writable by others, it stops the plugin and says **changed on disk** until you enable
 it again (`plugin.registry.update`). A symlink in the directory, or more than 1000 files or 512 MiB,
-is refused. A drop-in's manifest may set `env`, kept on that hub only. **Settings → Plugins** in the
-web UI lists the drop-ins too.
+is refused. A drop-in's manifest may set `env`, kept on that hub only.
 
 Only the hub whose data dir holds a drop-in runs it. A command runs on the hub that receives it.
 `hearth plugin remove go-lamp` stops it; its files stay.
@@ -365,14 +364,14 @@ whichever master or `hearth plugin` installed it (see [In a cluster](#in-a-clust
 
 ### Tiers
 
-Every hub plugin has a tier, shown on its card in the web UI, in `hearth plugin search|list` and in
-the install review, and recorded in every audit entry of it:
+Every hub plugin has a tier, shown in `hearth plugin search|list`, in the install review and in the
+registry API, and recorded in every audit entry of it:
 
 | Tier | Where from | |
 | --- | --- | --- |
 | **Official** | the official index, signed by the Hearth project's key, built into the binary | Built and maintained in this repository. |
 | **Community** | the community index, built from [`plugins-index/`](https://github.com/gvart/hearth/tree/main/plugins-index) of this repository and signed in its CI | Written by others, listed after a review of its entry; the module is pinned by its SHA-256. |
-| **Custom** | an index you added, a GitHub release, or a drop-in | Reviewed by no one: the web UI shows a red banner, the CLI says **CUSTOM: not reviewed by anyone**. Run it only if you trust its author. |
+| **Custom** | an index you added, a GitHub release, or a drop-in | Reviewed by no one: the CLI says **CUSTOM: not reviewed by anyone**. Run it only if you trust its author. |
 
 The official plugins' names (such as `proxmox`, `pihole`, `talos`, `kubernetes`) are reserved,
 whatever their case, and so is every name the official index lists: a community or custom plugin
@@ -392,7 +391,7 @@ hearth plugin index list
 hearth plugin index remove https://plugins.example.com/index.json
 ```
 
-Adding one is the dangerous action `plugin.index.add` (the password again in the web UI): the hub
+Adding one is the dangerous action `plugin.index.add` (the password again over the API): the hub
 reads it first and refuses one that does not verify with the key. An index you add is always tier
 custom: it is refused if it claims another tier. Removing one (`plugin.index.remove`, safe) is
 refused while a plugin installed from it is. The indexes added are stored in the cluster: every hub
@@ -410,7 +409,7 @@ hearth plugin install github.com/acme/hearth-lamp           # the latest release
 hearth plugin install github.com/acme/hearth-lamp@v1.2.0    # that tag
 ```
 
-In the web UI: **Settings → Plugins → Add from URL**. The release must hold `hearth-plugin.yaml`, the
+The release must hold `hearth-plugin.yaml`, the
 plugin's manifest (protocol 1, `runtime: wasm`, no `env`), and the module its `command` names, such as
 `lamp.wasm`. The hub asks the GitHub API for the release, downloads both, and shows the review: tier
 custom, the repo, its numeric id, the tag and the module's SHA-256. The install pins all three. An
@@ -436,8 +435,9 @@ or the audit log cannot take the write.
 
 ### Browse and install
 
-In the web UI, **Settings → Plugins** lists what the indexes offer (**Browse**, with a search, each
-plugin with its tier and index) and what the cluster installed. On a master's host, as the hub's user
+In the web UI, **Settings → Plugins** lists what the indexes offer (**Browse**, with a search) and
+what the cluster installed.
+ On a master's host, as the hub's user
 (`sudo -u hearth`):
 
 ```sh
