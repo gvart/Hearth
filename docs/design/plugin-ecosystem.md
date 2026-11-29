@@ -787,7 +787,13 @@ P4 settled these details:
   The private half is the secret `HEARTH_OFFICIAL_INDEX_SIGNING_KEY` of the `release` environment.
   The sign job signs with `internal/plugins/cmd/signindex` (standard library only, as the release
   signer), refusing a key whose public half is not the one linked in, and skips with a warning while
-  neither is set. The goreleaser job never holds it.
+  neither is set. The goreleaser job never holds it. The sign job trusts the public key of its own
+  environment (the same variable, set there too), checks every hub archive carries it, and signs
+  only an index and modules it rebuilt from the tag with Go alone, at the goreleaser job's exact Go
+  version, byte for byte the same as the release's: the goreleaser job runs npm.
+- **Every official plugin's name is in `officialNames`** (a test and `official build` check it), so
+  a hub of a release that does not bundle a plugin still keeps community and custom plugins off its
+  name. `bundled` is refused as a custom index's name.
 - **Module URLs are pinned to the tag** (`releases/download/<tag>/hearth-plugin-<name>_<version>.wasm`),
   not `latest`, so an index read later still names its own release's modules. The index's serial is
   the release commit's time.
@@ -799,6 +805,11 @@ P4 settled these details:
   binary grows by 1.49 MB and its archive by 1.43 MB, a tenth of the gate (the gate counts the
   gzipped modules, which is what the binary and so the archive grow by). `TestAgentIdleRSS` in a
   Linux container: idle VmRSS 10.9 MB with the bundle, 12.1 MB without (noise; peak 33 MB both).
+- **Residual risk: a bundled plugin cannot be revoked while no official key exists.** Revocation
+  comes from a signed index; with none, a hub does not stop a bundled module. The remedy is a new
+  release without it (or with a fixed version) and uninstalling it. Once the key exists, the official
+  index revokes a bundled module by SHA-256 as any other. An embedded revoked list would not help: a
+  hub's binary already decides what it bundles.
 - **Left for later:** a scheduled re-sign of the official index before its 30 days run out (as the
   community index has), the separate archive and `hearth plugin bundle import` (only if the gate
   fails), bundled plugins moving to the new version on a hub upgrade without an Update, and running

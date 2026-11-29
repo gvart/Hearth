@@ -282,3 +282,20 @@ func TestBundledUpdateAndOtherRelease(t *testing.T) {
 		t.Fatalf("a module of another release not taken from its holder: %v", err)
 	}
 }
+
+// Every official plugin's name is reserved in code (officialNames), so a
+// hub of a release that does not bundle it still keeps others off it.
+func TestOfficialPluginNamesReserved(t *testing.T) {
+	dirs, err := os.ReadDir(filepath.Join("..", "..", "plugins"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		if err := CheckName(TierCommunity, d.Name(), nil); !errors.Is(err, ErrReservedName) {
+			t.Errorf("plugins/%s is not in officialNames: %v", d.Name(), err)
+		}
+	}
+}

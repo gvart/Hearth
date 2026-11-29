@@ -478,7 +478,7 @@ func NewRegistry(source string, keys []string) (*Registry, error) {
 // hold back its revocations. The names of the built-in indexes are
 // refused, so that no custom index is taken for one.
 func CheckIndexSource(s string) error {
-	if strings.EqualFold(s, TierOfficial) || strings.EqualFold(s, TierCommunity) {
+	if strings.EqualFold(s, TierOfficial) || strings.EqualFold(s, TierCommunity) || strings.EqualFold(s, BundledIndex) {
 		return fmt.Errorf("a custom plugin index may not be named %q: that is a built-in index's name", s)
 	}
 	if !isURL(s) {

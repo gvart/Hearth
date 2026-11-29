@@ -185,6 +185,11 @@ func buildOne(ctx context.Context, dir, name string) (built, error) {
 	if e.Name != name {
 		return built{}, fmt.Errorf("plugins/%s: its manifest names plugin %s", name, e.Name)
 	}
+	// A hub of an older release reserves only the names it has compiled
+	// in: an official plugin must be among them before it ships.
+	if !errors.Is(plugins.CheckName(plugins.TierCommunity, name, nil), plugins.ErrReservedName) {
+		return built{}, fmt.Errorf("plugin %s: add its name to officialNames in internal/plugins/tiers.go", name)
+	}
 	if !bytes.HasPrefix(mod, []byte("\x00asm")) {
 		return built{}, fmt.Errorf("plugin %s: the build is not a WebAssembly module", name)
 	}

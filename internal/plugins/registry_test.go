@@ -354,6 +354,7 @@ func TestNewRegistry(t *testing.T) {
 		{name: "relative path", source: "index.json", keys: []string{key}, want: "absolute path"},
 		{name: "named official", source: "official", keys: []string{key}, want: "built-in"},
 		{name: "named community", source: "Community", keys: []string{key}, want: "built-in"},
+		{name: "named bundled", source: "Bundled", keys: []string{key}, want: "built-in"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
