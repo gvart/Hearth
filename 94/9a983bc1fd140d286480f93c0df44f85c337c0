@@ -1,0 +1,113 @@
+web/src/components/PluginRegistryPage.tsx
+  s_18b57982fdff93::t_51735631f65f2e 104
+cmd/hearth/hub_import.go
+  s_18b57982fdff93::t_51735631f65f2e 19-20
+web/test/integrations.test.mjs
+  s_18b57982fdff93::t_51735631f65f2e 43,51
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_51735631f65f2e 12,235,239
+web/src/pluginui.ts
+  s_18b57982fdff93::t_51735631f65f2e 475-476,479-480,556
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_51735631f65f2e 829-852
+internal/hub/pluginbundle_test.go
+  s_18b57982fdff93::t_51735631f65f2e 202,214
+docs/pihole.md
+  s_18b57982fdff93::t_51735631f65f2e 3,9,16-18,20-21,23-27,29,31-44,50-80,109-111,144,148-155,158-161
+docs/getting-started.md
+  s_18b57982fdff93::t_51735631f65f2e 261-265
+web/src/components/PluginBrowse.tsx
+  s_18b57982fdff93::t_51735631f65f2e 5,84-87
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_51735631f65f2e 63-67
+internal/discovery/import.go
+  s_18b57982fdff93::t_51735631f65f2e 29-30,47-48,50,74-77,130-134
+plugins/pihole/main.go
+  s_18b57982fdff93::t_51735631f65f2e 1-314
+web/src/components/PluginSections.tsx
+  s_18b57982fdff93::t_51735631f65f2e 42-43,165,167-179,278,295,559
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_51735631f65f2e 151-153,217,695,740-742
+web/src/components/HomePage.tsx
+  s_18b57982fdff93::t_51735631f65f2e 18-20,24,87-89,110-113
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_51735631f65f2e 56-57
+cmd/hearth/hub_import_test.go
+  s_18b57982fdff93::t_51735631f65f2e 15,39,48
+web/src/components/PluginPage.tsx
+  s_18b57982fdff93::t_51735631f65f2e 95,374
+docs/backup.md
+  s_18b57982fdff93::t_51735631f65f2e 26
+plugins/pihole/pihole_test.go
+  s_18b57982fdff93::t_51735631f65f2e 1-514
+README.md
+  s_18b57982fdff93::t_51735631f65f2e 59
+web/src/components/PluginPage.css
+  s_18b57982fdff93::t_51735631f65f2e 27,50-54,202-250,252-275,279-280
+internal/plugins/atoms.go
+  s_18b57982fdff93::t_51735631f65f2e 6,42-55
+  s_18b57982fdff93::t_2511aa7d6780b2 56
+internal/plugins/label_test.go
+  s_18b57982fdff93::t_51735631f65f2e 1-29
+internal/hub/pluginhosts.go
+  s_18b57982fdff93::t_51735631f65f2e 1-64
+internal/plugins/official_pihole_test.go
+  s_18b57982fdff93::t_51735631f65f2e 1-206
+docs/plugins.md
+  s_18b57982fdff93::t_51735631f65f2e 448,1086-1088,1105,1249-1250
+  s_18b57982fdff93::t_772ef177c71cad 1104
+internal/store/telemetry.go
+  s_18b57982fdff93::t_51735631f65f2e 160-161,164-166,172-173
+internal/hub/pluginsuggest.go
+  s_18b57982fdff93::t_51735631f65f2e 16-19,47
+web/src/components/PluginInstalled.tsx
+  s_18b57982fdff93::t_51735631f65f2e 8,87-90,217,219,237,264,362,369
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_51735631f65f2e 7-12,18
+web/test/home.test.mjs
+  s_18b57982fdff93::t_51735631f65f2e 5-6,172-189
+  s_18b57982fdff93::t_1192a5e208f140 190
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_51735631f65f2e 42-45,104
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_51735631f65f2e 25,42,53-54,104-105,131,133,136-137,139-140,157,161,165,409-410
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_51735631f65f2e 21-22
+web/src/home.ts
+  s_18b57982fdff93::t_51735631f65f2e 313-324,362
+web/test/pluginui.test.mjs
+  s_18b57982fdff93::t_51735631f65f2e 479-487
+pkg/sdk/host.go
+  s_18b57982fdff93::t_51735631f65f2e 171-176
+web/test/pluginregistry.test.mjs
+  s_18b57982fdff93::t_51735631f65f2e 13,43-49
+  s_18b57982fdff93::t_f22b42e3101dec 50-51
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_51735631f65f2e 95-97,201-202
+  s_18b57982fdff93::t_ddeee4caf25dfb 203
+plugins/pihole/client.go
+  s_18b57982fdff93::t_51735631f65f2e 1-418
+internal/hub/pluginhosts_test.go
+  s_18b57982fdff93::t_51735631f65f2e 1-86
+docs/threat-model.md
+  s_18b57982fdff93::t_51735631f65f2e 277
+  s_18b57982fdff93::t_772ef177c71cad 22
+plugins/pihole/hearth-plugin.yaml
+  s_18b57982fdff93::t_51735631f65f2e 1-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "949a983bc1fd140d286480f93c0df44f85c337c0",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
