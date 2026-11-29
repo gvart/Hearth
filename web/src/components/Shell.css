@@ -105,7 +105,7 @@
 
 .rail-sub {
   min-height: var(--control-sm);
-  padding-left: calc(var(--space-3) * 2 + var(--icon-sm));
+  padding-left: calc(var(--space-3) * 2 + var(--icon-sm) + var(--space-05));
   font-size: var(--type-13);
   font-weight: var(--weight-regular);
 }
