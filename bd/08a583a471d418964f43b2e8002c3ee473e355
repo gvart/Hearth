@@ -1,0 +1,39 @@
+plugins/beszel/beszel.go
+  s_18b57982fdff93::t_b83a5268e41cc2 241-242,250-251,253,256-257,259,261-285,327
+  s_18b57982fdff93::t_ede5559b97c7ee 335-337,358,367-369,372
+  s_18b57982fdff93::t_5c9b115c906b93 7-8,12,20-22,25,36,41,43,47-48,50-58,67,70-87,89-90,92-94,96-100,103-104,108,115,125-142,149,151,154,156,159-160,165-167,170,173-207,211,214-234,236-240,246-249,252,254-255,258,260,286-287,289,298,301-302,304-305,308-309,313-314,316,320-321,325
+  s_18b57982fdff93::t_d68fee9c589cdc 243
+plugins/beszel/beszel_test.go
+  s_18b57982fdff93::t_a528f4733ca609 39,46,57,62-66,69,98-99,110,236,268-305
+  s_18b57982fdff93::t_b83a5268e41cc2 241-267,306-307
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_c55701c176f4d7 835-837
+  s_18b57982fdff93::t_5f834cdf06b44a 838-843
+plugins/beszel/client.go
+  s_18b57982fdff93::t_ede5559b97c7ee 16,34-35,83-89,91-114,138,315-317,319-320
+plugins/beszel/main.go
+  s_18b57982fdff93::t_ede5559b97c7ee 32
+  s_18b57982fdff93::t_a528f4733ca609 11-13
+docs/beszel.md
+  s_18b57982fdff93::t_c55701c176f4d7 29-31,59-60,97-99,105,113-115,124
+plugins/beszel/hearth-plugin.yaml
+  s_18b57982fdff93::t_dc698ea74524ac 13
+  s_18b57982fdff93::t_b83a5268e41cc2 42-47,57,71
+  s_18b57982fdff93::t_1c234963a1647a 58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "bd08a583a471d418964f43b2e8002c3ee473e355",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
