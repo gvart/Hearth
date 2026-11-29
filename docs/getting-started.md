@@ -239,12 +239,13 @@ SSH, a service restart or an edited unit file.
 
 ## 6. Find the rest of your network
 
-On the **Devices** page, click **Scan my network** (or run `hearth network scan` on the hub
-machine). A few seconds later **On your network** lists the hosts the hub found on its LAN, each
-with a [kind](discovery.md#kinds): router, printer, media, phone, computer, NAS, IoT or unknown.
+On **Home** or the **Devices** page, click **Scan my network** (or run `hearth network scan` on
+the hub machine). A few seconds later **Found on your network** on Home, and **On your network** on
+Devices, list the hosts the hub found on its LAN, each with a [kind](discovery.md#kinds): router,
+printer, media, phone, computer, NAS, IoT or unknown.
 
 - On a computer-like host, **Add device** opens the same dialog as in step 3, with the device name
-  prefilled from the host's name: copy the one-liner and run it there.
+  prefilled from the host's name: click **Create install command** and run it there.
 - A printer, TV or router cannot run an agent: **Adopt** keeps it as a network device, seen by
   every scan but not controlled. See [Adopting a host](discovery.md#adopting-a-host).
 
