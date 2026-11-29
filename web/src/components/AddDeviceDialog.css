@@ -81,7 +81,7 @@
   text-align: center;
 }
 
-.waiting > span:not(.pulse):not(.dot) {
+.waiting-text {
   display: flex;
   flex-direction: column;
   gap: var(--space-05);

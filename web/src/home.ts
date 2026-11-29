@@ -123,7 +123,11 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       });
     }
   }
-  for (const r of newestBy(src.runbookRuns ?? [], (r) => r.runbook_id, (r) => r.started_at)) {
+  for (const r of newestBy(
+    src.runbookRuns ?? [],
+    (r) => r.runbook_id,
+    (r) => r.started_at,
+  )) {
     const at = r.finished_at ?? r.updated_at;
     if (failedRunbook.has(r.status) && now - Date.parse(at) < failureWindow) {
       out.push({
@@ -138,7 +142,11 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
     }
   }
   const runs = (src.automationRuns ?? []).filter((r) => r.automation_id);
-  for (const r of newestBy(runs, (r) => r.automation_id ?? '', (r) => r.started_at)) {
+  for (const r of newestBy(
+    runs,
+    (r) => r.automation_id ?? '',
+    (r) => r.started_at,
+  )) {
     if (failedAutomation.has(r.status) && now - Date.parse(r.finished_at) < failureWindow) {
       const id = r.automation_id ?? '';
       out.push({
@@ -253,7 +261,9 @@ export function healthLine(h: Health): string {
   if (h.devices > 0) {
     parts.push(
       h.attention === 0 && h.updates === 0 && h.healthy === h.devices
-        ? `All ${String(h.devices)} ${h.devices === 1 ? 'device' : 'devices'} healthy`
+        ? h.devices === 1
+          ? '1 device, healthy'
+          : `All ${String(h.devices)} devices healthy`
         : `${String(h.healthy)} healthy`,
     );
   }

@@ -7,6 +7,8 @@ export interface Template {
   title: string;
   /** One line: what it does. */
   detail: string;
+  /** What it needs before it can be saved or run, if anything. */
+  needs?: string;
   yaml: string;
 }
 
@@ -14,7 +16,8 @@ export const automationTemplates: Template[] = [
   {
     id: 'offline-alert',
     title: 'Tell me when a device goes offline',
-    detail: 'A notification names the device, a minute after it stops reporting.',
+    detail: 'A notification names the device, 30 s after it stops reporting.',
+    needs: 'A notification channel',
     yaml: `id: offline-alert
 description: Tell me when a device goes offline.
 triggers:
@@ -31,6 +34,7 @@ actions:
     id: 'restart-unhealthy',
     title: 'Restart a container when it stops answering',
     detail: 'Checks a health URL from the device, restarts the container after 30 s of failures.',
+    needs: 'Checks and Restart services on in the device’s Capabilities',
     yaml: `id: restart-unhealthy
 description: Restart a container when its health check fails.
 triggers:
@@ -48,6 +52,7 @@ actions:
     id: 'disk-almost-full',
     title: 'Warn me before a disk fills up',
     detail: 'A notification when a device’s disk stays above 90% for ten minutes.',
+    needs: 'A notification channel',
     yaml: `id: disk-almost-full
 description: Warn me before a disk fills up.
 triggers:
@@ -67,6 +72,7 @@ actions:
     id: 'site-down',
     title: 'Tell me when a website stops answering',
     detail: 'Checks a URL from the hub every 10 s, and says why it failed.',
+    needs: 'A notification channel',
     yaml: `id: site-down
 description: Tell me when a website stops answering.
 triggers:
@@ -87,6 +93,7 @@ export const runbookTemplates: Template[] = [
     id: 'restart-and-verify',
     title: 'Restart a service and check it came back',
     detail: 'Asks before it acts, restarts a systemd unit, then checks its port.',
+    needs: 'Restart services on in the device’s Capabilities',
     yaml: `id: restart-and-verify
 description: Restart a service and check it came back.
 steps:

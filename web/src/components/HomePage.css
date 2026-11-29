@@ -194,18 +194,18 @@
   flex: none;
 }
 
+/* On a phone a host's actions go under its name; an inbox row keeps its one link beside it. */
 @media (max-width: 640px) {
-  .home-item {
+  .home-tray .home-item {
     flex-wrap: wrap;
   }
 
-  .home-item-text {
+  .home-tray .home-item-text {
     flex-basis: calc(100% - var(--space-8));
   }
 
-  .home-item-actions,
-  .home-item > .btn,
-  .home-item > .adopt-form {
+  .home-tray .home-item-actions,
+  .home-tray .home-item > .adopt-form {
     margin-left: var(--space-6);
   }
 }

@@ -17,23 +17,70 @@ test('the inbox lists what needs a look, then updates, and the health line count
   const devices = [
     device('pi', 'online'),
     device('nas', 'offline'),
-    device('old', 'online', { agent_version: { agent: 'v0.0.1', hub: 'v0.0.2', upgrade_available: true, remote_upgrade: true } }),
+    device('old', 'online', {
+      agent_version: { agent: 'v0.0.1', hub: 'v0.0.2', upgrade_available: true, remote_upgrade: true },
+    }),
   ];
   const items = attentionItems(
     {
       devices,
-      approvals: [{ id: 'a1', action: 'device.exec', target: 'pi', actor_kind: 'automation', actor_id: 'x', created_at: ago(min * 5) }],
+      approvals: [
+        {
+          id: 'a1',
+          action: 'device.exec',
+          target: 'pi',
+          actor_kind: 'automation',
+          actor_id: 'x',
+          created_at: ago(min * 5),
+        },
+      ],
       runbookRuns: [
-        { id: 'r1', runbook_id: 'drain', status: 'failed', started_at: ago(2 * day), updated_at: ago(2 * day), finished_at: ago(2 * day), error: 'node busy' },
-        { id: 'r2', runbook_id: 'patch', status: 'failed', started_at: ago(2 * day), updated_at: ago(2 * day), finished_at: ago(2 * day) },
+        {
+          id: 'r1',
+          runbook_id: 'drain',
+          status: 'failed',
+          started_at: ago(2 * day),
+          updated_at: ago(2 * day),
+          finished_at: ago(2 * day),
+          error: 'node busy',
+        },
+        {
+          id: 'r2',
+          runbook_id: 'patch',
+          status: 'failed',
+          started_at: ago(2 * day),
+          updated_at: ago(2 * day),
+          finished_at: ago(2 * day),
+        },
         // A later success clears the failure before it.
-        { id: 'r3', runbook_id: 'patch', status: 'succeeded', started_at: ago(day), updated_at: ago(day), finished_at: ago(day) },
+        {
+          id: 'r3',
+          runbook_id: 'patch',
+          status: 'succeeded',
+          started_at: ago(day),
+          updated_at: ago(day),
+          finished_at: ago(day),
+        },
         { id: 'r4', runbook_id: 'ask', status: 'waiting', awaiting: 'go', started_at: ago(min), updated_at: ago(min) },
         // Too old to be news.
-        { id: 'r5', runbook_id: 'ancient', status: 'failed', started_at: ago(30 * day), updated_at: ago(30 * day), finished_at: ago(30 * day) },
+        {
+          id: 'r5',
+          runbook_id: 'ancient',
+          status: 'failed',
+          started_at: ago(30 * day),
+          updated_at: ago(30 * day),
+          finished_at: ago(30 * day),
+        },
       ],
       automationRuns: [
-        { id: 'x1', automation_id: 'revive', status: 'failed', error: 'denied', started_at: ago(10 * min), finished_at: ago(10 * min) },
+        {
+          id: 'x1',
+          automation_id: 'revive',
+          status: 'failed',
+          error: 'denied',
+          started_at: ago(10 * min),
+          finished_at: ago(10 * min),
+        },
         { id: 'x2', automation_id: 'revive', status: 'ok', started_at: ago(20 * min), finished_at: ago(20 * min) },
         { id: 'x3', automation_id: 'quiet', status: 'ok', started_at: ago(min), finished_at: ago(min) },
       ],
@@ -76,7 +123,7 @@ test('the inbox lists what needs a look, then updates, and the health line count
 test('the health line leaves out what is zero', () => {
   assert.equal(healthLine({ attention: 0, updates: 0, healthy: 0, devices: 0 }), 'No devices yet');
   assert.equal(healthLine({ attention: 0, updates: 0, healthy: 41, devices: 41 }), 'All 41 devices healthy');
-  assert.equal(healthLine({ attention: 0, updates: 0, healthy: 1, devices: 1 }), 'All 1 device healthy');
+  assert.equal(healthLine({ attention: 0, updates: 0, healthy: 1, devices: 1 }), '1 device, healthy');
   assert.equal(healthLine({ attention: 1, updates: 0, healthy: 3, devices: 4 }), '1 needs attention · 3 healthy');
   assert.equal(healthLine({ attention: 0, updates: 1, healthy: 2, devices: 2 }), '1 update · 2 healthy');
 });

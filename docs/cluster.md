@@ -121,11 +121,11 @@ cluster or a newer one (see [Upgrading Hearth](#upgrading-hearth)). An older one
 ### Auto hubs: a device becomes a hub when you add it
 
 You rarely need a join token by hand. **Add device** with **This device may become a hub** ticked
-(the default; `POST /api/v1/tokens` with `{"hub": true}`, or `hearth token create --hub`) makes an
+(it is unticked by default; `POST /api/v1/tokens` with `{"hub": true}`, or `hearth token create --hub`) makes an
 enrollment token that also lets the device join the cluster. Ticking it asks for the admin password
 again, and is the policy action `cluster.token.create` (by `web` or `admin`), audited with the roles
 it may grant; the token also creates the device as usual (`token.create`). Until a device uses
-it, revoking it (`hearth token revoke <id>`, or **Revoke** under **Unused enrollment tokens**, with
+it, revoking it (`hearth token revoke <id>`, or **Revoke** under **Enrollment tokens** in Settings, Access & tokens, with
 the password again) stops it for good: see
 [Revoking an enrollment token](security.md#revoking-an-enrollment-token).
 

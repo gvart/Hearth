@@ -8,7 +8,7 @@ phone) and lists them under **On your network** on the Devices page, with their 
 vendor and name. Each one has an **Add device** button that opens the usual
 [install-and-join flow](getting-started.md) for that host: the device name is prefilled from its
 hostname (without `.local`), and the device joins under that name. Change it under
-**Name, expiry and labels**, then click **New token with these options**. A host that cannot run
+**Name, expiry and labels** before you click **Create install command**. A host that cannot run
 an agent can be [adopted](#adopting-a-host) as a device instead.
 
 The hub scans only when you ask it to, with **Scan my network** (see [Scan now](#scan-now)), or on a

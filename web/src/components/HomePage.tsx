@@ -109,22 +109,28 @@ export function HomePage() {
     automations: automations.isPending ? undefined : (automations.data ?? []),
   });
   const showSteps = steps !== undefined && steps.length > 0 && !hideSteps;
-  const fresh = steps?.[0]?.done === false;
+  // Before the first device, the first step is the page's one action.
+  const fresh = steps?.[0]?.done === false && showSteps;
 
   return (
     <main className="content home">
       <PageHeader
         title="Home"
-        description={devices.data ? <HealthLine line={healthLine(h)} attention={h.attention} /> : null}
+        description={
+          devices.data ? <HealthLine line={healthLine(h)} attention={h.attention} devices={h.devices} /> : null
+        }
         actions={
-          <Button
-            variant="primary"
-            onClick={() => {
-              setAdding({});
-            }}
-          >
-            <span aria-hidden="true">＋</span> Add device
-          </Button>
+          fresh ? undefined : (
+            <Button
+              // The next first step is the page's main action while the steps show.
+              variant={showSteps ? 'secondary' : 'primary'}
+              onClick={() => {
+                setAdding({});
+              }}
+            >
+              <span aria-hidden="true">＋</span> Add device
+            </Button>
+          )
         }
       />
 
@@ -173,10 +179,12 @@ export function HomePage() {
 }
 
 /** The health line: what needs you first, in the warning colour only when something does. */
-function HealthLine({ line, attention }: { line: string; attention: number }) {
+function HealthLine({ line, attention, devices }: { line: string; attention: number; devices: number }) {
   return (
     <span className="home-health">
-      <span className={attention > 0 ? 'dot dot-warn' : 'dot dot-online'} aria-hidden="true" />
+      {devices > 0 || attention > 0 ? (
+        <span className={attention > 0 ? 'dot dot-warn' : 'dot dot-online'} aria-hidden="true" />
+      ) : null}
       {line}
     </span>
   );
@@ -296,7 +304,9 @@ function HostTray({ hosts, onAdd }: { hosts: NetworkHost[] | undefined; onAdd: (
     return null;
   }
   // Hosts marked known or ignored were looked at already.
-  const fresh = hosts.filter((h) => h.device_id === '' && h.state === '').sort((a, b) => b.last_seen.localeCompare(a.last_seen));
+  const fresh = hosts
+    .filter((h) => h.device_id === '' && h.state === '')
+    .sort((a, b) => b.last_seen.localeCompare(a.last_seen));
   return (
     <Card
       className="home-tray"

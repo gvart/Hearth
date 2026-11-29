@@ -69,8 +69,7 @@ export function AddDeviceDialog({ host, onClose }: Props) {
 
   const tok = create.data;
   const sent = create.variables;
-  const joined: Device | undefined =
-    tok && baseline ? devices.data?.find((d) => !baseline.has(d.id)) : undefined;
+  const joined: Device | undefined = tok && baseline ? devices.data?.find((d) => !baseline.has(d.id)) : undefined;
   const canHub = method === 'unix';
 
   const make = () => {
@@ -231,7 +230,9 @@ export function AddDeviceDialog({ host, onClose }: Props) {
             <div className="error-box" role="alert">
               <p>Could not create the command: {create.error.message}</p>
               {sent?.hub ? (
-                <p className="muted small">Untick &ldquo;This device may become a hub&rdquo; to add it as a device only.</p>
+                <p className="muted small">
+                  Untick &ldquo;This device may become a hub&rdquo; to add it as a device only.
+                </p>
               ) : null}
             </div>
           ) : null}
@@ -240,15 +241,15 @@ export function AddDeviceDialog({ host, onClose }: Props) {
             <a className="small muted" href={tokensHash} onClick={onClose}>
               Unused commands and tokens
             </a>
-            <Button variant="primary" type="submit" disabled={create.isPending}>
+            <Button variant="primary" type="submit" disabled={create.isPending} autoFocus>
               {create.isPending ? 'Creating…' : method === 'phone' ? 'Create QR code' : 'Create install command'}
             </Button>
           </div>
         </form>
       ) : (
         <div className="add-step">
-          {method === 'phone' ? (
-            <EnrollQr key={tok.token} uri={tok.enroll_uri} expiresAt={tok.expires_at} used={joined !== undefined} />
+          {joined ? null : method === 'phone' ? (
+            <EnrollQr key={tok.token} uri={tok.enroll_uri} expiresAt={tok.expires_at} />
           ) : method === 'windows' ? (
             <>
               <p className="muted">Run this in PowerShell, opened with Run as administrator.</p>
@@ -264,18 +265,26 @@ export function AddDeviceDialog({ host, onClose }: Props) {
               </details>
             </>
           )}
-          <p className="muted small">
-            Works once · {sent?.name ? <>joins as <strong>{sent.name}</strong> · </> : null}
-            {sent?.hub ? <>may become a hub · </> : null}until{' '}
-            {new Date(tok.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </p>
+          {joined ? null : (
+            <p className="muted small">
+              Works once ·{' '}
+              {sent?.name ? (
+                <>
+                  joins as <strong>{sent.name}</strong> ·{' '}
+                </>
+              ) : null}
+              {sent?.hub ? <>may become a hub · </> : null}until{' '}
+              {new Date(tok.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </p>
+          )}
 
           <div className={`waiting${joined ? ' waiting-done' : ''}`} aria-live="polite">
             {joined ? (
               <>
                 <span className="dot dot-online" aria-hidden="true" />
-                <span>
-                  <strong>{displayName(joined)}</strong> joined.
+                <span className="waiting-text">
+                  <strong>{displayName(joined)}</strong>
+                  <span className="muted small">joined this hub and reports in.</span>
                 </span>
                 <Button
                   variant="primary"
@@ -289,7 +298,7 @@ export function AddDeviceDialog({ host, onClose }: Props) {
             ) : (
               <>
                 <span className="pulse" aria-hidden="true" />
-                <span>
+                <span className="waiting-text">
                   Waiting for the device…{' '}
                   <span className="muted small">It shows up here seconds after the command finishes.</span>
                 </span>
@@ -316,9 +325,9 @@ export function AddDeviceDialog({ host, onClose }: Props) {
 
 /**
  * The token's hearth://enroll link as a QR code, for the Hearth app on a phone (#79). It holds the
- * token, so it goes once the token is used or expired. Keyed on the token.
+ * token, so it goes once the token is used (the dialog then shows the device) or expired. Keyed on the token.
  */
-function EnrollQr({ uri, expiresAt, used }: { uri: string; expiresAt: string; used: boolean }) {
+function EnrollQr({ uri, expiresAt }: { uri: string; expiresAt: string }) {
   const [expired, setExpired] = useState(() => Date.parse(expiresAt) <= Date.now());
   useEffect(() => {
     const t = setTimeout(
@@ -332,12 +341,8 @@ function EnrollQr({ uri, expiresAt, used }: { uri: string; expiresAt: string; us
     };
   }, [expiresAt]);
 
-  if (used || expired) {
-    return (
-      <p className="qr-wrap muted small">
-        {used ? 'The code was used: it is gone.' : 'The code expired: change options to create a new one.'}
-      </p>
-    );
+  if (expired) {
+    return <p className="qr-wrap muted small">The code expired: change options to create a new one.</p>;
   }
   return (
     <figure className="qr-wrap add-qr">
@@ -383,12 +388,9 @@ export function Command({ label, value }: { label: string; value: string }) {
       selectText();
       return;
     }
-    navigator.clipboard.writeText(value).then(
-      () => {
-        setState('copied');
-      },
-      selectText,
-    );
+    navigator.clipboard.writeText(value).then(() => {
+      setState('copied');
+    }, selectText);
   };
 
   return (
