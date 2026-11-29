@@ -157,16 +157,20 @@ type TelemetryCounts struct {
 	Devices        int
 	KubeClusters   int
 	ProxmoxServers int
+	// PiholeInstances are the instances of the official Pi-hole plugin.
+	PiholeInstances int
 }
 
-// Counts counts devices, adopted Kubernetes clusters and Proxmox servers. It
-// needs schema 21, which an enabled setting implies.
+// Counts counts devices, adopted Kubernetes clusters, Proxmox servers and
+// Pi-hole plugin instances. It needs schema 47, which an enabled setting implies
+// on a hub of this version.
 func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 	var c TelemetryCounts
 	if err := r.s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM devices),
 		(SELECT COUNT(*) FROM kube_clusters),
-		(SELECT COUNT(*) FROM proxmox_servers)`).Scan(&c.Devices, &c.KubeClusters, &c.ProxmoxServers); err != nil {
+		(SELECT COUNT(*) FROM proxmox_servers),
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'pihole')`).Scan(&c.Devices, &c.KubeClusters, &c.ProxmoxServers, &c.PiholeInstances); err != nil {
 		return TelemetryCounts{}, fmt.Errorf("count for telemetry: %w", err)
 	}
 	return c, nil

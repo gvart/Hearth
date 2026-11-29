@@ -165,6 +165,12 @@ type NetworkHost struct {
 	IP     string `json:"ip,omitempty"`
 	Name   string `json:"name,omitempty"`
 	Vendor string `json:"vendor,omitempty"`
+	// Seen is when the source last saw the host, in Unix seconds; zero if
+	// it does not say (a DHCP lease with only an expiry).
+	Seen int64 `json:"seen,omitempty"`
+	// Lease marks a DHCP lease: its name (the one the client sent, or the
+	// one the server pins) wins over a name from a network table.
+	Lease bool `json:"lease,omitempty"`
 }
 
 // ChatMessage is one message of a completion a plugin of kind llm is asked

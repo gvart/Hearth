@@ -21,7 +21,6 @@ test('with nothing set up, every integration is off or only known on the hub', (
       'talos:off',
       'beszel:off',
       'plugins:off',
-      'pihole:host',
       'dhcp:host',
       'netalertx:host',
       'prometheus:host',
@@ -41,7 +40,7 @@ test('what is connected is on, with counts', () => {
       talos: { status: 'ok', nodes: [1, 2, 3] },
       beszel: { status: 'connecting', systems: [] },
       plugins: [{ state: 'running' }, { state: 'stopped' }],
-      hosts: [{ sources: ['scan', 'pihole'] }, { sources: ['pihole'] }, { sources: ['scan'] }],
+      hosts: [{ sources: ['scan', 'dhcp'] }, { sources: ['dhcp'] }, { sources: ['scan'] }],
     }),
   );
   assert.deepEqual([i.kubernetes.state, i.kubernetes.detail], ['on', '2 clusters connected, 1 unreachable']);
@@ -49,7 +48,7 @@ test('what is connected is on, with counts', () => {
   assert.deepEqual([i.talos.state, i.talos.detail], ['on', '3 nodes']);
   assert.deepEqual([i.beszel.state, i.beszel.detail], ['on', 'Reading…']);
   assert.deepEqual([i.plugins.state, i.plugins.detail], ['on', '2 plugins, 1 running']);
-  assert.deepEqual([i.pihole.state, i.pihole.detail], ['on', '2 hosts learned from it']);
+  assert.deepEqual([i.dhcp.state, i.dhcp.detail], ['on', '2 hosts learned from it']);
   // No host learned from a source does not mean it is off: the API does not say.
   assert.equal(i.netalertx.state, 'host');
 });

@@ -310,6 +310,18 @@ export function healthLine(h: Health): string {
 /** The automation every hub has from the start: it does not count as one you made. */
 export const builtInAutomations = new Set(['new-device-alerts']);
 
+/**
+ * How many platforms are connected, for the first steps: the built-in ones (each list's length), and
+ * the hub plugins that provide one and are set up, such as the official Pi-hole plugin once its URL is
+ * filled in. Undefined while any of them is loading.
+ */
+export function connectedPlatforms(builtin: (number | undefined)[], plugins: { setUp: boolean }[] | undefined): number | undefined {
+  if (plugins === undefined || builtin.some((n) => n === undefined)) {
+    return undefined;
+  }
+  return builtin.reduce<number>((n, m) => n + (m ?? 0), 0) + plugins.filter((p) => p.setUp).length;
+}
+
 export type StepId = 'device' | 'integration' | 'automation';
 
 export interface FirstStep {
@@ -347,7 +359,7 @@ export function firstSteps(state: {
     {
       id: 'integration',
       title: 'Connect what you already run',
-      detail: 'Kubernetes, Proxmox, ESPHome, OpenWrt, OPNsense or UniFi: Hearth reads it, installs nothing there.',
+      detail: 'Kubernetes, Proxmox, Pi-hole, ESPHome, OpenWrt, OPNsense or UniFi: Hearth reads it, installs nothing there.',
       done: platforms > 0,
       href: '#/integrations/connect',
       action: 'Connect',

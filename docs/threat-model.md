@@ -19,7 +19,7 @@ the doc that explains it and the code that does it. The rules themselves are in 
 | Admin password and sessions | argon2id hash and session rows on masters | Full control of the UI and API |
 | MCP tokens, dashboard tokens, panel share links, approval links | SHA-256 hashes in the store | Bearer credentials, each with a narrow scope |
 | Enrollment and join tokens | hashed in the store, plus an owner record in the creating master's data dir | Enrol a device; a hub-eligible token or a master join token leads to the CA key |
-| Integration credentials | kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi, notification channels: sealed in the store. Pi-hole, Beszel, Talos, MQTT bridge: files on the hub host | Access to the systems Hearth adopts |
+| Integration credentials | kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi, notification channels, hub plugin secrets (such as the Pi-hole app password): sealed in the store. Beszel, Talos, MQTT bridge: files on the hub host | Access to the systems Hearth adopts |
 | Configuration documents | policy, automations, runbooks, notifications in the replicated store | Decide what is allowed and what runs automatically |
 | Audit log | sharded rows in the store, spooled in `audit-spool` while replicas are down | The record of every decision |
 | Backups | `.hbk` files, local or in an S3 bucket | Hold every credential of the hub, and the CA key unless left out |
@@ -272,7 +272,7 @@ Open issues and documented gaps, as of v0.0.1-rc.12:
 - **Bearer links.** Panel share links and approval links are credentials anyone holding them can use
   within their scope.
 - **MQTT traffic is not audited.** The clients file is the rule; refused connections are logged.
-- **Credentials kept as files.** The Pi-hole, Beszel and MQTT bridge passwords and the talosconfig are
+- **Credentials kept as files.** The Beszel and MQTT bridge passwords and the talosconfig are
   files on the hub host (permission-checked where the docs say so), not sealed in the store.
 - **Automation and runbook files are stored as written**, not sealed. Secrets in them are readable by
   anyone with the store.

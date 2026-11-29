@@ -26,8 +26,8 @@ const (
 	maxHostsPerSource = 4096
 )
 
-// Record is one host a lease source knows: a DHCP lease, or an entry of
-// Pi-hole's network table.
+// Record is one host a lease source knows: a DHCP lease, or an entry of a
+// network table (a discovery-source plugin's, such as Pi-hole's).
 type Record struct {
 	// MAC is the host's hardware address in any form net.ParseMAC reads.
 	MAC string
@@ -44,10 +44,10 @@ type Record struct {
 	Seen time.Time
 }
 
-// Source is something an Importer reads hosts from: a Pi-hole, a lease
-// file.
+// Source is something an Importer reads hosts from: a lease file, a
+// discovery-source plugin's instance.
 type Source interface {
-	// Name is its store source: store.SourcePihole or store.SourceDHCP.
+	// Name is its store source: store.SourceDHCP, or a plugin's name.
 	Name() string
 	// Target names it in the audit log and logs. It holds no secret.
 	Target() string
@@ -71,6 +71,10 @@ type ImportHosts interface {
 // ImportConfig holds the importer's dependencies and settings.
 type ImportConfig struct {
 	Sources []Source
+	// Dynamic, if set, gives the sources that come and go while the hub
+	// runs, such as the instances of discovery-source plugins: asked at
+	// every import, next to Sources.
+	Dynamic func() []Source
 	// Interval is the time between imports; DefaultInterval if zero.
 	Interval time.Duration
 	Hosts    ImportHosts
@@ -123,7 +127,11 @@ func (im *Importer) Import(ctx context.Context) error {
 		sources []Source
 		targets []string
 	)
-	for _, s := range im.cfg.Sources {
+	all := im.cfg.Sources
+	if im.cfg.Dynamic != nil {
+		all = append(slices.Clip(all), im.cfg.Dynamic()...)
+	}
+	for _, s := range all {
 		if idle, ok := s.(IdleSource); ok && idle.Idle() {
 			continue
 		}
