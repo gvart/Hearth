@@ -1,0 +1,44 @@
+web/test/pluginregistry.test.mjs
+  s_18b57982fdff93::t_78bc8f8b6a0ad7 13,43-49
+  s_18b57982fdff93::t_c7dcb059da5b6d 50-51
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_b9c579f4c87d93 25,42,53-54,104-105,131,133,136-137,139-140,157,161,165,409-410
+internal/plugins/atoms.go
+  s_18b57982fdff93::t_007368d007b134 6,42-55
+  s_18b57982fdff93::t_0009b072e6a331 56
+web/src/components/PluginBrowse.tsx
+  s_18b57982fdff93::t_739a7647ba505a 5,84-87
+internal/plugins/label_test.go
+  s_18b57982fdff93::t_a3cfdb4b496c1d 1-29
+web/src/components/PluginInstalled.tsx
+  s_18b57982fdff93::t_5173f0d98484b7 8,87-90,217,219,237,264,362,369
+internal/hub/pluginsuggest.go
+  s_18b57982fdff93::t_007368d007b134 47
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_fa0b64f3187e53 7-12,18
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_9d70ce640e22cc 12
+  s_18b57982fdff93::t_dae70ac1612a70 235,239
+web/src/components/PluginRegistryPage.tsx
+  s_18b57982fdff93::t_b9c579f4c87d93 104
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_fa0b64f3187e53 21-22
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_007368d007b134 42-45,104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c2470c33ef56f071a9762337e987bad3fcb49277",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
