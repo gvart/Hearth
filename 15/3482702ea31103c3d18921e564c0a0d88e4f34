@@ -1,0 +1,98 @@
+internal/plugins/protocol.go
+  s_18b57982fdff93::t_bb4ef30ee5438d 116-121,151-156
+internal/automation/runbook.go
+  s_18b57982fdff93::t_1955ca74248a30 439,455-457
+test/e2e/hubplacement_test.go
+  s_18b57982fdff93::t_51cec772e13c72 1-136
+internal/hub/pluginforward.go
+  s_18b57982fdff93::t_940234d38f9fc5 173-178,181,199
+  s_18b57982fdff93::t_17e38c05984ae5 213-218,222-232,235,244
+  s_18b57982fdff93::t_731c58eddd0d1c 23,219-221,233-234,236-243
+  s_18b57982fdff93::t_778ed7bac0de2a 1-22,24-172,179-180,182-198,200-212
+  s_18b57982fdff93::t_454becd71c606f 245-265
+docs/threat-model.md
+  s_18b57982fdff93::t_070fe5d63ecdc5 178-179
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_bb4ef30ee5438d 614-623
+internal/automation/trigger_plugin.go
+  s_18b57982fdff93::t_5e912c33783853 1-129
+internal/hub/pluginforward_test.go
+  s_18b57982fdff93::t_78221dde4e0f2d 1-69
+internal/plugins/manager.go
+  s_18b57982fdff93::t_8a95cb290cd4fb 300,302
+  s_18b57982fdff93::t_7abd0a1761638f 11,56-60,69-70,79-81,105-108,160-162,169-170,177,179-183,185,189,247-249,252-253,260-263,267-271,275-277,279,281,283-290,295-299,301,303-307,371,375,379-383,395,403,405,417-425,439,443,447,454
+internal/plugins/sync.go
+  s_18b57982fdff93::t_619f083d7d64e5 87
+  s_18b57982fdff93::t_c604df909b3120 83-86,324
+docs/mcp.md
+  s_18b57982fdff93::t_070fe5d63ecdc5 79-80,87-90
+internal/plugins/link_test.go
+  s_18b57982fdff93::t_b0bb5e88b6acb2 1-71
+internal/plugins/link.go
+  s_18b57982fdff93::t_0238cc81b79255 1-162
+docs/runbooks.md
+  s_18b57982fdff93::t_52b49ea359f6e3 117
+  s_18b57982fdff93::t_070fe5d63ecdc5 322
+pkg/sdk/plugin.go
+  s_18b57982fdff93::t_bb4ef30ee5438d 33-36
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_454becd71c606f 587-590,871
+  s_18b57982fdff93::t_8536e5db1d8553 428-430,441-444,630-631
+  s_18b57982fdff93::t_731c58eddd0d1c 638
+internal/automation/runbook_engine.go
+  s_18b57982fdff93::t_1955ca74248a30 94-97,266-269,1130-1136
+internal/automation/trigger.go
+  s_18b57982fdff93::t_906df58c0a412e 65-69,99-106
+test/e2e/cluster_test.go
+  s_18b57982fdff93::t_0533c3044d0c08 123-126
+internal/plugins/placement_test.go
+  s_18b57982fdff93::t_5e14ed383ac878 100,213
+  s_18b57982fdff93::t_b8b6c5f53ad733 306-313,318-319,321-322
+  s_18b57982fdff93::t_c0da5af9c75160 1-9,11-99,101-194,197-212,222-305,314-317,320,323-337
+  s_18b57982fdff93::t_97fe9f661a9657 10,214-221
+  s_18b57982fdff93::t_f65196889cad3a 195-196
+internal/mcpserver/plugins.go
+  s_18b57982fdff93::t_ba65d82a503822 8,18,37-44,73-78,92,97-99,105-191
+internal/automation/runbook_plugin.go
+  s_18b57982fdff93::t_7d078dd5a2675a 1-141
+docs/plugins.md
+  s_18b57982fdff93::t_74502297d2f991 164-221,227-228,808-822,1025-1026
+test/e2e/Dockerfile
+  s_18b57982fdff93::t_0533c3044d0c08 20-24,26,28-29
+internal/plugins/placement.go
+  s_18b57982fdff93::t_cd33ba61caf223 1-142,149-287
+  s_18b57982fdff93::t_8a95cb290cd4fb 143-148
+docs/security.md
+  s_18b57982fdff93::t_070fe5d63ecdc5 358-362
+internal/hub/plugins.go
+  s_18b57982fdff93::t_9b8ffea341ea64 11,48,79-80
+  s_18b57982fdff93::t_731c58eddd0d1c 49
+internal/plugins/helper_test.go
+  s_18b57982fdff93::t_200e9a8bb33e09 87-91,114
+  s_18b57982fdff93::t_311c4600a8e06e 148
+internal/mcpserver/plugincheck_test.go
+  s_18b57982fdff93::t_6f9e0578cea98d 1-59
+internal/automation/trigger_check.go
+  s_18b57982fdff93::t_1955ca74248a30 66-72
+internal/automation/trigger_plugin_test.go
+  s_18b57982fdff93::t_e19f5640586803 1-13,16-80,82-139,154,156
+  s_18b57982fdff93::t_1b7cbe7b2c3572 14-15,81,140-153,155
+docs/automations.md
+  s_18b57982fdff93::t_f92fc2b8f193ac 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "153482702ea31103c3d18921e564c0a0d88e4f34",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
