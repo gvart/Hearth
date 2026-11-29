@@ -26,6 +26,7 @@ import {
 import { formatDateTime } from '../format.ts';
 import { deviceHash, deviceOfHash } from '../nav.ts';
 import { classHint, classLabel } from '../actionclass.ts';
+import { actorLabel } from '../audit.ts';
 import { AgentVersionLink } from './DeviceUpgrade.tsx';
 import { Tip } from './Tip.tsx';
 import './DeviceCapabilities.css';
@@ -181,7 +182,7 @@ function CapsBody({ device, caps, applying }: { device: Device; caps: Capabiliti
           <>
             {' '}
             Last changed {formatDateTime(caps.updated_at)}
-            {caps.updated_by ? <> by {caps.updated_by}</> : null}.
+            {caps.updated_by ? <> by {updatedBy(caps.updated_by)}</> : null}.
           </>
         ) : null}
       </p>
@@ -655,4 +656,10 @@ function PluginsSection({
       )}
     </div>
   );
+}
+
+/** Who last changed the capabilities, "web/192.168.1.5", as the audit log names them. */
+function updatedBy(who: string): string {
+  const i = who.indexOf('/');
+  return i < 0 ? who : actorLabel(who.slice(0, i), who.slice(i + 1));
 }

@@ -116,8 +116,8 @@ export function ApprovalsPage() {
         <div className="empty">
           <h2>No action is waiting</h2>
           <p className="muted">
-            Actions the hub&apos;s <code>policy.yaml</code> sets to <code>confirm</code> wait here until someone
-            approves them. Unanswered, they are denied when they expire.
+            Actions that policy holds for approval wait here until someone approves them. Unanswered, they are
+            denied when they expire.
           </p>
         </div>
       ) : (
