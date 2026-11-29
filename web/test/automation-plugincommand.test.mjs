@@ -11,6 +11,8 @@ import {
   automationMayRun,
   commandLabel,
   deviceGroups,
+  devicesOf,
+  instanceIds,
   pluginLabel,
   setArg,
 } from '../src/automations/plugincommand.ts';
@@ -94,6 +96,18 @@ test('devices are grouped by instance only when there are several', () => {
       ['house', ['z', 'y']],
     ],
   );
+});
+
+test('an instance is picked for a plugin of several, and narrows its devices', () => {
+  const devices = [
+    { id: 'x', name: 'Porch', instance: 'garden' },
+    { id: 'y', name: 'Desk', instance: 'house' },
+  ];
+  assert.deepEqual(instanceIds({ instances: [{ id: 'house' }, { id: 'attic' }], devices }), ['attic', 'garden', 'house']);
+  assert.deepEqual(instanceIds({ devices: [{ id: 'a', name: 'A' }] }), []);
+  assert.deepEqual(instanceIds(undefined), []);
+  assert.deepEqual(devicesOf(devices, 'house').map((d) => d.id), ['y']);
+  assert.deepEqual(devicesOf(devices, '').map((d) => d.id), ['x', 'y']);
 });
 
 test('the pickers write the keys the file always had', () => {

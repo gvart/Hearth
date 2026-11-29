@@ -127,3 +127,25 @@ export function deviceGroups(devices: DeviceInfo[]): { instance: string; devices
     .sort()
     .map((instance) => ({ instance, devices: devices.filter((d) => (d.instance ?? '') === instance).sort(byName) }));
 }
+
+/**
+ * The instances of a plugin, sorted: those the hub lists, and any its devices name. A command for a
+ * plugin of more than one must name one (the hub refuses it otherwise).
+ */
+export function instanceIds(plugin: { instances?: { id: string }[]; devices: DeviceInfo[] } | undefined): string[] {
+  if (!plugin) {
+    return [];
+  }
+  const ids = new Set((plugin.instances ?? []).map((i) => i.id));
+  for (const d of plugin.devices) {
+    if (d.instance) {
+      ids.add(d.instance);
+    }
+  }
+  return [...ids].sort();
+}
+
+/** The devices of instance, or every device when none is chosen. */
+export function devicesOf(devices: DeviceInfo[], instance: string): DeviceInfo[] {
+  return instance === '' ? devices : devices.filter((d) => d.instance === instance);
+}
