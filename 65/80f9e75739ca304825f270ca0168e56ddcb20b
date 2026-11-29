@@ -1,0 +1,34 @@
+web/test/pluginsettingsform.test.mjs
+  s_18b57982fdff93::t_854881a700c14a 6,105-117
+  s_18b57982fdff93::t_ccbc1c3944dc54 118
+web/test/pluginregistry.test.mjs
+  s_18b57982fdff93::t_bedd27c32475d7 126
+  s_18b57982fdff93::t_59e89cf83ce751 111-125,127-130
+plugins/ntfy/hearth-plugin.yaml
+  s_18b57982fdff93::t_1b137edce37907 27
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_4f2664fa310187 298-299
+  s_18b57982fdff93::t_59e89cf83ce751 300
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_854881a700c14a 14,208,234-240
+web/src/pluginsettingsform.ts
+  s_18b57982fdff93::t_854881a700c14a 252-266
+plugins/telegram/hearth-plugin.yaml
+  s_18b57982fdff93::t_1b137edce37907 37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6580f9e75739ca304825f270ca0168e56ddcb20b",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
