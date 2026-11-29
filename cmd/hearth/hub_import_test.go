@@ -12,7 +12,7 @@ import (
 func TestLeaseSources(t *testing.T) {
 	dir := t.TempDir()
 	leases := filepath.Join(dir, "dnsmasq.leases")
-	if err := os.WriteFile(leases, []byte("lease\n"), 0o644); err != nil {
+	if err := os.WriteFile(leases, []byte("lease\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	tests := []struct {
