@@ -578,3 +578,18 @@ done when:
 7. **Community key in CI:** acceptable that a leaked CI secret can forge community entries (never
    official ones)? The alternative is a maintainer signing each merge by hand.
 8. **When to move `plugins-index/`** to its own repo or org.
+
+## Decisions
+
+The owner's answers to the questions above:
+
+1. **Audit roll-up:** accepted. Allowed network calls are rolled up per host per hour; denials and
+   commands stay audited one by one.
+2. **Index refresh:** only while a plugin from that index is installed, or when Browse is opened;
+   `--plugin-index-refresh off` turns it off.
+3. **Revocation override:** none.
+4. **Size gate:** 15 MB; a separate plugins archive is the fallback.
+5. **Kubernetes:** an official exec plugin if WASM is too heavy.
+6. **Official plugin license:** AGPL-3.0-only.
+7. **Community key:** signed in CI with a key held in a protected GitHub environment.
+8. **`plugins-index/`:** stays in this repo for now.
