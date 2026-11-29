@@ -21,6 +21,18 @@ export const telemetryFields: readonly string[] = [
  */
 export type TelemetryView = 'loading' | 'ask' | 'on' | 'off' | 'env-off';
 
+/** Where this browser keeps until when "Not now" hides the prompt, in milliseconds since the epoch. */
+export const snoozeKey = 'hearth.telemetry.snoozed_until';
+
+/** How long "Not now" hides the prompt in this browser. */
+export const snoozeMs = 30 * 24 * 60 * 60 * 1000;
+
+/** Whether "Not now", stored as stored (or nothing), still hides the prompt at now. */
+export function promptSnoozed(stored: string | null, now: number): boolean {
+  const until = Number(stored);
+  return stored !== null && Number.isFinite(until) && until > now;
+}
+
 export function telemetryView(s: TelemetrySetting | undefined): TelemetryView {
   if (!s) {
     return 'loading';

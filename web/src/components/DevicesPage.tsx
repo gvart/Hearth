@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { devicesSummary, latest, rememberView, storedView, type DevicesView } from '../devices.ts';
-import { addDeviceHash, deviceHash, devicesHash } from '../nav.ts';
-import type { Device, NetworkHost } from '../api/client.ts';
+import { addDeviceHash, deviceHash, devicesHash, navPage } from '../nav.ts';
+import type { Device } from '../api/client.ts';
 import { adoptedHosts } from '../adopt.ts';
 import { useDevices, useMetricsSparklines, useNetworkHosts, useNetworkScan } from '../api/hooks.ts';
 import { displayName, formatUptime, osArch, primaryIP, relativeTime, statusLabel } from '../format.ts';
@@ -14,7 +14,6 @@ import { NetworkDevices } from './NetworkDevices.tsx';
 import { NetworkScanButton, NetworkScanResult } from './NetworkScan.tsx';
 import { PluginDevices } from './PluginDevices.tsx';
 import { StatusDot } from './StatusDot.tsx';
-import { UnmanagedHosts } from './UnmanagedHosts.tsx';
 import './DevicesPage.css';
 import { Tip } from './Tip.tsx';
 import { Button, EmptyState } from './ui/index.tsx';
@@ -69,15 +68,11 @@ export function DevicesPage() {
   // Adopted network hosts are devices too: with one, the page is not empty.
   const adopted = adoptedHosts(hosts.data ?? []);
   const empty = list.length === 0 && adopted.length === 0 && !hosts.isPending;
+  // Hosts discovery found that are not devices: listed, with what to do with them, on Network.
+  const found = (hosts.data ?? []).filter((h) => h.device_id === '' && h.state === '').length;
 
-  // The discovered host "Add device" was opened for, if any.
-  const [prefill, setPrefill] = useState<NetworkHost>();
-  const addDevice = (host?: NetworkHost) => {
-    setPrefill(host);
-    setAdding(true);
-  };
   const openAdd = () => {
-    addDevice();
+    setAdding(true);
   };
   const closeAdd = () => {
     setAdding(false);
@@ -88,7 +83,6 @@ export function DevicesPage() {
   useEffect(() => {
     const onHash = () => {
       if (window.location.hash === addDeviceHash) {
-        setPrefill(undefined);
         setAdding(true);
       }
     };
@@ -106,8 +100,19 @@ export function DevicesPage() {
             <h1>
               Devices <Tip id="devices" />
             </h1>
-            {devices.data ? <p className="muted">{devicesSummary(list, adopted)}</p> : null}
-            {devices.isSuccess && empty ? null : <NetworkScanResult scan={scan} />}
+            {devices.data ? (
+              <p className="muted devices-summary">
+                {devicesSummary(list, adopted)}
+                {found > 0 ? (
+                  <>
+                    {' · '}
+                    <a href={navPage('network').hash}>
+                      {String(found)} found on your network →
+                    </a>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
           </div>
           {/* The empty state below has its own actions: one primary action on the page. */}
           {devices.isSuccess && empty ? null : (
@@ -128,7 +133,6 @@ export function DevicesPage() {
                   </button>
                 ))}
               </div>
-              <NetworkScanButton scan={scan} />
               <button className="btn btn-primary" type="button" onClick={openAdd}>
                 <span aria-hidden="true">＋</span> Add device
               </button>
@@ -162,7 +166,7 @@ export function DevicesPage() {
           </EmptyState>
         ) : list.length === 0 ? null : view === 'blocks' ? (
           <div className="dev-block-grid">
-            {list.map((d, i) => {
+            {list.map((d) => {
               const charts = sparklines.data?.devices[d.id];
               const on = d.status === 'online';
               return (
@@ -173,7 +177,6 @@ export function DevicesPage() {
                   aria-label={`${displayName(d)}, ${statusLabel(d.status)}`}
                 >
                   <span className="dev-block-head">
-                    <span>D{i + 1}</span>
                     <span className="dev-block-state">
                       <StatusDot status={d.status} />
                       {statusLabel(d.status)}
@@ -255,13 +258,12 @@ export function DevicesPage() {
           </div>
         )}
         <NetworkDevices now={now} />
-        <UnmanagedHosts now={now} onAdd={addDevice} />
         <TalosNodes now={now} onSelect={open} />
         <BeszelSystems now={now} onSelect={open} />
         <PluginDevices />
       </main>
 
-      {adding ? <AddDeviceDialog host={prefill} onClose={closeAdd} /> : null}
+      {adding ? <AddDeviceDialog onClose={closeAdd} /> : null}
     </>
   );
 }

@@ -23,15 +23,99 @@ import {
 } from "../topology.ts";
 import "./NetworkPage.css";
 import { Tip } from "./Tip.tsx";
-import { useNetworkScan } from "../api/hooks.ts";
+import type { NetworkHost } from "../api/client.ts";
+import { useNetworkHosts, useNetworkScan } from "../api/hooks.ts";
+import { AddDeviceDialog } from "./AddDeviceDialog.tsx";
 import { NetworkScanButton, NetworkScanResult } from "./NetworkScan.tsx";
-import { Button, EmptyState, PageHeader } from "./ui/index.tsx";
+import { UnmanagedHosts } from "./UnmanagedHosts.tsx";
+import { Button, EmptyState, PageHeader, Section } from "./ui/index.tsx";
 
 const width = 1000;
 const height = 640;
 
-/** Who talks to whom on the network: every device's neighbours and connections, as a graph. */
+/** The current time, read again every minute so "3 min ago" stays true. */
+function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => {
+      setNow(Date.now());
+    }, 60_000);
+    return () => {
+      clearInterval(t);
+    };
+  }, []);
+  return now;
+}
+
+/**
+ * What is on the network: the hosts discovery found that run no agent, each with what to do
+ * with it, then who talks to whom, as the devices report it, as a graph.
+ */
 export function NetworkPage() {
+  const scan = useNetworkScan();
+  const hosts = useNetworkHosts();
+  const now = useNow();
+  const [adding, setAdding] = useState<NetworkHost | null>(null);
+  // Tracked hosts are devices (on the Devices page): the list here is the rest.
+  const found = (hosts.data ?? []).filter(
+    (h) => h.device_id === "" && h.state !== "adopted",
+  ).length;
+  return (
+    <>
+      <main className="content network-page">
+        <PageHeader
+          title={
+            <>
+              Network <Tip id="network" />
+            </>
+          }
+          description="What is on your network, and who your devices talk to"
+          actions={
+            found > 0 ? <NetworkScanButton scan={scan} primary /> : undefined
+          }
+        />
+        {hosts.isError ? (
+          <div className="error-box" role="alert">
+            Could not load the hosts on your network: {hosts.error.message}
+          </div>
+        ) : hosts.isPending ? (
+          <p className="muted">Loading…</p>
+        ) : found > 0 ? (
+          <>
+            <NetworkScanResult scan={scan} />
+            <UnmanagedHosts now={now} onAdd={setAdding} />
+          </>
+        ) : (
+          <EmptyState
+            title="See what is on your network"
+            action={
+              <>
+                <NetworkScanButton scan={scan} primary />
+                <NetworkScanResult scan={scan} />
+              </>
+            }
+          >
+            Scan my network looks for printers, TVs, NAS boxes and other
+            computers on the hub&apos;s LAN. Each one it finds can get the
+            Hearth agent, or be tracked as a device without one.
+          </EmptyState>
+        )}
+        <NetworkMap />
+      </main>
+      {adding ? (
+        <AddDeviceDialog
+          host={adding}
+          onClose={() => {
+            setAdding(null);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Who talks to whom on the network: every device's neighbours and connections, as a graph. */
+function NetworkMap() {
   const topology = useTopology();
   // Tiers reads as a drawing, top to bottom; Web pulls nodes that talk together close.
   const [mode, setMode] = useState<MapLayout>("tiers");
@@ -42,31 +126,29 @@ export function NetworkPage() {
   const t = topology.data;
 
   return (
-    <>
-      <main className="content">
-        <PageHeader
-          title={
-            <>
-              Network <Tip id="network" />
-            </>
-          }
-          description={
-            t && t.reporting > 0
-              ? `Who your devices see and talk to, as ${String(t.reporting)} ${t.reporting === 1 ? "device reports" : "devices report"} it${t.updated_at ? `; last changed ${formatDateTime(t.updated_at)}` : ""}`
-              : "Who your devices see and talk to, as they report it"
-          }
-          actions={
-            <Button
-              variant="ghost"
-              disabled={topology.isFetching}
-              onClick={() => {
-                void topology.refetch();
-              }}
-            >
-              Refresh
-            </Button>
-          }
-        />
+    <Section
+      className="network-map"
+      title="Who talks to whom"
+      description={
+        t && t.reporting > 0
+          ? `As ${String(t.reporting)} ${t.reporting === 1 ? "device reports" : "devices report"} it${t.updated_at ? `; last changed ${formatDateTime(t.updated_at)}` : ""}`
+          : "As your devices report it"
+      }
+      actions={
+        t && t.reporting > 0 ? (
+          <Button
+            variant="ghost"
+            small
+            disabled={topology.isFetching}
+            onClick={() => {
+              void topology.refetch();
+            }}
+          >
+            Refresh
+          </Button>
+        ) : undefined
+      }
+    >
         {topology.isError ? (
           <div className="error-box" role="alert">
             Cannot read the network edges: {topology.error.message}
@@ -132,8 +214,7 @@ export function NetworkPage() {
             />
           </>
         )}
-      </main>
-    </>
+    </Section>
   );
 }
 
@@ -591,19 +672,10 @@ function PortLabel({
  * a device fills the map.
  */
 function NoEdges() {
-  const scan = useNetworkScan();
   return (
-    <EmptyState
-      title="Map your network"
-      action={
-        <>
-          <NetworkScanButton scan={scan} primary />
-          <NetworkScanResult scan={scan} />
-        </>
-      }
-    >
-      Scan my network lists every host on your LAN under Devices. To draw who talks to whom here, turn
-      Neighbors on in a Linux device&apos;s Capabilities card.
-    </EmptyState>
+    <p className="muted small network-map-empty">
+      No device reports its neighbours yet. To draw who talks to whom here,
+      turn Neighbors on in a Linux device&apos;s Capabilities card.
+    </p>
   );
 }

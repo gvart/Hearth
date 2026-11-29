@@ -116,16 +116,34 @@ test('the inbox lists what needs a look, then updates, and the health line count
   assert.match(items[1].detail, /3 h ago/);
   assert.match(items[3].detail, /node busy/);
   const h = health(items, devices);
-  assert.deepEqual(h, { attention: 8, updates: 2, healthy: 2, devices: 3 });
-  assert.equal(healthLine(h), '8 need attention · 2 updates · 2 healthy');
+  assert.deepEqual(h, {
+    attention: 8,
+    updates: 2,
+    healthy: 2,
+    devices: 3,
+    counts: { approval: 1, offline: 1, answer: 1, 'failed-run': 2, file: 1, plugin: 1, token: 1, update: 2 },
+  });
+  assert.equal(
+    healthLine(h),
+    '1 device offline · 2 failed runs · 1 approval waiting · 1 runbook waiting for you · 1 automation file broken · 1 plugin stopped · 1 token expiring · 2 updates · 2 devices healthy',
+  );
 });
 
-test('the health line leaves out what is zero', () => {
-  assert.equal(healthLine({ attention: 0, updates: 0, healthy: 0, devices: 0 }), 'No devices yet');
-  assert.equal(healthLine({ attention: 0, updates: 0, healthy: 41, devices: 41 }), 'All 41 devices healthy');
-  assert.equal(healthLine({ attention: 0, updates: 0, healthy: 1, devices: 1 }), '1 device, healthy');
-  assert.equal(healthLine({ attention: 1, updates: 0, healthy: 3, devices: 4 }), '1 needs attention · 3 healthy');
-  assert.equal(healthLine({ attention: 0, updates: 1, healthy: 2, devices: 2 }), '1 update · 2 healthy');
+test('the health line counts devices and runs apart, and leaves out what is zero', () => {
+  const h = (counts, healthy, devices) => ({
+    attention: Object.entries(counts).filter(([g]) => g !== 'update').reduce((n, [, c]) => n + c, 0),
+    updates: counts.update ?? 0,
+    healthy,
+    devices,
+    counts,
+  });
+  assert.equal(healthLine(h({}, 0, 0)), 'No devices yet');
+  assert.equal(healthLine(h({}, 41, 41)), 'All 41 devices healthy');
+  assert.equal(healthLine(h({}, 1, 1)), '1 device, healthy');
+  assert.equal(healthLine(h({ offline: 1, 'failed-run': 1 }, 1, 2)), '1 device offline · 1 failed run · 1 device healthy');
+  assert.equal(healthLine(h({ offline: 2 }, 0, 2)), '2 devices offline');
+  assert.equal(healthLine(h({ update: 1 }, 2, 2)), '1 update · 2 devices healthy');
+  assert.equal(healthLine(h({ approval: 2 }, 0, 0)), '2 approvals waiting');
 });
 
 test('a source that is not there adds nothing', () => {

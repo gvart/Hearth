@@ -334,7 +334,7 @@ a.btn {
   border-bottom-color: var(--border);
 }
 
-/* Telemetry prompt: asked once, after sign-in, as a banner; the list of what is sent behind Details. */
+/* Telemetry prompt: a card on Home until answered (or put off); the list of what is sent behind Details. */
 .telemetry-details {
   display: flex;
   flex-direction: column;
@@ -349,11 +349,12 @@ a.btn {
   padding-left: var(--space-5);
 }
 
-/* On a phone the question alone: Details has the rest */
-@media (max-width: 760px) {
-  .telemetry-lead {
-    display: none;
-  }
+.telemetry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .telemetry-status {
@@ -614,6 +615,31 @@ table {
   text-overflow: ellipsis;
 }
 
+/* What Install agent and Track mean, once, above the hosts that offer them. */
+.host-legend {
+  margin: calc(var(--space-2) * -1) 0 var(--space-3);
+}
+
+.host-ip-inline {
+  display: none;
+}
+
+/* On your network, on a phone: the name (its IP under it) and the actions; the other columns give way. */
+@media (max-width: 640px) {
+  .unmanaged .devices.network :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
+    display: none;
+  }
+
+  .unmanaged .devices.network td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .unmanaged .host-ip-inline {
+    display: inline;
+  }
+}
+
 /* Talos nodes: on phones the address, services and uptime give way. */
 @media (max-width: 640px) {
   .devices.talos :is(th, td):is(:nth-child(2), :nth-child(4), :nth-child(7)) {
@@ -663,22 +689,9 @@ table {
 
 .host-actions {
   display: inline-flex;
-  gap: var(--space-1);
-  white-space: nowrap;
-}
-
-.adopt-form {
-  display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-}
-
-.adopt-form input {
-  width: 12rem;
-}
-
-.adopt-form input[aria-invalid='true'] {
-  border-color: var(--danger);
+  white-space: nowrap;
 }
 
 .badge-quiet {
@@ -1670,8 +1683,7 @@ dialog::backdrop {
 
 /* Log viewer (device logs and pod logs) */
 .logs-filter,
-.log-source-form input,
-.adopt-form input {
+.log-source-form input {
   height: var(--control-sm);
   min-width: 0;
   padding: 0 var(--space-2);

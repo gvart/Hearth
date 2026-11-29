@@ -53,6 +53,7 @@ const actionNames: Record<string, string> = {
   'hub.backup': 'Downloaded a backup',
   'hub.restore': 'Restored a backup',
   'hub.scheduled_backup': 'Made a scheduled backup',
+  'hub.addresses.read': "Read the hub's network addresses",
   'config.import': 'Changed the configuration',
   'config.import.first': 'Loaded the first configuration',
   'config.export': 'Exported the configuration',

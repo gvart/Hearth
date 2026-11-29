@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 import { api } from '../src/api/client.ts';
-import { telemetryFields, telemetryView } from '../src/telemetry.ts';
+import { promptSnoozed, snoozeMs, telemetryFields, telemetryView } from '../src/telemetry.ts';
 
 const realFetch = globalThis.fetch;
 
@@ -28,6 +28,17 @@ describe('telemetryView', () => {
       assert.equal(telemetryView(setting), want);
     });
   }
+});
+
+test('Not now hides the prompt for 30 days in this browser', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z');
+  assert.equal(snoozeMs, 30 * 24 * 60 * 60 * 1000);
+  assert.equal(promptSnoozed(null, now), false);
+  assert.equal(promptSnoozed(String(now + snoozeMs), now), true);
+  assert.equal(promptSnoozed(String(now + snoozeMs), now + snoozeMs), false);
+  assert.equal(promptSnoozed(String(now - 1), now), false);
+  assert.equal(promptSnoozed('garbage', now), false);
+  assert.equal(promptSnoozed('', now), false);
 });
 
 test('the prompt lists what docs/telemetry.md lists', () => {

@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/cluster"
+	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub/webui"
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
@@ -135,6 +137,7 @@ func newAPI(cfg Config) *api {
 		masterPeer:     cluster.MasterPeer,
 		runner:         runnerOf(cfg.Agents),
 		guestActions:   newLoginLimiter(time.Now, guestActionBurst, guestActionEvery),
+		lanAddrs:       discovery.LANAddrs,
 	}
 	now := func() time.Time { return a.now() }
 	a.guestActions = newLoginLimiter(now, guestActionBurst, guestActionEvery)
@@ -164,6 +167,7 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/login", a.login)
 	mux.HandleFunc("GET /api/v1/tls", a.tlsInfo)
 	mux.Handle("GET /api/v1/tailscale", a.auth(a.tailnetInfo))
+	mux.Handle("GET /api/v1/hub/addresses", a.auth(a.hubAddresses))
 	mux.Handle("POST /api/v1/logout", a.auth(a.logout))
 	mux.Handle("GET /api/v1/session", a.auth(a.session))
 	mux.Handle("POST /api/v1/session/reauth", a.auth(a.reauth))
@@ -387,6 +391,9 @@ type api struct {
 	// runner is agents as an agentRunner, for guest actions; nil when the
 	// hub runs no agent actions.
 	runner agentRunner
+	// lanAddrs lists the hub machine's LAN addresses (discovery.LANAddrs;
+	// tests replace it).
+	lanAddrs func() ([]netip.Addr, error)
 	// guestActions limits the actions of each panel share link.
 	guestActions *loginLimiter
 	// guestReads limits the panel reads of each panel share link.

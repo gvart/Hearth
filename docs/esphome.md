@@ -17,7 +17,7 @@ or press a button on a device you adopted with calls allowed.
 
 ESPHome devices with the native API announce `_esphomelib._tcp` over mDNS. A network scan (see
 [Network discovery](discovery.md)) lists them under **On your network** as smart-home devices, with an
-**Adopt ESPHome** action that opens the dialog below with the device's name and IP filled in.
+**Connect ESPHome** action that opens the dialog below with the device's name and IP filled in.
 
 You can also adopt a device by hand: **Platforms → Connect platform → ESPHome device**.
 

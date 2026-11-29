@@ -1,86 +1,167 @@
 import { useState } from 'react';
 import { useSession, useSetTelemetry, useTelemetry } from '../api/hooks.ts';
-import { telemetryDocsURL, telemetryFields, telemetryView } from '../telemetry.ts';
-import { Banner } from './ui/index.tsx';
+import { promptSnoozed, snoozeKey, snoozeMs, telemetryDocsURL, telemetryFields, telemetryView } from '../telemetry.ts';
+import { Button, Card } from './ui/index.tsx';
+
+function snoozed(): boolean {
+  try {
+    return promptSnoozed(localStorage.getItem(snoozeKey), Date.now());
+  } catch {
+    return false;
+  }
+}
+
+/** The full list of what an opted-in hub sends, and where to read more. */
+function TelemetryDetails({ id }: { id?: string }) {
+  return (
+    <div id={id} className="telemetry-details small">
+      <p>If you say yes, this hub sends once a week, and nothing else:</p>
+      <ul>
+        {telemetryFields.map((f) => (
+          <li key={f}>{f}</li>
+        ))}
+      </ul>
+      <p className="muted">
+        No IP addresses, hostnames, device or cluster names, URLs or credentials.{' '}
+        <a href={telemetryDocsURL} target="_blank" rel="noreferrer">
+          What is sent, and where
+        </a>
+      </p>
+    </div>
+  );
+}
 
 /**
- * Asks the admin once, after sign-in, whether to share anonymous usage stats: one line across the
- * top of the page, the full list of what is sent behind Details. Nothing is sent until yes.
+ * Asks the admin, on Home, whether to share anonymous usage stats: a card until they answer, the
+ * full list of what is sent behind Details. Nothing is sent until yes. Not now hides it for 30
+ * days in this browser; the answer can be given or changed any time in Settings, General.
  */
 export function TelemetryPrompt() {
   const view = telemetryView(useTelemetry().data);
   const set = useSetTelemetry();
   const [details, setDetails] = useState(false);
-  if (view !== 'ask') {
+  const [hidden, setHidden] = useState(snoozed);
+  if (view !== 'ask' || hidden) {
     return null;
   }
   return (
-    <Banner
-      tone="neutral"
-      label="Share anonymous usage stats?"
+    <Card
+      className="telemetry-card"
+      labelledBy="telemetry-title"
+      title="Share anonymous usage stats?"
       actions={
-        <>
-          <button
-            className="btn btn-ghost btn-small"
-            type="button"
-            aria-expanded={details}
-            aria-controls="telemetry-details"
-            onClick={() => {
-              setDetails(!details);
-            }}
-          >
-            {details ? 'Hide details' : 'Details'}
-          </button>
-          <button
-            className="btn btn-small"
-            type="button"
-            disabled={set.isPending}
-            onClick={() => {
-              set.mutate(false);
-            }}
-          >
-            No
-          </button>
-          <button
-            className="btn btn-primary btn-small"
-            type="button"
-            disabled={set.isPending}
-            onClick={() => {
-              set.mutate(true);
-            }}
-          >
-            Yes, share
-          </button>
-        </>
+        <Button
+          variant="ghost"
+          small
+          onClick={() => {
+            try {
+              localStorage.setItem(snoozeKey, String(Date.now() + snoozeMs));
+            } catch {
+              // Private mode: hidden until the page reloads.
+            }
+            setHidden(true);
+          }}
+        >
+          Not now
+        </Button>
       }
     >
-      <p>
-        <strong>Share anonymous usage stats?</strong>{' '}
-        <span className="muted telemetry-lead">A weekly count for the Hearth project. Nothing is sent until you say yes.</span>
+      <p className="muted small">
+        A weekly count for the Hearth project, to see which versions and integrations are in use. Nothing is sent until
+        you say yes, and you can change your answer in Settings, General.
       </p>
-      {details ? (
-        <div id="telemetry-details" className="telemetry-details small">
-          <p>If you say yes, this hub sends once a week, and nothing else:</p>
-          <ul>
-            {telemetryFields.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-          <p className="muted">
-            No IP addresses, hostnames, device or cluster names, URLs or credentials. You can change this later at the
-            bottom of the page.{' '}
-            <a href={telemetryDocsURL} target="_blank" rel="noreferrer">
-              What is sent, and where
-            </a>
-          </p>
-        </div>
-      ) : null}
+      {details ? <TelemetryDetails id="telemetry-details" /> : null}
+      <div className="telemetry-actions">
+        <Button
+          variant="ghost"
+          small
+          aria-expanded={details}
+          aria-controls="telemetry-details"
+          onClick={() => {
+            setDetails(!details);
+          }}
+        >
+          {details ? 'Hide details' : 'Details'}
+        </Button>
+        <Button
+          small
+          disabled={set.isPending}
+          onClick={() => {
+            set.mutate(false);
+          }}
+        >
+          No
+        </Button>
+        <Button
+          small
+          disabled={set.isPending}
+          onClick={() => {
+            set.mutate(true);
+          }}
+        >
+          Yes, share
+        </Button>
+      </div>
       {set.isError ? (
         <p className="error" role="alert">
           {set.error.message}
         </p>
       ) : null}
-    </Banner>
+    </Card>
+  );
+}
+
+/** Settings, General: the answer, and a way to give or change it. */
+export function TelemetryCard() {
+  const view = telemetryView(useTelemetry().data);
+  const set = useSetTelemetry();
+  if (view === 'loading') {
+    return null;
+  }
+  return (
+    <Card className="telemetry-card" labelledBy="telemetry-settings-title" title="Anonymous usage stats">
+      <p className="muted small">
+        {view === 'env-off'
+          ? 'Turned off on the hub (HEARTH_TELEMETRY=off).'
+          : view === 'on'
+            ? 'Shared: this hub sends a weekly count to the Hearth project.'
+            : view === 'off'
+              ? 'Off: this hub sends nothing.'
+              : 'Not answered yet: this hub sends nothing until you say yes.'}
+      </p>
+      <TelemetryDetails />
+      {view === 'env-off' ? null : (
+        <div className="telemetry-actions">
+          {view !== 'off' ? (
+            <Button
+              small
+              disabled={set.isPending}
+              onClick={() => {
+                set.mutate(false);
+              }}
+            >
+              {view === 'on' ? 'Stop sharing' : 'No'}
+            </Button>
+          ) : null}
+          {view !== 'on' ? (
+            <Button
+              small
+              disabled={set.isPending}
+              onClick={() => {
+                set.mutate(true);
+              }}
+            >
+              {view === 'off' ? 'Share' : 'Yes, share'}
+            </Button>
+          ) : null}
+        </div>
+      )}
+      {set.isError ? (
+        <p className="error" role="alert">
+          {set.error.message}
+        </p>
+      ) : null}
+    </Card>
   );
 }
 

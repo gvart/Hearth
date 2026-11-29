@@ -1,16 +1,21 @@
+import { useState } from 'react';
+import type { NetworkHost } from '../api/client.ts';
 import { useAdoptNetworkHost, useNetworkHosts } from '../api/hooks.ts';
 import { adoptedHosts } from '../adopt.ts';
 import { relativeTime } from '../format.ts';
 import { hostKinds, hostKindTitle } from '../hostkinds.ts';
+import { Menu } from './ui/Menu.tsx';
+import { TrackDialog } from './UnmanagedHosts.tsx';
 
 /**
- * Hosts without an agent the operator adopted as devices (a printer, a TV, a
- * router): online while scans find them, with no control actions. Renders
- * nothing while none is adopted.
+ * Hosts without an agent the operator tracks as devices (the API's adopted
+ * hosts: a printer, a TV, a router): online while scans find them, with no
+ * control actions. Renders nothing while none is tracked.
  */
 export function NetworkDevices({ now }: { now: number }) {
   const hosts = useNetworkHosts();
   const adopt = useAdoptNetworkHost();
+  const [renaming, setRenaming] = useState<NetworkHost | null>(null);
   const list = adoptedHosts(hosts.data ?? []);
   if (list.length === 0) {
     return null;
@@ -18,10 +23,10 @@ export function NetworkDevices({ now }: { now: number }) {
   return (
     <section className="network-devices" aria-labelledby="network-devices-title">
       <div className="section-head">
-        <h2 id="network-devices-title">Network devices</h2>
+        <h2 id="network-devices-title">Tracked devices</h2>
         <p className="muted">
           {list.length === 1 ? '1 device' : `${String(list.length)} devices`} without an agent, online while network
-          discovery finds them
+          scans find them
         </p>
       </div>
       <div className="table-wrap">
@@ -65,17 +70,26 @@ export function NetworkDevices({ now }: { now: number }) {
                   <td className="mono">{h.ip}</td>
                   <td className="muted">{relativeTime(h.last_seen, now)}</td>
                   <td className="row-end">
-                    <button
-                      className="btn btn-ghost btn-small"
-                      type="button"
-                      disabled={adopt.isPending}
-                      title="Back to On your network, without its name"
-                      onClick={() => {
-                        adopt.mutate({ mac: h.mac, name: null });
-                      }}
-                    >
-                      Unadopt
-                    </button>
+                    <Menu
+                      label={`More actions for ${h.name}`}
+                      items={[
+                        {
+                          label: 'Rename',
+                          hint: 'How it shows in your device list',
+                          onSelect: () => {
+                            setRenaming(h);
+                          },
+                        },
+                        {
+                          label: 'Stop tracking',
+                          hint: 'Back to the hosts on your network, without its name',
+                          disabled: adopt.isPending,
+                          onSelect: () => {
+                            adopt.mutate({ mac: h.mac, name: null });
+                          },
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               );
@@ -83,6 +97,15 @@ export function NetworkDevices({ now }: { now: number }) {
           </tbody>
         </table>
       </div>
+      {renaming ? (
+        <TrackDialog
+          host={renaming}
+          rename
+          onClose={() => {
+            setRenaming(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

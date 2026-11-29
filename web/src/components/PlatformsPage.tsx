@@ -167,7 +167,7 @@ export function PlatformsPage() {
         <p className="muted">Loading platforms…</p>
       ) : clusters.isError || servers.isError || esp.isError || owrt.isError || opn.isError || ufi.isError ? null : (
         <EmptyState
-          title="Adopt what you already run"
+          title="Connect what you already run"
           action={
             <div className="platform-quick">
               {kinds.map((k) => (

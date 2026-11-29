@@ -165,6 +165,9 @@ const (
 	// NetworkTopology reads the network edges every device's agent reported,
 	// at once, for the topology view.
 	NetworkTopology Action = "network.topology"
+	// HubAddresses reads the hub machine's own LAN addresses, for the web
+	// UI's Add device dialog when its install command names a loopback host.
+	HubAddresses Action = "hub.addresses.read"
 	// DeviceDockerList lists the containers and images of a device's Docker
 	// or Podman engine, through its agent.
 	DeviceDockerList Action = "device.docker.list"
@@ -595,6 +598,8 @@ var rules = map[Action]rule{
 	DeviceNetEdges: {class: Read, actors: []string{ActorWeb}},
 	// As device.net_edges, for every device at once.
 	NetworkTopology: {class: Read, actors: []string{ActorWeb}},
+	// Where the hub is on the LAN: every read is audited.
+	HubAddresses: {class: Read, actors: []string{ActorWeb}},
 	// The run history of every automation, as Home lists failures.
 	AutomationRunsRead: {class: Read, actors: []string{ActorWeb}},
 	// Listing containers changes nothing; a log may carry secrets, so every

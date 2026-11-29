@@ -40,15 +40,15 @@ export const tips: Record<TipId, TipText> = {
     lines: [
       "A device is a machine Hearth knows. Most run the Hearth agent, which dials out to the hub; nothing listens on the device.",
       "What the hub may do there (logs, containers, a terminal) is switched on and off in the Capabilities card of its page, and its agent applies it at once.",
-      "Scan my network lists the other hosts on your LAN: Add device puts an agent on one, Adopt keeps a printer or TV as a network device, seen but not controlled.",
+      "Hosts without an agent are under Network: Install agent puts Hearth on one, Track lists a printer or TV here, seen but not controlled.",
     ],
     docs: "getting-started.md",
   },
   network: {
-    about: "the network map",
+    about: "the network page",
     lines: [
-      "A neighbour is someone a device sees on its own network. A connection is an established TCP connection, drawn from the client to the server and marked with the server’s port, or its service (ssh, https) when the hub knows the port. Neighbours are IPv4 (ARP) and IPv6 (NDP).",
-      "Only devices with Neighbors turned on in their Capabilities report them (Linux).",
+      "Scan my network lists every host on the hub's LAN that runs no agent: Install agent puts Hearth on one, Track lists it with your devices.",
+      "The map draws who your devices see (neighbours) and hold TCP connections with, as devices with Neighbors turned on in their Capabilities report it (Linux).",
     ],
     docs: "net-edges.md",
   },

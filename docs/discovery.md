@@ -4,19 +4,27 @@ description: See every host on the LAN, not only the devices with an agent.
 ---
 
 Network discovery finds the hosts on your LAN that have no agent (the router, a printer, a TV, a
-phone) and lists them under **On your network** on the Devices page, with their IP, MAC address,
-vendor and name. Each one has an **Add device** button that opens the usual
-[install-and-join flow](getting-started.md) for that host: the device name is prefilled from its
-hostname (without `.local`), and the device joins under that name. Change it under
-**Name, expiry and labels** before you click **Create install command**. A host that cannot run
-an agent can be [adopted](#adopting-a-host) as a device instead.
+phone) and lists them under **On your network** on the Network page, with their IP, MAC address,
+vendor and name; the Devices page links there ("15 found on your network"), and Home shows the
+newest five under **Found on your network**. Each host has one button, the action that fits it,
+and the rest in its **⋯** menu:
+
+- **Install agent**, on a host that looks able to run one (`agent_capable`, see [Kinds](#kinds)),
+  opens the usual [install-and-join flow](getting-started.md) for that host: the device name is
+  prefilled from its hostname (without `.local`), and the device joins under that name. Change it
+  under **Name, expiry and labels** before you click **Create install command**.
+- **Track**, on any other host, lists it with your devices without an agent: see
+  [Tracking a host](#adopting-a-host).
+- **Connect ESPHome**, on a host announcing ESPHome's native API: see [ESPHome](esphome.md).
+- In the menu: the other of Install agent and Track, and **Mark as known** and **Ignore** (see
+  [New-device alerts](#new-device-alerts)).
 
 The hub scans only when you ask it to, with **Scan my network** (see [Scan now](#scan-now)), or on a
 schedule once you turn that on. Nothing it learns leaves your LAN.
 
 ## Scan now
 
-**Scan my network**, in the head of the Devices page and in its empty state, scans once: the subnets
+**Scan my network**, in the head of the Network page, on Home and in the search bar ("scan"), scans once: the subnets
 of `--discover-subnet` or, when there are none, the hub's own LANs (each private IPv4 subnet,
 narrowed to its /24, as `auto` does). The button reads **Scanning…** until the scan ends, then the
 page says what it found ("Found 14 hosts, 3 new") and **On your network** lists the hosts. The same
@@ -87,7 +95,7 @@ MAC is one of an enrolled device's interfaces is that device, and is not listed 
 ## Kinds
 
 Each host gets a kind, worked out whenever it is listed from what discovery knows of it: its mDNS
-services, its vendor, its hostname and whether it is the gateway. On the Devices page the kind is a
+services, its vendor, its hostname and whether it is the gateway. On the Network page the kind is a
 small mark and a word under the host's name; hover it for the services the host announced.
 
 | Kind       | What it is                                        |
@@ -125,12 +133,13 @@ The first rule that matches decides:
    (`_apple-mobdev2._tcp`, `_remotepairing._tcp`) a `phone`.
 6. Anything else is `unknown`.
 
-A host announcing ESPHome's native API (`_esphomelib._tcp`) also gets an **Adopt ESPHome** action, which
+A host announcing ESPHome's native API (`_esphomelib._tcp`) gets a **Connect ESPHome** action, which
 reads its sensors and switches with its encryption key: see [ESPHome](esphome.md).
 
 Each host also gets `agent_capable`: true for a `computer`, and for anything offering a shell or
 announcing itself as a workstation (a NAS or router with SSH on, say). It is a hint for where an
-agent could go, not a promise.
+agent could go, not a promise: it picks **Install agent** or **Track** as a host's button, and the
+other is always in its menu.
 
 The order settles the usual ambiguities, and leaves some:
 
@@ -151,12 +160,13 @@ controller from its connected clients.
 
 ## Adopting a host
 
-A printer, a TV or the router cannot run an agent, but it is still one of your devices. **Adopt**,
+A printer, a TV or the router cannot run an agent, but it is still one of your devices. **Track**,
 on a host under **On your network**, asks for a name (prefilled with the host's name) and moves the
-host to **Network devices** on the Devices page: its name, kind, IP, vendor, when a scan last saw it
-and whether it is online. Nothing is installed or enrolled, and there is nothing to control: an
-adopted host has no certificate, no agent and no actions. **Unadopt** puts it back under **On your
-network**, unmarked, and forgets the name. Adopting an adopted host renames it.
+host to **Tracked devices** on the Devices page: its name, kind, IP, vendor, when a scan last saw it
+and whether it is online. Nothing is installed or enrolled, and there is nothing to control: a
+tracked host has no certificate, no agent and no actions. In its **⋯** menu, **Rename** changes
+its name and **Stop tracking** puts it back under **On your network**, unmarked, and forgets the
+name. The API and the CLI call tracking *adopting*; adopting an adopted host renames it.
 
 The same from a terminal:
 
@@ -218,7 +228,7 @@ The hub runs its own scan and each device's at the same time, so one slow agent 
 scan. A device that is unknown, or whose agent is not connected to the hub, is skipped with a line
 in the hub log and no audit entry: nothing was sent.
 
-On the Devices page each host a device found shows **Scanned by** that device in its Source column.
+On the Network page each host a device found shows **Scanned by** that device in its Source column.
 Each subnet has its own baseline, whoever scans it: a device's first scan of a VLAN does not
 report its hosts as new. A host found by both the hub and a device shows the scanner that found it
 last.
@@ -258,15 +268,16 @@ The hub then runs a built-in automation, `new-device-alerts`, that sends to that
 A scan that finds several hosts sends one notification for them, such as **12 new devices on your
 network**, and another for the hosts that came back. It lists each host, at least 50 of them; on a
 larger scan it ends with `and N more`, and the title still counts them all. The rest are on the
-Devices page.
+Network page.
 
 Without the flag the automation is off. The hub refuses to start if the channel is not in the
 channels file, and warns if discovery is off. Hosts that are one of an enrolled device's interfaces
 never alert: they are that device.
 
-**Silencing a host.** On the Devices page, **On your network** has a **Known** and an **Ignore**
-button on each host. Both stop its alerts: *known* is a host you recognise as yours, *ignored* one
-you do not care about (a neighbour's TV), shown dimmed. **Unmark** turns its alerts back on. A host
+**Silencing a host.** On the Network page, each host under **On your network** has **Mark as
+known** and **Ignore** in its **⋯** menu. Both stop its alerts: *known* is a host you recognise as
+yours, *ignored* one you do not care about (a neighbour's TV), shown dimmed. **Alert me about it
+again** turns its alerts back on. A host
 nobody has marked notifies again each time it comes back after an hour or more away, so a phone
 that leaves the house every day should be marked known after its first alert.
 [Adopted](#adopting-a-host) hosts are silent too.
@@ -285,7 +296,7 @@ automation can hold at a time are dropped.
 
 **If a notification fails.** It is not sent again. The run shows as `failed` in
 `hearth automation runs`, with the hosts in its trigger step, and the audit log has the failure. The
-hosts stay unmarked on the Devices page, and later scans alert as usual.
+hosts stay unmarked on the Network page, and later scans alert as usual.
 
 In a cluster, the automation fires on the master that ran the scan: give every master the same
 `--new-device-alerts`.

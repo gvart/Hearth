@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CreateTokenOptions, Device, NetworkHost } from '../api/client.ts';
-import { useCreateToken, useDevices } from '../api/hooks.ts';
+import { useCreateToken, useDevices, useHubAddresses, useTlsInfo } from '../api/hooks.ts';
 import { suggestedName } from '../devices.ts';
 import { displayName } from '../format.ts';
+import { installReach, originAt, type InstallReach } from '../installhost.ts';
 import { deviceHash } from '../nav.ts';
 import { Modal } from './Modal.tsx';
 import { QrCode } from './QrCode.tsx';
@@ -66,8 +67,14 @@ export function AddDeviceDialog({ host, onClose }: Props) {
   const [labels, setLabels] = useState<Label[]>([]);
   // The devices there when the token was made: one not among them is the one that joined.
   const [baseline, setBaseline] = useState<Set<string>>();
-
+  const tls = useTlsInfo(true);
+  const reach = tls.data ? installReach(window.location.hostname, tls.data.lan_origin) : undefined;
+  // The first option, focused when the dialog opens: the dialog itself would focus Close.
+  const firstOption = useRef<HTMLInputElement>(null);
   const tok = create.data;
+  useEffect(() => {
+    if (!tok) firstOption.current?.focus();
+  }, [tok]);
   const sent = create.variables;
   const joined: Device | undefined = tok && baseline ? devices.data?.find((d) => !baseline.has(d.id)) : undefined;
   const canHub = method === 'unix';
@@ -117,6 +124,7 @@ export function AddDeviceDialog({ host, onClose }: Props) {
             {methods.map((m) => (
               <label key={m.id} className="method">
                 <input
+                  ref={m.id === method ? firstOption : undefined}
                   type="radio"
                   name="method"
                   value={m.id}
@@ -226,6 +234,8 @@ export function AddDeviceDialog({ host, onClose }: Props) {
             </fieldset>
           </details>
 
+          {reach?.kind === 'local' ? <ReachNote reach={reach} /> : null}
+
           {create.isError ? (
             <div className="error-box" role="alert">
               <p>Could not create the command: {create.error.message}</p>
@@ -241,7 +251,7 @@ export function AddDeviceDialog({ host, onClose }: Props) {
             <a className="small muted" href={tokensHash} onClick={onClose}>
               Unused commands and tokens
             </a>
-            <Button variant="primary" type="submit" disabled={create.isPending} autoFocus>
+            <Button variant="primary" type="submit" disabled={create.isPending}>
               {create.isPending ? 'Creating…' : method === 'phone' ? 'Create QR code' : 'Create install command'}
             </Button>
           </div>
@@ -265,6 +275,7 @@ export function AddDeviceDialog({ host, onClose }: Props) {
               </details>
             </>
           )}
+          {joined || !reach || reach.kind === 'ok' ? null : <ReachNote reach={reach} />}
           {joined ? null : (
             <p className="muted small">
               Works once ·{' '}
@@ -307,8 +318,8 @@ export function AddDeviceDialog({ host, onClose }: Props) {
           </div>
           <div className="add-foot">
             {joined ? (
-              <Button variant="ghost" onClick={startOver}>
-                Add another device
+              <Button onClick={startOver}>
+                <span aria-hidden="true">＋</span> Add another device
               </Button>
             ) : (
               <Button variant="ghost" onClick={startOver}>
@@ -320,6 +331,67 @@ export function AddDeviceDialog({ host, onClose }: Props) {
         </div>
       )}
     </Modal>
+  );
+}
+
+/**
+ * What the install command names when this page is open at a loopback address: the hub's address on
+ * the network (said once, quietly), or, when the hub knows none, a warning that the command works on
+ * the hub machine only, with the hub's LAN addresses to use instead.
+ */
+function ReachNote({ reach }: { reach: Exclude<InstallReach, { kind: 'ok' }> }) {
+  const addrs = useHubAddresses(reach.kind === 'local');
+  const here = window.location.hostname;
+  if (reach.kind === 'rewritten') {
+    return (
+      <p className="muted small">
+        The command names <span className="mono">{reach.host}</span>, the hub&apos;s address on your network:{' '}
+        <span className="mono">{here}</span> works on this computer only.
+      </p>
+    );
+  }
+  const list = addrs.data ?? [];
+  const covered = list.filter((a) => a.in_certificate);
+  const first = list[0]?.address;
+  return (
+    <div className="add-reach" role="note">
+      <p>
+        <strong>This command works on this computer only.</strong> It names{' '}
+        <span className="mono">{here}</span>, and the hub knows no address other devices can reach it at.
+      </p>
+      {covered.length > 0 ? (
+        <p className="small">
+          Open Hearth at{' '}
+          {covered.map((a, i) => (
+            <span key={a.address}>
+              {i > 0 ? ' or ' : ''}
+              <a href={originAt(window.location, a.address) + window.location.pathname + window.location.hash}>
+                {originAt(window.location, a.address)}
+              </a>
+            </span>
+          ))}{' '}
+          and add the device from there.
+        </p>
+      ) : first ? (
+        <p className="small">
+          This machine is at {list.map((a, i) => (
+            <span key={a.address}>
+              {i > 0 ? ', ' : ''}
+              <span className="mono">{a.address}</span>
+            </span>
+          ))}{' '}
+          on your network. Start the hub with <code>--host {first}</code> (or without <code>--host</code>), listening on
+          that address, then open Hearth at <span className="mono">{originAt(window.location, first)}</span>.
+        </p>
+      ) : addrs.isError ? (
+        <p className="small">Could not read the hub&apos;s addresses: {addrs.error.message}</p>
+      ) : addrs.isPending ? null : (
+        <p className="small">
+          This machine has no LAN address. Start the hub with <code>--host</code> naming an address other devices
+          reach it at.
+        </p>
+      )}
+    </div>
   );
 }
 
