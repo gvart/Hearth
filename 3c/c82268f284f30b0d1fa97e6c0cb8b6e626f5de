@@ -1,0 +1,78 @@
+internal/store/migrations/00046_plugin_sources.sql
+  s_18b57982fdff93::t_d88eab6337fe26 6-11,13-14,39-48,57,65-66
+internal/store/reads.go
+  s_18b57982fdff93::t_db751c6f197904 128-129,131
+internal/plugins/registry_test.go
+  s_18b57982fdff93::t_f5bcd126b34b48 631-637,639-642
+  s_18b57982fdff93::t_249db79f721666 638
+  s_18b57982fdff93::t_95b3e329054a2e 456-460,462,465,468-493
+  s_18b57982fdff93::t_36b49973fecd5c 352-356
+  s_18b57982fdff93::t_426c59ce7fe7bb 619
+docs/threat-model.md
+  s_18b57982fdff93::t_2c5cac3c4909bf 174,177
+internal/plugins/registry_installed.go
+  s_18b57982fdff93::t_4744676525692e 193-195,200-204
+internal/plugins/registry_change.go
+  s_18b57982fdff93::t_4744676525692e 166-188,199-201,219-222,233,235,241-243,269,272-276,292-295,356,368-370,375
+internal/store/partition.go
+  s_18b57982fdff93::t_d88eab6337fe26 74-76,111-128
+internal/plugins/sources.go
+  s_18b57982fdff93::t_1fabdb0f54a7e8 68-69,72-76,79-85,148-157,159-160,164-165,167,170,174-175,177-182,186-188,192-193,196,205-212,219-221,223-227,229-231,236-237,240-247
+  s_18b57982fdff93::t_f5bcd126b34b48 228,232-235
+  s_18b57982fdff93::t_a9bc626630be28 61-63,77-78,191,194-195,197-201
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_a9bc626630be28 315
+  s_18b57982fdff93::t_cd5c8046823ee9 402
+  s_18b57982fdff93::t_442bc375646360 736
+internal/plugins/dropins.go
+  s_18b57982fdff93::t_cd5c8046823ee9 71-77,90-91
+internal/store/version.go
+  s_18b57982fdff93::t_d88eab6337fe26 198-199
+internal/plugins/manager.go
+  s_18b57982fdff93::t_5cf6327d9a4760 215-227
+cmd/hearth/plugin_registry.go
+  s_18b57982fdff93::t_34662db8eed615 47-58,60,749,809,970
+  s_18b57982fdff93::t_45c374ac7dee74 742
+internal/plugins/sync.go
+  s_18b57982fdff93::t_5cf6327d9a4760 133,137-138,145-148,151-154
+  s_18b57982fdff93::t_83f6d4ef7532f6 134-136,139-144
+docs/plugins.md
+  s_18b57982fdff93::t_45c374ac7dee74 394-398,404-408,432-436
+  s_18b57982fdff93::t_2c5cac3c4909bf 553
+internal/store/command_test.go
+  s_18b57982fdff93::t_11ce84227834e8 129,483,487
+internal/plugins/registry.go
+  s_18b57982fdff93::t_e9ed26575962a9 439-443,445-447,449-451,458-462
+internal/store/store_test.go
+  s_18b57982fdff93::t_600f5e9632d5ac 86
+internal/store/pluginsources.go
+  s_18b57982fdff93::t_3dd19f3fe9c5be 7,42-43,79,84-87,93,102-104,106-108,163,171-172,174-176,180,186-205,219,240-246,282-284,300,309-311,321-324,327,359,363-365,370-373,379,387-389,394-398,404,408-425,457,466-468,470,476-477
+  s_18b57982fdff93::t_2bb5c0a857e5e2 478
+internal/plugins/revoke_test.go
+  s_18b57982fdff93::t_58c89e0127e6f4 193,195,197-201,207,209,213,217
+  s_18b57982fdff93::t_bec66a8c6c862d 10
+  s_18b57982fdff93::t_4aa4750e38e946 178-181
+  s_18b57982fdff93::t_9720e39d9ade84 134-177,182-186,222-241
+  s_18b57982fdff93::t_985453d7532616 187-192,194,196,202-206,208,210-212,214-216,218-221
+internal/store/pluginsources_test.go
+  s_18b57982fdff93::t_959b5e49606896 87
+  s_18b57982fdff93::t_b5349cb08b4d10 7,29-34,39-42,46-53,63-75,81-86,88-122,127-128,131,134,138,141,145-147,150-152,156-167,170-172
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_a9bc626630be28 429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3cc82268f284f30b0d1fa97e6c0cb8b6e626f5de",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
