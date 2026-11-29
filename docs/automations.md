@@ -588,6 +588,7 @@ actions:
     type: plugin_command
     plugin: go-lamp              # the plugin's name in its manifest
     command: turn_on             # a command the manifest declares
+    instance: lan                # a plugin of protocol 2 with more than one instance: which one (not a template)
     device: lamp                 # optional: the plugin's device id; may be a template
     args: {scene: evening}       # optional: the command's arguments, as is
 ```

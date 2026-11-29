@@ -31,7 +31,10 @@ type Plugins interface {
 type pluginAction struct {
 	plugins         Plugins
 	plugin, command string
-	device          Text
+	// instance is the plugin's instance it is for: required by a plugin of
+	// more than one.
+	instance string
+	device   Text
 	// target is plugin/command, then @device when the action names one.
 	target   Text
 	args     json.RawMessage
@@ -42,9 +45,10 @@ type pluginAction struct {
 func buildPluginCommand(p Params, pl Plugins) (Action, error) {
 	var cfg struct {
 		Plugin  string         `yaml:"plugin"`
-		Command string         `yaml:"command"`
-		Device  string         `yaml:"device"`
-		Args    map[string]any `yaml:"args"`
+		Command  string         `yaml:"command"`
+		Instance string         `yaml:"instance"`
+		Device   string         `yaml:"device"`
+		Args     map[string]any `yaml:"args"`
 	}
 	if err := p.Decode(&cfg); err != nil {
 		return nil, err
@@ -52,10 +56,13 @@ func buildPluginCommand(p Params, pl Plugins) (Action, error) {
 	if cfg.Plugin == "" {
 		return nil, errors.New("plugin is required")
 	}
+	if strings.Contains(cfg.Instance, "{{") {
+		return nil, errors.New("instance may not be a template")
+	}
 	if cfg.Command == "" {
 		return nil, errors.New("command is required")
 	}
-	a := &pluginAction{plugins: pl, plugin: cfg.Plugin, command: cfg.Command, policy: policy.PluginCommandDangerous}
+	a := &pluginAction{plugins: pl, plugin: cfg.Plugin, command: cfg.Command, instance: cfg.Instance, policy: policy.PluginCommandDangerous}
 	if pl != nil {
 		a.policy, a.declared = pl.CommandPolicy(cfg.Plugin, cfg.Command)
 	}
@@ -130,7 +137,7 @@ func (a *pluginAction) Run(ctx context.Context, ev Event) error {
 		// Sent without a device, it could act on more than the action names.
 		return definiteFailure{fmt.Errorf("device %s rendered empty: the command was not sent", a.device)}
 	}
-	_, err = a.plugins.RunGranted(ctx, a.plugin, plugins.CommandRequest{Command: a.command, Device: device, Args: a.args})
+	_, err = a.plugins.RunGranted(ctx, a.plugin, plugins.CommandRequest{Command: a.command, Instance: a.instance, Device: device, Args: a.args})
 	switch {
 	case err == nil, errors.Is(err, policy.ErrDenied):
 		return err
