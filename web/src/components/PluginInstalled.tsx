@@ -1,0 +1,346 @@
+import { useRemoveRegistryPlugin, type InstalledPlugin, type PluginRegistry } from '../api/pluginregistry.ts';
+import { usePlugins } from '../api/plugins.ts';
+import { docsURL } from '../docs.ts';
+import { formatDateTime } from '../format.ts';
+import { pluginsHash } from '../nav.ts';
+import { accessSummary, sourceLabel, tierInfo } from '../pluginregistry.ts';
+import { changeError } from './pluginErrors.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { RiskLine, TierBadge } from './PluginBits.tsx';
+import type { OpenDialog } from './pluginDialog.ts';
+import { Badge, Button, Card, DangerRow, DangerZone, DataTable, EmptyState } from './ui/index.tsx';
+import { Sheet } from './ui/Sheet.tsx';
+
+/** Settings, Plugins, Installed: the hub plugins every master of the cluster runs. */
+export function InstalledTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: OpenDialog }) {
+  const status = usePlugins();
+  const stateOf = (name: string) => status.data?.plugins.find((p) => p.name === name);
+  const availableOf = (name: string) => reg.available.find((e) => e.name === name);
+  const revoked = reg.installed.filter((p) => p.revoked !== undefined);
+
+  if (reg.installed.length === 0) {
+    return (
+      <EmptyState
+        title="No plugins yet"
+        action={
+          <div className="empty-actions">
+            <a className="btn btn-primary" href={pluginsHash('browse')}>
+              Browse plugins
+            </a>
+            <Button
+              onClick={() => {
+                onDialog({ kind: 'github' });
+              }}
+            >
+              Install from GitHub
+            </Button>
+          </div>
+        }
+      >
+        A plugin teaches the hub about a kind of device it does not know: a smart plug, a router, a lamp. It runs
+        in a sandbox on the hub, reaches only the hosts you saw before you installed it, and every command it offers
+        goes through policy. <a href={docsURL('plugins.md')}>How plugins work</a>
+      </EmptyState>
+    );
+  }
+
+  return (
+    <>
+      {revoked.map((p) => (
+        <RevokedNotice key={p.name} plugin={p} newer={availableOf(p.name)?.version} onDialog={onDialog} />
+      ))}
+      <Card title="Installed" labelledBy="installed-title">
+        <DataTable className="network device-plugins registry-installed" label="Installed plugins">
+          <thead>
+            <tr>
+              <th>Plugin</th>
+              <th>Source</th>
+              <th>Access</th>
+              <th>State</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {reg.installed.map((p) => {
+              const s = stateOf(p.name);
+              const diskChanged = p.kind === 'dropin' && reg.dropins.some((d) => d.name === p.name && d.changed);
+              return (
+                <tr key={p.name}>
+                  <td>
+                    <span className="name">{p.name}</span> <span className="muted small mono">{p.version}</span>{' '}
+                    <TierBadge tier={p.tier} />
+                    {p.update ? (
+                      <div>
+                        <Badge tone="warn">Update available: {p.update.version}</Badge>
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className="small registry-source-cell">
+                    <span className="mono" title={sourceLabel(p)}>
+                      {sourceLabel(p, true)}
+                    </span>
+                    <div className="muted mono" title={`SHA-256 ${p.sha256}`}>
+                      {p.sha256.slice(0, 12)}
+                    </div>
+                  </td>
+                  <td className="small registry-access-cell">
+                    {accessSummary(p)}
+                    {p.settings.add_hosts?.length ? (
+                      <div className="muted">Added by you: {p.settings.add_hosts.join(', ')}</div>
+                    ) : null}
+                    {p.settings.args ? <div className="muted">Args set by you</div> : null}
+                  </td>
+                  <td className="small">
+                    {p.revoked !== undefined ? (
+                      <Badge tone="danger">Withdrawn: stopped</Badge>
+                    ) : diskChanged ? (
+                      <Badge tone="warn">Changed on disk: stopped</Badge>
+                    ) : p.error ? (
+                      <span className="pill pill-bad" title={p.error}>
+                        not run
+                      </span>
+                    ) : s ? (
+                      <span className={`pill ${s.state === 'running' ? 'pill-ok' : 'pill-warn'}`} title={s.error}>
+                        {s.state}
+                      </span>
+                    ) : (
+                      <span className="muted">starting…</span>
+                    )}
+                    {p.error && p.revoked === undefined ? <div className="muted">{p.error}</div> : null}
+                  </td>
+                  <td>
+                    <div className="row-actions">
+                      <RowUpdate plugin={p} reg={reg} diskChanged={diskChanged} onDialog={onDialog} />
+                      <Button
+                        variant="ghost"
+                        small
+                        onClick={() => {
+                          onDialog({ kind: 'details', plugin: p });
+                        }}
+                      >
+                        Details
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </DataTable>
+      </Card>
+    </>
+  );
+}
+
+/** The one update action a row offers, by where the plugin came from. */
+function RowUpdate({
+  plugin: p,
+  reg,
+  diskChanged,
+  onDialog,
+}: {
+  plugin: InstalledPlugin;
+  reg: PluginRegistry;
+  diskChanged: boolean;
+  onDialog: OpenDialog;
+}) {
+  const denied = reg.decisions.update === 'deny';
+  const available = reg.available.find((e) => e.name === p.name);
+  if (p.kind === 'dropin') {
+    return diskChanged ? (
+      <Button
+        small
+        disabled={denied}
+        onClick={() => {
+          onDialog({ kind: 'update', plugin: p, version: '' });
+        }}
+      >
+        Review…
+      </Button>
+    ) : null;
+  }
+  if (p.kind === 'repo') {
+    return (
+      <Button
+        variant="ghost"
+        small
+        disabled={denied}
+        title="Look for a newer release of the repo"
+        onClick={() => {
+          onDialog({ kind: 'update', plugin: p, version: '' });
+        }}
+      >
+        Check for update
+      </Button>
+    );
+  }
+  if (p.update) {
+    const update = p.update;
+    return (
+      <Button
+        small
+        disabled={denied}
+        onClick={() => {
+          onDialog({ kind: 'update', plugin: p, version: update.version, available });
+        }}
+      >
+        Update…
+      </Button>
+    );
+  }
+  return null;
+}
+
+/** A plugin its publisher withdrew: stopped for good, and what to do about it. */
+function RevokedNotice({ plugin: p, newer, onDialog }: { plugin: InstalledPlugin; newer?: string; onDialog: OpenDialog }) {
+  return (
+    <section className="registry-revoked" aria-label={`${p.name} was withdrawn`}>
+      <h2>
+        {p.name} {p.version}: withdrawn by its publisher, stopped
+      </h2>
+      <p>
+        The index it came from says: <q>{p.revoked}</q>. The hub stopped it on every master and will never start it
+        again, whatever its source.
+      </p>
+      <p className="muted small">
+        What to do next:{' '}
+        {newer && newer !== p.version ? `update it to ${newer}, the version the index offers now, or remove it` : 'remove it, or ask its author for a fixed release'}
+        . Automations that use its commands fail until then.
+      </p>
+      <Button
+        variant="danger"
+        small
+        onClick={() => {
+          onDialog({ kind: 'remove', plugin: p });
+        }}
+      >
+        Remove {p.name}
+      </Button>
+    </section>
+  );
+}
+
+/** What an installed plugin is and what it may do; its settings, and its removal, set apart. */
+export function PluginDetails({
+  plugin: p,
+  reg,
+  onDialog,
+  onClose,
+}: {
+  plugin: InstalledPlugin;
+  reg: PluginRegistry;
+  onDialog: OpenDialog;
+  onClose: () => void;
+}) {
+  const available = reg.available.find((e) => e.name === p.name);
+  const other = available?.versions?.find((v) => v !== p.version);
+  return (
+    <Sheet
+      title={`${p.name} ${p.version}`}
+      description={p.description}
+      onClose={onClose}
+    >
+      <dl className="registry-facts">
+        <dt>Tier</dt>
+        <dd>
+          <TierBadge tier={p.tier} /> <span className="muted small">{tierInfo(p.tier).about}</span>
+        </dd>
+        <dt>Risk</dt>
+        <dd>
+          <RiskLine entry={p} />
+        </dd>
+        <dt>From</dt>
+        <dd className="mono small">{sourceLabel(p)}</dd>
+        {p.repo_id ? (
+          <>
+            <dt>Repo id</dt>
+            <dd className="mono small">{p.repo_id}</dd>
+          </>
+        ) : null}
+        <dt>Module</dt>
+        <dd className="mono small registry-hash">{p.sha256}</dd>
+        <dt>May reach</dt>
+        <dd className="small">{p.http_allow.length > 0 ? p.http_allow.join(', ') : 'Nothing outside its sandbox'}</dd>
+        <dt>Installed</dt>
+        <dd className="small">
+          {formatDateTime(p.installed_at)}
+          {p.installed_by ? ` by ${p.installed_by}` : ''}
+        </dd>
+        {p.author || p.license ? (
+          <>
+            <dt>Author</dt>
+            <dd className="small">{[p.author, p.license].filter(Boolean).join(' · ')}</dd>
+          </>
+        ) : null}
+      </dl>
+      {p.kind !== 'dropin' ? (
+        <div className="registry-sheet-actions">
+          <Button
+            disabled={reg.decisions.settings === 'deny'}
+            title="Its args, and the hosts it may reach"
+            onClick={() => {
+              onDialog({ kind: 'settings', plugin: p });
+            }}
+          >
+            Settings…
+          </Button>
+          {p.kind === 'index' && other && !p.update && p.revoked === undefined ? (
+            <Button
+              variant="ghost"
+              disabled={reg.decisions.update === 'deny'}
+              title="Pick another version the index lists, an older one too"
+              onClick={() => {
+                onDialog({ kind: 'update', plugin: p, version: other, available });
+              }}
+            >
+              Other version…
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <DangerZone>
+        <DangerRow
+          title="Remove from this hub"
+          action={
+            <Button
+              variant="danger"
+              small
+              disabled={reg.decisions.remove === 'deny'}
+              onClick={() => {
+                onDialog({ kind: 'remove', plugin: p });
+              }}
+            >
+              Remove…
+            </Button>
+          }
+        >
+          Stops it on every master and deletes its module. Automations that use its commands fail until it is back.
+        </DangerRow>
+      </DangerZone>
+    </Sheet>
+  );
+}
+
+export function RemoveDialog({ plugin, onClose }: { plugin: InstalledPlugin; onClose: () => void }) {
+  const del = useRemoveRegistryPlugin();
+  return (
+    <ConfirmDialog
+      title={`Remove ${plugin.name} ${plugin.version}`}
+      actionClass="safe"
+      confirmLabel="Remove"
+      pendingLabel="Removing…"
+      asksPassword
+      pending={del.isPending}
+      error={del.isError ? changeError(del.error) : undefined}
+      done={del.isSuccess ? `Removed ${plugin.name}.` : undefined}
+      onConfirm={() => {
+        del.mutate(plugin.name);
+      }}
+      onClose={onClose}
+    >
+      <p>
+        Stops the plugin and deletes its module from this hub. Automations that use its commands fail until it is back.
+      </p>
+    </ConfirmDialog>
+  );
+}

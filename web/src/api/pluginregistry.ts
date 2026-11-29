@@ -8,7 +8,13 @@ import { request } from './client.ts';
 import type { PluginCommandSpec, PolicyDecision } from './plugins.ts';
 import { useWithReauth } from './reauth.ts';
 
-/** A plugin as the index offers it, or as installed. */
+/** Where a plugin comes from decides how far it is trusted: the hub records it, a manifest cannot claim one. */
+export type Tier = 'official' | 'community' | 'custom';
+
+/** How it was installed: from an index, a GitHub release, or a drop-in directory of plugins.d. */
+export type SourceKind = 'index' | 'repo' | 'dropin';
+
+/** A plugin as a source offers it, or as installed. */
 export interface RegistryEntry {
   name: string;
   version: string;
@@ -30,6 +36,14 @@ export interface RegistryEntry {
   args: string[];
   /** Every version the index lists, newest first: on an available entry only. */
   versions?: string[];
+  tier: Tier;
+  kind: SourceKind;
+  /** The index offering it (its name), for kind index. */
+  index?: string;
+  /** A GitHub release's repo, numeric id and tag. */
+  repo?: string;
+  repo_id?: number;
+  tag?: string;
 }
 
 /** The operator's settings of a plugin: args, and hosts added to or dropped from the index's. */
@@ -48,28 +62,77 @@ export interface InstalledPlugin extends RegistryEntry {
   source: string;
   installed_at: string;
   installed_by: string;
+  /** Why an index withdrew it: it is stopped and never runs again. */
+  revoked?: string;
   /** A newer version the index offers; never an older one. */
   update?: RegistryEntry;
   /** Why the hub does not run it. */
   error?: string;
 }
 
+/** An index the hub reads. */
+export interface PluginIndex {
+  /** Names it in DELETE .../indexes/{id}. */
+  id: string;
+  /** What an install names: official, community, or its location. */
+  name: string;
+  url: string;
+  tier: Tier;
+  /** Compiled in: it cannot be removed. */
+  builtin: boolean;
+  /** The ids of its trusted keys. */
+  keys: string[];
+  serial?: number;
+  /** How many plugins it lists. */
+  plugins: number;
+  /** Set for an index read but expired: nothing new installs from it. */
+  warning?: string;
+  /** Why it could not be read or trusted. */
+  error?: string;
+  added_by?: string;
+}
+
+/** A directory of <data-dir>/plugins.d. */
+export interface DropIn {
+  name: string;
+  version?: string;
+  dir: string;
+  runtime?: string;
+  digest?: string;
+  program_sha256?: string;
+  /** Installed. */
+  enabled: boolean;
+  /** Installed, and its files changed on disk since. */
+  changed: boolean;
+  /** Why it cannot be enabled. */
+  error?: string;
+}
+
 export interface PluginRegistry {
-  /** False without a configured index; installed plugins are still listed. */
+  /** False without any index; installed plugins, repos and drop-ins still work. */
   enabled: boolean;
   source?: string;
-  /** The ids of the trusted index keys. */
+  /** The ids of every index's trusted keys. */
   keys: string[];
+  indexes: PluginIndex[];
   installed: InstalledPlugin[];
-  /** The newest version of each plugin the index offers. */
+  /** The newest version of each plugin each index offers. */
   available: RegistryEntry[];
-  /** Why the index could not be read or trusted. */
+  dropins: DropIn[];
+  /** Why an index could not be read or trusted. */
   index_error?: string;
-  decisions: Record<'install' | 'update' | 'remove' | 'settings', PolicyDecision>;
+  decisions: Record<'install' | 'update' | 'remove' | 'settings' | 'index_add' | 'index_remove', PolicyDecision>;
+}
+
+/** Where a change comes from: an index (its name), a GitHub release (github.com/owner/repo[@tag]) or a drop-in. */
+export interface ChangeSource {
+  index?: string;
+  repo?: string;
+  dropin?: boolean;
 }
 
 /** What the caller reviewed: the hub refuses if the signed index now says otherwise. */
-export interface RegistryChange {
+export interface RegistryChange extends ChangeSource {
   name: string;
   version: string;
   sha256: string;
@@ -79,7 +142,7 @@ export interface RegistryChange {
 }
 
 /** What to review: an install, an update (to version, the newest if empty) or a settings change. */
-export interface RegistryReviewRequest {
+export interface RegistryReviewRequest extends ChangeSource {
   action: 'install' | 'update' | 'settings';
   name: string;
   version?: string;
@@ -96,6 +159,8 @@ export interface RegistryReview {
   index_http_allow: string[];
   added_hosts: string[];
   dropped_hosts: string[];
+  /** The index's name, the repo or the drop-in's directory. */
+  source: string;
   previous_version?: string;
   downgrade: boolean;
 }
@@ -111,6 +176,12 @@ const key = ['plugin-registry'] as const;
 
 export function usePluginRegistry() {
   return useQuery({ queryKey: key, queryFn: () => request<PluginRegistry>('GET', '/plugin-registry'), retry: false });
+}
+
+/** Reads the registry again: the hub scans plugins.d and the indexes as it answers. */
+export function useReloadPluginRegistry() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: key });
 }
 
 function useChange(path: 'install' | 'update') {
@@ -154,11 +225,42 @@ export function useRegistrySettings() {
 
 export function useRemoveRegistryPlugin() {
   const qc = useQueryClient();
+  const withReauth = useWithReauth();
   return useMutation({
-    mutationFn: (name: string) => request<undefined>('DELETE', `/plugin-registry/${encodeURIComponent(name)}`),
+    mutationFn: (name: string) =>
+      withReauth(() => request<undefined>('DELETE', `/plugin-registry/${encodeURIComponent(name)}`)),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ['plugins'] });
+    },
+  });
+}
+
+/** Adds an index: its location (an https URL or an absolute file path) and the keys that sign it. */
+export interface AddIndexRequest {
+  url: string;
+  keys: string[];
+}
+
+export function useAddPluginIndex() {
+  const qc = useQueryClient();
+  const withReauth = useWithReauth();
+  return useMutation({
+    mutationFn: (r: AddIndexRequest) => withReauth(() => request<PluginIndex>('POST', '/plugin-registry/indexes', r)),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+export function useRemovePluginIndex() {
+  const qc = useQueryClient();
+  const withReauth = useWithReauth();
+  return useMutation({
+    mutationFn: (id: string) =>
+      withReauth(() => request<undefined>('DELETE', `/plugin-registry/indexes/${encodeURIComponent(id)}`)),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: key });
     },
   });
 }

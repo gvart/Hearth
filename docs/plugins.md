@@ -444,8 +444,21 @@ or the audit log cannot take the write.
 
 ### Browse and install
 
-In the web UI, **Settings → Plugins** lists what the indexes offer (**Browse**, with a search) and
-what the cluster installed.
+In the web UI, **Settings → Plugins** has four tabs next to **Device plugins**, each the web twin of a CLI command:
+
+| Tab | What it does | CLI |
+| --- | --- | --- |
+| **Installed** | The hub plugins every master runs: tier, source, what each may reach, its state. **Update…** (a **Permissions changed** box lists what a newer version asks for beyond the installed one), **Details** (settings, other versions, and **Remove** in a danger zone). A plugin an index withdrew is shown as **Withdrawn by its publisher, stopped**, with the reason and what to do next. | `plugin list`, `update`, `settings`, `remove` |
+| **Browse** | What the indexes offer, with a search. **Install** shows the review (tier, risk in plain words, hosts, commands, SHA-256) before it asks for the password. A plugin of an expired index cannot be installed. **Install from GitHub** (also in the page header) takes a repo and an optional tag, shows the release's repo, tag and SHA-256, then confirms with the password. | `plugin search`, `install` |
+| **Sources** | The indexes: tier, address, serial, and whether it is current, **expired** (no new installs) or cannot be read. **Add a custom index** takes an https address or a file path and the public key (password again, red notice: all of it is Custom). **Remove** is off while a plugin installed from it is, and says which. | `plugin index list\|add\|remove` |
+| **Drop-ins** | The directories of `plugins.d`: **new**, **enabled**, **changed on disk** (stopped), **refused** (with why) or **name taken**. **Reload** scans again; **Enable…** and **Approve again…** show the review and ask for the password. A program drop-in is marked **High risk**: nothing fences it in. | `plugin reload`, `enable` |
+
+Every plugin carries a badge: **Official**, **Community** or **Custom** (red: not reviewed by anyone);
+hover it for who vouches for it. The risk is read from what the plugin may do: *Low* (sandboxed, no
+network), *Medium* (sandboxed, may reach the hosts shown), *High* (a program on the hub host). In a build
+without the official and community keys, Browse and Sources say so, and only your own indexes, GitHub
+releases and drop-ins install.
+
  On a master's host, as the hub's user
 (`sudo -u hearth`):
 
@@ -474,7 +487,7 @@ plugins only; an entry of another runtime makes the whole index invalid. The hub
 soon as it is installed and stop it once removed, within two seconds when the CLI did it.
 
 Updates are never automatic. When the index offers a newer version, **Settings → Plugins** and
-`hearth plugin list` say so, and you apply it. In the web UI, **Update…** (or **Version…** when no
+`hearth plugin list` say so, and you apply it. In the web UI, **Update…** (or **Other version…** under **Details** when no
 newer version is offered) lets you pick any version the index lists; picking an older one turns the
 dialog into a **Downgrade**, labelled as one, and only that sends `allow_downgrade`. An index that
 offers only an older version than the one installed offers no update, and `hearth plugin update
@@ -511,7 +524,7 @@ settings: the hub installs only what you were shown, and a change whose settings
 reviewed is refused with 409 `index_changed`. An update keeps the plugin's settings (the CLI starts
 from them, the web UI fills them in), shown again before you confirm; `--reset-settings` drops them.
 
-Changing an installed plugin's settings (**Settings** on its row, or `hearth plugin settings`) is its
+Changing an installed plugin's settings (**Details**, then **Settings…**, or `hearth plugin settings`) is its
 own dangerous action, `plugin.registry.settings`, with the password again in the web UI. It keeps the
 release installed, and the hub restarts the plugin with the new settings within seconds. The audit
 entries of an install, an update and a settings change hold the settings (`added_hosts`,

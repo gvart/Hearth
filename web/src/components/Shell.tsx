@@ -6,6 +6,7 @@ import { AuditPage } from './AuditPage.tsx';
 import {
   deviceOfHash,
   deviceTabOfHash,
+  pluginTabOfHash,
   pageOf,
   pagesOf,
   sectionHash,
@@ -361,7 +362,7 @@ export function Shell() {
           ) : page === 'deviceplugins' ? (
             <DevicePluginsPage />
           ) : page === 'plugins' ? (
-            <PluginRegistryPage />
+            <PluginRegistryPage tab={pluginTabOfHash(hash)} />
           ) : page === 'settings' || page === 'access' || page === 'policy' || page === 'backup' || page === 'ai' ? (
             <SettingsPage section={page} />
           ) : deviceId !== undefined ? (
