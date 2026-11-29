@@ -16,6 +16,7 @@ import {
   setArg,
   type ArgField,
   type CommandInfo,
+  type PluginSummaryInfo,
 } from '../automations/plugincommand.ts';
 import type { Device } from '../api/client.ts';
 import { literalServices } from '../templates.ts';
@@ -841,7 +842,8 @@ function StepView({
   const { index } = block;
   const position = `${sectionInfo[section].noun} ${String(index + 1)}`;
   const title = block.kind === 'step' ? block.spec.label : 'Read-only step';
-  const summary = block.kind === 'step' ? stepSummary(block) : 'Kept as written; change it in the YAML view.';
+  const plugins = usePluginSummaries(block.kind === 'step' && block.type === 'plugin_command');
+  const summary = block.kind === 'step' ? stepSummary(block, plugins) : 'Kept as written; change it in the YAML view.';
   const missing = block.kind === 'step' ? missingFields(block) : [];
   const buttonId = (dir: string, i: number) => `auto-${section}-${String(i)}-${dir}`;
   const bodyId = `auto-${section}-${String(index)}-body`;
@@ -1072,6 +1074,22 @@ function navTitle(ui: unknown): string | undefined {
   return typeof label === 'string' && label.trim() !== '' ? label.trim().slice(0, 40) : undefined;
 }
 
+/** The hub's plugins as a plugin command step's summary names them; undefined until they load, or when off. */
+function usePluginSummaries(enabled: boolean): PluginSummaryInfo[] | undefined {
+  const plugins = usePlugins(enabled).data?.plugins;
+  const views = usePluginViews().data?.plugins;
+  return useMemo(
+    () =>
+      plugins?.map((p) => ({
+        name: p.name,
+        title: navTitle(views?.find((v) => v.name === p.name)?.ui),
+        commands: p.commands,
+        devices: p.devices,
+      })),
+    [plugins, views],
+  );
+}
+
 /**
  * "Run a plugin command" as pickers: the plugin by its name, then one of its commands by what it does
  * and its risk, then one of its devices by name (grouped by instance when it has several), then the
@@ -1204,7 +1222,7 @@ function PluginCommandFields({
                 <span className={`pill ${classTone(cmd.class)}`} title={classHint(cmd.class)}>
                   {classLabel(cmd.class)}
                 </span>{' '}
-                The plugin&apos;s manifest sets its risk; policy decides on it when the automation runs.
+                The plugin&apos;s manifest sets its action class; policy decides on it when the automation runs.
               </>
             ) : null}
           </span>

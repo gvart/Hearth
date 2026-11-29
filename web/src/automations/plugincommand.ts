@@ -127,3 +127,27 @@ export function deviceGroups(devices: DeviceInfo[]): { instance: string; devices
     .sort()
     .map((instance) => ({ instance, devices: devices.filter((d) => (d.instance ?? '') === instance).sort(byName) }));
 }
+
+/** A plugin as the step summary names it: its title (the name its ui gives it), commands and devices. */
+export interface PluginSummaryInfo {
+  name: string;
+  title?: string;
+  commands: Pick<CommandInfo, 'name' | 'description'>[];
+  devices: DeviceInfo[];
+}
+
+/**
+ * A plugin command step in the words of its pickers: "Lamps: Turn the lamp on · Porch". The ids
+ * stand ("go-wasm-lamp turn_on on porch") when the plugin is not installed, or not known yet; a
+ * command or device the plugin does not have, or a templated device, reads as written.
+ */
+export function commandStepSummary(plugin: string, command: string, device: string, plugins?: PluginSummaryInfo[]): string {
+  const p = plugins?.find((x) => x.name === plugin);
+  if (!p) {
+    return `${plugin} ${command}${device ? ` on ${device}` : ''}`;
+  }
+  const c = p.commands.find((x) => x.name === command);
+  const d = p.devices.find((x) => x.id === device);
+  const on = device ? ` · ${d?.name || device}` : '';
+  return `${p.title || p.name}: ${c ? commandLabel(c) : command}${on}`;
+}
