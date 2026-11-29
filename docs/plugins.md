@@ -347,7 +347,10 @@ timers and other goroutines run while the plugin waits for the hub.
 
 With protocol 2 (a manifest 2), the SDK runs `Configure`, `Discover` and each command on a goroutine
 of its own, so a handler may wait on a connection while pings and other commands are answered: they
-must be safe to run at once. Protocol 1 is unchanged.
+must be safe to run at once. A discover or a command starts only once every `Configure` before it
+returned; pings and connection events are answered meanwhile, so `Configure` may dial. A dry run
+goes only to `Handle`: with `Command` alone it fails, as a handler written before dry runs could act
+for real. Protocol 1 is unchanged.
 
 ```go
 p := &sdk.Plugin{
@@ -663,7 +666,11 @@ hello the hub sends it one `configure` per instance, with its settings and secre
 or removing an instance (a setting, a secret, a host) restarts the plugin with the new set, and its
 connections with it. The hub scrubs every secret of its instances (4 bytes or more) from the
 plugin's stderr tail, its error, and its commands' output, data and errors before anything shows or
-stores them, and from its devices and their states (as they are, and as JSON escapes them). A hub
+stores them, from its devices and their states (as they are, and as JSON escapes them), and from
+what its host calls audit (a host, a TLS server name, an ALPN, an error). It scrubs what the plugin
+wrote once decoded, string by string, so a secret such as `true` or `1234` never breaks a line: a
+number holding a secret becomes the string `[secret]`, and a device or entity whose id holds one is
+dropped. A stderr line cut short keeps no part of a secret. A hub
 that cannot open an instance's secrets (no hub CA key) does not start the plugin; one that cannot
 read its instances for a moment keeps it running as it is.
 
@@ -709,14 +716,26 @@ imports of the `hearth` module never block:
 | `tls.dial` | the same | `{"addr":…,"tls":{"server_name":…,"alpn":["h2"],"ca":"<PEM>","fingerprint":"<sha256 hex>"}}`: the system's roots, the roots of `ca`, or the leaf certificate pinned by `fingerprint` | the same; `open` names the protocol ALPN chose |
 | `net.close` | none | `{"conn":3}` | `{}` |
 
-A dial is decided by policy and audited (`plugin.host.call`, with the `host:port` and the TLS mode);
+A dial is decided by policy and audited (`plugin.host.call`, with the `host:port`, the TLS mode,
+server name and ALPN);
 so is the end of every connection, closed by the plugin or the hub, with its duration and the bytes
 that went each way. Reads and writes are not decided one by one: the dial granted them. A plugin
 holds at most 16 connections, each carrying at most 8 MiB a second each way; a dial times out after
 10 seconds, and an idle connection is closed after 5 minutes. A module may call `read`, and `write`,
 2,000 times a second each; past that they answer -4 until the next second, so read and write in
 large chunks (the SDK buffers its reads). Every connection ends when the plugin stops or restarts.
-A host an instance granted is no grant any more once the instance changes it.
+A host an instance granted is no grant any more once the instance changes it. Only a clean end of
+the stream is `eof`: a reset, or a TLS stream cut short, is an `error` event, and the SDK's `Read`
+returns that error.
+
+The hub checks the address a **static** host (one of `host.http.allow`) actually connects to, at
+each dial, for `net.dial`, `tls.dial` and `http` alike: whatever the name resolves to, now or after
+it rebinds, it never reaches a loopback, link-local (`169.254.169.254` and `fe80::/10` included),
+unspecified or multicast address, nor this machine's own addresses at the hub's listening ports
+(`--listen`, `--http-listen`, `--cluster-listen`, `--mqtt-listen`). Each refusal is audited as a
+denied `plugin.host.call`. LAN addresses stay allowed. A host an admin typed into an instance's
+setting is not checked: the admin chose it, and may mean a service on the hub's own machine. A host
+both grant is taken as the instance's.
 
 Not yet: TLS client certificates, and TLS without checking the server.
 
