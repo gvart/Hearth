@@ -838,9 +838,10 @@ The first, Pi-hole (`plugins/pihole`), settled these:
   lease's name wins, the network table's time moves *Last seen*) hold as before.
 - **Beyond parity, asked for the extraction:** it is also kind `integration`, so it has a Platforms
   card, a page and a device per Pi-hole with its blocking state and today's queries, and the
-  commands `status` (read), `enable_blocking` and `disable_blocking` (safe: reversible, Pi-hole's own
-  one-click switch, and it changes no configuration; it does weaken filtering for the whole LAN, so a
-  stricter policy can hold `safe` commands from automations).
+  commands `status` (read), `enable_blocking` (safe) and `disable_blocking` (dangerous: it is
+  reversible and changes no configuration, but it weakens filtering for the whole LAN, and deny by
+  default puts the weakening direction in the dangerous class, so an automation or MCP client needs a
+  grant to turn blocking off, never to turn it back on).
 - **Limits:** the network table is read up to 1,000 devices (was 10,000): an `http` call's answer is
   at most 1 MiB, and a kind's answer 256 KiB. The plugin spaces its http calls 150 ms apart, across
   instances, as the hub stops a WASM plugin making more than 10 host calls a second.

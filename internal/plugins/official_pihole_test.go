@@ -5,6 +5,7 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -154,7 +155,15 @@ func TestOfficialPiholePlugin(t *testing.T) {
 		t.Errorf("disable_blocking = %+v", res)
 	}
 	waitFor(t, "the device off", func() bool { return entityState(m, "pihole", "lan", "blocking") == `"off"` })
-	cmd("enable_blocking", nil)
+	// Turning blocking off weakens filtering for the whole LAN: it is
+	// dangerous, so an automation may not, under the default policy; turning
+	// it back on is safe, so an automation may.
+	if _, err := m.Command(t.Context(), policy.ActorAutomation, "a", "pihole", CommandRequest{Command: "disable_blocking", Instance: "lan"}); !errors.Is(err, policy.ErrDenied) {
+		t.Errorf("an automation's disable_blocking: err = %v, want ErrDenied", err)
+	}
+	if _, err := m.Command(t.Context(), policy.ActorAutomation, "a", "pihole", CommandRequest{Command: "enable_blocking", Instance: "lan"}); err != nil {
+		t.Errorf("an automation's enable_blocking: %v", err)
+	}
 
 	hosts, err := m.Hosts(t.Context(), "pihole", "lan")
 	if err != nil || len(hosts) != 2 {

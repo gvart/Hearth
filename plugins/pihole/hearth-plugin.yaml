@@ -37,7 +37,7 @@ commands:
     class: safe
     description: Turn ad blocking on
   - name: disable_blocking
-    class: safe
+    class: dangerous
     description: Turn ad blocking off, for some minutes or until turned on
     args:
       type: object

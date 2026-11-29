@@ -73,7 +73,7 @@ Pi-hole's limited API seats. The password and the session ID are never logged.
   | --- | --- | --- |
   | `status` | read | Reads the stats again; its page's figures. Its `data` holds `blocking`, `queries`, `blocked`, `percent_blocked`, `clients`, `domains` and `timer` |
   | `enable_blocking` | safe | Turns blocking on (`POST /api/dns/blocking`) |
-  | `disable_blocking` | safe | Turns blocking off; `{"minutes": 5}` turns it back on after 5 minutes (up to 1440), none or 0 until turned on |
+  | `disable_blocking` | dangerous | Turns blocking off; `{"minutes": 5}` turns it back on after 5 minutes (up to 1440), none or 0 until turned on |
 
   A command that reached Pi-hole but got no answer has the outcome **unknown**: Pi-hole may have
   acted. An automation can react to the device's entities with a `plugin_state` trigger, such as
@@ -147,8 +147,10 @@ stops imports.
 
 The Pi-hole plugin's own actions are those of every hub plugin (see [plugins.md](plugins.md)):
 turning it on is `plugin.registry.install` and adding or changing a Pi-hole `plugin.instance.create`
-or `.update` (dangerous, the password again), its commands `plugin.command.read` and
-`plugin.command.safe` with target `pihole/<command>` (the instance in the detail), and its http
+or `.update` (dangerous, the password again), its commands `plugin.command.read`,
+`plugin.command.safe` (`enable_blocking`) and `plugin.command.dangerous` (`disable_blocking`: it
+weakens filtering for the whole LAN, so under the default policy an automation or MCP client may not
+turn blocking off, while it may turn it back on) with target `pihole/<command>` (the instance in the detail), and its http
 calls are rolled up into one `plugin.host.net` entry per host and hour.
 
 ## In a cluster

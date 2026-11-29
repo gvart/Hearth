@@ -8,7 +8,8 @@
 //     leases feed network discovery (the hub's network.import);
 //   - as an integration, one device per Pi-hole, with its blocking state and
 //     today's queries as entities, read again at each discover;
-//   - commands: status (read), enable_blocking and disable_blocking (safe).
+//   - commands: status (read), enable_blocking (safe) and disable_blocking
+//     (dangerous: it weakens filtering for the whole LAN).
 //
 // It reaches only the URL an admin typed into the instance's settings. It is
 // built by `task plugins:build` (GOOS=wasip1 GOARCH=wasm) and bundled into the
