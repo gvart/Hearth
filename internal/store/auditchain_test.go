@@ -434,6 +434,29 @@ func TestAuditFailedAppendLeavesNoGap(t *testing.T) {
 	}
 }
 
+// An unkeyed entry applied here but refused by the cluster (1 of 2 replicas
+// took a critical write) is in the log: the next, different entry follows
+// it rather than taking its sequence number again.
+func TestAuditAppliedButFailedAppendIsNoDuplicate(t *testing.T) {
+	ctx := t.Context()
+	f := &failOnce{applied: true}
+	s := openTestWith(t, WithOrigin("hub-a"), WithApplier(func(s *Store) Applier { f.s = s; return f }))
+	s.SetAuditSealer(newTestSealer("k1"))
+	e := AuditEntry{TS: time.UnixMilli(1_800_000_000_000), ActorKind: "hub", ActorID: "a", Action: "plugin.start", Decision: "allow"}
+	if _, err := s.Audit().Append(ctx, e); err == nil {
+		t.Fatal("first append succeeded")
+	}
+	e.Action = "plugin.stop"
+	if _, err := s.Audit().Append(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	rep := verify(ctx, t, s)
+	c := chainOf(t, rep, "hub-a")
+	if !rep.OK() || c.Last != 2 || c.Verified != 2 || len(c.Duplicates) != 0 {
+		t.Fatalf("report = %+v", rep)
+	}
+}
+
 // A keyed entry sent again after it landed (an agent's run reported again
 // after a lost acknowledgement) lands once and leaves no gap.
 func TestAuditKeyedResendLeavesNoGap(t *testing.T) {
