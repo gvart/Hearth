@@ -71,17 +71,20 @@ func resetConn(t *testing.T) net.Conn {
 		t.Fatal(err)
 	}
 	defer func() { _ = ln.Close() }()
-	done := make(chan struct{})
+	dialled, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
 		c, err := ln.Accept()
 		if err != nil {
 			return
 		}
+		// Reset only once the dial returned: a reset before fails the dial.
+		<-dialled
 		_ = c.(*net.TCPConn).SetLinger(0)
 		_ = c.Close()
 	}()
 	c, err := net.Dial("tcp", ln.Addr().String())
+	close(dialled)
 	if err != nil {
 		t.Fatal(err)
 	}
