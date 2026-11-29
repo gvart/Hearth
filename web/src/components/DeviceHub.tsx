@@ -13,7 +13,7 @@ import { capsLine, hubMember, hubRoleLine, makeHubBlocked, makeHubEffect, type D
 import { Command } from './AddDeviceDialog.tsx';
 import { Modal } from './Modal.tsx';
 import { Tip } from './Tip.tsx';
-import { Button, DangerRow } from './ui/index.tsx';
+import { Button } from './ui/index.tsx';
 import './ClusterPage.css';
 
 /**
@@ -30,7 +30,7 @@ type Dialog =
   | { kind: 'agent-only'; hub: Hub; member: ClusterMember }
   | { kind: 'role'; member: ClusterMember; action: ClusterAction };
 
-export function DeviceHubSection({ device, place }: { device: Device; place: 'card' | 'danger' }) {
+export function DeviceHubSection({ device }: { device: Device }) {
   const hub = useDeviceHub(device.id);
   const [dialog, setDialog] = useState<Dialog>();
   const close = () => {
@@ -41,7 +41,7 @@ export function DeviceHubSection({ device, place }: { device: Device; place: 'ca
   }
   const h = hub.data;
   const member = h ? hubMember(h) : undefined;
-  // A dialog stays open where it was opened, even once the device moved to the other place.
+  // A dialog stays open while the card changes under it (the device became a hub, or stopped being one).
   const dialogs = (
     <>
       {dialog?.kind === 'make' ? <MakeHubDialog device={device} hub={dialog.hub} onClose={close} /> : null}
@@ -52,10 +52,10 @@ export function DeviceHubSection({ device, place }: { device: Device; place: 'ca
     </>
   );
 
-  // An agent only: making it a hub is a row of the danger zone.
-  if (place === 'danger') {
-    return h && !member ? (
-      <>
+  // An agent only: the way to make it a hub, a routine setting rather than a danger.
+  if (h && !member) {
+    return (
+      <section className="panel-card" aria-label="Hub">
         <AgentOnly
           hub={h}
           device={device}
@@ -64,13 +64,8 @@ export function DeviceHubSection({ device, place }: { device: Device; place: 'ca
           }}
         />
         {dialogs}
-      </>
-    ) : (
-      dialogs
+      </section>
     );
-  }
-  if (h && !member) {
-    return dialogs;
   }
 
   return (
@@ -142,16 +137,20 @@ function MemberPill({ member }: { member: ClusterMember }) {
 function AgentOnly({ hub, device, onMake }: { hub: Hub; device: Device; onMake: () => void }) {
   const blocked = makeHubBlocked(hub, device.os, device.arch);
   return (
-    <DangerRow
-      title="Make this device a hub"
-      action={
-        <Button small disabled={blocked !== undefined} title={blocked} onClick={onMake}>
-          Make a hub
+    <>
+      <div className="panel-card-head">
+        <h2>
+          This device as a hub <Tip id="devicehub" />
+        </h2>
+        <Button small disabled={blocked !== undefined} onClick={onMake}>
+          Make this device a hub
         </Button>
-      }
-    >
-      {blocked ?? `It keeps a copy of the data and can serve this page, so the lab carries on when another hub stops. ${capsLine(hub)}.`}
-    </DangerRow>
+      </div>
+      <p className="muted small">
+        {blocked ??
+          `An agent only, for now. As a hub it keeps a copy of the data and can serve this page, so the lab carries on when another hub stops. ${capsLine(hub)}.`}
+      </p>
+    </>
   );
 }
 

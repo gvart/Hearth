@@ -291,7 +291,7 @@ function Interfaces({ ifaces }: { ifaces: NetInterface[] }) {
       {ifaces.length ? (
         <>
           {list.length ? (
-            <table className="mini">
+            <table className="mini ifaces">
               <thead>
                 <tr>
                   <th>Interface</th>
@@ -396,9 +396,8 @@ function DeviceSettings({ device }: { device: Device }) {
           }
         />
       </details>
-      <DeviceHubSection device={device} place="card" />
+      <DeviceHubSection device={device} />
       <DangerZone>
-        <DeviceHubSection device={device} place="danger" />
         <RevokeDevice device={device} />
       </DangerZone>
     </div>
@@ -463,13 +462,24 @@ function RevokeDevice({ device }: { device: Device }) {
   );
 }
 
-/** Opens the device's web terminal in a new tab, if its agent allows shells. */
+/**
+ * Opens the device's web terminal in a new tab, if its agent allows shells. While the terminal is
+ * off, and the hub may turn it on, the way to turn it on instead: Settings, where the capabilities
+ * are (it asks for the password again there).
+ */
 function TerminalButton({ device }: { device: Device }) {
+  if (!device.facts.ceiling?.shell && !device.facts.ceiling_locked) {
+    return (
+      <a className={buttonClass('secondary')} href={deviceHash(device.id, 'settings')}>
+        Turn on terminal
+      </a>
+    );
+  }
   const why =
     device.status !== 'online'
       ? 'The device is not online'
       : !device.facts.ceiling?.shell
-        ? 'The terminal is off: turn it on in Settings'
+        ? 'The terminal is off on the device: its agent runs with --local-ceiling, so turn it on there with --allow-shell'
         : !terminalTransportAllowed()
           ? 'The terminal needs HTTPS, or a browser on the hub itself'
           : '';

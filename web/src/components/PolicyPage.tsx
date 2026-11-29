@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { problemsOf, usePolicy, useSavePolicy, useValidatePolicy } from '../api/admin.ts';
 import type { AutomationProblem } from '../api/automations.ts';
+import { useAutomations } from '../api/automations.ts';
 import { ApiError } from '../api/client.ts';
+import { useNotifyChannels } from '../api/hooks.ts';
 import {
   actorKinds,
   builtInDefaults,
@@ -18,6 +20,7 @@ import {
   setGrant,
   setNotify,
   setRule,
+  webSummary,
   whoInfo,
   type DecidedBy,
   type Mode,
@@ -124,12 +127,6 @@ function PolicyEditor({
   };
 
   const startSave = () => {
-    // Save stays enabled while the file is clean: a field being typed in
-    // writes to the file only as this click takes the focus from it.
-    if (!dirty) {
-      setNote('No changes to save.');
-      return;
-    }
     setNote('');
     validate.mutate(source, {
       onSuccess: (v) => {
@@ -154,7 +151,7 @@ function PolicyEditor({
           >
             {shown === 'yaml' ? 'Edit as rules' : 'Edit as YAML'}
           </Button>
-          <Button variant="primary" disabled={validate.isPending || save.isPending} onClick={startSave}>
+          <Button variant="primary" disabled={!dirty || validate.isPending || save.isPending} onClick={startSave}>
             {validate.isPending ? 'Checking…' : 'Save'}
           </Button>
         </>,
@@ -349,7 +346,13 @@ function PolicyForm({
               </button>
             </li>
           ))}
-          <li className="policy-rule-rest muted small">Everything else: Allow.</li>
+          <li className="policy-rule-rest small">
+            <strong>Everything else is allowed.</strong>{' '}
+            <span className="muted">
+              {webSummary(model)} Sensitive actions, such as saving this policy or revoking a device, also ask for your
+              password again.
+            </span>
+          </li>
         </ul>
       </Section>
 
@@ -514,11 +517,13 @@ function RuleSheet({
 
 /** dangerous_automations: the automations trusted with risky changes without approval. */
 function Grants({ model, source, onChange }: { model: PolicyModel; source: string; onChange: (s: string) => void }) {
+  const automations = useAutomations();
   const [id, setId] = useState('');
-  const valid = /^[a-z0-9_-]+$/.test(id.trim());
+  // The automations the hub has, with an id, not trusted yet.
+  const offered = [...new Set((automations.data ?? []).map((a) => a.id).filter((a) => a !== '' && !model.grants.includes(a)))].sort();
   const add = () => {
-    if (valid) {
-      onChange(setGrant(source, id.trim(), true));
+    if (id !== '') {
+      onChange(setGrant(source, id, true));
       setId('');
     }
   };
@@ -531,7 +536,7 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
         <ul className="policy-chips" aria-label="Trusted automations">
           {model.grants.map((g) => (
             <li key={g} className="policy-chip">
-              <span className="mono">{g}</span>
+              <span>{g}</span>
               <button
                 type="button"
                 className="btn btn-ghost btn-small icon-btn"
@@ -556,22 +561,30 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
         }}
       >
         <label className="field">
-          <span className="sr-only">Automation id</span>
-          <input
-            type="text"
-            className="mono"
-            placeholder="automation-id"
+          <span className="sr-only">Automation to trust</span>
+          <select
             value={id}
-            spellCheck={false}
-            autoCapitalize="off"
-            aria-invalid={id !== '' && !valid}
+            disabled={offered.length === 0}
             onChange={(e) => {
               setId(e.target.value);
             }}
-          />
-          {id !== '' && !valid ? <span className="error small">Lowercase letters, digits, - and _.</span> : null}
+          >
+            <option value="">
+              {automations.isPending
+                ? 'Loading automations…'
+                : offered.length === 0
+                  ? 'No other automation to trust'
+                  : 'Choose an automation'}
+            </option>
+            {offered.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+          {automations.isError ? <span className="error small">Could not list the automations: {automations.error.message}</span> : null}
         </label>
-        <Button type="submit" disabled={!valid}>
+        <Button type="submit" disabled={id === ''}>
           Trust
         </Button>
       </form>
@@ -579,7 +592,7 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
   );
 }
 
-/** A text setting written to the file when it loses focus. */
+/** A text setting written to the file as it is typed, so Save knows at once that something changed. */
 function SettingField({
   label,
   hint,
@@ -595,11 +608,15 @@ function SettingField({
   mono?: boolean;
   onCommit: (v: string) => void;
 }) {
+  // The draft keeps what is typed (a space the file trims away included); a change from elsewhere,
+  // such as Edit as YAML, replaces it.
   const [draft, setDraft] = useState(value);
   const [seen, setSeen] = useState(value);
   if (seen !== value) {
     setSeen(value);
-    setDraft(value);
+    if (draft.trim() !== value) {
+      setDraft(value);
+    }
   }
   return (
     <label className="field">
@@ -613,14 +630,48 @@ function SettingField({
         autoCapitalize="off"
         onChange={(e) => {
           setDraft(e.target.value);
-        }}
-        onBlur={() => {
-          if (draft.trim() !== value) {
-            onCommit(draft);
+          if (e.target.value.trim() !== value) {
+            onCommit(e.target.value);
           }
         }}
       />
       <span className="muted small">{hint}</span>
+    </label>
+  );
+}
+
+/** approval_notify.channel: one of the notification channels, or none. */
+function ChannelField({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+  const channels = useNotifyChannels();
+  const names = (channels.data ?? []).map((c) => c.name);
+  return (
+    <label className="field">
+      <span className="field-label">Send to channel</span>
+      <select
+        value={value}
+        onChange={(e) => {
+          onCommit(e.target.value);
+        }}
+      >
+        <option value="">None</option>
+        {names.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+        {/* A channel the file names but the hub does not have stays, so it is not dropped unseen. */}
+        {value !== '' && channels.isSuccess && !names.includes(value) ? <option value={value}>{value} (no such channel)</option> : null}
+        {value !== '' && !channels.isSuccess ? <option value={value}>{value}</option> : null}
+      </select>
+      <span className="muted small">
+        {channels.isSuccess && names.length === 0 ? (
+          <>
+            No channel yet: add one under <a href="#/notifications">Settings, Notifications</a>.
+          </>
+        ) : (
+          'Held actions are sent there, with a link that approves or denies.'
+        )}
+      </span>
     </label>
   );
 }
@@ -639,9 +690,7 @@ function ApprovalSettings({ model, source, onChange }: { model: PolicyModel; sou
             onChange(setApprovalTimeout(source, v));
           }}
         />
-        <SettingField
-          label="Send to channel"
-          hint="A notification channel, with a link that approves or denies. Empty: none."
+        <ChannelField
           value={model.notifyChannel}
           onCommit={(v) => {
             onChange(setNotify(source, 'channel', v));

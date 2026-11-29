@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gvart/hearth/internal/policy"
@@ -56,7 +57,8 @@ type AuditPageJSON struct {
 }
 
 // listAudit serves the audit log, filtered by the query parameters
-// actor_kind, actor (part of the actor id), action, class, decision, device
+// actor_kind, actor (part of the actor id), action, class (one, or several
+// separated by commas), decision, device
 // (its id: entries targeting its id, name or hostname), since and until
 // (RFC 3339), before (a cursor) and limit.
 func (a *api) listAudit(w http.ResponseWriter, r *http.Request) {
@@ -71,16 +73,22 @@ func (a *api) listAudit(w http.ResponseWriter, r *http.Request) {
 		actions = []policy.Action{policy.Action(v)}
 	}
 	if v := q.Get("class"); v != "" {
-		switch c := policy.Class(v); c {
-		case policy.Read, policy.Safe, policy.Dangerous:
-			actions = slices.DeleteFunc(actions, func(a policy.Action) bool {
-				got, _ := policy.ClassOf(a)
-				return got != c
-			})
-		default:
-			bad("class must be read, safe or dangerous")
-			return
+		// One class, or several separated by commas: the web UI hides the
+		// views (read) by asking for safe,dangerous.
+		var want []policy.Class
+		for _, s := range strings.Split(v, ",") {
+			switch c := policy.Class(s); c {
+			case policy.Read, policy.Safe, policy.Dangerous:
+				want = append(want, c)
+			default:
+				bad("class must be read, safe or dangerous, or several of them separated by commas")
+				return
+			}
 		}
+		actions = slices.DeleteFunc(actions, func(a policy.Action) bool {
+			got, _ := policy.ClassOf(a)
+			return !slices.Contains(want, got)
+		})
 	}
 	if q.Get("action") != "" || q.Get("class") != "" {
 		f.Actions = []string{}
