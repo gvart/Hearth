@@ -1,20 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import type { AutomationProblem } from '../api/automations.ts';
-import {
-  problemsOf,
-  useChangePassword,
-  useDownloadBackup,
-  usePolicy,
-  useSavePolicy,
-  useValidatePolicy,
-  type Validation,
-} from '../api/admin.ts';
+import { useChangePassword, useDownloadBackup } from '../api/admin.ts';
 import { ApiError } from '../api/client.ts';
 import { useSession, useTailscaleInfo, useTlsInfo } from '../api/hooks.ts';
 import { formatDateTime } from '../format.ts';
 import { chooseTheme, themeChoices, useThemeChoice } from '../theme.ts';
 import { AISettingsCard } from './AISettings.tsx';
 import { McpTokens } from './McpTokens.tsx';
+import { PolicyPage } from './PolicyPage.tsx';
 import { Tip } from './Tip.tsx';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
@@ -33,13 +26,16 @@ const sections: Record<SettingsSection, { title: string; lead: string }> = {
 
 /** One page of the hub's own settings: what `hearth` does on the hub host, behind your session. */
 export function SettingsPage({ section }: { section: SettingsSection }) {
+  if (section === 'policy') {
+    return <PolicyPage />;
+  }
   const { title, lead } = sections[section];
   return (
     <main className="content">
       <PageHeader
         title={
           <>
-            {title} {section === 'policy' ? <Tip id="policy" /> : section === 'ai' ? <Tip id="ai" /> : null}
+            {title} {section === 'ai' ? <Tip id="ai" /> : null}
           </>
         }
         description={lead}
@@ -56,8 +52,6 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             <PasswordCard />
             <McpTokens />
           </>
-        ) : section === 'policy' ? (
-          <PolicyCard />
         ) : section === 'ai' ? (
           <AISettingsCard />
         ) : (
@@ -199,189 +193,6 @@ export function ProblemList({ problems }: { problems: AutomationProblem[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** policy.yaml: read-only for anyone signed in, editable behind the password again. */
-function PolicyCard() {
-  const policy = usePolicy();
-  const [editing, setEditing] = useState(false);
-  return (
-    <section className="panel-card" aria-labelledby="policy-title">
-      <div className="panel-card-head">
-        <h2 id="policy-title">Policy</h2>
-        <div className="row-actions">
-          <button
-            className="btn btn-small"
-            type="button"
-            disabled={!policy.data}
-            onClick={() => {
-              setEditing(true);
-            }}
-          >
-            Edit policy
-          </button>
-        </div>
-      </div>
-      <p className="muted small">
-        Decides every action: allow it, hold it for your approval, or deny it, by its risk and by who asks. Empty
-        means the defaults: everything allowed, except risky actions of automations (denied) and of AI assistants
-        (held).
-      </p>
-      {policy.isError ? (
-        <p className="error" role="alert">
-          {policy.error instanceof ApiError && policy.error.status === 404
-            ? 'This hub keeps its configuration in files: upgrade every hub of the cluster to edit it here.'
-            : `Could not load the policy: ${policy.error.message}`}
-        </p>
-      ) : policy.data ? (
-        <label className="field">
-          <span className="sr-only">policy.yaml</span>
-          <textarea
-            className="doc-yaml"
-            readOnly
-            value={policy.data.yaml || '# empty: the built-in defaults'}
-            rows={Math.min(16, Math.max(4, policy.data.yaml.split('\n').length + 1))}
-            wrap="off"
-          />
-        </label>
-      ) : (
-        <p className="muted small">Loading…</p>
-      )}
-      {editing && policy.data ? (
-        <PolicyEditor
-          initial={policy.data.yaml}
-          revision={policy.data.revision}
-          onClose={() => {
-            setEditing(false);
-          }}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-function PolicyEditor({ initial, revision, onClose }: { initial: string; revision: string; onClose: () => void }) {
-  const [yaml, setYaml] = useState(initial);
-  const [checked, setChecked] = useState<Validation | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const validate = useValidatePolicy();
-  const save = useSavePolicy();
-  const problems = checked && !checked.valid ? checked.problems : problemsOf(save.error);
-
-  return (
-    <Modal className="dialog dialog-wide" labelledBy="policy-edit-title" onClose={onClose}>
-      <header className="dialog-head">
-        <h2 id="policy-edit-title">Edit policy.yaml</h2>
-        <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
-          ✕
-        </button>
-      </header>
-      {save.isSuccess ? (
-        <>
-          <div className="ok-box" role="status">
-            Saved. Every hub applies the new policy within seconds.
-          </div>
-          <div className="form-actions">
-            <button className="btn btn-primary" type="button" onClick={onClose}>
-              Done
-            </button>
-          </div>
-        </>
-      ) : (
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            validate.mutate(yaml, {
-              onSuccess: (v) => {
-                setChecked(v);
-                setConfirming(v.valid);
-              },
-            });
-          }}
-        >
-          <label className="field">
-            policy.yaml
-            <textarea
-              className="doc-yaml"
-              value={yaml}
-              rows={Math.min(24, Math.max(10, yaml.split('\n').length + 2))}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              wrap="off"
-              aria-invalid={problems.length > 0}
-              onChange={(e) => {
-                setYaml(e.target.value);
-                setChecked(null);
-                setConfirming(false);
-                save.reset();
-              }}
-            />
-          </label>
-          <p className="muted small">
-            Saving is <code>config.import</code>, a dangerous action: it is checked first, as a whole with the rest of
-            the configuration, and asks for your password. A policy that would deny it to you here, or to the admin on
-            the hub host, is refused.
-          </p>
-          {problems.length > 0 ? (
-            <div className="error-box" role="alert">
-              <strong>Not valid</strong>
-              <ProblemList problems={problems} />
-            </div>
-          ) : null}
-          {validate.isError ? (
-            <p className="error" role="alert">
-              {validate.error.message}
-            </p>
-          ) : null}
-          {save.isError && problemsOf(save.error).length === 0 ? (
-            <div className="error-box" role="alert">
-              Not saved: {save.error.message}
-            </div>
-          ) : null}
-          {confirming ? (
-            <div className="notice" role="status">
-              <strong>The policy is valid. Save it?</strong>
-              <span>It decides every action of every client, on every hub, from the moment it is applied.</span>
-              {save.isPending ? (
-                <span className="muted small">Saving. If policy holds this for approval, approve it on the Approvals page.</span>
-              ) : null}
-              <div className="settings-actions">
-                <button
-                  className="btn btn-danger"
-                  type="button"
-                  disabled={save.isPending}
-                  onClick={() => {
-                    save.mutate({ yaml, revision });
-                  }}
-                >
-                  {save.isPending ? 'Saving…' : 'Save policy'}
-                </button>
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  onClick={() => {
-                    setConfirming(false);
-                  }}
-                >
-                  Keep editing
-                </button>
-              </div>
-            </div>
-          ) : null}
-          <div className="form-actions">
-            <button className="btn btn-ghost" type="button" onClick={onClose}>
-              Cancel
-            </button>
-            <button className="btn btn-primary" type="submit" disabled={validate.isPending || confirming}>
-              {validate.isPending ? 'Checking…' : 'Check and save…'}
-            </button>
-          </div>
-        </form>
-      )}
-    </Modal>
   );
 }
 
