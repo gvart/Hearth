@@ -1,0 +1,64 @@
+# The official Beszel plugin (docs/beszel.md): built by `task plugins:build`, bundled into the
+# hub. It reads the systems a Beszel hub monitors, every minute, as devices with their status and
+# use, linked to the Hearth devices they are, and pushes their CPU, memory and disk use to the
+# hub's metrics. It only reads, and reaches only the Beszel URL its settings give.
+manifest: 2
+name: beszel
+version: 0.1.0
+runtime: wasm
+module: beszel.wasm
+memory: 32
+description: The systems a Beszel hub monitors, with their status and CPU, memory and disk use, linked to your devices.
+kinds: [integration]
+instances: one
+permissions:
+  # The Beszel URL an admin types in is the only host it may reach.
+  net:
+    - setting: url
+  inventory: write
+  metrics: write
+settings:
+  type: object
+  required: [url, email, password]
+  properties:
+    url:
+      type: string
+      format: url
+      title: Beszel URL
+      description: The Beszel hub's web address, such as http://beszel.lan:8090.
+    email:
+      type: string
+      title: Email
+      description: The Beszel user Hearth logs in as. A read-only user is enough.
+    password:
+      type: string
+      secret: true
+      title: Password
+      description: That user's password. Sealed on the hub, sent only to Beszel.
+commands:
+  - name: status
+    class: read
+    description: How the reads of Beszel go
+ui:
+  nav: {label: Beszel, icon: server}
+  pages:
+    - id: systems
+      title: Systems
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Systems
+          view: devices
+          columns:
+            - {field: name, title: Name, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: host, title: Host}
+            - {field: cpu, title: CPU, format: percent}
+            - {field: memory, title: Memory, format: percent}
+            - {field: disk, title: Disk, format: percent}
+            - {field: uptime, title: Uptime, format: duration}
+  device_panels:
+    - match: {plugin_device: true}
+      title: Beszel
+      sections:
+        - {type: card, view: device}

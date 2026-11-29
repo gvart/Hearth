@@ -11,7 +11,6 @@ import (
 
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub"
-	"github.com/gvart/hearth/internal/integrations/beszel"
 	"github.com/gvart/hearth/internal/integrations/netalertx"
 	"github.com/gvart/hearth/internal/integrations/pihole"
 	"github.com/gvart/hearth/internal/integrations/talos"
@@ -62,38 +61,6 @@ func leaseSources(opts hubOptions) ([]discovery.Source, error) {
 		out = append(out, discovery.LeaseFile{Path: p})
 	}
 	return out, nil
-}
-
-// beszelSource returns the client for --beszel-url; nil if it is not set.
-func beszelSource(opts hubOptions) (*beszel.Client, error) {
-	if opts.beszelURL == "" {
-		if opts.beszelEmail != "" || opts.beszelPasswordFile != "" {
-			return nil, errors.New("--beszel-email and --beszel-password-file need --beszel-url")
-		}
-		return nil, nil
-	}
-	if opts.beszelEmail == "" {
-		return nil, errors.New("--beszel-url needs --beszel-email")
-	}
-	password, err := secretFrom(opts.beszelPassword, opts.beszelPasswordFile,
-		"HEARTH_BESZEL_PASSWORD", "--beszel-password-file")
-	if err != nil {
-		return nil, err
-	}
-	c, err := beszel.New(opts.beszelURL, opts.beszelEmail, password, nil)
-	if err != nil {
-		return nil, fmt.Errorf("--beszel-url: %w", err)
-	}
-	return c, nil
-}
-
-// beszelSnapshotter returns r as a hub.BeszelSnapshotter, nil if r is: a
-// nil *beszel.Reader in the interface would not be nil.
-func beszelSnapshotter(r *beszel.Reader) hub.BeszelSnapshotter {
-	if r == nil {
-		return nil
-	}
-	return r
 }
 
 // talosSource returns the client for --talosconfig; nil if it is not set.

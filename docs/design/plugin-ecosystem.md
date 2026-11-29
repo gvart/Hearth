@@ -826,6 +826,28 @@ done when:
   and `docs/plugins.md` are updated;
 - `task e2e` still shows a device in < 10 s.
 
+Beszel (`plugins/beszel`) settled these:
+- **No tables, no migration.** The built-in reader kept what it read in memory only; the plugin's
+  devices live in the plugin runtime and its samples in the metrics store.
+- **Devices through discover, not `inventory.put`.** `inventory: write` gives the discover
+  capability, and the hub's minute discover replaces every device of the plugin with what `Discover`
+  answers, so a plugin that also used `inventory.put` would lose its devices each minute. The plugin
+  answers `Discover` with the last read and pushes each read with `SetDevices`; with `instances: one`
+  the hub sets the instance.
+- **Within the hub's limits:** at most 256 systems (the hub's device cap; the rest are counted under
+  "Not shown"), names cut to 128 bytes of valid UTF-8, a read a minute (three samples a system stay
+  under 1,000 a minute), and 150 ms between the calls of a read (10 host calls a second stop a
+  module).
+- **`sdk.HTTP`, not a dialled connection.** The http host function blocks the module for up to its
+  10 s timeout; a pong then waits that long, as long as the hub's reply timeout. A test runs the module
+  against a server that never answers and checks it is not restarted. `net/http` over `Dial` would
+  not block, but adds about 1.4 MB gzipped to the module.
+- **Gaps:** a system is linked only to enrolled devices (link keys), no longer to unenrolled network
+  hosts; the audit has the hourly `plugin.host.net` roll-up instead of one `beszel.read` entry per
+  read; and nothing in core draws a plugin device's samples yet (`chart` sections are not drawn, and
+  a device's charts read Hearth devices only).
+- **Measured:** the module is 6.2 MB, 1.76 MB gzipped (Go 1.26.6).
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note

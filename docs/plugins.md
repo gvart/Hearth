@@ -1080,9 +1080,11 @@ Paid plugins and license keys are not part of the registry: a business decision 
 The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
 library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
-For now there is one, `hello`, a placeholder that reports one device saying hello; the integrations
-move there one by one. Its manifest says `example: true`: a plugin marked so is listed and
-installable, labelled **Example**, but never suggested.
+The integrations move there one by one:
+
+- `beszel`: the systems a Beszel hub monitors (see [beszel.md](beszel.md)).
+- `hello`: a placeholder that reports one device saying hello. Its manifest says `example: true`: a
+  plugin marked so is listed and installable, labelled **Example**, but never suggested.
 
 **Bundled.** Every hub binary carries the official plugins of its release, each module gzipped
 inside the binary. They show in **Settings → Plugins → Browse** as **Official**, from the index
@@ -1093,7 +1095,7 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, tier official, from bundled
+hearth plugin search                 # beszel and hello, tier official, from bundled
 hearth plugin install hello          # no download
 ```
 

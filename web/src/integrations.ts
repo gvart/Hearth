@@ -52,7 +52,7 @@ export function pluginIntegrations(
   }));
 }
 
-/** A source the hub reads on its own schedule, as /talos/nodes and /beszel/systems report it. */
+/** A source the hub reads on its own schedule, as /talos/nodes reports it. */
 interface Read {
   status: 'not_configured' | 'connecting' | 'ok' | 'unavailable';
   error?: string;
@@ -66,7 +66,6 @@ export interface IntegrationInputs {
   opnsense?: { state: string }[];
   unifi?: { state: string }[];
   talos?: Read & { nodes: unknown[] };
-  beszel?: Read & { systems: unknown[] };
   plugins?: { state: string }[];
   hosts?: { sources: string[] }[];
 }
@@ -165,14 +164,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...read(x.talos && { ...x.talos, n: x.talos.nodes.length }, 'node', '--talosconfig'),
       where: { label: 'Devices', hash: '#/devices' },
       docs: 'talos.md',
-    },
-    {
-      id: 'beszel',
-      name: 'Beszel',
-      gives: 'The systems a Beszel hub monitors, matched to devices and hosts.',
-      ...read(x.beszel && { ...x.beszel, n: x.beszel.systems.length }, 'system', '--beszel-url'),
-      where: { label: 'Devices', hash: '#/devices' },
-      docs: 'beszel.md',
     },
     {
       id: 'plugins',

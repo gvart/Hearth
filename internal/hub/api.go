@@ -88,7 +88,6 @@ func newAPI(cfg Config) *api {
 		ca: cfg.CA, agentHosts: cfg.AgentHosts, agentPort: agentPort, httpPort: httpPort, ready: cfg.Ready, readyWait: readyWait,
 		prom:            cfg.Prometheus,
 		netEdges:        cfg.NetEdges,
-		beszel:          cfg.Beszel,
 		talos:           cfg.Talos,
 		tailnet:         cfg.Tailnet,
 		kube:            cfg.Kube,
@@ -179,7 +178,6 @@ func (a *api) routes() http.Handler {
 	mux.Handle("POST /api/v1/devices/{id}/upgrade", a.auth(a.upgradeDevice))
 	mux.Handle("GET /api/v1/metrics/sparklines", a.auth(a.metricsSparklines))
 	mux.Handle("GET /api/v1/network/hosts", a.auth(a.listNetworkHosts))
-	mux.Handle("GET /api/v1/beszel/systems", a.auth(a.listBeszelSystems))
 	mux.Handle("GET /api/v1/talos/nodes", a.auth(a.listTalosNodes))
 	mux.Handle("POST /api/v1/network/hosts/{mac}/known", a.auth(a.markNetworkHost(store.HostKnown)))
 	mux.Handle("POST /api/v1/network/hosts/{mac}/ignore", a.auth(a.markNetworkHost(store.HostIgnored)))
@@ -286,8 +284,6 @@ type api struct {
 	logins *loginLimiter
 	// prom is Config.Prometheus; nil when no Prometheus is configured.
 	prom *prometheus.Reader
-	// beszel is Config.Beszel; nil when no Beszel is configured.
-	beszel BeszelSnapshotter
 	// talos is Config.Talos; nil when no talosconfig is configured.
 	talos TalosSnapshotter
 	// tailnet is Config.Tailnet.

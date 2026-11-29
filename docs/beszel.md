@@ -3,97 +3,116 @@ title: Beszel
 description: The systems your Beszel hub monitors, with their status and usage, next to your devices.
 ---
 
-If you monitor your machines with [Beszel](https://beszel.dev), the hub can read the systems it
-monitors and list them under **From Beszel** on the Devices page: each system's status, CPU,
-memory and root disk use, uptime, and the Hearth device or network host it is. Hearth only reads:
-it changes nothing in Beszel and installs nothing on your systems.
+If you monitor your machines with [Beszel](https://beszel.dev), the official **Beszel** plugin reads
+the systems it monitors and shows each as a device: its status, CPU, memory and root disk use,
+uptime, host and agent version, linked to the Hearth device it is. It pushes the CPU, memory and
+disk use of every system that is up to the hub's [metrics store](prometheus.md#built-in-metrics). It
+only reads: it changes nothing in Beszel and installs nothing on your systems.
 
-![The From Beszel table: three systems, one matched to a host on the network](images/beszel-systems.png)
+![The Beszel plugin's page: the reads, and a table of the systems with their use](images/beszel-systems.png)
 
-## Configure
+The plugin is bundled with the hub: turning it on needs no download and works on a hub with no
+internet access (see [Official plugins](plugins.md#official-plugins)).
+
+## Turn it on
 
 1. In Beszel, create a user for Hearth. A user with the **read-only** role is enough. It sees the
    systems shared with it, or every system if Beszel's `SHARE_ALL_SYSTEMS` is on.
-2. Give the hub the user's email and its password. Pass the password through the environment, or
-   through a file only the hub's user can read. Never put it on the command line, where every user
-   on the host can see it in `ps`.
+2. In Hearth, open **Platforms → Connect platform** (or **Settings → Plugins → Browse**), pick
+   **Beszel** (Official) and turn it on. That installs it, the dangerous action
+   `plugin.registry.install`, so it asks for your password again.
+3. Fill in its settings: the **Beszel URL** (such as `http://beszel.lan:8090`), and the user's
+   **Email** and **Password**, then save. The form says **will reach beszel.lan:8090**: that host and
+   port are the only ones the plugin may reach. Saving is `plugin.instance.create`, with the password
+   again.
 
-```sh
-HEARTH_BESZEL_PASSWORD='...' hearth hub --beszel-url http://beszel.lan:8090 --beszel-email hearth@example.com
-# or
-install -m 600 /dev/null /etc/hearth/beszel.pass   # then write the password into it
-hearth hub --beszel-url http://beszel.lan:8090 --beszel-email hearth@example.com \
-  --beszel-password-file /etc/hearth/beszel.pass
-```
+From the CLI, `hearth plugin install beszel` turns it on; its settings are set in the UI or with
+`POST /api/v1/plugins/beszel/instances` (see [Instances and secrets](plugins.md#instances-and-secrets)).
 
-| Flag | Env | |
-| --- | --- | --- |
-| `--beszel-url` | `HEARTH_BESZEL_URL` | The Beszel hub's web address, e.g. `http://beszel.lan:8090` |
-| `--beszel-email` | `HEARTH_BESZEL_EMAIL` | The email of the Beszel user the hub logs in as |
-| | `HEARTH_BESZEL_PASSWORD` | Its password |
-| `--beszel-password-file` | `HEARTH_BESZEL_PASSWORD_FILE` | A file holding it. The hub refuses a file that group or others can read |
+The password is a secret field: sealed in the hub's store with a key derived from the hub CA key,
+never shown again (the form says **Set**, with **Replace**), never logged or audited, and handed only
+to the plugin.
 
-## What the hub reads
+**Upgrading from the `--beszel-*` flags.** Hubs before the plugin read Beszel with `--beszel-url`,
+`--beszel-email` and `HEARTH_BESZEL_PASSWORD` or `--beszel-password-file`. Those flags are gone (a
+hub started with one fails with an unknown flag) and the `HEARTH_BESZEL_*` variables are ignored:
+remove them, and add the same URL, email and password once as the plugin's settings.
+
+## What it reads
 
 Beszel's API is the [PocketBase](https://pocketbase.io/docs/api-records/) API of its hub (see
-[Beszel's REST API guide](https://beszel.dev/guide/rest-api)). The hub reads once at start and then
-every `--discover-interval` (default 5 minutes). Each read:
+[Beszel's REST API guide](https://beszel.dev/guide/rest-api)). The plugin reads once when it starts
+and then every minute. Each read:
 
 1. logs in with `POST /api/collections/users/auth-with-password`, and
-2. lists the systems with `GET /api/collections/systems/records`, a page of 200 at a time.
+2. lists the systems with `GET /api/collections/systems/records`, by name, a page of 200 at a time.
 
-From each system it keeps the name, the host Beszel reaches its agent at, the status (`up`,
-`down`, `paused`, `pending`), and from its latest stats the CPU, memory and root disk use in
-percent, the uptime and the agent version. Neither the password nor the auth token is logged.
-The hub does not follow redirects, which could carry the password to another host. A read that
-finds more than 5000 systems fails.
+From each system it keeps the name, the host Beszel reaches its agent at, the status (`up`, `down`,
+`paused`, `pending`), and from its latest stats the CPU, memory and root disk use in percent, the
+uptime and the agent version. Neither the password nor the auth token is logged, and neither is in
+an error. Redirects are not followed: they could carry the password to another host.
 
-What a read finds is kept in memory only: the hub stores nothing from Beszel, and a restarted hub
-shows the systems again after its first read. Beszel keeps the history; open Beszel for charts.
+A hub takes at most 256 devices from a plugin, so the plugin keeps the first 256 systems by name
+and counts the rest under **Not shown** on its page.
 
-## How systems are matched
+A read that fails (a wrong password, Beszel down) keeps the systems of the last good read and says
+why under **Reads** on the plugin's page. Beszel keeps the history and the graphs: open Beszel for
+those.
 
-Each system is matched to what Hearth already knows, so that a machine is not listed as two
-unrelated things:
+## Where the systems show
 
-1. an enrolled device one of whose IP addresses is the system's host, else
-2. an enrolled device whose hostname is the system's host or name (case-insensitive; the short
-   name, an FQDN and `.local` all match), else
-3. a host [on your network](discovery.md) with the system's host as its IP address, or as its
-   hostname or name.
+- **Platforms → Beszel**: the reads (state, systems, up, down, last read) and a table of the systems,
+  each opening its page.
+- **Devices → From plugins**: each system as a device of the plugin, with its entities.
+- **A system's page** (`#/devices/plugin/beszel/<id>`): its status and use.
 
-Loopback and link-local addresses never match. The **In Hearth** column shows the device, which
-opens its page, or *On your network*. A system that matches nothing is still listed.
+Each system is linked to the Hearth device it is, with the plugin's
+[link keys](plugins.md#link-keys): its host when that is an IP address a host can be reached at (not
+loopback, link-local or unspecified), and its hostname: the host when that is a name, or else its
+Beszel name. The hub links it to the one enrolled device with that address or hostname (the short
+name and `.local` match too); a key that matches two devices links none. A system is never merged
+into a device, and a machine that is not enrolled is not linked to its host on the network.
 
-Systems are linked, not merged: Beszel knows no MAC address, which is what network hosts are keyed
-by, so a system never becomes a network host of its own, and a machine that is both a network host
-and a Beszel system shows in both tables, linked by the **In Hearth** column.
+The samples go to the metrics store as the plugin's own devices
+(`plugin/beszel/<id>`, metrics `cpu`, `memory` and `disk`), never as a Hearth device's.
 
-## When there is nothing to show
+## Automations and runbooks
 
-`GET /api/v1/beszel/systems` always answers 200 with a `status`:
+Each system's `status` entity is a state like any other plugin's, so an automation can react to a
+system going down:
 
-| status | meaning |
-| --- | --- |
-| `not_configured` | no `--beszel-url`; the Devices page shows no Beszel section |
-| `connecting` | the first read has not finished |
-| `ok` | the systems follow |
-| `unavailable` | the last read failed, for example a wrong password; `error` says why, and the systems of the last good read, if any, follow |
+```yaml
+triggers:
+  - type: plugin_state
+    plugin: beszel
+    device: a1b2c3d4e5f6g7h   # the system's Beszel id: its page's address shows it
+    entity: status
+    to: down
+```
 
-```json
-{"status": "ok", "read_at": "2026-11-19T07:45:46Z", "systems": [
-  {"id": "a1b2c3d4e5f6g7h", "name": "pi5", "host": "192.168.20.171", "status": "up",
-   "cpu": 7.5, "memory": 41.2, "disk": 63, "uptime": 864000, "agent_version": "0.18.0",
-   "device_id": "", "device_name": "", "network_mac": "2c:cf:67:12:34:56"}]}
+The read command `status` answers how the reads go, `{"state": "ok", "systems": 3, "up": 2,
+"down": 1, ...}`, so a runbook step can wait for Beszel to be read with a `plugin_check`:
+
+```yaml
+check:
+  type: plugin_check
+  plugin: beszel
+  command: status
+  field: state
+  equals: ok
 ```
 
 ## Policy and audit
 
-A read is the hub action `beszel.read` (class `read`, actor `hub/beszel`), one audit entry per
-read with `beszel:<url>` as target and the system count and duration in its detail. A policy that
-denies the `read` class stops reads before the hub contacts Beszel.
+The plugin declares one command, `status`, of class `read`. Its network calls are the
+`plugin.host.call` decisions of its `http` host function, allowed only to the host and port of its
+**Beszel URL**, and rolled up into one `plugin.host.net` audit entry per hour with their counts and
+bytes; a call to any other host is denied and audited at once. Its devices and samples are its own
+data and are not audited, as agent facts are not. Turning it on, its settings and removing it are
+audited as every plugin's (see [plugins.md](plugins.md#commands-and-policy)).
 
 ## In a cluster
 
-Every master reads Beszel on its own, with an audit entry per read. What a master read stays in its
-memory, so its UI shows the systems it read. Set the flags and the password on every master.
+The plugin's instance runs on one master, which reads Beszel; the other masters show what it
+reports. If that master goes down, another master runs it. The settings and the sealed password
+replicate with the cluster's store.

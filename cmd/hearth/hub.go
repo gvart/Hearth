@@ -29,7 +29,6 @@ import (
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/beszel"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/openwrt"
@@ -100,13 +99,6 @@ type hubOptions struct {
 	netalertxURL       string
 	netalertxToken     string
 	netalertxTokenFile string
-	// beszelURL is a Beszel hub whose systems the hub reads; empty means
-	// none. It logs in as beszelEmail with HEARTH_BESZEL_PASSWORD
-	// (beszelPassword) or the file beszelPasswordFile.
-	beszelURL          string
-	beszelEmail        string
-	beszelPassword     string
-	beszelPasswordFile string
 	// talosconfig is a talosconfig file whose nodes the hub reads through
 	// the Talos API; empty means none. talosContext picks its context (the
 	// current one if empty) and talosNodes replaces the context's nodes.
@@ -157,7 +149,6 @@ func newHubCmd() *cobra.Command {
 			"notification for every new host (see docs/discovery.md). --pihole-url and --dhcp-leases add\n" +
 			"the hosts a Pi-hole or a DHCP server knows, with their names, on every VLAN (see docs/pihole.md);\n" +
 			"--netalertx-url adds the devices a NetAlertX knows (see docs/netalertx.md).\n\n" +
-			"--beszel-url reads the systems a Beszel hub monitors, with their status and usage (see docs/beszel.md).\n\n" +
 			"--talosconfig reads Talos nodes through the Talos API: versions, services, memory and load (see docs/talos.md).\n\n" +
 			"Hub plugins install from the plugin indexes or a GitHub release (`hearth plugin install`), or run from\n" +
 			"<data-dir>/plugins.d once enabled (`hearth plugin enable`); every master runs them (see docs/plugins.md).\n\n" +
@@ -172,7 +163,6 @@ func newHubCmd() *cobra.Command {
 			opts.joinTokenEnv = os.Getenv("HEARTH_JOIN_TOKEN")
 			opts.piholePassword = os.Getenv("HEARTH_PIHOLE_PASSWORD")
 			opts.netalertxToken = os.Getenv("HEARTH_NETALERTX_TOKEN")
-			opts.beszelPassword = os.Getenv("HEARTH_BESZEL_PASSWORD")
 			opts.version = cmd.Root().Version
 			opts.lanName = !noLANName
 			if v := os.Getenv("HEARTH_DISCOVER_INTERVAL"); v != "" && !cmd.Flags().Changed("discover-interval") {
@@ -220,7 +210,7 @@ func newHubCmd() *cobra.Command {
 			"or CIDR@device to sweep it from that device's agent (within its Network scan capability); "+
 			"repeatable (env HEARTH_DISCOVER_SUBNETS, comma-separated; default: off; see docs/discovery.md)")
 	cmd.Flags().DurationVar(&opts.discoverInterval, "discover-interval", discovery.DefaultInterval,
-		"time between network discovery scans, Pi-hole/DHCP lease/NetAlertX imports and Beszel and Talos reads (env HEARTH_DISCOVER_INTERVAL)")
+		"time between network discovery scans, Pi-hole/DHCP lease/NetAlertX imports and Talos reads (env HEARTH_DISCOVER_INTERVAL)")
 	cmd.Flags().StringVar(&opts.newDeviceAlerts, "new-device-alerts", os.Getenv("HEARTH_NEW_DEVICE_ALERTS"),
 		"notification channel to tell about every new host network discovery finds (env HEARTH_NEW_DEVICE_ALERTS; "+
 			"default: off; see docs/discovery.md)")
@@ -234,13 +224,6 @@ func newHubCmd() *cobra.Command {
 			"API token from env HEARTH_NETALERTX_TOKEN or --netalertx-token-file; see docs/netalertx.md)")
 	cmd.Flags().StringVar(&opts.netalertxTokenFile, "netalertx-token-file", os.Getenv("HEARTH_NETALERTX_TOKEN_FILE"),
 		"file holding the NetAlertX API token, mode 0600 (env HEARTH_NETALERTX_TOKEN_FILE)")
-	cmd.Flags().StringVar(&opts.beszelURL, "beszel-url", os.Getenv("HEARTH_BESZEL_URL"),
-		"Beszel hub to read systems from, e.g. http://beszel.lan:8090 (env HEARTH_BESZEL_URL; needs --beszel-email "+
-			"and a password from env HEARTH_BESZEL_PASSWORD or --beszel-password-file; see docs/beszel.md)")
-	cmd.Flags().StringVar(&opts.beszelEmail, "beszel-email", os.Getenv("HEARTH_BESZEL_EMAIL"),
-		"email of the Beszel user the hub logs in as; a read-only user is enough (env HEARTH_BESZEL_EMAIL)")
-	cmd.Flags().StringVar(&opts.beszelPasswordFile, "beszel-password-file", os.Getenv("HEARTH_BESZEL_PASSWORD_FILE"),
-		"file holding the Beszel user's password, mode 0600 (env HEARTH_BESZEL_PASSWORD_FILE)")
 	cmd.Flags().StringVar(&opts.talosconfig, "talosconfig", os.Getenv("HEARTH_TALOSCONFIG"),
 		"talosconfig to read Talos nodes with, read-only; an os:reader one is enough (env HEARTH_TALOSCONFIG; see docs/talos.md)")
 	cmd.Flags().StringVar(&opts.talosContext, "talos-context", os.Getenv("HEARTH_TALOS_CONTEXT"),
@@ -329,10 +312,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	beszelClient, err := beszelSource(opts)
-	if err != nil {
-		return err
-	}
 	talosClient, err := talosSource(opts)
 	if err != nil {
 		return err
@@ -392,12 +371,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		return err
 	}
 	pol.SpoolTo(spool)
-	var beszelReader *beszel.Reader
-	if beszelClient != nil {
-		beszelReader = beszel.NewReader(beszel.ReaderConfig{
-			Client: beszelClient, Interval: opts.discoverInterval, Policy: pol, Log: log.With("component", "beszel"),
-		})
-	}
 	var talosReader *talos.Reader
 	if talosClient != nil {
 		talosReader = talos.NewReader(talos.ReaderConfig{
@@ -540,7 +513,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		AgentPort:         agentPort,
 		Stopping:          stopping,
 		Prometheus:        prom,
-		Beszel:            beszelSnapshotter(beszelReader),
 		Talos:             talosSnapshotter(talosReader),
 		Metrics:           ms,
 		NetEdges:          hub.NewNetEdges(),
@@ -704,7 +676,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	}
 	logAttrs = append(logAttrs, "node_id", node.ID())
 	logAttrs = append(logAttrs, "prometheus", prom != nil, "pihole", opts.piholeURL != "", "netalertx", opts.netalertxURL != "",
-		"beszel", opts.beszelURL != "", "talos", opts.talosconfig != "", "dhcp_lease_files", len(opts.dhcpLeases))
+		"talos", opts.talosconfig != "", "dhcp_lease_files", len(opts.dhcpLeases))
 	log.InfoContext(ctx, "hub listening", logAttrs...)
 
 	var builtin []*automation.Automation
@@ -762,7 +734,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	g, gctx := errgroup.WithContext(ctx)
 	runAPLoops(gctx, g, node, apLoops{
 		agents: agents, reg: reg, st: st, pol: pol, automations: automations, runbooks: runbooks,
-		scanner: scanner, scheduledScans: scheduledScans, importer: importer, beszel: beszelReader, talos: talosReader, backups: backups,
+		scanner: scanner, scheduledScans: scheduledScans, importer: importer, talos: talosReader, backups: backups,
 		ready: ready, log: log, lanName: opts.lanName,
 		pluginRefresh: func(ctx context.Context) error { return pluginRefresher.Run(ctx, pluginRefresh) },
 	})

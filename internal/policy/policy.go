@@ -204,9 +204,6 @@ const (
 	// NetworkImport is one import of the hosts a Pi-hole, a NetAlertX and
 	// DHCP lease files know, by the hub.
 	NetworkImport Action = "network.import"
-	// BeszelRead is one read by the hub of the systems a Beszel hub
-	// monitors.
-	BeszelRead Action = "beszel.read"
 	// TalosRead is one read by the hub of the Talos nodes of a talosconfig:
 	// versions, services, memory, load and boot time, through the Talos API;
 	// on its own, or for a runbook's talos_node check.
@@ -649,8 +646,6 @@ var rules = map[Action]rule{
 	// An import reads Pi-hole's and NetAlertX's APIs and lease files; it
 	// changes nothing.
 	NetworkImport: {class: Read, actors: []string{ActorHub}},
-	// A Beszel read lists the systems Beszel monitors; it changes nothing.
-	BeszelRead: {class: Read, actors: []string{ActorHub}},
 	// A Talos read calls only read methods of the Talos API; it changes
 	// nothing on any node. The hub reads on its own, and for a runbook's
 	// talos_node check.
