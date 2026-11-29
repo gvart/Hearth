@@ -221,17 +221,18 @@ The web UI streams the Windows event log once its channels are allowed by name, 
 ## 5. See it
 
 The device is in the **Devices** list, online, with its OS, architecture and IP. Click it for its
-facts. Stop the agent and it turns offline after 30 seconds; start it again and it is back at once.
+page: **Overview** shows what it is doing now and what it is, and the other tabs hold its metrics,
+containers, logs and settings. Stop the agent and it turns offline after 30 seconds; start it again and it is back at once.
 
-The hub may do nothing on a new device yet. Its **Capabilities** card, on the device's page, turns
-each thing on: logs, containers, a terminal, restarts, programs, checks, a scan from there. The
+The hub may do nothing on a new device yet. Its **Capabilities** card, on the **Settings** tab of the
+device's page, turns each thing on: logs, containers, a terminal, restarts, programs, checks, a scan from there. The
 agent applies a change at once, with no restart. Turning on a terminal, programs, restarts or
-container control asks for your password again. To keep that on the device alone, add
+container control (grouped under **Can change the device**) asks for your password again. To keep that on the device alone, add
 `--local-ceiling` at the end of the install command: then only the agent's own `--allow-*` flags
 count (see [Guardrails](guardrails.md#device-capability-ceiling)).
 
 After the install command you need not log in to the device again. What the hub may do there is its
-**Capabilities** card; a new release is **Upgrade agent** on the same page (step 8). Neither needs
+**Capabilities** card; a new release is **Upgrade agent** on the same tab (step 8). Neither needs
 SSH, a service restart or an edited unit file.
 
 ## 6. Find the rest of your network
@@ -258,9 +259,10 @@ that stays an agent. A hub down for 24 hours is removed, and if it was a master 
 becomes one, so the cluster keeps 3 masters ([Keeping 3 masters](cluster.md#keeping-3-masters)). With two devices besides the laptop, either can die and nothing is lost.
 
 A Mac, or a device you added without the box ticked, stays an agent. To make it a hub, open its page
-and click **Make this device a hub** in its **Hub** card: after your admin password it shows a command
-to run on the device, which keeps the agent and installs the hub service next to it. **Make
-agent-only** on the same card takes a hub out again. See
+and click **Make a hub** under **Make this device a hub**, at the bottom of its **Settings** tab: after
+your admin password it shows a command to run on the device, which keeps the agent and installs the hub
+service next to it. **Make agent-only**, on the **This device as a hub** card of the same tab, takes a
+hub out again. See
 [A device's page](cluster.md#a-devices-page-make-it-a-hub-or-agent-only).
 
 Before you stop the laptop's hub, open its **Cluster** page, or run `hearth cluster status` on it:
@@ -281,7 +283,7 @@ laptop as a hub of the cluster by starting it again later.
 ## 8. Upgrade the agents
 
 After you upgrade the hub, the **Devices** page marks each device whose agent is older with **Out of
-date**. On the device's page, the **Agent version** card has **Upgrade agent**: after your admin
+date**. On the device's page, **Overview** says a newer agent is available and **Upgrade** leads to the **Agent version** card on the **Settings** tab, with **Upgrade agent**: after your admin
 password, the agent downloads the hub's release from GitHub, checks the release's `checksums.txt`
 against its signature with the Hearth release key built into the agent, checks the archive's SHA-256
 against it, replaces `/usr/local/bin/hearth` (keeping the old one as `hearth.prev`) and restarts

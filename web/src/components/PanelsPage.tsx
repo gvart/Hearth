@@ -18,6 +18,7 @@ import { Modal } from './Modal.tsx';
 import { StatusDot } from './StatusDot.tsx';
 import './PanelsPage.css';
 import { Tip } from './Tip.tsx';
+import { Button, PageHeader } from './ui/index.tsx';
 
 /**
  * Guest and kiosk panels: a few devices and the restarts a guest may take on
@@ -37,26 +38,24 @@ export function PanelsPage() {
 
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
+      <PageHeader
+        title={
+          <>
             Panels <Tip id="panels" />
-          </h1>
-          <p className="muted">
-            A wall screen or a guest page: chosen devices and the restarts allowed on them, opened by a link with no
-            login.
-          </p>
-        </div>
-        <button
-          className="btn btn-primary"
-          type="button"
-          onClick={() => {
-            setEditing('new');
-          }}
-        >
-          New panel
-        </button>
-      </div>
+          </>
+        }
+        description="Pages for a wall screen or a guest, opened by a link."
+        actions={
+          <Button
+            variant="primary"
+            onClick={() => {
+              setEditing('new');
+            }}
+          >
+            New panel
+          </Button>
+        }
+      />
 
       {del.isSuccess && del.data ? (
         <p className="notice small" role="status">

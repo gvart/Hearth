@@ -401,3 +401,29 @@ export function allowsService(entries: string[], service: string): boolean {
     return j >= 0 && e.slice(0, j) === manager && globRegExp(e.slice(j + 1)).test(name);
   });
 }
+
+/** A group of the Capabilities card: what only looks, and what changes the device. */
+export interface CapGroup {
+  id: 'safe' | 'risky';
+  title: string;
+  /** One line under the title. */
+  note: string;
+  states: CapState[];
+}
+
+/**
+ * The capabilities in two groups by risk, in the card's order within each: the ones that only
+ * look come first, then the ones that let the hub change the device, which ask for the password.
+ */
+export function capGroups(states: CapState[]): CapGroup[] {
+  const groups: CapGroup[] = [
+    { id: 'safe', title: 'View only', note: 'Lets the hub look, never change anything.', states: states.filter((s) => !s.info.risky) },
+    {
+      id: 'risky',
+      title: 'Can change the device',
+      note: 'Turning one on asks for your password again.',
+      states: states.filter((s) => s.info.risky),
+    },
+  ];
+  return groups.filter((g) => g.states.length > 0);
+}

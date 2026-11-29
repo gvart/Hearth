@@ -1,4 +1,26 @@
-/* The Capabilities card of the device page: one row per capability. */
+/* The Capabilities card of the device page: one row per capability, in groups by risk. */
+
+.caps-group {
+  margin-top: var(--space-4);
+}
+
+.caps-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--line-1) solid var(--border);
+}
+
+.caps-group-head h3 {
+  font-size: var(--type-14);
+  font-weight: var(--weight-medium);
+}
+
+.caps-group-risky .caps-group-head h3 {
+  color: var(--warn);
+}
 
 .caps-list {
   display: grid;

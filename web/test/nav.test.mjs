@@ -8,6 +8,7 @@ import {
   connectPlatformHash,
   deviceHash,
   deviceOfHash,
+  deviceTabOfHash,
   devicesHash,
   findCommands,
   navPage,
@@ -139,6 +140,19 @@ test('a device link round-trips its id', () => {
   assert.equal(deviceOfHash('#/'), undefined);
   assert.equal(deviceOfHash('#/devices/'), undefined);
   assert.equal(deviceOfHash('#/devices/%E0%A4%A'), undefined);
+});
+
+test('a device link names a tab, and an old link opens Overview', () => {
+  const id = 'a/b c';
+  assert.equal(deviceHash(id), '#/devices/a%2Fb%20c');
+  assert.equal(deviceHash(id, 'settings'), '#/devices/a%2Fb%20c/settings');
+  assert.equal(deviceOfHash(deviceHash(id, 'metrics')), id);
+  assert.equal(deviceTabOfHash(deviceHash(id, 'metrics')), 'metrics');
+  assert.equal(deviceTabOfHash(deviceHash(id)), 'overview');
+  assert.equal(deviceTabOfHash('#/devices/abc/nope'), 'overview');
+  assert.equal(deviceTabOfHash('#/devices/abc/'), 'overview');
+  assert.equal(deviceTabOfHash('#/network'), 'overview');
+  assert.equal(pageOf('#/devices/abc/settings'), 'devices');
 });
 
 test('findCommands finds pages and devices by every word', () => {

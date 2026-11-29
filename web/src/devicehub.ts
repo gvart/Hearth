@@ -43,13 +43,13 @@ export function hubRoleLine(h: DeviceHub): string {
   const master = h.roles.includes('master');
   const storage = h.roles.includes('storage');
   if (master && storage) {
-    return 'Master and storage: serves the UI, the API and agents, and keeps a share of the store.';
+    return 'Master and storage: serves this page, the API and the agents, and keeps a share of the records.';
   }
   if (master) {
-    return 'Master: serves the UI, the API and agents.';
+    return 'Master: serves this page, the API and the agents.';
   }
   if (storage) {
-    return 'Storage: keeps a share of the store.';
+    return 'Storage: keeps a share of the records.';
   }
   return 'No role yet.';
 }
