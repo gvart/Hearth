@@ -39,6 +39,8 @@ export interface StepInfo {
   id: string;
   guide: GuideKey;
   tone: StepTone;
+  /** What the step is called on its card: "Ask: Go ahead?", "Restart a service". */
+  title: string;
   /** One line on what the step does, with vars filled in. */
   summary: string;
   line: number;
@@ -272,6 +274,7 @@ export function analyze(source: string, devices: DeviceCeiling[]): Analysis {
       id: '',
       guide: 'file',
       tone: 'wait',
+      title: 'A step',
       summary: 'a step with no type yet',
       line: at(root, 'steps'),
       endLine: total,
@@ -503,6 +506,8 @@ export function analyze(source: string, devices: DeviceCeiling[]): Analysis {
         }
       }
     }
+    info.title =
+      info.tone === 'ask' && text(st.message) !== '' ? `Ask: ${short(fill(st.message), 48)}` : guide[info.guide].title;
     return info;
   });
 

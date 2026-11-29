@@ -31,6 +31,8 @@ import {
 import { literalServices } from '../templates.ts';
 import { ChannelPicker } from './ChannelPicker.tsx';
 import { Sheet } from './ui/Sheet.tsx';
+import { Combobox } from './ui/Combobox.tsx';
+import { idFromName } from '../automations/session.ts';
 import './RunbookWorkbench.css';
 import { classHint, classLabel, classTone } from '../actionclass.ts';
 
@@ -250,7 +252,7 @@ export default function RunbookWorkbench({
       ) : null}
       {a.parsed && narrow && sheetOpen && step ? (
         <Sheet
-          title={`Step ${String(selected + 1)}: ${step.id || 'unnamed'}`}
+          title={`Step ${String(selected + 1)}: ${step.title}`}
           onClose={() => {
             setSheetOpen(false);
           }}
@@ -262,57 +264,76 @@ export default function RunbookWorkbench({
   );
 }
 
-/** The runbook's id and description, as fields. */
+/**
+ * The runbook's name (its description line) up front; a new one's id behind More options, made
+ * from the name until it is changed by hand.
+ */
 function About({ value, isNew, onChange }: { value: string; isNew: boolean; onChange: (v: string) => void }) {
   const fields = topFieldsOf(value);
   const [draft, setDraft] = useState<{ key: string; text: string; refused: boolean }>();
+  const [idTouched, setIdTouched] = useState(false);
+  const field = (key: 'id' | 'description') => {
+    const f = fields[key];
+    const mine = draft?.key === key ? draft : undefined;
+    const inputId = `rb-about-${key}`;
+    return (
+      <div className={`field rb-about-${key}`}>
+        <label className="field-label" htmlFor={inputId}>
+          {key === 'id' ? 'Id' : 'Name'}
+        </label>
+        <input
+          id={inputId}
+          aria-describedby={`${inputId}-hint`}
+          type="text"
+          className={key === 'id' ? 'mono' : undefined}
+          value={mine?.text ?? f ?? ''}
+          disabled={f === undefined}
+          spellCheck={key !== 'id'}
+          autoCapitalize="off"
+          onChange={(e) => {
+            const text = e.target.value;
+            let next = setTopField(value, key, text);
+            setDraft({ key, text, refused: next === undefined });
+            if (key === 'id') {
+              setIdTouched(true);
+            } else if (next !== undefined && isNew && !idTouched && idFromName(text) !== '') {
+              next = setTopField(next, 'id', idFromName(text)) ?? next;
+            }
+            if (next !== undefined && next !== value) {
+              onChange(next);
+            }
+          }}
+          onBlur={() => {
+            setDraft(undefined);
+          }}
+        />
+        {mine?.refused ? (
+          <span id={`${inputId}-hint`} className="error small" role="alert">
+            This cannot be written here without changing the lines around it. Edit it in YAML.
+          </span>
+        ) : f === undefined ? (
+          <span id={`${inputId}-hint`} className="muted small">
+            Not in the file: add it in YAML.
+          </span>
+        ) : (
+          <span id={`${inputId}-hint`} className="muted small">
+            {key === 'id'
+              ? 'Names its file and its runs. Made from the name until you change it: lowercase letters, digits, - and _.'
+              : 'What it does, in a few words. The list of runbooks shows it.'}
+          </span>
+        )}
+      </div>
+    );
+  };
   return (
     <section className="rb-about" aria-label="About this runbook">
-      {(isNew ? (['id', 'description'] as const) : (['description'] as const)).map((key) => {
-        const f = fields[key];
-        const mine = draft?.key === key ? draft : undefined;
-        const inputId = `rb-about-${key}`;
-        return (
-          <div key={key} className={`field rb-about-${key}`}>
-            <label className="field-label" htmlFor={inputId}>
-              {key === 'id' ? 'Id' : 'Description'}
-            </label>
-            <input
-              id={inputId}
-              aria-describedby={`${inputId}-hint`}
-              type="text"
-              className={key === 'id' ? 'mono' : undefined}
-              value={mine?.text ?? f ?? ''}
-              disabled={f === undefined}
-              spellCheck={key !== 'id'}
-              autoCapitalize="off"
-              onChange={(e) => {
-                const next = setTopField(value, key, e.target.value);
-                setDraft({ key, text: e.target.value, refused: next === undefined });
-                if (next !== undefined && next !== value) {
-                  onChange(next);
-                }
-              }}
-              onBlur={() => {
-                setDraft(undefined);
-              }}
-            />
-            {mine?.refused ? (
-              <span id={`${inputId}-hint`} className="error small" role="alert">
-                This cannot be written here without changing the lines around it. Edit it in YAML.
-              </span>
-            ) : f === undefined ? (
-              <span id={`${inputId}-hint`} className="muted small">
-                Not in the file: add it in YAML.
-              </span>
-            ) : (
-              <span id={`${inputId}-hint`} className="muted small">
-                {key === 'id' ? 'Its name and file: lowercase letters, digits, - and _.' : 'One line for the list.'}
-              </span>
-            )}
-          </div>
-        );
-      })}
+      {field('description')}
+      {isNew ? (
+        <details className="rb-more">
+          <summary>More options</summary>
+          {field('id')}
+        </details>
+      ) : null}
     </section>
   );
 }
@@ -341,10 +362,15 @@ function StepCard({
       </span>
       <span className="rb-card-main">
         <span className="rb-card-head">
-          <span className="rb-card-id">{step.id || 'unnamed'}</span>
+          <span className="rb-card-id">{step.title}</span>
           <StepMark step={step} />
         </span>
-        <span className="rb-card-sum">{step.summary}</span>
+        <span className="rb-card-sum">
+          {step.id ? <span className="mono rb-card-stepid">{step.id}</span> : null}
+          {step.id ? ' · ' : ''}
+          {/* A question is its title already: say only how it is answered. */}
+          {step.tone === 'ask' && step.title.startsWith('Ask: ') ? step.summary.split(':')[0] : step.summary}
+        </span>
       </span>
       {bad > 0 ? (
         <span className="pill pill-bad">
@@ -649,34 +675,35 @@ function StepSettings({
         } else {
           const suggestions =
             f.key === 'service' ? literalServices(device) : f.key === 'from' ? devices.map((d) => d.name) : [];
-          control = (
-            <input
-              {...common}
-              type="text"
-              className="mono"
-              spellCheck={false}
-              autoCapitalize="off"
-              autoComplete="off"
-              list={suggestions.length > 0 ? `${id}-list` : undefined}
-              value={value}
-              onChange={(e) => {
-                change(e.target.value);
-              }}
-              onBlur={blur}
-            />
-          );
-          if (suggestions.length > 0) {
-            control = (
-              <>
-                {control}
-                <datalist id={`${id}-list`}>
-                  {suggestions.map((s) => (
-                    <option key={s} value={s} />
-                  ))}
-                </datalist>
-              </>
+          // A real list to pick from; anything may still be typed (${{ vars }}, a pattern the device allows).
+          control =
+            suggestions.length > 0 && !value.includes('${{') ? (
+              <Combobox
+                {...common}
+                className="mono"
+                spellCheck={false}
+                autoCapitalize="off"
+                label={f.key === 'service' ? 'Services the device allows' : 'Devices'}
+                suggestions={suggestions}
+                value={value}
+                onChange={change}
+                onBlur={blur}
+              />
+            ) : (
+              <input
+                {...common}
+                type="text"
+                className="mono"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                value={value}
+                onChange={(e) => {
+                  change(e.target.value);
+                }}
+                onBlur={blur}
+              />
             );
-          }
         }
         return (
           <div key={f.path} className="rb-field-wrap">

@@ -34,6 +34,18 @@
   flex: none;
 }
 
+/* Its name reads as a title, not a link in a sentence */
+.auto-list-main > a.name {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.auto-list-main > a.name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .auto-editor {
   display: flex;
   flex-direction: column;
@@ -598,4 +610,56 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* A run's steps as one line: "pihole-pi went offline → Sent to phone" */
+.auto-run .auto-run-steps {
+  display: block;
+  margin: 0;
+}
+
+.auto-run-step-danger {
+  color: var(--danger);
+}
+
+.auto-run-step-warn {
+  color: var(--warn);
+}
+
+.auto-run-step-neutral {
+  color: var(--muted);
+}
+
+/* A notification's text with the fields of what started the run as chips (TemplateText.tsx) */
+.token-input {
+  min-height: var(--control-md);
+  padding: var(--space-1) var(--space-3);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.token-input-multi {
+  min-height: calc(var(--control-md) * 2);
+}
+
+.token-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 var(--space-05) var(--accent-soft);
+}
+
+.token-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.token-chip {
+  cursor: default;
+  user-select: all;
 }
