@@ -453,6 +453,73 @@ func TestAutomationRuns(t *testing.T) {
 	}
 }
 
+// The runs of every automation at once name their automation, are one audited
+// read, and are refused when policy denies the web its reads.
+func TestAllAutomationRuns(t *testing.T) {
+	now := time.Now()
+	record := func(t *testing.T, f *apiFixture) {
+		t.Helper()
+		for i, id := range []string{"nightly", "backup"} {
+			if err := f.st.AutomationRuns().Record(t.Context(), store.AutomationRun{
+				ID: "run-" + id, AutomationID: id, TriggerID: "t", Status: "failed", Error: "boom",
+				StartedAt: now.Add(time.Duration(i) * time.Minute), FinishedAt: now.Add(time.Duration(i)*time.Minute + time.Second),
+				Steps: json.RawMessage(`[{"id":"a","type":"exec","status":"failed","data":{"stdout":"secret-output-9f"}}]`),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	t.Run("allowed", func(t *testing.T) {
+		f := newConfigFixture(t, policy.Config{})
+		record(t, f)
+		if resp := f.do(t, http.MethodGet, "/api/v1/automation-runs", "", nil); resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("without a session: %d, want 401", resp.StatusCode)
+		}
+		c := sessionCookie(t, f.login(t, testPassword))
+		resp := f.do(t, http.MethodGet, "/api/v1/automation-runs", "", c)
+		if resp.StatusCode != http.StatusOK || strings.Contains(string(resp.body), "secret-output-9f") {
+			t.Fatalf("runs = %d %s", resp.StatusCode, resp.body)
+		}
+		runs := decode[struct {
+			Runs []AutomationRunJSON `json:"runs"`
+		}](t, resp).Runs
+		if len(runs) != 2 || runs[0].AutomationID != "backup" || runs[1].AutomationID != "nightly" || runs[0].Error != "boom" {
+			t.Errorf("runs = %+v", runs)
+		}
+		es, err := f.st.Audit().List(t.Context(), 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(es) == 0 || es[0].Action != string(policy.AutomationRunsRead) || es[0].Decision != "allow" {
+			t.Errorf("last audit entry = %+v, want an allowed automation.runs.read", es)
+		}
+		for _, q := range []string{"0", "101", "x"} {
+			if resp := f.do(t, http.MethodGet, "/api/v1/automation-runs?limit="+q, "", c); resp.StatusCode != http.StatusBadRequest {
+				t.Errorf("limit=%s = %d, want 400", q, resp.StatusCode)
+			}
+		}
+	})
+
+	t.Run("denied", func(t *testing.T) {
+		f := newConfigFixture(t, policy.Config{
+			Actors: map[string]map[policy.Class]policy.Mode{policy.ActorWeb: {policy.Read: policy.ModeDeny}},
+		})
+		record(t, f)
+		c := sessionCookie(t, f.login(t, testPassword))
+		if resp := f.do(t, http.MethodGet, "/api/v1/automation-runs", "", c); resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("denied read: %d, want 403", resp.StatusCode)
+		}
+		es, err := f.st.Audit().List(t.Context(), 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(es) == 0 || es[0].Action != string(policy.AutomationRunsRead) || es[0].Decision != "deny" {
+			t.Errorf("last audit entry = %+v, want a denied automation.runs.read", es)
+		}
+	})
+}
+
 func TestMinBackupPassphraseLen(t *testing.T) {
 	if MinBackupPassphraseLen != backup.MinPassphraseLen {
 		t.Fatalf("MinBackupPassphraseLen = %d, backup.MinPassphraseLen = %d", MinBackupPassphraseLen, backup.MinPassphraseLen)

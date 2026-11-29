@@ -145,8 +145,8 @@ the admin password entered again, audited. What it does and does not protect aga
 
 ### Revoking an enrollment token
 
-`hearth token list` on the hub host, or **Unused enrollment tokens** on the web UI's **Devices**
-page, lists the tokens no device has used yet and that have not expired: an ID (the handle the
+`hearth token list` on the hub host, or **Enrollment tokens** in the web UI's **Settings**, **Access &
+tokens**, lists the tokens no device has used yet and that have not expired: an ID (the handle the
 audit log names the token by, actor `token/<id>`), the device name and labels it gives, whether it
 is hub-eligible, and when it expires. Never the token itself. `hearth token revoke <id>` or
 **Revoke** spends the token: a device that tries it is refused (`enrollment token already used`).

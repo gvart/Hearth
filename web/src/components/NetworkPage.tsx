@@ -23,7 +23,9 @@ import {
 } from "../topology.ts";
 import "./NetworkPage.css";
 import { Tip } from "./Tip.tsx";
-import { Button, PageHeader } from "./ui/index.tsx";
+import { useNetworkScan } from "../api/hooks.ts";
+import { NetworkScanButton, NetworkScanResult } from "./NetworkScan.tsx";
+import { Button, EmptyState, PageHeader } from "./ui/index.tsx";
 
 const width = 1000;
 const height = 640;
@@ -72,13 +74,7 @@ export function NetworkPage() {
         ) : !t ? (
           <p className="muted">Loading…</p>
         ) : t.reporting === 0 ? (
-          <div className="empty">
-            <h2>No agent reports edges</h2>
-            <p className="muted">
-              Turn Neighbors on in a device&apos;s Capabilities card, on its
-              page (Linux), to see its neighbours and connections here.
-            </p>
-          </div>
+          <NoEdges />
         ) : t.edges.length === 0 ? (
           <div className="empty">
             <h2>Nothing reported yet</h2>
@@ -587,5 +583,27 @@ function PortLabel({
     >
       {portsLabel(ports, Math.floor(room / 7), services)}
     </text>
+  );
+}
+
+/**
+ * The map before any agent reports edges: a scan shows what is on the LAN at once, and Neighbors on
+ * a device fills the map.
+ */
+function NoEdges() {
+  const scan = useNetworkScan();
+  return (
+    <EmptyState
+      title="Map your network"
+      action={
+        <>
+          <NetworkScanButton scan={scan} primary />
+          <NetworkScanResult scan={scan} />
+        </>
+      }
+    >
+      Scan my network lists every host on your LAN under Devices. To draw who talks to whom here, turn
+      Neighbors on in a Linux device&apos;s Capabilities card.
+    </EmptyState>
   );
 }

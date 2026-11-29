@@ -1,0 +1,98 @@
+.enroll-options > :not(summary) {
+  margin-top: var(--space-3);
+}
+
+/*The Add device dialog: pick how the device gets Hearth, then the command and the wait. */
+
+.add-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.add-step > p {
+  margin: 0;
+}
+
+.methods {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.methods legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.method {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) ease-out;
+}
+
+.method:hover {
+  border-color: var(--muted);
+}
+
+.method:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.method input {
+  margin-top: var(--space-05);
+  accent-color: var(--accent);
+}
+
+.method > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-05);
+}
+
+.add-device .hub-opt,
+.add-device .enroll-options {
+  margin: 0;
+}
+
+.add-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+}
+
+.add-foot > :last-child {
+  margin-left: auto;
+}
+
+.add-qr {
+  max-width: 14rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.waiting-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-05);
+}
+
+@media (max-width: 640px) {
+  .methods {
+    grid-template-columns: 1fr;
+  }
+}
