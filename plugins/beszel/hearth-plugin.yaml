@@ -10,7 +10,7 @@ module: beszel.wasm
 memory: 32
 description: The systems a Beszel hub monitors, with their status and CPU, memory and disk use, linked to your devices.
 kinds: [integration]
-instances: one
+instances: many
 permissions:
   # The Beszel URL an admin types in is the only host it may reach.
   net:
@@ -39,6 +39,12 @@ commands:
   - name: status
     class: read
     description: How the reads of Beszel go
+  - name: systems
+    class: read
+    description: The systems of the last read
+  - name: system
+    class: read
+    description: One system of the last read
 ui:
   nav: {label: Beszel, icon: server}
   pages:
@@ -48,7 +54,8 @@ ui:
         - {type: stats, view: status, poll: 30s}
         - type: table
           title: Systems
-          view: devices
+          view: systems
+          poll: 30s
           columns:
             - {field: name, title: Name, link: device}
             - {field: status, title: Status, format: status}
@@ -61,4 +68,4 @@ ui:
     - match: {plugin_device: true}
       title: Beszel
       sections:
-        - {type: card, view: device}
+        - {type: card, view: system}

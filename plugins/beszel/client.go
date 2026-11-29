@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -30,8 +31,8 @@ const (
 	// maxField caps a name or other text Beszel reports: the hub takes
 	// names of at most 128 bytes.
 	maxField = 128
-	// callGap is the least time between two calls of a read: the hub
-	// stops a module that makes more than 10 host calls a second.
+	// callGap is the least time between two requests, of any instance:
+	// the hub stops a module that makes more than 10 host calls a second.
 	callGap = 150 * time.Millisecond
 )
 
@@ -79,9 +80,38 @@ type Client struct {
 	email    string
 	password string
 	do       doFunc
-	// gap is the least time between two requests; callGap unless a test
-	// sets it.
+	// pace spaces its requests and those of the other instances; nil
+	// leaves them unspaced.
+	pace *pacer
+}
+
+// pacer keeps requests at least gap apart.
+type pacer struct {
 	gap time.Duration
+
+	mu   sync.Mutex
+	next time.Time
+}
+
+// wait returns once a request may be sent, or when ctx is done.
+func (p *pacer) wait(ctx context.Context) error {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	now := time.Now()
+	at := now
+	if p.next.After(now) {
+		at = p.next
+	}
+	p.next = at.Add(p.gap)
+	p.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(at.Sub(now)):
+		return nil
+	}
 }
 
 // NewClient returns a client for the Beszel hub at rawURL, e.g.
@@ -105,7 +135,7 @@ func NewClient(rawURL, email, password string, do doFunc) (*Client, error) {
 	if do == nil {
 		do = sdk.HTTP
 	}
-	return &Client{base: u, email: email, password: password, do: do, gap: callGap}, nil
+	return &Client{base: u, email: email, password: password, do: do}, nil
 }
 
 // URL is the Beszel hub's URL: it holds no secret.
@@ -282,17 +312,12 @@ func jsonInto(out any) func(io.Reader) error {
 	return func(r io.Reader) error { return json.NewDecoder(r).Decode(out) }
 }
 
-// request sends one request, at least gap after the one before, and hands
-// a 2xx response to decode. Errors name the status and PocketBase's
-// message, never the request: it holds the password or the token.
+// request sends one request, paced, and hands a 2xx response to decode.
+// Errors name the status and PocketBase's message, never the request: it
+// holds the password or the token.
 func (c *Client) request(ctx context.Context, method, path string, q url.Values, token string, body []byte, decode func(io.Reader) error) error {
-	if token != "" && c.gap > 0 {
-		// Only between the calls of one read: the login is its first.
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(c.gap):
-		}
+	if err := c.pace.wait(ctx); err != nil {
+		return err
 	}
 	u := *c.base
 	u.Path = strings.TrimSuffix(u.Path, "/") + path

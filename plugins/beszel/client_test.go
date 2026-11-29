@@ -30,7 +30,6 @@ func newClient(t *testing.T, m *beszelmock.Server, password string) *Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.gap = 0
 	return c
 }
 

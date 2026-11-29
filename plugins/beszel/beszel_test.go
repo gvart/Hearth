@@ -36,14 +36,14 @@ func (s *sink) last() ([]sdk.Device, int) {
 func newTestBeszel(t *testing.T) (*beszel, *sink) {
 	t.Helper()
 	b, s := newBeszel(), &sink{}
-	b.every, b.gap = time.Hour, time.Millisecond
+	b.every, b.pace.gap = time.Hour, time.Millisecond
 	b.report = func(d []sdk.Device) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.devices = append(s.devices, d)
 		return nil
 	}
-	b.metrics = func(_ context.Context, x []sdk.Sample) error {
+	b.metrics = func(_ context.Context, _ string, x []sdk.Sample) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.samples = append(s.samples, x)
@@ -54,21 +54,19 @@ func newTestBeszel(t *testing.T) (*beszel, *sink) {
 		defer s.mu.Unlock()
 		s.log = append(s.log, fmt.Sprintf(format, args...))
 	}
-	t.Cleanup(func() {
-		b.mu.Lock()
-		stop := b.stop
-		b.mu.Unlock()
-		if stop != nil {
-			stop()
-		}
-	})
+	t.Cleanup(b.stopAll)
 	return b, s
 }
 
 func configure(t *testing.T, b *beszel, url, password string) error {
 	t.Helper()
+	return configureAs(t, b, "lab", url, password)
+}
+
+func configureAs(t *testing.T, b *beszel, id, url, password string) error {
+	t.Helper()
 	set, _ := json.Marshal(map[string]string{"url": url, "email": beszelmock.Email})
-	return b.configure(t.Context(), sdk.Instance{ID: "lab", Settings: set, Secrets: map[string]string{"password": password}})
+	return b.configure(t.Context(), sdk.Instance{ID: id, Settings: set, Secrets: map[string]string{"password": password}})
 }
 
 func waitFor(t *testing.T, what string, cond func() bool) {
@@ -97,8 +95,8 @@ func status(t *testing.T, b *beszel) map[string]any {
 func TestRead(t *testing.T) {
 	m := beszelmock.New(beszelmock.Email, beszelmock.Password)
 	b, s := newTestBeszel(t)
-	if st := status(t, b); st["state"] != stateConnecting {
-		t.Errorf("state before a read = %v", st["state"])
+	if _, err := b.handle(t.Context(), sdk.Command{Name: "status"}); err == nil {
+		t.Error("status answered before any instance was set up")
 	}
 	if err := configure(t, b, serve(t, m), beszelmock.Password); err != nil {
 		t.Fatal(err)
@@ -109,7 +107,7 @@ func TestRead(t *testing.T) {
 		t.Fatalf("devices = %+v", devs)
 	}
 	pi := devs[0]
-	if pi.ID != "a1b2c3d4e5f6g7h" || pi.Name != "pi5" || !reflect.DeepEqual(pi.Links, map[string]string{"ip": "192.168.20.171", "hostname": "pi5"}) {
+	if pi.ID != "a1b2c3d4e5f6g7h" || pi.Name != "pi5" || pi.Instance != "lab" || !reflect.DeepEqual(pi.Links, map[string]string{"ip": "192.168.20.171", "hostname": "pi5"}) {
 		t.Errorf("pi5 = %+v", pi)
 	}
 	ents := map[string]any{}
@@ -235,8 +233,75 @@ func TestLinks(t *testing.T) {
 // A system whose id the hub would refuse, or one listed twice, is left
 // out, so the rest are still reported.
 func TestDevicesOfSkipsBadIDs(t *testing.T) {
-	devs := devicesOf([]System{{ID: "ok1"}, {ID: "bad id"}, {ID: "ok1"}, {ID: ""}, {ID: "ok2", Name: "two"}})
+	devs := devicesOf("lab", []System{{ID: "ok1"}, {ID: "bad id"}, {ID: "ok1"}, {ID: ""}, {ID: "ok2", Name: "two"}})
 	if len(devs) != 2 || devs[0].Name != "ok1" || devs[1].Name != "two" {
 		t.Errorf("devices = %+v", devs)
+	}
+}
+
+// The views of the plugin's page and of a system's page: numbers as
+// numbers, so the UI formats them.
+func TestViews(t *testing.T) {
+	m := beszelmock.New(beszelmock.Email, beszelmock.Password)
+	b, s := newTestBeszel(t)
+	if err := configure(t, b, serve(t, m), beszelmock.Password); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a read", func() bool { _, n := s.last(); return n == 1 })
+	res, err := b.handle(t.Context(), sdk.Command{Name: "systems"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := res.Data.(map[string]any)["rows"].([]map[string]any)
+	if len(rows) != 3 || rows[0]["id"] != "a1b2c3d4e5f6g7h" || rows[0]["uptime"] != uint64(864000) || rows[0]["cpu"] != 7.5 {
+		t.Errorf("rows = %v", rows)
+	}
+	res, err = b.handle(t.Context(), sdk.Command{Name: "system", Device: "b1b2c3d4e5f6g7h"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := res.Data.(map[string]any)["fields"].([]map[string]any); len(f) != 7 || f[4]["format"] != "duration" {
+		t.Errorf("fields = %v", f)
+	}
+	if _, err := b.handle(t.Context(), sdk.Command{Name: "system", Device: "nope"}); err == nil {
+		t.Error("a system that is not there was answered")
+	}
+}
+
+// Each instance is one Beszel hub: their systems are reported together,
+// each with its instance, and a command goes to the instance it names or
+// whose system it names.
+func TestInstances(t *testing.T) {
+	one := beszelmock.New(beszelmock.Email, beszelmock.Password)
+	two := beszelmock.New(beszelmock.Email, beszelmock.Password)
+	other := beszelmock.Systems()[0]
+	other["id"], other["name"] = "z1b2c3d4e5f6g7h", "far"
+	two.SetSystems([]map[string]any{other, beszelmock.Systems()[0]}) // pi5 twice: reported once
+	b, s := newTestBeszel(t)
+	if err := configureAs(t, b, "home", serve(t, one), beszelmock.Password); err != nil {
+		t.Fatal(err)
+	}
+	if err := configureAs(t, b, "office", serve(t, two), beszelmock.Password); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "both read", func() bool { d, _ := s.last(); return len(d) == 4 })
+	devs, _ := s.last()
+	by := map[string]string{}
+	for _, d := range devs {
+		by[d.ID] = d.Instance
+	}
+	if by["a1b2c3d4e5f6g7h"] != "home" || by["z1b2c3d4e5f6g7h"] != "office" {
+		t.Errorf("devices by instance = %v", by)
+	}
+	if _, err := b.handle(t.Context(), sdk.Command{Name: "status"}); err == nil {
+		t.Error("status of no instance answered with two")
+	}
+	res, err := b.handle(t.Context(), sdk.Command{Name: "system", Device: "z1b2c3d4e5f6g7h"})
+	if err != nil || res.Output != "far is up" {
+		t.Errorf("system of office = %+v, %v", res, err)
+	}
+	res, err = b.handle(t.Context(), sdk.Command{Name: "status", Instance: "office"})
+	if err != nil || res.Data.(map[string]any)["systems"] != 2 {
+		t.Errorf("status of office = %+v, %v", res, err)
 	}
 }

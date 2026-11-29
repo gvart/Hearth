@@ -8,15 +8,14 @@
 // memory and disk use to the hub's metrics store. It only reads: it has no
 // command that changes anything.
 //
-// The Beszel URL, user and password are its instance's settings, the
-// password a secret; the URL's host and port are the only ones it may
-// reach. It is built by `task plugins:build` (GOOS=wasip1 GOARCH=wasm) and
+// Each instance is one Beszel hub: its URL, user and password are the
+// instance's settings, the password a secret; the URL's host and port are
+// the only ones it may reach. It is built by `task plugins:build` (GOOS=wasip1 GOARCH=wasm) and
 // bundled into the hub, and imports only pkg/sdk and the standard library.
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 
@@ -30,7 +29,7 @@ func main() {
 	b := newBeszel()
 	p := &sdk.Plugin{Name: "beszel", Version: version, Configure: b.configure, Discover: b.discover, Handle: b.handle}
 	b.report = p.SetDevices
-	b.metrics = func(ctx context.Context, s []sdk.Sample) error { return p.PutMetrics(ctx, "", s) }
+	b.metrics = p.PutMetrics
 	b.logf = func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
 	if err := p.Run(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -42,22 +41,4 @@ func main() {
 type settings struct {
 	URL   string `json:"url"`
 	Email string `json:"email"`
-}
-
-// configure takes the instance's settings and secret and starts reading
-// with them, stopping the reads of the settings before.
-func (b *beszel) configure(_ context.Context, in sdk.Instance) error {
-	var set settings
-	if len(in.Settings) > 0 {
-		if err := json.Unmarshal(in.Settings, &set); err != nil {
-			return fmt.Errorf("settings: %w", err)
-		}
-	}
-	c, err := NewClient(set.URL, set.Email, in.Secrets["password"], b.do)
-	if err != nil {
-		b.fail(err)
-		return err
-	}
-	b.start(c)
-	return nil
 }

@@ -832,12 +832,15 @@ Beszel (`plugins/beszel`) settled these:
 - **Devices through discover, not `inventory.put`.** `inventory: write` gives the discover
   capability, and the hub's minute discover replaces every device of the plugin with what `Discover`
   answers, so a plugin that also used `inventory.put` would lose its devices each minute. The plugin
-  answers `Discover` with the last read and pushes each read with `SetDevices`; with `instances: one`
-  the hub sets the instance.
-- **Within the hub's limits:** at most 256 systems (the hub's device cap; the rest are counted under
-  "Not shown"), names cut to 128 bytes of valid UTF-8, a read a minute (three samples a system stay
-  under 1,000 a minute), and 150 ms between the calls of a read (10 host calls a second stop a
-  module).
+  answers `Discover` with the last reads and pushes each read with `SetDevices`, each device naming
+  its instance (`instances: many`, as Pi-hole: one Beszel hub each).
+- **Within the hub's limits:** at most 256 systems of all instances (the hub's device cap; the rest
+  of a Beszel hub are counted under "Not shown"), names cut to 128 bytes of valid UTF-8, a read a
+  minute (three samples a system stay under 1,000 a minute), and 150 ms between any two requests,
+  across instances (10 host calls a second stop a module).
+- **Its page reads its own commands.** The built-in `devices` view gives entity states as text, with
+  units, so a table's `percent` and `duration` formats do not apply to it; the page's table and a
+  system's card read the `systems` and `system` commands (class `read`) instead, from the last read.
 - **`sdk.HTTP`, not a dialled connection.** The http host function blocks the module for up to its
   10 s timeout; a pong then waits that long, as long as the hub's reply timeout. A test runs the module
   against a server that never answers and checks it is not restarted. `net/http` over `Dial` would

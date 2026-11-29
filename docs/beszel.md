@@ -26,6 +26,9 @@ internet access (see [Official plugins](plugins.md#official-plugins)).
    port are the only ones the plugin may reach. Saving is `plugin.instance.create`, with the password
    again.
 
+Each Beszel hub is one instance of the plugin, with its own settings: add another from the plugin's
+page to read a second Beszel hub.
+
 From the CLI, `hearth plugin install beszel` turns it on; its settings are set in the UI or with
 `POST /api/v1/plugins/beszel/instances` (see [Instances and secrets](plugins.md#instances-and-secrets)).
 
@@ -53,7 +56,8 @@ uptime and the agent version. Neither the password nor the auth token is logged,
 an error. Redirects are not followed: they could carry the password to another host.
 
 A hub takes at most 256 devices from a plugin, so the plugin keeps the first 256 systems by name
-and counts the rest under **Not shown** on its page.
+(of all its instances together) and counts the rest of a Beszel hub under **Not shown** on its page.
+A system two instances read is shown once.
 
 A read that fails (a wrong password, Beszel down) keeps the systems of the last good read and says
 why under **Reads** on the plugin's page. Beszel keeps the history and the graphs: open Beszel for
@@ -90,13 +94,15 @@ triggers:
     to: down
 ```
 
-The read command `status` answers how the reads go, `{"state": "ok", "systems": 3, "up": 2,
-"down": 1, ...}`, so a runbook step can wait for Beszel to be read with a `plugin_check`:
+The read command `status` answers how an instance's reads go, `{"state": "ok", "systems": 3,
+"up": 2, "down": 1, ...}`, so a runbook step can wait for Beszel to be read with a `plugin_check`
+(with more than one instance, name it):
 
 ```yaml
 check:
   type: plugin_check
   plugin: beszel
+  instance: default
   command: status
   field: state
   equals: ok
@@ -104,7 +110,9 @@ check:
 
 ## Policy and audit
 
-The plugin declares one command, `status`, of class `read`. Its network calls are the
+The plugin declares three commands, all of class `read`: `status`, and `systems` and `system`, the
+data of its page and of a system's page. Each view the UI draws is one `plugin.command.read` audit
+entry. Its network calls are the
 `plugin.host.call` decisions of its `http` host function, allowed only to the host and port of its
 **Beszel URL**, and rolled up into one `plugin.host.net` audit entry per hour with their counts and
 bytes; a call to any other host is denied and audited at once. Its devices and samples are its own
@@ -113,6 +121,6 @@ audited as every plugin's (see [plugins.md](plugins.md#commands-and-policy)).
 
 ## In a cluster
 
-The plugin's instance runs on one master, which reads Beszel; the other masters show what it
+Each instance runs on one master, which reads its Beszel hub; the other masters show what it
 reports. If that master goes down, another master runs it. The settings and the sealed password
 replicate with the cluster's store.
