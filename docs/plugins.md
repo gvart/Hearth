@@ -256,7 +256,8 @@ drop-ins, policy, restarts with backoff, the stderr tail, the API), except as be
 
 ```sh
 cd examples/plugins/go-wasm-lamp && GOOS=wasip1 GOARCH=wasm go build -o lamp.wasm .
-# copy lamp.wasm, and plugin.yaml as hearth-plugin.yaml, to <data-dir>/plugins.d/go-wasm-lamp/
+# copy lamp.wasm and hearth-plugin.yaml (manifest 2, with its pages) to <data-dir>/plugins.d/go-wasm-lamp/;
+# plugin.yaml, renamed hearth-plugin.yaml, runs it as protocol 1, shown below
 hearth plugin enable go-wasm-lamp
 ```
 
@@ -673,6 +674,74 @@ number holding a secret becomes the string `[secret]`, and a device or entity wh
 dropped. A stderr line cut short keeps no part of a secret. A hub
 that cannot open an instance's secrets (no hub CA key) does not start the plugin; one that cannot
 read its instances for a moment keeps it running as it is.
+
+### Pages and panels
+
+A plugin of manifest 2 draws its own screens by declaring them in `ui`: Hearth renders them with its
+own components, and **no plugin code runs in the browser**. Every value a plugin sends is shown as
+text: a link is live only for an `http` or `https` URL without a login (never `javascript:` or
+`data:`), and control and bidi characters are dropped. The whole `ui` is at most 64 KiB; a view's
+data at most 1 MiB, 5000 rows.
+
+```yaml
+ui:
+  nav: {label: Lamps, icon: bulb}       # its card under Platforms, and its page title
+  pages:                                # tabs of its page; Settings is added for its settings
+    - id: lamps
+      title: Lamps
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Lamps
+          view: devices
+          columns:
+            - {field: name, title: Name, link: device}
+            - {field: "on", title: State, format: status}
+            - {field: changed, title: Switched, format: time}
+          row_actions:
+            - {command: turn_on, label: Turn on}   # on the row's device; args: {vmid: "{{row.vmid}}"} fills one
+  device_panels:                        # on the page of each device it reports
+    - match: {plugin_device: true}
+      title: Lamp
+      sections:
+        - {type: card, view: device, actions: [{command: turn_on, label: Turn on}]}
+```
+
+- **Sections:** `stats` (figures, `{"stats":[{"label","value","format","status"}]}`), `card` (label
+  and value pairs, `{"fields":[...]}`), `table` (`{"rows":[...]}`), and `text` (`{"text": "..."}` or
+  its own `text`). `chart` and `logs` are not drawn yet (a note says so); any other type is dropped
+  and listed under the page's Problems.
+- **Views:** `devices` (a row per device it reports, each entity by its id), `device` (that device's
+  entities, on a panel), or the name of one of its `read` commands, whose `data` is the view. A view
+  runs as that command through `POST /api/v1/plugins/{name}/commands`: decided by policy, audited
+  (one `plugin.command.read` entry per run), and forwarded to the master running the plugin. `poll`
+  refreshes it, every 30 s at the fastest. Views are fetched only while policy allows the web UI's
+  reads outright: one it holds for approval or denies shows a note instead.
+- **Formats:** `text`, `number`, `bytes`, `percent`, `duration`, `time`, `status` (a dot: ok, warn,
+  error or unknown, with its word).
+- **Actions:** each names a command the manifest declares; `args` and `device` fill only an exact
+  `{{row.field}}`. An action is a plugin command like any other, decided by policy at its class: a
+  read or safe one the policy allows runs at once, a risky one asks first, and one policy holds
+  waits for approval in its dialog (**Waiting for approval**) and finishes once it is approved.
+  An action on a device goes to the instance that reports that device, never a guessed one: for a
+  plugin of `instances: many`, until its devices name their instance, the UI draws no device
+  actions. A withdrawn (revoked) plugin's actions are off.
+- **Panels:** `match: {plugin_device: true}` puts a panel on the page of each device the plugin
+  reports (Devices, From plugins). Panels on enrolled devices' pages wait for a way to link a plugin's
+  device to one.
+
+The settings form comes from `settings`: required fields first, then the others by name, secrets
+last; a secret field shows **Set**, **Replace** or **Clear**, never its value. The checks the hub
+makes (a URL without a login, host:port, a choice of the list, a secret of 4 characters or more) show
+next to the field before anything is sent, and the hub's own refusal shows there too.
+
+`GET /api/v1/plugin-views` answers what the UI draws from: each installed hub plugin's name, version,
+tier, kinds, protocol, instances (`one` or `many`) and how many are set up, its commands and its `ui`
+as declared. It is `plugin.view` (read, web only) and audited; it never fetches an index.
+
+The lamp example has a manifest 2 next to its manifest 1: build the module, copy `lamp.wasm` and
+`hearth-plugin.yaml` to `<data-dir>/plugins.d/go-wasm-lamp/`, and enable it. It gets a page under
+Platforms with a table of lamps, a button per row and a panel on each lamp's page.
 
 ### Protocol, version 2
 

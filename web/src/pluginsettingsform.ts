@@ -1,0 +1,251 @@
+// The settings form of a hub plugin's instance, drawn from its manifest's settings schema
+// (plugin-ecosystem.md §3): what each field is, the checks the hub makes before it stores one, and
+// the body a save sends. A secret field is write-only: the form never holds its value, only "set",
+// a new value to replace it, or "clear". Kept apart from the components so node --test can check it
+// (web/test/pluginsettingsform.test.mjs).
+
+/** A field of a plugin's settings schema, as the hub answers it. */
+export interface SettingField {
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'array';
+  format?: 'url' | 'hostport';
+  title?: string;
+  description?: string;
+  secret?: boolean;
+  enum?: string[];
+  default?: unknown;
+  visible_if?: Record<string, unknown>;
+  items?: { type: 'string' };
+}
+
+export interface SettingsSchema {
+  type: 'object';
+  required?: string[];
+  properties: Record<string, SettingField>;
+}
+
+/** A field as the form draws it. */
+export interface FormField {
+  name: string;
+  label: string;
+  hint?: string;
+  field: SettingField;
+  required: boolean;
+}
+
+/** What the form holds for a field: text as typed, a boolean, or a secret's state. */
+export type FormValue = string | boolean;
+
+/** A secret field: kept as it is, replaced by a typed value, or cleared. */
+export interface SecretState {
+  /** The hub says it is set. */
+  set: boolean;
+  /** keep: leave it (or leave it unset); replace: send value; clear: unset it. */
+  mode: 'keep' | 'replace' | 'clear';
+  value: string;
+}
+
+export interface FormState {
+  values: Record<string, FormValue>;
+  secrets: Record<string, SecretState>;
+}
+
+/** The shortest secret the hub takes: it could not tell a shorter one from plain text to scrub. */
+export const minSecret = 4;
+
+/** The fields in the order the form shows them: required first as listed, then the rest by name, secrets last. */
+export function formFields(schema: SettingsSchema | undefined): FormField[] {
+  if (!schema) {
+    return [];
+  }
+  const required = schema.required ?? [];
+  const names = Object.keys(schema.properties);
+  // Secrets last: what a connection is comes before the credential it takes.
+  const secret = (n: string) => schema.properties[n]?.secret === true;
+  const rest = names.filter((n) => !required.includes(n)).sort();
+  const order = [...required.filter((n) => names.includes(n)), ...rest.filter((n) => !secret(n)), ...rest.filter(secret)];
+  return order.map((name) => {
+    const field = schema.properties[name] as SettingField;
+    return { name, label: field.title || name, hint: field.description, field, required: required.includes(name) };
+  });
+}
+
+function text(v: unknown): string {
+  if (v === undefined || v === null) {
+    return '';
+  }
+  if (Array.isArray(v)) {
+    return v.filter((x) => typeof x === 'string').join('\n');
+  }
+  return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+}
+
+/**
+ * The form for an instance: its stored settings (or the schema's defaults for a new one), and
+ * each secret field's state from what the hub says is set.
+ */
+export function initialForm(
+  schema: SettingsSchema | undefined,
+  settings: Record<string, unknown> | undefined,
+  secrets: Record<string, string> | undefined,
+): FormState {
+  const state: FormState = { values: {}, secrets: {} };
+  for (const f of formFields(schema)) {
+    if (f.field.secret) {
+      state.secrets[f.name] = { set: secrets?.[f.name] === 'set', mode: 'keep', value: '' };
+      continue;
+    }
+    const v = settings && Object.hasOwn(settings, f.name) ? settings[f.name] : f.field.default;
+    state.values[f.name] = f.field.type === 'boolean' ? v === true : text(v);
+  }
+  return state;
+}
+
+/** Whether a field shows now: every field its visible_if names holds the value it says. */
+export function visible(f: FormField, state: FormState): boolean {
+  const cond = f.field.visible_if;
+  if (!cond) {
+    return true;
+  }
+  return Object.entries(cond).every(([k, want]) => {
+    const have = state.values[k];
+    return typeof want === 'boolean' ? have === want : have === text(want);
+  });
+}
+
+function checkURL(s: string): string | undefined {
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return 'Enter an http(s) URL, such as https://10.0.0.5:8006.';
+  }
+  if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.hostname === '') {
+    return 'Enter an http(s) URL, such as https://10.0.0.5:8006.';
+  }
+  if (u.username !== '' || u.password !== '') {
+    return 'A URL may not carry a login: put it in a secret field.';
+  }
+  return undefined;
+}
+
+function checkHostPort(s: string): string | undefined {
+  const m = /^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/.exec(s);
+  const port = m ? Number(m[2]) : 0;
+  return m && port >= 1 && port <= 65535 ? undefined : 'Enter a host and port, such as 10.0.0.5:8080.';
+}
+
+/** A field's value, typed, or why it is refused; undefined when left empty. */
+function valueOf(f: FormField, v: FormValue | undefined): { value?: unknown; error?: string } {
+  const field = f.field;
+  if (field.type === 'boolean') {
+    return { value: v === true };
+  }
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (s === '') {
+    return {};
+  }
+  switch (field.type) {
+    case 'number':
+    case 'integer': {
+      const n = Number(s);
+      if (!Number.isFinite(n)) {
+        return { error: 'Enter a number.' };
+      }
+      if (field.type === 'integer' && !Number.isInteger(n)) {
+        return { error: 'Enter a whole number.' };
+      }
+      return { value: n };
+    }
+    case 'array':
+      return { value: s.split('\n').map((x) => x.trim()).filter((x) => x !== '') };
+    case 'string':
+      if (field.enum && field.enum.length > 0 && !field.enum.includes(s)) {
+        return { error: `Pick one of ${field.enum.join(', ')}.` };
+      }
+      if (field.format === 'url') {
+        const e = checkURL(s);
+        return e ? { error: e } : { value: s };
+      }
+      if (field.format === 'hostport') {
+        const e = checkHostPort(s);
+        return e ? { error: e } : { value: s };
+      }
+      return { value: s };
+  }
+  return {};
+}
+
+/**
+ * The problems of a form, by field, as the hub would find them: required fields (a secret already
+ * set counts), numbers, URLs, host:port, a choice of the list, a secret of at least 4 characters.
+ * A hidden field is not checked, and not sent.
+ */
+export function validate(schema: SettingsSchema | undefined, state: FormState): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const f of formFields(schema)) {
+    if (!visible(f, state)) {
+      continue;
+    }
+    if (f.field.secret) {
+      const s = state.secrets[f.name];
+      const typed = s?.mode === 'replace' ? s.value : '';
+      if (typed !== '' && typed.length < minSecret) {
+        errors[f.name] = `A secret is at least ${String(minSecret)} characters.`;
+      } else if (f.required && typed === '' && (!s?.set || s.mode === 'clear')) {
+        errors[f.name] = s?.mode === 'clear' ? 'Required: replace it instead of clearing it.' : 'Required.';
+      }
+      continue;
+    }
+    const r = valueOf(f, state.values[f.name]);
+    if (r.error) {
+      errors[f.name] = r.error;
+    } else if (f.required && r.value === undefined) {
+      errors[f.name] = 'Required.';
+    }
+  }
+  return errors;
+}
+
+/** The body a create, an update or a review sends: plain settings, new secrets, secrets to clear. */
+export function formBody(
+  schema: SettingsSchema | undefined,
+  state: FormState,
+): { settings: Record<string, unknown>; clear_secrets: string[] } {
+  const settings: Record<string, unknown> = {};
+  const clear: string[] = [];
+  for (const f of formFields(schema)) {
+    if (f.field.secret) {
+      const s = state.secrets[f.name];
+      if (s?.mode === 'replace' && s.value !== '') {
+        settings[f.name] = s.value;
+      } else if (s?.mode === 'clear' && s.set) {
+        clear.push(f.name);
+      }
+      continue;
+    }
+    if (!visible(f, state)) {
+      continue;
+    }
+    const r = valueOf(f, state.values[f.name]);
+    if (r.value !== undefined) {
+      settings[f.name] = r.value;
+    }
+  }
+  return { settings, clear_secrets: clear };
+}
+
+/**
+ * The field a hub's refusal names, and what it says: the hub answers "plugin p instance i: invalid
+ * plugin instance: <field>: <why>" or "<field> is required".
+ */
+export function serverFieldError(message: string, schema: SettingsSchema | undefined): { field?: string; message: string } {
+  const at = message.indexOf('invalid plugin instance: ');
+  const rest = at >= 0 ? message.slice(at + 'invalid plugin instance: '.length) : message;
+  const names = schema ? Object.keys(schema.properties) : [];
+  const m = /^([a-z][a-z0-9_]{0,63})(?:: | is required)(.*)$/.exec(rest);
+  if (m && names.includes(m[1] ?? '')) {
+    const why = (m[2] ?? '').trim();
+    return { field: m[1], message: why ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.`.replace(/\.\.$/, '.') : 'Required.' };
+  }
+  return { message: rest };
+}

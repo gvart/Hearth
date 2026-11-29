@@ -8,6 +8,7 @@ import {
   type PluginState,
   type PolicyDecision,
 } from '../api/plugins.ts';
+import { pluginDeviceHash } from '../pluginui.ts';
 import { PluginCommandDialog } from './PluginCommandDialog.tsx';
 import './PluginDevices.css';
 
@@ -121,7 +122,9 @@ export function PluginDevices() {
                     />
                     {device ? (
                       <>
-                        <span className="name">{device.name || device.id}</span>
+                        <a className="name" href={pluginDeviceHash(plugin.name, device.id)}>
+                          {device.name || device.id}
+                        </a>
                         {device.kind ? <span className="badge badge-quiet">{device.kind}</span> : null}
                       </>
                     ) : (

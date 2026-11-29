@@ -339,6 +339,10 @@ const (
 	PluginInstanceCreate Action = "plugin.instance.create"
 	PluginInstanceUpdate Action = "plugin.instance.update"
 	PluginInstanceRemove Action = "plugin.instance.remove"
+	// PluginView reads the UI the installed hub plugins declare
+	// (plugin-ecosystem.md §4), their pages and device panels, to draw
+	// them: one decision per page load, not per poll.
+	PluginView Action = "plugin.view"
 	// DevicePluginCommandRead, DevicePluginCommandSafe and
 	// DevicePluginCommandDangerous run a command of an exec plugin on a
 	// device, through its agent, of the class the plugin's manifest declares.
@@ -769,6 +773,10 @@ var rules = map[Action]rule{
 	PluginInstanceCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
 	PluginInstanceUpdate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
 	PluginInstanceRemove: {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
+	// Reading what a plugin's pages declare changes nothing: the data of
+	// each section comes from the plugin's inventory, or from a read
+	// command decided on its own.
+	PluginView: {class: Read, actors: []string{ActorWeb}},
 	// A device plugin command is as risky as the class its manifest
 	// declares; the device's agent also refuses one above the class its
 	// ceiling allows for the plugin.
