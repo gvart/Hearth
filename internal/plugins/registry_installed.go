@@ -213,7 +213,7 @@ func (e IndexEntry) Manifest(dir string) Manifest {
 	return Manifest{
 		Protocol: e.protocol(), Name: e.Name, Version: e.Version, Runtime: RuntimeWasm,
 		Command: "./" + moduleFile, SHA256: e.SHA256, Memory: e.Memory, Args: e.Args,
-		Capabilities: e.Capabilities, Commands: e.Commands, Host: e.Host, Permissions: e.Permissions, Dir: dir,
+		Capabilities: e.Capabilities, Commands: e.Commands, Host: e.Host, Permissions: e.Permissions, Kinds: e.Kinds, Dir: dir,
 	}
 }
 

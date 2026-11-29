@@ -97,6 +97,9 @@ type Manifest struct {
 	// Permissions are a hub plugin's permissions of manifest v2 besides its
 	// host grants (plugin-ecosystem.md §3); never a device plugin's.
 	Permissions *Permissions `yaml:"permissions,omitempty"`
+	// Kinds are the kinds a hub plugin of manifest v2 declares: the
+	// requests the hub sends it beyond commands (kinds.go).
+	Kinds []string `yaml:"kinds,omitempty"`
 
 	// Dir is the manifest's directory: the plugin's working directory, and
 	// the base of a relative Command.

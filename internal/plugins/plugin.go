@@ -132,6 +132,13 @@ type plugin struct {
 	// wasm is a WASM plugin's runtime, once it started; only run's
 	// goroutine and the module's host calls touch it.
 	wasm *wasmRuntime
+
+	// deps is what its host functions reach, and calls what they did
+	// since it started (hostfuncs.go).
+	deps  HostDeps
+	calls hostCalls
+	// net rolls up its allowed http calls (rollup.go).
+	net netRollup
 }
 
 // proc is one running process of a plugin, once it said hello.
@@ -146,9 +153,16 @@ type proc struct {
 	dead   <-chan struct{}
 	cancel context.CancelCauseFunc
 	seq    atomic.Uint64
+	// ctx ends with the process: an exec plugin's host calls run in it,
+	// at most maxExecCalls at once (calls).
+	ctx   context.Context
+	calls chan struct{}
 
 	mu      sync.Mutex
 	pending map[string]pendingReply
+	// callStart and callCount pace its host calls.
+	callStart time.Time
+	callCount int
 }
 
 type pendingReply struct {
@@ -271,6 +285,10 @@ func stdioPipes(name string) ([6]*os.File, error) {
 // ctx is done. It returns why it stopped.
 func (p *plugin) runOnce(ctx context.Context) error {
 	p.setState(StateStarting, "")
+	// What the last process subscribed to and counted ends with it.
+	p.resetHostCalls()
+	defer p.resetHostCalls()
+	defer p.flushRollup(ctx)
 	secrets, err := p.openInstances(ctx)
 	if err != nil {
 		return err
@@ -291,8 +309,9 @@ func (p *plugin) runOnce(ctx context.Context) error {
 	p.mu.Unlock()
 
 	pr := &proc{
-		send: make(chan []byte, maxInFlight+8), dead: pctx.Done(), cancel: cancel,
+		send: make(chan []byte, maxInFlight+maxExecCalls+8), dead: pctx.Done(), cancel: cancel,
 		pending: map[string]pendingReply{}, slots: make(chan struct{}, maxInFlight),
+		ctx: pctx, calls: make(chan struct{}, maxExecCalls),
 	}
 	hello := make(chan struct{})
 	var wg sync.WaitGroup
@@ -589,10 +608,12 @@ func (p *plugin) handle(pr *proc, m message) error {
 		p.setEntityState(m.Device, m.Entity, p.scrubber().ScrubJSON(m.State))
 		return nil
 	case typeResult:
-		if !p.m.Has(CapCommand) {
+		if !p.m.Has(CapCommand) && !pr.wants(m.ID) {
 			return violation("result without the command capability")
 		}
 		return pr.deliver(m)
+	case typeCall:
+		return p.handleCall(pr, m)
 	}
 	return violation("unknown message type %.32q", p.scrubber().Scrub(m.Type))
 }
@@ -799,6 +820,15 @@ func (pr *proc) request(ctx context.Context, m message, want string, timeout tim
 
 // deliver hands a reply to the request waiting for it. A reply nobody waits
 // for, such as one that came too late, is dropped.
+// wants reports whether a request of id waits for its reply: a kind's
+// request (kinds.go) is answered with a result whatever its capabilities.
+func (pr *proc) wants(id string) bool {
+	pr.mu.Lock()
+	defer pr.mu.Unlock()
+	_, ok := pr.pending[id]
+	return ok
+}
+
 func (pr *proc) deliver(m message) error {
 	pr.mu.Lock()
 	w, ok := pr.pending[m.ID]

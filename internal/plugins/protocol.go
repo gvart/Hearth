@@ -40,6 +40,8 @@ const (
 	// typeIO is an event of a connection a WASM plugin dialled: open,
 	// readable, eof or error.
 	typeIO = "io"
+	// typeEvent is a hub event a plugin subscribed to (events.subscribe).
+	typeEvent = "event"
 )
 
 // Events of a typeIO message.
@@ -102,6 +104,11 @@ type message struct {
 	Conn  int    `json:"conn,omitempty"`
 	Event string `json:"event,omitempty"`
 	ALPN  string `json:"alpn,omitempty"`
+	// Protocol 2, exec plugins: a call's host function and request, and
+	// its call.result's result.
+	Fn     string          `json:"fn,omitempty"`
+	Req    json.RawMessage `json:"req,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
 }
 
 // maxData bounds a protocol 2 result's data.

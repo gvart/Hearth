@@ -160,3 +160,23 @@ func linkHosts(h string) []string {
 	}
 	return []string{h, short}
 }
+
+// HostDeviceOf is what devices.list gives of d, field by field: never its
+// labels, facts beyond its addresses, or anything else it holds.
+func HostDeviceOf(d store.Device, online bool) HostDevice {
+	h := HostDevice{ID: d.ID, Name: d.Name, Hostname: d.Hostname, OS: d.OS, Arch: d.Arch, Online: online}
+	var f linkFacts
+	_ = json.Unmarshal(d.Facts, &f) // a device without facts has no addresses
+	for _, ifc := range f.Interfaces {
+		if mac := normalMAC(ifc.MAC); mac != "" && !slices.Contains(h.MACs, mac) {
+			h.MACs = append(h.MACs, mac)
+		}
+		for _, ip := range ifc.IPs {
+			ip, _, _ = strings.Cut(ip, "/")
+			if ip = normalIP(ip); ip != "" && !slices.Contains(h.Addresses, ip) {
+				h.Addresses = append(h.Addresses, ip)
+			}
+		}
+	}
+	return h
+}

@@ -234,7 +234,11 @@ channels:
   phone: {type: ntfy, url: "https://ntfy.lan", topic: hearth}
   family: {type: telegram, bot_token: "1:AA", chat_id: "-1"}
 `, []ChannelInfo{{"family", "telegram"}, {"phone", "ntfy"}}, ""},
-		{"unknown type", "channels:\n  x: {type: slack}\n", nil, "channel x: type must be ntfy or telegram"},
+		{"unknown type", "channels:\n  x: {type: slack}\n", nil, "channel x: type must be ntfy, telegram or plugin"},
+		{"plugin", "channels:\n  x: {type: plugin, plugin: ntfy-plugin, instance: home}\n", []ChannelInfo{{"x", "plugin"}}, ""},
+		{"plugin without its name", "channels:\n  x: {type: plugin}\n", nil, "plugin must name"},
+		{"plugin with ntfy fields", "channels:\n  x: {type: plugin, plugin: p, token: SECRET}\n", nil, "plugin and instance only"},
+		{"ntfy with plugin fields", "channels:\n  x: {type: ntfy, url: \"https://n\", topic: t, plugin: p}\n", nil, "are for type plugin"},
 		{"bad name", "channels:\n  Phone: {type: ntfy, url: \"https://n\", topic: t}\n", nil, "name must be"},
 		{"unknown field", "channels:\n  x: {type: ntfy, url: \"https://n\", topic: t, priority: 5}\n", nil, "priority"},
 		{"ntfy topic in url", "channels:\n  x: {type: ntfy, url: \"https://n/SECRET\", topic: t}\n", nil, "url must be the server only"},

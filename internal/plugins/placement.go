@@ -48,6 +48,10 @@ type Forwarded struct {
 	Request CommandRequest `json:"request"`
 	Class   policy.Class   `json:"class"`
 	Digest  string         `json:"digest"`
+	// Kind, for a request of a plugin's kind (kinds.go), is its type, and
+	// Body its request; Class is then unset.
+	Kind string          `json:"kind,omitempty"`
+	Body json.RawMessage `json:"body,omitempty"`
 }
 
 // StateElsewhere is a plugin that runs on other masters only.
@@ -205,6 +209,9 @@ func (m *Manager) RunForwarded(ctx context.Context, f Forwarded) (CommandResult,
 	}
 	if f.Request.Instance != "" && !slices.ContainsFunc(p.m.Instances, func(i RunInstance) bool { return i.ID == f.Request.Instance }) {
 		return CommandResult{}, fmt.Errorf("plugin %s instance %s: %w", f.Plugin, f.Request.Instance, ErrNotHere)
+	}
+	if f.Kind != "" {
+		return p.runForwardedKind(ctx, f)
 	}
 	if err := p.m.checkV2Request(f.Request); err != nil {
 		return CommandResult{}, err

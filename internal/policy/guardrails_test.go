@@ -220,6 +220,7 @@ var expected = map[Action]struct {
 	PluginCommandSafe:            {Safe, []string{ActorWeb, ActorAutomation, ActorMCP}, false},
 	PluginCommandDangerous:       {Dangerous, []string{ActorWeb, ActorAutomation, ActorMCP}, false},
 	PluginHostCall:               {Safe, []string{ActorHub}, true},
+	PluginHostNet:                {Safe, []string{ActorHub}, true},
 	PluginBinaryUpload:           {Dangerous, []string{ActorAdmin, ActorWeb}, false},
 	PluginBinaryDelete:           {Safe, []string{ActorAdmin, ActorWeb}, false},
 	PluginRegistryInstall:        {Dangerous, []string{ActorAdmin, ActorWeb}, false},
