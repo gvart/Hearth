@@ -279,6 +279,41 @@ func TestConfigNotifySealedAndExport(t *testing.T) {
 	}
 }
 
+// A stored notify.yaml with a channel of a type that moved to a plugin is
+// refused, naming the plugin; an offline import of the channel rewritten as a
+// plugin channel replaces it, as notifications.md says.
+func TestConfigLegacyNotifyRecovers(t *testing.T) {
+	h := startConfigHub(t, map[string]string{"notify.yaml": phoneChannel})
+	sealer, err := cliNotifySealer(h.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := sealer.Seal(hubconfig.SealID("notify.yaml"), []byte("channels:\n  phone:\n    type: ntfy\n    url: https://ntfy.example\n    topic: legacy-topic\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.st.ConfigDocs().Put(t.Context(), "test", []store.ConfigDoc{{
+		Kind: store.ConfigNotify, Name: "notify.yaml", Content: legacy,
+	}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = h.w.Sync(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "moved to the official ntfy plugin") {
+		t.Fatalf("sync of the legacy document = %v, want it refused naming the plugin", err)
+	}
+	if strings.Contains(err.Error(), "legacy-topic") {
+		t.Errorf("the refusal quotes the topic: %v", err)
+	}
+
+	if _, err := importPath(t, h, map[string]string{"notify.yaml": phoneChannel}); err != nil {
+		t.Fatalf("offline import over the legacy document: %v", err)
+	}
+	h.sync(t)
+	if got := h.n.ChannelType("phone"); got != "plugin" {
+		t.Errorf("phone after the import = %q, want a plugin channel", got)
+	}
+}
+
 // An edit made on one hub's store, merged into another's, is applied there.
 func TestConfigMergedEditApplied(t *testing.T) {
 	var muts []store.Mutation
