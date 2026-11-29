@@ -1,0 +1,34 @@
+web/src/components/ClusterPage.tsx
+  s_18b57982fdff93::t_260a31ef71b146 113-116
+  s_18b57982fdff93::t_cf8d5ba83c582c 12,18,25,37-102,106-108,110-112,117-120,128-143,146-154,188,317-319
+web/src/components/ClusterPage.css
+  s_18b57982fdff93::t_a590124b984f54 247-274
+web/src/cluster.ts
+  s_18b57982fdff93::t_252ebd8e020985 59-78,92,95,145,147,150,157,161
+  s_18b57982fdff93::t_01fe2f478c5aed 50-58
+  s_18b57982fdff93::t_bce0c599b815f0 149
+web/src/devicehub.ts
+  s_18b57982fdff93::t_bce0c599b815f0 46,49,52
+web/test/cluster.test.mjs
+  s_18b57982fdff93::t_31a1ecd88deb52 197-198,203-208
+  s_18b57982fdff93::t_f51532f9d071a2 17,209-217
+  s_18b57982fdff93::t_bce0c599b815f0 175-177
+web/src/components/ClusterCA.tsx
+  s_18b57982fdff93::t_d3ed887548e36c 14,40,44-46,76-77,197-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "00b990f0711b96685f5cac1d897468343a984de3",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
