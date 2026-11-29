@@ -46,8 +46,14 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
       top: below ? b.bottom + gap : Math.max(gap, b.top - gap - h),
       right: Math.max(gap, window.innerWidth - b.right),
     });
-    list.current.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
   }, [open]);
+
+  // Once placed (and so visible), the first item takes the focus.
+  useEffect(() => {
+    if (open && pos) {
+      list.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
+    }
+  }, [open, pos]);
 
   useEffect(() => {
     if (!open) {

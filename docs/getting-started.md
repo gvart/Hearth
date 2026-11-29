@@ -87,7 +87,10 @@ device" dialog builds its command for an address the device can reach: the one i
 the certificate names it and it is not `localhost` or a loopback IP, else the hub's first certificate
 name that is not loopback (its LAN IP, or your first `--host`). A bare hostname such as `nas` or
 `mac.local` in your browser gives way to the LAN IP too, when the hub found one, and `hearth.local`
-always does: agents never depend on it. The MCP, Homepage and panel-link snippets do the same when
+always does: agents never depend on it. When the certificate names nothing but loopback (a hub
+started with `--host localhost`), the dialog warns that the command works on the hub machine only,
+and names the hub's LAN addresses to start it with (`--host 192.168.1.10`) instead; reading them is
+the audited policy action `hub.addresses.read` (`GET /api/v1/hub/addresses`). The MCP, Homepage and panel-link snippets do the same when
 your browser is at `hearth.local`, `localhost` or a bare hostname, so a container without mDNS can
 reach the hub; any other address you opened, a reverse proxy's included, stays.
 
@@ -240,15 +243,17 @@ SSH, a service restart or an edited unit file.
 
 ## 6. Find the rest of your network
 
-On **Home** or the **Devices** page, click **Scan my network** (or run `hearth network scan` on
-the hub machine). A few seconds later **Found on your network** on Home, and **On your network** on
-Devices, list the hosts the hub found on its LAN, each with a [kind](discovery.md#kinds): router,
-printer, media, phone, computer, NAS, IoT or unknown.
+On **Home** or the **Network** page, click **Scan my network** (or run `hearth network scan` on
+the hub machine, or type "scan" in the search bar). A few seconds later **Found on your network** on
+Home, and **On your network** on the Network page, list the hosts the hub found on its LAN, each
+with a [kind](discovery.md#kinds): router, printer, media, phone, computer, NAS, IoT or unknown.
+Each host has one button, the action that fits it, and the rest in its **⋯** menu:
 
-- On a computer-like host, **Add device** opens the same dialog as in step 3, with the device name
-  prefilled from the host's name: click **Create install command** and run it there.
-- A printer, TV or router cannot run an agent: **Adopt** keeps it as a network device, seen by
-  every scan but not controlled. See [Adopting a host](discovery.md#adopting-a-host).
+- On a computer-like host, **Install agent** opens the same dialog as in step 3, with the device
+  name prefilled from the host's name: click **Create install command** and run it there.
+- A printer, TV or router cannot run an agent: **Track** lists it with your devices, seen by every
+  scan but not controlled. See [Tracking a host](discovery.md#adopting-a-host).
+- **Mark as known** and **Ignore**, in the menu, stop its new-device alerts.
 
 In Docker, the hub sees your LAN only with host networking (see
 [In a container](discovery.md#in-a-container)).

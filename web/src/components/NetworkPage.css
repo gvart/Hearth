@@ -211,3 +211,8 @@
 .network-map-empty {
   max-width: var(--measure);
 }
+
+/* How the scan started here went, between the header and the hosts. */
+.network-page > p[role="status"]:not(:empty) {
+  margin: calc(var(--space-2) * -1) 0 var(--space-4);
+}

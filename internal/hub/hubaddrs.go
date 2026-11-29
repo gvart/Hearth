@@ -11,8 +11,8 @@ import (
 	"github.com/gvart/hearth/internal/policy"
 )
 
-// HubAddressJSON is one LAN address of the hub machine.
-type HubAddressJSON struct {
+// AddressJSON is one LAN address of the hub machine.
+type AddressJSON struct {
 	Address string `json:"address"`
 	// InCertificate says whether the hub certificate names it: an agent
 	// checks the hub's name, so only such an address works in an install
@@ -25,7 +25,7 @@ type HubAddressJSON struct {
 // work on this machine only. It is the policy action hub.addresses.read,
 // one audited read.
 func (a *api) hubAddresses(w http.ResponseWriter, r *http.Request) {
-	out := []HubAddressJSON{}
+	out := []AddressJSON{}
 	err := a.policy.Do(r.Context(), policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.HubAddresses, Target: "hub",
 	}, func(context.Context) error {
@@ -36,7 +36,7 @@ func (a *api) hubAddresses(w http.ResponseWriter, r *http.Request) {
 		cert := a.certHosts()
 		for _, ip := range addrs {
 			s := ip.String()
-			out = append(out, HubAddressJSON{
+			out = append(out, AddressJSON{
 				Address:       s,
 				InCertificate: slices.ContainsFunc(cert, func(h string) bool { return strings.EqualFold(h, s) }),
 			})
@@ -48,6 +48,6 @@ func (a *api) hubAddresses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Addresses []HubAddressJSON `json:"addresses"`
+		Addresses []AddressJSON `json:"addresses"`
 	}{Addresses: out})
 }

@@ -289,7 +289,7 @@ function runCommands(src: Pick<CommandSources, 'editable' | 'theme'>): Command[]
     { kind: 'Run', label: 'Add a device', hint: 'Install command', hash: addDeviceHash },
     { kind: 'Run', label: 'Scan my network', hint: 'Network', hash: '#/network', run: 'scan' },
     { kind: 'Run', label: 'New automation', hint: 'Editor', hash: '#/automations/new' },
-    { kind: 'Run', label: 'Connect a platform', hint: 'Kubernetes, Proxmox, ESPHome, OpenWrt, OPNsense or UniFi', hash: connectPlatformHash },
+    { kind: 'Run', label: 'Connect a platform', hint: 'Kubernetes, Proxmox and more', hash: connectPlatformHash },
   ];
   if (src.editable) {
     runs.push({ kind: 'Run', label: 'New runbook', hint: 'Workbench', hash: '#/runbooks/new' });

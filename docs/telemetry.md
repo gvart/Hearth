@@ -8,11 +8,13 @@ what they use. **It is off by default.** Nothing is sent until an admin says yes
 
 ## Opting in
 
-After you sign in to the web UI for the first time, a line across the top of the page asks **Share anonymous usage stats?**,
+After you sign in to the web UI, a card on **Home** asks **Share anonymous usage stats?**,
 with **Yes, share**, **No** and **Details**, which lists what would be sent. Your answer is stored in the hub's database and shared by every hub of a
-cluster. Until you answer, and after you answer no, nothing is sent.
+cluster. Until you answer, and after you answer no, nothing is sent. **Not now** hides the card for
+30 days in that browser, and sends nothing.
 
-To change your answer later, use the line at the bottom of any page: **Share** or **Stop sharing**.
+To answer or change your answer later, use **Settings → General → Anonymous usage stats**, or the
+line at the bottom of any page: **Share** or **Stop sharing**.
 Every change is the policy action `telemetry.set` (class `safe`, actor `web`, signed-in admin only),
 recorded in the audit log.
 

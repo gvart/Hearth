@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { NetworkHost, NetworkHostSource } from '../api/client.ts';
 import { useAdoptNetworkHost, useDevices, useMarkNetworkHost, useNetworkHosts } from '../api/hooks.ts';
 import { useESPHomeDevices } from '../api/esphome.ts';
@@ -52,10 +53,23 @@ function byIP(a: NetworkHost, b: NetworkHost) {
  * Asks for the name a host is tracked under (the API's adopt), prefilled with its name; with
  * rename, the new name of a host tracked already.
  */
-export function TrackDialog({ host, rename = false, onClose }: { host: NetworkHost; rename?: boolean; onClose: () => void }) {
+export function TrackDialog({
+  host,
+  rename = false,
+  onClose,
+}: {
+  host: NetworkHost;
+  rename?: boolean;
+  onClose: () => void;
+}) {
   const adopt = useAdoptNetworkHost();
   const [name, setName] = useState(() => (rename && host.name ? host.name : adoptPrefill(host)));
   const shown = rename && host.name ? host.name : hostName(host);
+  // The name takes the focus: the dialog itself would give it to Close.
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.select();
+  }, []);
   return (
     <Modal className="dialog" labelledBy="track-title" onClose={onClose}>
       <header className="dialog-head">
@@ -83,9 +97,9 @@ export function TrackDialog({ host, rename = false, onClose }: { host: NetworkHo
           error={adopt.isError ? adopt.error.message : undefined}
         >
           <input
+            ref={field}
             value={name}
             maxLength={maxAdoptName}
-            autoFocus
             aria-invalid={adopt.isError || undefined}
             onChange={(e) => {
               setName(e.target.value);
@@ -131,7 +145,10 @@ export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall:
         break;
       case 'known':
       case 'ignore':
-        mark.mutate({ mac: host.mac, state: a === 'known' ? 'known' : 'ignored' });
+        mark.mutate({
+          mac: host.mac,
+          state: a === 'known' ? 'known' : 'ignored',
+        });
         break;
       case 'unmark':
         mark.mutate({ mac: host.mac, state: '' });
@@ -142,7 +159,11 @@ export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall:
   return (
     <span className="host-actions">
       {primary === 'esphome' && espAdopted ? (
-        <a className={buttonClass('secondary', true)} href={platformHash('esphome', espAdopted)} title="Its sensors and switches, live">
+        <a
+          className={buttonClass('secondary', true)}
+          href={platformHash('esphome', espAdopted)}
+          title="Its sensors and switches, live"
+        >
           Open in ESPHome
         </a>
       ) : (
@@ -168,26 +189,33 @@ export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall:
           },
         }))}
       />
-      {dialog === 'track' ? (
-        <TrackDialog
-          host={host}
-          onClose={() => {
-            setDialog(null);
-          }}
-        />
-      ) : null}
-      {dialog === 'esphome' ? (
-        <AddESPHomeDialog
-          initial={{ name: adoptPrefill(host), address: host.ip }}
-          onClose={() => {
-            setDialog(null);
-          }}
-          onAdded={(d) => {
-            setDialog(null);
-            window.location.hash = platformHash('esphome', d.id);
-          }}
-        />
-      ) : null}
+      {/* In document.body: a row's nowrap and right alignment are not the dialog's. */}
+      {dialog === 'track'
+        ? createPortal(
+            <TrackDialog
+              host={host}
+              onClose={() => {
+                setDialog(null);
+              }}
+            />,
+            document.body,
+          )
+        : null}
+      {dialog === 'esphome'
+        ? createPortal(
+            <AddESPHomeDialog
+              initial={{ name: adoptPrefill(host), address: host.ip }}
+              onClose={() => {
+                setDialog(null);
+              }}
+              onAdded={(d) => {
+                setDialog(null);
+                window.location.hash = platformHash('esphome', d.id);
+              }}
+            />,
+            document.body,
+          )
+        : null}
     </span>
   );
 }
@@ -249,6 +277,7 @@ export function UnmanagedHosts({ now, onAdd }: { now: number; onAdd: (h: Network
                       <path d={hostKinds[h.kind].path} />
                     </svg>
                     {hostKinds[h.kind].label}
+                    <span className="host-ip-inline mono"> · {h.ip}</span>
                   </span>
                 </td>
                 <td className="muted" title={vendorLabel(h)}>

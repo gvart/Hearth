@@ -41,9 +41,9 @@ func TestHubAddresses(t *testing.T) {
 			t.Fatalf("status = %d %s", resp.StatusCode, resp.body)
 		}
 		got := decode[struct {
-			Addresses []HubAddressJSON `json:"addresses"`
+			Addresses []AddressJSON `json:"addresses"`
 		}](t, resp).Addresses
-		want := []HubAddressJSON{{"192.168.2.124", true}, {"10.0.0.5", false}}
+		want := []AddressJSON{{"192.168.2.124", true}, {"10.0.0.5", false}}
 		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 			t.Errorf("addresses = %+v, want %+v", got, want)
 		}

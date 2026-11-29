@@ -152,7 +152,7 @@ export function CommandBar({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={results.length > 0 ? `${listId}-${String(current)}` : undefined}
-          placeholder="Search devices, pages, automations or actions"
+          placeholder="Search devices, pages or actions"
           autoFocus={autoFocus}
           autoComplete="off"
           spellCheck={false}

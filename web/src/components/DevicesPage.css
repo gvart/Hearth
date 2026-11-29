@@ -201,3 +201,8 @@
 .device-grid .mini {
   width: 100%;
 }
+
+/* The link to the hosts found on the network wraps as one piece. */
+.devices-summary a {
+  white-space: nowrap;
+}
