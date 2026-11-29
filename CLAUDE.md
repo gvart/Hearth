@@ -49,6 +49,7 @@ internal/store/        SQLite access + goose migrations
 internal/policy/       action classes, decisions, audit log
 internal/discovery/    network discovery: ARP sweep, mDNS, OUI vendors, DHCP lease import (unmanaged hosts)
 internal/cluster/      AP cluster: memberlist gossip membership, sharded replication (HLC LWW), hints, anti-entropy, masters, join, mTLS on one port
+internal/seal/         AES-256-GCM sealing of secrets at rest, keys derived from the hub CA key (one per purpose)
 internal/s3/           minimal SigV4 S3 client (put, list, delete) for scheduled backups
 internal/plugins/      exec plugins: child processes speaking JSON lines over stdio (docs/plugins.md)
 internal/mqtt/         embedded MQTT broker (mochi-mqtt): TLS, device-cert or password auth, topic ACLs

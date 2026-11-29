@@ -23,6 +23,7 @@ import (
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -270,12 +271,12 @@ func newIsolationFixture(t *testing.T) *panelFixture {
 	var mcpCfg mcpserver.Config
 	f := newPanelFixture(t, func(c *Config) {
 		log := slog.New(slog.DiscardHandler)
-		sealer, err := kubernetes.NewSealer([]byte("test CA key"))
+		sealer, err := seal.New([]byte("test CA key"), kubernetes.SealInfo)
 		if err != nil {
 			t.Fatal(err)
 		}
 		c.Kube = kubernetes.NewManager(kubernetes.Config{Store: c.Store, Sealer: sealer, Policy: c.Policy, Log: log})
-		pveSealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), proxmox.SealInfo)
+		pveSealer, err := seal.New([]byte("test CA key"), proxmox.SealInfo)
 		if err != nil {
 			t.Fatal(err)
 		}
