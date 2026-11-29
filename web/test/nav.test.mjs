@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   addDeviceHash,
   canonicalHash,
+  isUnknownHash,
   connectPlatformHash,
   deviceFocusOfHash,
   deviceHash,
@@ -98,6 +99,9 @@ test('old links still lead where they meant', () => {
     ['#/proxmox/pve1', '#/integrations/proxmox/pve1', 'platforms'],
     // The overview of integrations was a Settings page.
     ['#/settings/integrations', '#/integrations/all', 'integrations'],
+    // The Activity section opens on the audit log.
+    ['#/activity', '#/audit', 'audit'],
+    ['#/activity/', '#/audit', 'audit'],
   ];
   for (const [old, now, page] of cases) {
     assert.equal(canonicalHash(old), now, old);
@@ -108,6 +112,19 @@ test('old links still lead where they meant', () => {
   // Current links, and links that never moved, are left alone.
   for (const hash of ['', '#/', '#/devices/d1', '#/runbooks/plan/x', '#/settings/device-plugins', '#/approve/t', '#/terminal/d1', '#/kubernetesx', '#/platformsx', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
     assert.equal(canonicalHash(hash), undefined, hash);
+  }
+});
+
+test('a link to no page is told apart from Home', () => {
+  for (const hash of ['', '#', '#/']) {
+    assert.equal(isUnknownHash(hash), false, hash);
+  }
+  for (const hash of ['#/nothing-here', '#/settingsx', '#/activityx']) {
+    assert.equal(isUnknownHash(hash), true, hash);
+  }
+  // Every page, and the links that moved, are pages.
+  for (const hash of ['#/activity', '#/platforms', '#/add-device', '#/devices/d1', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
+    assert.equal(isUnknownHash(hash), false, hash);
   }
 });
 

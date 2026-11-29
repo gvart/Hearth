@@ -19,7 +19,8 @@ import { runbookTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { TemplateStart } from './TemplateSetup.tsx';
 import { ResumeDrafts } from './ResumeDrafts.tsx';
-import { pillOfTone, runStatus, sentence } from '../runstatus.ts';
+import { pillOfTone, runStatus } from '../runstatus.ts';
+import { actionDetail, explainError, sentence, stepDetail, stepTitle } from '../runbooklabels.ts';
 import { EmptyState, PageHeader } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 
@@ -328,8 +329,9 @@ function PlanStep({ step }: { step: RunbookPlanStep }) {
   return (
     <>
       <div className="runbook-row">
-        <span>
-          <strong>{sentence(step.what)}</strong> <span className="muted small mono">{step.id}</span>
+        <span className="runbook-name">
+          <strong>{stepTitle(step)}</strong>
+          <span className="muted small">{sentence(stepDetail(step))}</span>
         </span>
         {step.decision ? <span className={`pill ${decision[step.decision].pill}`}>{decision[step.decision].label}</span> : null}
       </div>
@@ -347,11 +349,9 @@ function RunPage({ id }: { id: string }) {
   const run = useRunbookRun(id);
   return (
     <main className="content">
-      <p className="runbook-back">
-        <a className="link" href="#/runbooks">
-          Back to runbooks
-        </a>
-      </p>
+      <a className="back-link" href="#/runbooks">
+        ← Runbooks
+      </a>
       {run.isError ? (
         <div className="error-box" role="alert">
           Could not load this run: {run.error.message}
@@ -368,6 +368,15 @@ function RunPage({ id }: { id: string }) {
 function RunDetail({ run }: { run: RunbookRun }) {
   const awaiting = run.steps.find((s) => s.id === run.awaiting);
   const nameOf = useRunbookName();
+  // Absent on a hub that keeps its configuration in files: the runbook is then edited there.
+  const file = useRunbookFiles().data?.find((f) => f.id === run.runbook_id)?.file;
+  // A log line about a step names it by its place in the list, as the steps are numbered.
+  const stepNo = (id: string) => run.steps.findIndex((s) => s.id === id) + 1;
+  const logText = (l: RunbookRun['log'][number]) => {
+    const no = l.step ? stepNo(l.step) : 0;
+    const text = runLogText({ ...l, step: no > 0 ? undefined : l.step });
+    return no > 0 ? `Step ${String(no)}: ${text}` : text;
+  };
   return (
     <>
       <div className="page-head">
@@ -380,18 +389,18 @@ function RunDetail({ run }: { run: RunbookRun }) {
         <Status status={run.status} />
       </div>
 
-      {run.can_retry || run.can_rollback || run.can_pass_over ? <Stopped run={run} /> : null}
+      {run.can_retry || run.can_rollback || run.can_pass_over ? <Stopped run={run} file={file} /> : null}
       {awaiting?.prompt ? <Prompt key={awaiting.id} run={run} step={awaiting} /> : null}
       {run.error ? (
         <div className="error-box" role="alert">
-          {run.error}
+          <Explained error={run.error} />
         </div>
       ) : null}
 
       <h2 className="section-title">Steps</h2>
       <ol className="runbook-steps">
-        {run.steps.map((s) => (
-          <Step key={s.id} step={s} />
+        {run.steps.map((s, i) => (
+          <Step key={s.id} step={s} no={i + 1} />
         ))}
       </ol>
 
@@ -399,7 +408,7 @@ function RunDetail({ run }: { run: RunbookRun }) {
       <ol className="runbook-log" aria-label="Run log">
         {run.log.map((l, i) => (
           <li key={`${l.at}-${String(i)}`}>
-            <span className="muted">{new Date(l.at).toLocaleTimeString()}</span> {runLogText(l)}
+            <span className="muted">{new Date(l.at).toLocaleTimeString()}</span> {logText(l)}
           </li>
         ))}
       </ol>
@@ -407,26 +416,53 @@ function RunDetail({ run }: { run: RunbookRun }) {
   );
 }
 
-function Step({ step }: { step: RunbookStep }) {
+/**
+ * An error as a person reads it: a plain sentence first when it is one we know, the hub's words
+ * under Details; one we do not know, as the hub wrote it.
+ */
+function Explained({ error }: { error: string }) {
+  const e = explainError(error, startedByLabel);
+  if (!e.lead) {
+    return <pre className="runbook-step-error">{e.detail}</pre>;
+  }
+  return (
+    <div className="runbook-explained">
+      <p className="runbook-explained-lead">{e.lead}</p>
+      <details className="runbook-explained-details">
+        <summary>Details</summary>
+        <pre className="runbook-step-error">{e.detail}</pre>
+      </details>
+    </div>
+  );
+}
+
+/** A step of the run, named as the workbench names it, with what it does in plain words. */
+function Step({ step, no }: { step: RunbookStep; no: number }) {
   const rollback = step.rollback;
   return (
     <li className="runbook-step">
       <div className="runbook-row">
-        <span>
-          <strong>{sentence(step.description || step.what)}</strong>{' '}
-          <span className="muted small mono">{step.id}</span>
+        <span className="runbook-step-head">
+          <span className="runbook-no" aria-hidden="true">
+            {no}
+          </span>
+          <span className="runbook-name">
+            <strong>{stepTitle(step)}</strong>
+            <span className="muted small">{sentence(stepDetail(step))}</span>
+            {step.description ? <span className="muted small">{step.description}</span> : null}
+          </span>
         </span>
         <Status status={step.status} />
       </div>
       {step.attempts > 1 ? <span className="muted small">{step.attempts} attempts</span> : null}
-      {step.error ? <pre className="runbook-step-error">{step.error}</pre> : null}
+      {step.error ? <Explained error={step.error} /> : null}
       {rollback && rollback.status !== 'pending' ? (
         <div className="runbook-sub">
           <div className="runbook-row">
-            <span className="muted small">Rollback: {rollback.what}</span>
+            <span className="muted small">Undo: {actionDetail('', rollback.what)}</span>
             <Status status={rollback.status} />
           </div>
-          {rollback.error ? <pre className="runbook-step-error">{rollback.error}</pre> : null}
+          {rollback.error ? <Explained error={rollback.error} /> : null}
         </div>
       ) : null}
     </li>
@@ -434,7 +470,7 @@ function Step({ step }: { step: RunbookStep }) {
 }
 
 /** What an operator can do with a run that stopped. */
-function Stopped({ run }: { run: RunbookRun }) {
+function Stopped({ run, file }: { run: RunbookRun; file?: string }) {
   const retry = useRunbookRunAction(run.id, () => api.retryRunbookRun(run.id, run.version));
   const rollback = useRunbookRunAction(run.id, () => api.rollbackRunbookRun(run.id, run.version));
   const passOver = useRunbookRunAction(run.id, () => api.passOverRunbookStep(run.id, run.pass_over_step ?? '', run.version));
@@ -496,6 +532,12 @@ function Stopped({ run }: { run: RunbookRun }) {
           >
             Roll back
           </button>
+        ) : null}
+        {file ? (
+          // The fix may be in the runbook itself; a run goes on with the file it started from.
+          <a className="btn btn-ghost" href={editHash + encodeURIComponent(file)}>
+            Edit runbook
+          </a>
         ) : null}
       </div>
     </section>

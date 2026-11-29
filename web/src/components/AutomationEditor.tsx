@@ -1,8 +1,22 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { deviceOptionLabel } from '../devices.ts';
 import type { AutomationDraft } from '../api/ai.ts';
 import type { AutomationDryRun, AutomationProblem, PolicyDecision } from '../api/automations.ts';
 import { useAutomation, useDryRunAutomation, useSaveAutomation } from '../api/automations.ts';
 import { useDevices } from '../api/hooks.ts';
+import { usePlugins } from '../api/plugins.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import {
+  argFields,
+  argValue,
+  automationMayRun,
+  commandLabel,
+  deviceGroups,
+  pluginLabel,
+  setArg,
+  type ArgField,
+  type CommandInfo,
+} from '../automations/plugincommand.ts';
 import type { Device } from '../api/client.ts';
 import { literalServices } from '../templates.ts';
 import { Combobox } from './ui/Combobox.tsx';
@@ -949,12 +963,27 @@ function StepFields({
   triggers: Triggers;
 }) {
   const ref: StepRef = { section, index: block.index };
-  const [more, setMore] = useState(block.id !== '' || block.description !== '');
+  const [more, setMore] = useState(
+    block.id !== '' || block.description !== '' || (block.type === 'plugin_command' && Array.isArray(block.values.args) && block.values.args.length > 0),
+  );
   const templated = section === 'actions' ? (templatedFields[block.type] ?? []) : [];
   const insertable = templated.length > 0 ? triggerFields(triggers) : [];
+  // A plugin command is picked, not typed: its plugin, then its command and device, then its arguments.
+  const pluginCommand = section === 'actions' && block.type === 'plugin_command';
+  const argsField = block.spec.fields.find((f) => f.key === 'args');
+  const [argsAsLines, setArgsAsLines] = useState(false);
   return (
     <>
-      {block.spec.fields.length > 0 ? (
+      {pluginCommand ? (
+        <PluginCommandFields
+          block={block}
+          edit={edit}
+          refOf={ref}
+          problems={problems}
+          triggers={triggers}
+          onArgsAsLines={setArgsAsLines}
+        />
+      ) : block.spec.fields.length > 0 ? (
         <div className="auto-fields">
           {block.spec.fields.map((field) => (
             <FieldInput
@@ -989,6 +1018,22 @@ function StepFields({
       >
         <summary>More options</summary>
         <div className="auto-fields auto-more-body">
+          {pluginCommand && argsAsLines && argsField ? (
+            // Arguments the form cannot draw: as lines, name: value, the way the file holds them.
+            <FieldInput
+              field={{ ...argsField, help: 'One per line, as name: value. The command says which it takes.' }}
+              stepType={block.type}
+              deviceOfStep=""
+              value={block.values.args}
+              shadowed={block.extras.some((e) => e.yaml.startsWith('args:'))}
+              error={problems.find((p) => p.field === 'args')?.message}
+              insertable={[]}
+              triggers={triggers}
+              onChange={(v) => {
+                edit((s) => setField(s, ref, argsField, v));
+              }}
+            />
+          ) : null}
           <TextField
             label="Step id"
             value={block.id}
@@ -1009,6 +1054,271 @@ function StepFields({
         </div>
       </details>
     </>
+  );
+}
+
+/** The name a plugin's ui gives it in the navigation, if it declares one. */
+function navTitle(ui: unknown): string | undefined {
+  const nav = ui && typeof ui === 'object' ? (ui as { nav?: unknown }).nav : undefined;
+  const label = nav && typeof nav === 'object' ? (nav as { label?: unknown }).label : undefined;
+  return typeof label === 'string' && label.trim() !== '' ? label.trim().slice(0, 40) : undefined;
+}
+
+/**
+ * "Run a plugin command" as pickers: the plugin by its name, then one of its commands by what it does
+ * and its risk, then one of its devices by name (grouped by instance when it has several), then the
+ * command's arguments as a form when its manifest declares their schema. Each writes the same keys
+ * the file always had: plugin, command, device (the plugin's device id) and args. A value the hub's
+ * plugins do not have is kept and shown as written; a device may be a template.
+ */
+function PluginCommandFields({
+  block,
+  edit,
+  refOf,
+  problems,
+  triggers,
+  onArgsAsLines,
+}: {
+  block: StepBlock;
+  edit: Edit;
+  refOf: { section: Section; index: number };
+  problems: PlacedProblem[];
+  triggers: Triggers;
+  onArgsAsLines: (lines: boolean) => void;
+}) {
+  const plugins = usePlugins();
+  const views = usePluginViews();
+  const ids = { plugin: useId(), command: useId(), device: useId() };
+  const specOf = (key: string) => block.spec.fields.find((f) => f.key === key);
+  const text = (key: string) => (typeof block.values[key] === 'string' ? block.values[key] : '');
+  const errorOf = (key: string) => problems.find((p) => p.field === key)?.message;
+  const shadowed = (key: string) => block.extras.some((e) => e.yaml.startsWith(`${key}:`));
+  /** Sets fields together: one edit, so each sees the others. */
+  const set = (values: Record<string, FieldValue | undefined>) => {
+    edit((source) =>
+      Object.entries(values).reduce((s, [key, v]) => {
+        const spec = specOf(key);
+        return spec ? setField(s, refOf, spec, v) : s;
+      }, source),
+    );
+  };
+  const plugin = text('plugin');
+  const command = text('command');
+  const device = text('device');
+  const list = plugins.data?.plugins ?? [];
+  const current = list.find((p) => p.name === plugin);
+  const commands = (current?.commands ?? []) as CommandInfo[];
+  const cmd = commands.find((c) => c.name === command);
+  const fields = cmd ? argFields(cmd.args) : undefined;
+  const args = Array.isArray(block.values.args) ? (block.values.args as [string, string][]) : [];
+  // Arguments the form draws no field for are kept as lines under More options.
+  const asLines = !fields || args.some(([k]) => !fields.some((f) => f.name === k));
+  useEffect(() => {
+    onArgsAsLines(asLines);
+  }, [asLines, onArgsAsLines]);
+  const title = (name: string) => navTitle(views.data?.plugins.find((v) => v.name === name)?.ui);
+  const groups = deviceGroups(current?.devices ?? []);
+  const deviceKnown = groups.some((g) => g.devices.some((d) => d.id === device));
+  const loading = plugins.isPending;
+
+  return (
+    <div className="auto-fields">
+      {shadowed('plugin') ? null : (
+        <div className="field">
+          <label htmlFor={ids.plugin}>Plugin</label>
+          <select
+            id={ids.plugin}
+            value={plugin}
+            required
+            aria-invalid={plugin === '' || errorOf('plugin') !== undefined}
+            aria-describedby={`${ids.plugin}-hint`}
+            onChange={(e) => {
+              const next = list.find((p) => p.name === e.target.value);
+              // A command or device of another plugin means nothing to this one.
+              set({
+                plugin: e.target.value,
+                command: next?.commands.some((c) => c.name === command) ? command : undefined,
+                device: next?.devices.some((d) => d.id === device) || device.includes('{{') ? device : undefined,
+              });
+            }}
+          >
+            <option value="" disabled>
+              {loading ? 'Loading plugins…' : list.length === 0 ? 'No plugins on this hub' : 'Choose a plugin…'}
+            </option>
+            {plugin !== '' && !current ? <option value={plugin}>{plugin} (not installed)</option> : null}
+            {list.map((p) => (
+              <option key={p.name} value={p.name}>
+                {pluginLabel(p.name, title(p.name))}
+              </option>
+            ))}
+          </select>
+          <Hint
+            id={`${ids.plugin}-hint`}
+            help={list.length === 0 && !loading ? 'Install one under Settings, Plugins.' : undefined}
+            missing={plugin === ''}
+            error={errorOf('plugin')}
+          />
+        </div>
+      )}
+      {shadowed('command') ? null : (
+        <div className="field">
+          <label htmlFor={ids.command}>Command</label>
+          <select
+            id={ids.command}
+            value={command}
+            required
+            disabled={plugin === '' && command === ''}
+            aria-invalid={command === '' || errorOf('command') !== undefined}
+            aria-describedby={`${ids.command}-hint`}
+            onChange={(e) => {
+              set({ command: e.target.value });
+            }}
+          >
+            <option value="" disabled>
+              {plugin === '' ? 'Choose a plugin first' : 'Choose a command…'}
+            </option>
+            {command !== '' && !cmd ? <option value={command}>{command} (not declared)</option> : null}
+            {commands.map((c) => (
+              <option key={c.name} value={c.name} disabled={!automationMayRun(c) && c.name !== command}>
+                {commandLabel(c)} · {classLabel(c.class)}
+                {automationMayRun(c) ? '' : ' · not for automations'}
+              </option>
+            ))}
+          </select>
+          <span id={`${ids.command}-hint`} className={command === '' || errorOf('command') ? 'error auto-hint' : 'muted auto-hint'}>
+            {errorOf('command') ?? (command === '' ? 'Required.' : null)}
+            {cmd && !errorOf('command') ? (
+              <>
+                <span className={`pill ${classTone(cmd.class)}`} title={classHint(cmd.class)}>
+                  {classLabel(cmd.class)}
+                </span>{' '}
+                The plugin&apos;s manifest sets its risk; policy decides on it when the automation runs.
+              </>
+            ) : null}
+          </span>
+        </div>
+      )}
+      {shadowed('device') ? null : device.includes('{{') ? (
+        <TextField
+          label="Device"
+          value={device}
+          mono
+          help="A template, filled in when it runs."
+          error={errorOf('device')}
+          triggers={triggers}
+          onCommit={(v) => {
+            set({ device: v });
+          }}
+        />
+      ) : (
+        <div className="field">
+          <label htmlFor={ids.device}>Device</label>
+          <select
+            id={ids.device}
+            value={device}
+            disabled={plugin === '' && device === ''}
+            aria-invalid={errorOf('device') !== undefined}
+            aria-describedby={`${ids.device}-hint`}
+            onChange={(e) => {
+              set({ device: e.target.value === '' ? undefined : e.target.value });
+            }}
+          >
+            <option value="">{(current?.devices.length ?? 0) === 0 ? 'No device' : 'No device: the plugin itself'}</option>
+            {device !== '' && !deviceKnown ? <option value={device}>{device} (not found)</option> : null}
+            {groups.map((g) =>
+              g.instance === '' ? (
+                g.devices.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name || d.id}
+                  </option>
+                ))
+              ) : (
+                <optgroup key={g.instance} label={`Instance ${g.instance}`}>
+                  {g.devices.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name || d.id}
+                    </option>
+                  ))}
+                </optgroup>
+              ),
+            )}
+          </select>
+          <Hint
+            id={`${ids.device}-hint`}
+            help={groups.length > 1 ? 'Grouped by the instance that reports them.' : 'If the command is for one of its devices.'}
+            missing={false}
+            error={errorOf('device')}
+          />
+        </div>
+      )}
+      {fields && !shadowed('args')
+        ? fields.map((f) => (
+            <ArgInput
+              key={f.name}
+              field={f}
+              value={argValue(args, f.name)}
+              error={errorOf('args')}
+              onCommit={(v) => {
+                const next = setArg(args, f.name, v);
+                set({ args: next.length > 0 ? next : undefined });
+              }}
+            />
+          ))
+        : null}
+    </div>
+  );
+}
+
+/** One argument of a plugin command, drawn from its schema. */
+function ArgInput({
+  field,
+  value,
+  error,
+  onCommit,
+}: {
+  field: ArgField;
+  value: string;
+  error?: string;
+  onCommit: (value: string) => void;
+}) {
+  if (field.type === 'boolean') {
+    return (
+      <label className="auto-check">
+        <input
+          type="checkbox"
+          checked={value === 'true'}
+          onChange={(e) => {
+            onCommit(e.target.checked ? 'true' : '');
+          }}
+        />
+        {field.label}
+      </label>
+    );
+  }
+  if (field.enum) {
+    return (
+      <SelectField
+        label={field.label}
+        value={value}
+        options={field.enum}
+        emptyLabel={field.required ? 'Choose…' : 'Not set'}
+        required={field.required}
+        help={field.hint}
+        error={error}
+        onChange={onCommit}
+      />
+    );
+  }
+  return (
+    <TextField
+      label={field.label}
+      value={value}
+      required={field.required}
+      help={field.hint}
+      error={error}
+      inputMode={field.type === 'string' ? undefined : 'decimal'}
+      onCommit={onCommit}
+    />
   );
 }
 
@@ -1293,8 +1603,7 @@ function DeviceField({
         {(devices.data ?? []).map((d) => (
           // The device the file names keeps the name it is written with.
           <option key={d.id} value={d === current ? value : d.name}>
-            {d.name}
-            {d.hostname && d.hostname !== d.name ? ` (${d.hostname})` : ''}
+            {deviceOptionLabel(d, devices.data ?? [])}
           </option>
         ))}
       </select>

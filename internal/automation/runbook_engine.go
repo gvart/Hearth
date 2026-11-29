@@ -164,9 +164,11 @@ func (r *Runbooks) find(ctx context.Context, id string) (*Runbook, error) {
 
 // RunbookPlanStep is what one step of a run would do.
 type RunbookPlanStep struct {
-	ID          string `json:"id"`
-	Type        string `json:"type"`
-	What        string `json:"what"`
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	What string `json:"what"`
+	// Kind is the step's kind within its type: see RunbookStep.Kind.
+	Kind        string `json:"kind,omitempty"`
 	Description string `json:"description,omitempty"`
 	// Target is what an action acts on, as written: it may hold templates.
 	Target string `json:"target,omitempty"`
@@ -215,7 +217,7 @@ func (r *Runbooks) plan(ctx context.Context, rb *Runbook) *RunbookPlan {
 	}
 	for i := range rb.Steps {
 		s := &rb.Steps[i]
-		p := RunbookPlanStep{ID: s.ID, Type: s.Type, What: s.What(), Description: s.Description}
+		p := RunbookPlanStep{ID: s.ID, Type: s.Type, What: s.What(), Kind: s.Kind(), Description: s.Description}
 		if s.Action != nil {
 			r.planAction(ctx, rb, s.Action, &p)
 		}
@@ -223,7 +225,7 @@ func (r *Runbooks) plan(ctx context.Context, rb *Runbook) *RunbookPlan {
 			r.planCheck(ctx, rb, s.Check, &p)
 		}
 		if s.Rollback != nil {
-			rp := RunbookPlanStep{ID: s.ID, Type: RunbookStepAction, What: s.Rollback.Impl.Describe()}
+			rp := RunbookPlanStep{ID: s.ID, Type: RunbookStepAction, What: s.Rollback.Impl.Describe(), Kind: s.Rollback.Type}
 			r.planAction(ctx, rb, s.Rollback, &rp)
 			p.Rollback = &rp
 		}

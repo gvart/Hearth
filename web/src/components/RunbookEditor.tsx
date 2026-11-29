@@ -19,23 +19,20 @@ import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { leaveTo } from './ui/leave.ts';
 import { sentence } from '../runstatus.ts';
 import { useStartRunbook } from '../api/hooks.ts';
+import { runbookTemplates } from '../templates.ts';
+import { TemplatePicker } from './TemplatePicker.tsx';
 import './SettingsPage.css';
 
 // Loaded when a runbook is opened for editing: it brings the YAML parser, which the list does not need.
 const RunbookWorkbench = lazy(() => import('./RunbookWorkbench.tsx'));
 
 const listRoute = '#/runbooks';
+const templateRoute = '#/runbooks/new/';
 
+// Empty: the steps are added one by one, or a starter template is picked instead.
 const newRunbookYaml = `id: my-runbook
 description: ""
 steps:
-  - id: go-ahead
-    type: prompt
-    prompt: confirm
-    message: Go ahead?
-  - id: settle
-    type: wait
-    duration: 30s
 `;
 
 /** Opens a runbook file of the hub, or a new one, from a starter template when given. */
@@ -374,6 +371,14 @@ function Editor({
           setView={setView}
           isNew={file === undefined}
           onChange={change}
+          noSteps={
+            file === undefined ? (
+              <>
+                <p className="muted small rb-empty">Add the first step, or start from a template: it opens here, filled in.</p>
+                <TemplatePicker templates={runbookTemplates} hrefOf={(t) => `${templateRoute}${encodeURIComponent(t.id)}`} label="Starter templates" />
+              </>
+            ) : undefined
+          }
         />
       </Suspense>
 

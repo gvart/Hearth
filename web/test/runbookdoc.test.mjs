@@ -66,8 +66,8 @@ test('a valid file has its steps, in order, with what each does', () => {
     a.steps.map((s) => [s.id, s.tone, s.guide, s.summary, s.line, s.endLine]),
     [
       ['go-ahead', 'ask', 'confirm', 'asks yes or no: Restart Pi-hole on pi5 now?', 7, 10],
-      ['restart', 'act', 'restart', 'restarts docker:pihole on pi5', 12, 17],
-      ['dns-answers', 'check', 'dns', 'DNS resolves example.com', 19, 22],
+      ['restart', 'act', 'restart', 'restarts pihole (Docker) on pi5', 12, 17],
+      ['dns-answers', 'check', 'dns', 'DNS resolves example.com, up to 2 min', 19, 22],
     ],
   );
   assert.equal(stepAt(a.steps, 15), 1);
@@ -235,4 +235,18 @@ test('every snippet is a step the checks accept, and has a guide entry', () => {
     assert.equal(a.steps[0].tone, s.tone, s.key);
     assert.ok(guide[a.steps[0].guide].title, s.key);
   }
+});
+
+test('a new runbook opens with no steps, only asking for one, and takes its first step', () => {
+  const empty = 'id: my-runbook\ndescription: ""\nsteps:\n';
+  const a = analyze(empty, []);
+  assert.equal(a.parsed, true);
+  assert.equal(a.steps.length, 0);
+  assert.deepEqual(
+    a.problems.map((p) => p.message),
+    ['Add at least one step under "steps:".'],
+  );
+  const r = insertStep(empty, a, -1, snippets[0]);
+  assert.equal(analyze(r.text, []).steps.length, 1);
+  assert.equal((r.text.match(/^steps:/gm) ?? []).length, 1);
 });

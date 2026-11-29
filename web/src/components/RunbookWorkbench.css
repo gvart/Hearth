@@ -63,9 +63,9 @@
   max-width: 24rem;
 }
 
-/* A step's id, after its title: small print */
-.rb-card-stepid {
-  font-size: var(--type-12);
+/* A step's More options: its id */
+.rb-step-more {
+  margin-top: var(--space-2);
 }
 
 /* Steps */

@@ -6,6 +6,7 @@
 
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node } from 'yaml';
 import { allowsService } from './capabilities.ts';
+import { plainDuration, plainService, stepTitles } from './runbooklabels.ts';
 
 export interface Problem {
   line: number;
@@ -405,7 +406,7 @@ export function analyze(source: string, devices: DeviceCeiling[]): Analysis {
 
     if (type === 'wait') {
       info.guide = 'wait';
-      info.summary = `waits ${text(st.duration)}`;
+      info.summary = `waits ${plainDuration(text(st.duration))}`;
       if (st.duration === undefined || st.duration === null) {
         flag(st, 'duration', 'A wait step needs a duration, such as "duration: 30s".');
       }
@@ -464,6 +465,9 @@ export function analyze(source: string, devices: DeviceCeiling[]): Analysis {
           duration(c, 'timeout');
         }
       }
+      if (text(st.within) !== '') {
+        info.summary += `, up to ${plainDuration(fill(st.within))}`;
+      }
       duration(st, 'within');
       duration(st, 'every');
     } else {
@@ -480,7 +484,7 @@ export function analyze(source: string, devices: DeviceCeiling[]): Analysis {
         const command = Array.isArray(a.command) ? a.command.map((c) => fill(c)) : [];
         if (kind === 'restart') {
           info.guide = 'restart';
-          info.summary = `restarts ${fill(a.service)} on ${fill(a.device)}`;
+          info.summary = `restarts ${plainService(fill(a.service))} on ${fill(a.device)}`;
         } else if (kind === 'exec') {
           info.guide = isScript(a) ? 'script' : 'exec';
           info.summary = `runs ${isScript(a) ? 'a script' : short(`${(command[0] ?? '').split('/').pop() ?? ''} ${command.slice(1).join(' ')}`, 28)} on ${fill(a.device)}`;
@@ -911,7 +915,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     notes: ['Nothing runs while you edit. Test asks the hub what a run would do, and still runs nothing.'],
   },
   restart: {
-    title: 'Restart a service',
+    title: stepTitles.restart,
     lead: 'Restarts one systemd unit or Docker container on a device.',
     policy: 'safe',
     fields: [
@@ -924,7 +928,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     ],
   },
   exec: {
-    title: 'Run a command',
+    title: stepTitles.exec,
     lead: 'Runs one program on a device, with its arguments. This is how a runbook runs your own script: keep it as a file on the device and name its path.',
     policy: 'dangerous',
     fields: [
@@ -939,7 +943,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     ],
   },
   script: {
-    title: 'Run a script',
+    title: stepTitles.script,
     lead: 'Runs a shell script written in the file, through /bin/sh -c on a device.',
     policy: 'dangerous',
     fields: [
@@ -953,7 +957,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     ],
   },
   webhook: {
-    title: 'Call a webhook',
+    title: stepTitles.webhook,
     lead: 'Sends one HTTP request from the hub.',
     policy: 'safe',
     fields: [
@@ -966,7 +970,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     notes: ['The body and header values may use a prompt answer, as {{ .Input.step-id }}.'],
   },
   notify: {
-    title: 'Notify me',
+    title: stepTitles.notify,
     lead: "Sends a message to one of this hub's notification channels.",
     policy: 'safe',
     fields: [
@@ -977,20 +981,20 @@ export const guide: Record<GuideKey, GuideEntry> = {
     notes: [],
   },
   log: {
-    title: 'Write a log line',
+    title: stepTitles.log,
     lead: 'Writes one line to the hub log. Useful as a last step that says what was done.',
     policy: 'read',
     fields: [['message', 'The text.']],
     notes: [],
   },
   action: {
-    title: 'An action',
+    title: stepTitles.action,
     lead: 'An action from the automation reference: Kubernetes restarts, scaling, cordon and drain, or a plugin command.',
     fields: [],
     notes: ['See docs/automations.md for their fields.'],
   },
   http: {
-    title: 'Check: HTTP answers',
+    title: stepTitles.http,
     lead: 'Passes when the URL answers. Tried again and again until it passes or time runs out.',
     policy: 'read',
     fields: [
@@ -1005,7 +1009,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     ],
   },
   tcp: {
-    title: 'Check: a port is open',
+    title: stepTitles.tcp,
     lead: 'Passes when something accepts a connection on host:port.',
     policy: 'read',
     fields: [
@@ -1017,7 +1021,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     notes: ['From a device, Checks must be on in its Capabilities.'],
   },
   dns: {
-    title: 'Check: DNS resolves',
+    title: stepTitles.dns,
     lead: 'Passes when the name resolves.',
     policy: 'read',
     fields: [
@@ -1028,7 +1032,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     notes: [],
   },
   kube_node: {
-    title: 'Check: Kubernetes node is Ready',
+    title: stepTitles.kube_node,
     lead: 'Passes when the node is Ready in a cluster the hub has adopted.',
     policy: 'read',
     fields: [
@@ -1039,7 +1043,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     notes: ['A node that is not there yet counts as not Ready, so the step keeps waiting while a new node joins.'],
   },
   talos_node: {
-    title: 'Check: Talos node is healthy',
+    title: stepTitles.talos_node,
     lead: 'Reads a Talos node through the Talos API.',
     policy: 'read',
     fields: [
@@ -1051,7 +1055,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     notes: [],
   },
   confirm: {
-    title: 'Ask yes or no',
+    title: stepTitles.confirm,
     lead: 'Stops and asks you yes or no. Use it before anything you cannot take back.',
     fields: [
       ['message', 'The question.'],
@@ -1060,7 +1064,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     notes: ['No fails the step, and the run stops there.'],
   },
   input: {
-    title: 'Ask for a line of text',
+    title: stepTitles.input,
     lead: 'Stops and asks for one line of text.',
     fields: [
       ['message', 'The question.'],
@@ -1072,7 +1076,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
     ],
   },
   wait: {
-    title: 'Wait',
+    title: stepTitles.wait,
     lead: 'Pauses the run.',
     fields: [['duration', 'Such as 30s or 5m. At most 24h.']],
     notes: [],

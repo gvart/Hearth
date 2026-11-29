@@ -6,6 +6,7 @@ import { AuditPage } from './AuditPage.tsx';
 import {
   deviceOfHash,
   deviceTabOfHash,
+  isUnknownHash,
   pluginTabOfHash,
   pageOf,
   pagesOf,
@@ -26,6 +27,8 @@ import { ConfigDriftBanner } from './ConfigDriftBanner.tsx';
 import { DevicePage } from './DevicePage.tsx';
 import { DevicesPage } from './DevicesPage.tsx';
 import { HomePage } from './HomePage.tsx';
+import { EmptyState } from './ui/index.tsx';
+import { buttonClass } from './ui/classes.ts';
 import { DevicePluginsPage } from './DevicePluginsPage.tsx';
 import { PluginRegistryPage } from './PluginRegistryPage.tsx';
 import { IntegrationsPage } from './IntegrationsPage.tsx';
@@ -243,6 +246,24 @@ function MoreSheet({ current, onClose, onSignOut }: { current: SectionId; onClos
   );
 }
 
+/** A link to no page: said so, with the way Home, instead of Home in its place. */
+function NotFound() {
+  return (
+    <main className="content">
+      <EmptyState
+        title="Page not found"
+        action={
+          <a className={buttonClass('primary')} href="#/">
+            Go to Home
+          </a>
+        }
+      >
+        There is no page at this link. It may be mistyped, or from an older version of Hearth.
+      </EmptyState>
+    </main>
+  );
+}
+
 /**
  * The signed-in app: the top bar with the command bar, the sections down the
  * left (the open one listing its pages), the page, and the live event stream.
@@ -393,6 +414,8 @@ export function Shell() {
             <DevicePage key={deviceId} id={deviceId} tab={deviceTabOfHash(hash)} />
           ) : page === 'devices' ? (
             <DevicesPage />
+          ) : isUnknownHash(hash) ? (
+            <NotFound />
           ) : (
             <HomePage />
           )}

@@ -127,6 +127,10 @@ export function canonicalHash(hash: string): string | undefined {
   if (hash === '#/settings/integrations') {
     return '#/integrations/all';
   }
+  // The Activity section has no page of its own: it opens on the audit log, as its entry does.
+  if (hash === '#/activity' || hash === '#/activity/') {
+    return '#/audit';
+  }
   return undefined;
 }
 
@@ -138,6 +142,15 @@ export function pageOf(hash: string): Page {
   }
   // The longest link wins: #/settings/access is Access, not General at #/settings.
   return byLength.find((p) => p.hash !== '#/' && (h === p.hash || h.startsWith(`${p.hash}/`)))?.id ?? 'home';
+}
+
+/**
+ * Whether a hash names no page: pageOf reads it as Home only because it knows nothing there. The
+ * bare #/ (and no hash at all) is Home itself.
+ */
+export function isUnknownHash(hash: string): boolean {
+  const h = canonicalHash(hash) ?? hash;
+  return pageOf(h) === 'home' && !['', '#', '#/'].includes(h);
 }
 
 /** The section a page belongs to. */
