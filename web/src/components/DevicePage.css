@@ -87,3 +87,17 @@
   overflow-wrap: anywhere;
   font-size: var(--type-12);
 }
+
+/* The capability a link brought into view (Turn on terminal): a moment of the accent's soft fill. */
+.caps-row.is-focused {
+  border-radius: var(--radius);
+  animation: caps-focus calc(var(--duration-pulse) * 2) ease-out;
+}
+
+@keyframes caps-focus {
+  from,
+  40% {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 var(--space-2) var(--accent-soft);
+  }
+}

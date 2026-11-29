@@ -16,6 +16,9 @@ import { Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx
 import { ProblemList } from './SettingsPage.tsx';
 import { toast } from './ui/toasts.ts';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
+import { leaveTo } from './ui/leave.ts';
+import { sentence } from '../runstatus.ts';
+import { useStartRunbook } from '../api/hooks.ts';
 import './SettingsPage.css';
 
 // Loaded when a runbook is opened for editing: it brings the YAML parser, which the list does not need.
@@ -24,7 +27,7 @@ const RunbookWorkbench = lazy(() => import('./RunbookWorkbench.tsx'));
 const listRoute = '#/runbooks';
 
 const newRunbookYaml = `id: my-runbook
-description: What this procedure does.
+description: ""
 steps:
   - id: go-ahead
     type: prompt
@@ -36,7 +39,18 @@ steps:
 `;
 
 /** Opens a runbook file of the hub, or a new one, from a starter template when given. */
-export function RunbookEditor({ file, initial, draftName }: { file?: string; initial?: string; draftName?: string }) {
+export function RunbookEditor({
+  file,
+  initial,
+  pristine,
+  draftName,
+}: {
+  file?: string;
+  initial?: string;
+  /** What counts as unchanged, when it is not initial: a template's file before its answers. */
+  pristine?: string;
+  draftName?: string;
+}) {
   const doc = useRunbookFile(file);
   // A new runbook may start from a draft made from a recorded terminal session.
   const [draft] = useState(() => (file === undefined ? readRunbookDraft() : null));
@@ -49,6 +63,7 @@ export function RunbookEditor({ file, initial, draftName }: { file?: string; ini
     return (
       <Editor
         initial={draft?.yaml ?? initial ?? newRunbookYaml}
+        pristine={draft ? undefined : pristine}
         revision=""
         draft={draft ?? undefined}
         draftName={draftName ?? 'new'}
@@ -75,21 +90,33 @@ export function RunbookEditor({ file, initial, draftName }: { file?: string; ini
   return <Editor file={file} initial={doc.data.yaml} revision={doc.data.revision} draftName={file} />;
 }
 
+/** The id the file gives itself, if it is one the hub accepts. */
+function idOf(yaml: string): string {
+  return /^id:\s*["']?([a-z0-9_-]+)["']?\s*$/m.exec(yaml)?.[1] ?? '';
+}
+
 /** The file a new runbook goes in: its id.yaml. */
 function fileOf(yaml: string): string {
-  const id = /^id:\s*["']?([a-z0-9_-]+)["']?\s*$/m.exec(yaml)?.[1];
+  const id = idOf(yaml);
   return id ? `${id}.yaml` : '';
+}
+
+/** Its name: the description line, as the list shows it. */
+function nameOf(yaml: string): string {
+  return /^description:[ \t]*["']?(.*?)["']?[ \t]*$/m.exec(yaml)?.[1] ?? '';
 }
 
 function Editor({
   file,
   initial,
+  pristine = initial,
   revision: initialRevision,
   draft,
   draftName,
 }: {
   file?: string;
   initial: string;
+  pristine?: string;
   revision: string;
   draft?: StashedRunbookDraft;
   draftName: string;
@@ -98,7 +125,7 @@ function Editor({
   // Unsaved text this tab kept from before a reload or a slip of the back button.
   const [restored, setRestored] = useState(() => (draft ? null : readDraft(key, initial)));
   const [yaml, setYaml] = useState(restored?.yaml ?? initial);
-  const [saved, setSaved] = useState(initial);
+  const [saved, setSaved] = useState(pristine);
   // A restored draft saves against the revision it started from: a file changed since is refused, not overwritten.
   const [revision, setRevision] = useState(restored && file !== undefined ? restored.revision : initialRevision);
   const [checked, setChecked] = useState<Validation | null>(null);
@@ -107,6 +134,7 @@ function Editor({
   const validate = useValidateRunbook();
   const save = useSaveRunbook();
   const del = useDeleteRunbook();
+  const start = useStartRunbook();
   const target = file ?? fileOf(yaml);
   const problems = checked && !checked.valid ? checked.problems : problemsOf(save.error);
   // A draft from a recorded session is unsaved work from the start.
@@ -172,7 +200,7 @@ function Editor({
                 dropDraft(key);
                 toast('Runbook saved. Every hub has it within seconds.');
                 if (file === undefined) {
-                  window.location.hash = `#/runbooks/edit/${encodeURIComponent(doc.file)}`;
+                  leaveTo(`#/runbooks/edit/${encodeURIComponent(doc.file)}`);
                 }
               },
             },
@@ -185,7 +213,7 @@ function Editor({
   const discardRestored = () => {
     setRestored(null);
     setRevision(initialRevision);
-    change(initial);
+    change(pristine);
     dropDraft(key);
   };
 
@@ -197,11 +225,12 @@ function Editor({
         ← Runbooks
       </a>
       <PageHeader
-        title={file ?? 'New runbook'}
+        title={nameOf(yaml) || (file === undefined ? 'New runbook' : idOf(yaml)) || 'Runbook'}
         description={
           <span aria-live="polite">
-            {file ? 'A runbook file of the hub' : target ? `Will be saved as ${target}` : 'Not saved yet'}
-            {dirty ? ' · unsaved changes' : ''}
+            {idOf(yaml) ? <span className="mono">{idOf(yaml)}</span> : null}
+            {idOf(yaml) ? ' · ' : ''}
+            {file === undefined ? 'not saved yet' : dirty ? 'unsaved changes' : 'saved'}
           </span>
         }
         actions={
@@ -228,7 +257,27 @@ function Editor({
             >
               {validate.isPending && !save.isPending ? 'Testing…' : 'Test'}
             </Button>
-            <Button variant="primary" disabled={busy || target === ''} onClick={runSave}>
+            {file !== undefined ? (
+              <Button
+                disabled={busy || dirty || start.isPending || idOf(saved) === ''}
+                title={dirty ? 'Save first: a run uses the saved runbook.' : 'Runs the saved runbook now.'}
+                onClick={() => {
+                  start.mutate(idOf(saved), {
+                    onSuccess: (run) => {
+                      leaveTo(`#/runbooks/run/${encodeURIComponent(run.id)}`);
+                    },
+                  });
+                }}
+              >
+                {start.isPending ? 'Starting…' : 'Start run'}
+              </Button>
+            ) : null}
+            <Button
+              variant="primary"
+              disabled={busy || target === '' || !dirty}
+              title={dirty ? undefined : 'Nothing to save: no changes yet.'}
+              onClick={runSave}
+            >
               {save.isPending ? 'Saving…' : 'Save'}
             </Button>
           </>
@@ -247,6 +296,11 @@ function Editor({
         <p className={draft.valid ? 'notice' : 'warn-box'} role="status">
           {runbookDraftNotice(draft)}
         </p>
+      ) : null}
+      {start.isError ? (
+        <div className="error-box" role="alert">
+          Could not start a run: {start.error.message}
+        </div>
       ) : null}
       {target === '' ? <p className="error">The runbook needs an id: lowercase letters, digits, - and _.</p> : null}
       {problems.length > 0 ? (
@@ -356,7 +410,7 @@ function Editor({
               onSuccess: () => {
                 dropDraft(key);
                 toast(`Deleted ${file}`);
-                window.location.hash = listRoute;
+                leaveTo(listRoute);
               },
             });
           }}
@@ -386,11 +440,10 @@ function PlanLine({ step }: { step: RunbookPlanStep }) {
     <>
       <div className="rb-plan-row">
         <span>
-          <strong>{step.id}</strong> <span className="muted small">{step.type}</span>
+          <strong>{sentence(step.what)}</strong> <span className="muted small mono">{step.id}</span>
         </span>
         {step.decision ? <Badge tone={decision[step.decision].tone}>{decision[step.decision].label}</Badge> : null}
       </div>
-      <span className="small">{step.what}</span>
       {step.reason ? <span className="error small">{step.reason}</span> : null}
     </>
   );

@@ -100,6 +100,10 @@ func (w *renderWriter) Write(p []byte) (int, error) {
 	return w.b.Write(p)
 }
 
+// timeLayout is how .Trigger.Time reads: when it fired, in this hub's (or
+// device's) own time zone, for a person: "Sat 28 Nov 14:05 CET".
+const timeLayout = "Mon 2 Jan 15:04 MST"
+
 // templateData is what templates see: the trigger's fields under .Trigger
 // and, in a runbook step allowed them, prompt answers under .Input.
 func (ev Event) templateData() map[string]any {
@@ -110,6 +114,7 @@ func (ev Event) templateData() map[string]any {
 	trig["ID"] = ev.TriggerID
 	trig["Type"] = ev.TriggerType
 	trig["At"] = ev.At.UTC().Format(time.RFC3339)
+	trig["Time"] = ev.At.Local().Format(timeLayout)
 	data := map[string]any{"Trigger": trig}
 	if ev.Input != nil {
 		data["Input"] = ev.Input

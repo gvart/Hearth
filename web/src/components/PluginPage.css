@@ -1,0 +1,195 @@
+/* A hub plugin's pages and device panels, drawn from its declared ui */
+.pv-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pv-section {
+  min-width: 0;
+}
+
+/* A section with no title of its own sits on the page, not in a card of its own */
+.pv-flush {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pv-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.pv-stat {
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.pv-stat dt {
+  margin-bottom: var(--space-1);
+}
+
+.pv-stat-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--type-20);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.pv-fields {
+  margin-bottom: 0;
+}
+
+/* Each label and its value as one cell of the facts grid */
+.pv-field {
+  display: contents;
+}
+
+.pv-actions {
+  margin-top: var(--space-4);
+}
+
+.pv-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Row actions hug the right edge: the data columns take the width */
+.pv-row-actions {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pv-row-actions .pv-buttons {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.pv-approval {
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--type-11);
+  color: var(--muted);
+}
+
+.pv-status {
+  margin: 0;
+}
+
+.pv-cell-fmt {
+  white-space: nowrap;
+}
+
+.pv-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pv-problem {
+  margin: 0;
+}
+
+.pv-waiting a {
+  color: inherit;
+}
+
+/* A warning is a diamond: not told from ok or error by colour alone */
+.dot-warn {
+  background: var(--warn);
+  border-radius: 0;
+  transform: rotate(45deg) scale(0.85);
+}
+
+.pv-problems {
+  margin-top: var(--space-6);
+}
+
+.pv-problems ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+}
+
+.pv-instance-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pv-lead {
+  margin: 0 0 var(--space-4);
+}
+
+.pv-form {
+  max-width: var(--measure);
+}
+
+.pv-secret-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pv-secret-row input {
+  flex: 1 1 220px;
+}
+
+.pv-secret-actions {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.pv-review {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+}
+
+.pv-review li + li {
+  margin-top: var(--space-1);
+}
+
+.pv-panel + .pv-panel {
+  margin-top: var(--space-6);
+}
+
+.pv-panel-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-16);
+}
+
+@media (max-width: 640px) {
+  /* A phone keeps a row of three small figures */
+  .pv-stats {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  }
+
+  /* On a phone a row's figures wrap and its buttons stack, so the row fits the screen */
+  .pv-table .pv-cell-fmt {
+    white-space: normal;
+  }
+
+  .pv-row-actions .pv-buttons {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .pv-secret-actions {
+    margin-left: 0;
+  }
+}

@@ -603,7 +603,7 @@ table {
   cursor: default;
 }
 
-/* Seven columns: tighter cells and a capped vendor keep the actions in view. */
+/* Up to seven columns: tighter cells and a capped vendor keep the actions in view. */
 .devices.network th,
 .devices.network td {
   padding-inline: var(--space-2);
@@ -626,7 +626,7 @@ table {
 
 /* On your network, on a phone: the name (its IP under it) and the actions; the other columns give way. */
 @media (max-width: 640px) {
-  .unmanaged .devices.network :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
+  .unmanaged .devices.network :is(th, td):not(:first-child, :last-child) {
     display: none;
   }
 
@@ -1531,11 +1531,11 @@ dialog::backdrop {
     padding: var(--space-3) var(--space-2);
   }
 
-  /* Keep the table readable on phones: name, IP and last seen. */
-  .devices:not(.kube, .audit, .beszel, .talos) th:nth-child(2),
-  .devices:not(.kube, .audit, .beszel, .talos) td:nth-child(2),
-  .devices:not(.kube, .audit, .beszel, .talos) th:nth-child(5),
-  .devices:not(.kube, .audit, .beszel, .talos) td:nth-child(5) {
+  /* Keep the table readable on phones: name, IP and last seen. A plugin's table shows the columns it declares. */
+  .devices:not(.kube, .audit, .beszel, .talos, .pv-table) th:nth-child(2),
+  .devices:not(.kube, .audit, .beszel, .talos, .pv-table) td:nth-child(2),
+  .devices:not(.kube, .audit, .beszel, .talos, .pv-table) th:nth-child(5),
+  .devices:not(.kube, .audit, .beszel, .talos, .pv-table) td:nth-child(5) {
     display: none;
   }
 

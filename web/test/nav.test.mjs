@@ -6,6 +6,7 @@ import {
   addDeviceHash,
   canonicalHash,
   connectPlatformHash,
+  deviceFocusOfHash,
   deviceHash,
   deviceOfHash,
   deviceTabOfHash,
@@ -161,6 +162,20 @@ test('a device link names a tab, and an old link opens Overview', () => {
   assert.equal(deviceTabOfHash('#/devices/abc/'), 'overview');
   assert.equal(deviceTabOfHash('#/network'), 'overview');
   assert.equal(pageOf('#/devices/abc/settings'), 'devices');
+});
+
+test('a device link may bring a row of its tab into view', () => {
+  const id = 'a/b c';
+  const link = deviceHash(id, 'settings', 'shell');
+  assert.equal(link, '#/devices/a%2Fb%20c/settings?focus=shell');
+  assert.equal(deviceOfHash(link), id);
+  assert.equal(deviceTabOfHash(link), 'settings');
+  assert.equal(deviceFocusOfHash(link), 'shell');
+  assert.equal(pageOf(link), 'devices');
+  assert.equal(deviceOfHash('#/devices/abc?focus=shell'), 'abc');
+  assert.equal(deviceFocusOfHash(deviceHash(id, 'settings')), undefined);
+  assert.equal(deviceFocusOfHash('#/devices/abc/settings?focus='), undefined);
+  assert.equal(deviceFocusOfHash('#/network?focus=shell'), undefined);
 });
 
 test('findCommands finds pages and devices by every word', () => {

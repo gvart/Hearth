@@ -12,7 +12,7 @@ export interface TriggerField {
 
 const field = (name: string, label: string): TriggerField => ({ template: `{{ .Trigger.${name} }}`, label });
 
-const common = [field('At', 'Time it fired')];
+const common = [field('Time', 'Time it fired'), field('At', 'Time it fired (UTC)')];
 
 /** The fields each trigger type gives an action, in the order a menu lists them. */
 const byTrigger: Record<string, TriggerField[]> = {
@@ -59,8 +59,11 @@ export function triggerFields(triggers: { type: string; batch?: boolean }[]): Tr
   return [...shared, ...common];
 }
 
-/** A piece of text as it reads: words, or a field shown by its name. */
-export type TextPart = { text: string } | { field: string };
+/**
+ * A piece of text as it reads: words, or a template shown by its name. template is the
+ * expression exactly as written, so text put back together from its parts is the text.
+ */
+export type TextPart = { text: string } | { field: string; template: string };
 
 const known = new Map<string, string>();
 for (const list of Object.values(byTrigger)) {
@@ -71,28 +74,40 @@ for (const list of Object.values(byTrigger)) {
     }
   }
 }
-known.set('At', 'Time it fired');
+known.set('ID', 'Trigger id');
+known.set('Type', 'Trigger type');
+known.set('Time', 'Time it fired');
+known.set('At', 'Time it fired (UTC)');
 known.set('Count', 'Number of hosts');
 known.set('Hosts', 'The hosts');
 
 /**
- * Text with each plain {{ .Trigger.X }} it holds as a field name. Any other template expression
- * ({{ printf "%.0f" .Trigger.Value }}, an if) stays as written: the form does not guess at it.
+ * Text with each template it holds as a name: {{ .Trigger.Name }} as "Device name". Any other
+ * expression ({{ printf "%.0f" .Trigger.Value }}, an if) is named by the one field it uses, or
+ * "Expression": the form shows it whole and leaves it as written.
  */
 export function readableParts(text: string, triggers: { type: string; batch?: boolean }[] = []): TextPart[] {
   const mine = new Map(triggerFields(triggers).map((f) => [/\.Trigger\.(\w+)/.exec(f.template)?.[1] ?? '', f.label]));
+  const labelOf = (name: string) => mine.get(name) ?? known.get(name);
   const parts: TextPart[] = [];
-  const re = /\{\{-?\s*\.Trigger\.(\w+)\s*-?\}\}/g;
+  const re = /\{\{[\s\S]*?\}\}/g;
   let at = 0;
   for (const m of text.matchAll(re)) {
-    const label = mine.get(m[1] ?? '') ?? known.get(m[1] ?? '');
+    const plain = /^\{\{-?\s*\.Trigger\.(\w+)\s*-?\}\}$/.exec(m[0]);
+    let label: string | undefined;
+    if (plain) {
+      label = labelOf(plain[1] ?? '');
+    } else {
+      const used = [...new Set([...m[0].matchAll(/\.Trigger\.(\w+)/g)].map((u) => u[1] ?? ''))];
+      label = (used.length === 1 ? labelOf(used[0] ?? '') : undefined) ?? 'Expression';
+    }
     if (label === undefined) {
       continue;
     }
     if (m.index > at) {
       parts.push({ text: text.slice(at, m.index) });
     }
-    parts.push({ field: label });
+    parts.push({ field: label, template: m[0] });
     at = m.index + m[0].length;
   }
   if (at < text.length) {
@@ -101,7 +116,12 @@ export function readableParts(text: string, triggers: { type: string; batch?: bo
   return parts;
 }
 
-/** Text with each plain field as its name in brackets, for one line of plain text: "[Device name] is offline". */
+/** The text again from its parts: each template as written. */
+export function joinParts(parts: TextPart[]): string {
+  return parts.map((p) => ('template' in p ? p.template : p.text)).join('');
+}
+
+/** Text with each template as its name in brackets, for one line of plain text: "[Device name] is offline". */
 export function readable(text: string, triggers: { type: string; batch?: boolean }[] = []): string {
   return readableParts(text, triggers)
     .map((p) => ('field' in p ? `[${p.field}]` : p.text))

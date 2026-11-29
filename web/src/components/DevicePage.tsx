@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { diskUse, latest, notAllowed } from '../devices.ts';
 import { mainDisks, mainInterfaces } from '../devicepage.ts';
 import { Meter } from './Meter.tsx';
@@ -34,7 +34,7 @@ import { DeviceRecordings, RecordTerminalButton } from './RecordingRunbook.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Banner, Button, DangerRow, DangerZone, PageHeader, Tabs } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
-import { deviceHash, devicesHash, type DeviceTab } from '../nav.ts';
+import { deviceFocusOfHash, deviceHash, devicesHash, type DeviceTab } from '../nav.ts';
 import { StatusDot } from './StatusDot.tsx';
 import { protocolFacts } from '../deviceprotocol.ts';
 import { ProtocolDevicePage } from './ProtocolDevicePage.tsx';
@@ -352,13 +352,89 @@ function ShowAll({
   );
 }
 
+/** How long a row a link brought into view may take to appear: the capabilities load first. */
+const focusWaitMs = 5_000;
+
+/**
+ * Brings the capability a link names (#/devices/<id>/settings?focus=shell) into view once its row
+ * is drawn: scrolled to the middle, highlighted for a moment, its switch focused. The link is then
+ * rewritten without ?focus=, so following it again (Turn on terminal, from Settings) runs again.
+ */
+function useFocusRow(container: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    let stop = () => {};
+    const run = () => {
+      stop();
+      const key = deviceFocusOfHash(window.location.hash);
+      const root = container.current;
+      if (!key || !root) {
+        return;
+      }
+      // Once handled (shown, or not found in time), the link loses its ?focus=.
+      const done = () => {
+        const h = window.location.hash;
+        if (h.includes('?')) {
+          window.history.replaceState(window.history.state, '', h.slice(0, h.indexOf('?')));
+        }
+      };
+      const reveal = (row: HTMLElement) => {
+        done();
+        const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+        // Restarts the highlight when the row was highlighted a moment ago.
+        row.classList.remove('is-focused');
+        requestAnimationFrame(() => {
+          row.classList.add('is-focused');
+        });
+        const control = row.querySelector<HTMLElement>('[role="switch"]:not(:disabled), button:not(:disabled)');
+        if (control) {
+          control.focus({ preventScroll: true });
+        } else {
+          row.tabIndex = -1;
+          row.focus({ preventScroll: true });
+        }
+      };
+      const find = () => root.querySelector<HTMLElement>(`#cap-${CSS.escape(key)}`);
+      const row = find();
+      if (row) {
+        reveal(row);
+        return;
+      }
+      const seen = new MutationObserver(() => {
+        const r = find();
+        if (r) {
+          stop();
+          reveal(r);
+        }
+      });
+      seen.observe(root, { childList: true, subtree: true });
+      const timer = setTimeout(() => {
+        stop();
+        done();
+      }, focusWaitMs);
+      stop = () => {
+        seen.disconnect();
+        clearTimeout(timer);
+      };
+    };
+    run();
+    window.addEventListener('hashchange', run);
+    return () => {
+      stop();
+      window.removeEventListener('hashchange', run);
+    };
+  }, [container]);
+}
+
 /** What the hub may do on the device, its agent, its hub role and the actions that cannot be undone. */
 function DeviceSettings({ device }: { device: Device }) {
   const f = device.facts;
   const labels = Object.entries(device.labels);
   const caps = f.capabilities ?? [];
+  const ref = useRef<HTMLDivElement>(null);
+  useFocusRow(ref);
   return (
-    <div className="device-settings">
+    <div className="device-settings" ref={ref}>
       <DeviceCapabilities device={device} />
       <DeviceUpgrade device={device} />
       <details className="panel-card device-details">
@@ -470,7 +546,7 @@ function RevokeDevice({ device }: { device: Device }) {
 function TerminalButton({ device }: { device: Device }) {
   if (!device.facts.ceiling?.shell && !device.facts.ceiling_locked) {
     return (
-      <a className={buttonClass('secondary')} href={deviceHash(device.id, 'settings')}>
+      <a className={buttonClass('secondary')} href={deviceHash(device.id, 'settings', 'shell')}>
         Turn on terminal
       </a>
     );

@@ -169,9 +169,32 @@ const devicePrefix = '#/devices/';
 export const deviceTabs = ['overview', 'metrics', 'containers', 'logs', 'plugins', 'settings'] as const;
 export type DeviceTab = (typeof deviceTabs)[number];
 
-/** The link that opens a device on the Devices page, at one of its tabs. */
-export function deviceHash(id: string, tab: DeviceTab = 'overview'): string {
-  return devicePrefix + encodeURIComponent(id) + (tab === 'overview' ? '' : `/${tab}`);
+/**
+ * The link that opens a device on the Devices page, at one of its tabs. focus names a row of that
+ * tab to bring into view (on Settings, a capability: "shell" is the Terminal row).
+ */
+export function deviceHash(id: string, tab: DeviceTab = 'overview', focus?: string): string {
+  return (
+    devicePrefix +
+    encodeURIComponent(id) +
+    (tab === 'overview' ? '' : `/${tab}`) +
+    (focus ? `?focus=${encodeURIComponent(focus)}` : '')
+  );
+}
+
+/** The path of a device link, without its ?focus=. */
+function devicePath(hash: string): string {
+  const q = hash.indexOf('?');
+  return (q < 0 ? hash : hash.slice(0, q)).slice(devicePrefix.length);
+}
+
+/** The row a device link brings into view (its ?focus=), if any. */
+export function deviceFocusOfHash(hash: string): string | undefined {
+  if (!hash.startsWith(devicePrefix)) {
+    return undefined;
+  }
+  const q = hash.indexOf('?');
+  return q < 0 ? undefined : (new URLSearchParams(hash.slice(q + 1)).get('focus') ?? undefined) || undefined;
 }
 
 /** The device a hash opens, if it is a device link: #/devices/<id> or #/devices/<id>/<tab>. */
@@ -180,7 +203,7 @@ export function deviceOfHash(hash: string): string | undefined {
     return undefined;
   }
   // An id is encoded, so its own slashes are %2F: the first raw slash ends it.
-  const raw = hash.slice(devicePrefix.length).split('/')[0] ?? '';
+  const raw = devicePath(hash).split('/')[0] ?? '';
   if (raw === '') {
     return undefined;
   }
@@ -196,7 +219,7 @@ export function deviceTabOfHash(hash: string): DeviceTab {
   if (deviceOfHash(hash) === undefined) {
     return 'overview';
   }
-  const tab = hash.slice(devicePrefix.length).split('/')[1] ?? '';
+  const tab = devicePath(hash).split('/')[1] ?? '';
   return (deviceTabs as readonly string[]).includes(tab) ? (tab as DeviceTab) : 'overview';
 }
 

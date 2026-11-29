@@ -52,7 +52,7 @@ func Plan(w io.Writer, a *Automation) error {
 
 // fieldNames lists the template fields a firing with this data provides.
 func fieldNames(data map[string]any) []string {
-	names := []string{".Trigger.ID", ".Trigger.Type", ".Trigger.At"}
+	names := []string{".Trigger.ID", ".Trigger.Type", ".Trigger.At", ".Trigger.Time"}
 	for _, k := range slices.Sorted(maps.Keys(data)) {
 		names = append(names, ".Trigger."+k)
 	}

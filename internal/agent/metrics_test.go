@@ -66,6 +66,26 @@ func TestCollect(t *testing.T) {
 	}
 }
 
+func TestPrimeGivesTheFirstCollectionItsRates(t *testing.T) {
+	c := newCollector(slog.New(slog.DiscardHandler))
+	now := time.Now()
+	c.prime(t.Context(), now)
+	if c.prevCPU == nil || c.prevNet == nil {
+		t.Fatalf("prime read cpu %v, net %v; want both", c.prevCPU, c.prevNet)
+	}
+	first := names(c.collect(t.Context(), now.Add(time.Second)))
+	if !first["net_rx"] || !first["net_tx"] {
+		t.Errorf("first collection after prime = %v, want network rates", first)
+	}
+
+	// A collector that has readings keeps them: prime does not restart its rates.
+	net := *c.prevNet
+	c.prime(t.Context(), now.Add(time.Hour))
+	if *c.prevNet != net {
+		t.Errorf("prime replaced the network reading: %v, want %v", *c.prevNet, net)
+	}
+}
+
 // BenchmarkCollect measures one collection, and what it allocates: the agent
 // runs it every 15 s and must idle under 25 MB.
 func BenchmarkCollect(b *testing.B) {

@@ -11,8 +11,11 @@ import {
   actorSource,
   entryActionLabel,
   entryActorLabel,
+  entryRun,
   isIdLike,
   outcomeOf,
+  runLabel,
+  runLogText,
   startedByLabel,
   targetLabel,
 } from '../src/audit.ts';
@@ -21,7 +24,7 @@ test('actors read as people know them', () => {
   const cases = [
     ['admin', 'env:HEARTH_ADMIN_PASSWORD', 'admin (password from environment)'],
     ['admin', 'operator', 'admin (configuration files)'],
-    ['admin', 'vlad', 'admin on the hub (vlad)'],
+    ['admin', 'vlad', 'admin'],
     ['web', '127.0.0.1', 'admin'],
     ['automation', 'runbook/pihole-recover', 'Runbook pihole-recover'],
     ['automation', 'restart-on-oom', 'Automation restart-on-oom'],
@@ -61,7 +64,8 @@ test('actions read as what happened, and a new one is spelled out from its name'
   assert.equal(actionLabel('cluster.ca.rotate'), 'Started rotating the hub certificates');
   assert.equal(actionLabel('kube.node.drain'), 'Kubernetes node drain');
   assert.equal(actionLabel('unifi.ap.restart'), 'UniFi access point restart');
-  assert.equal(actionLabel('runbook.pass_over'), 'Runbook pass over');
+  assert.equal(actionLabel('runbook.pass_over'), 'Passed over a runbook step');
+  assert.equal(actionLabel('runbook.check'), 'Runbook check');
   assert.equal(actionLabel('something'), 'Something');
 });
 
@@ -111,7 +115,7 @@ test('an entry has one outcome', () => {
     [{ decision: 'allow', result: '' }, 'Done', 'ok'],
     [{ decision: 'allow', result: 'read allowed' }, 'Done', 'ok'],
     [{ decision: 'allow', result: 'error: exec: not found' }, 'Failed', 'danger'],
-    [{ decision: 'allow', result: 'dry-run' }, 'Dry run', 'neutral'],
+    [{ decision: 'allow', result: 'dry-run' }, 'Test', 'neutral'],
     [{ decision: 'allow', result: 'started' }, 'No outcome recorded', 'warn'],
     [{ decision: 'deny', result: 'denied by policy' }, 'Denied', 'danger'],
     [{ decision: 'confirm', result: 'pending approval ap1' }, 'Waiting for approval', 'warn'],
@@ -153,4 +157,36 @@ test('policy classes read as risk, the policy word kept in the hint', () => {
   for (const c of ['read', 'safe', 'dangerous']) {
     assert.ok(classHint(c).includes(`"${c}"`), c);
   }
+});
+
+test('the CLI on the hub reads as admin, with where in the detail', () => {
+  assert.equal(actorLabel('admin', 'v.gladis'), 'admin');
+  assert.equal(actorSource('admin', 'v.gladis'), 'CLI on the hub');
+  assert.equal(actorSource('admin', 'env:HEARTH_ADMIN_PASSWORD'), '');
+  assert.equal(actorSource('admin', 'operator'), '');
+});
+
+test('a run log line names who acted as people know them', () => {
+  assert.equal(runLogText({ actor: 'web/127.0.0.1', message: 'started the run' }), 'admin started the run');
+  assert.equal(runLogText({ step: 'confirm', actor: 'web/127.0.0.1', message: 'answered: yes' }), '[confirm] admin answered: yes');
+  assert.equal(runLogText({ step: 'check', message: 'succeeded' }), '[check] succeeded');
+  assert.equal(runLogText({ message: 'the run succeeded' }), 'the run succeeded');
+  assert.equal(runLogText({ actor: 'mcp/claude-code', message: 'retried the step' }), 'AI assistant claude-code retried the step');
+});
+
+test('entries on a runbook run link to the run', () => {
+  assert.equal(entryRun({ action: 'runbook.answer', target: 'bfn3ngovvj2d', detail: {} }), 'bfn3ngovvj2d');
+  assert.equal(entryRun({ action: 'runbook.retry', target: 'r1' }), 'r1');
+  assert.equal(entryRun({ action: 'runbook.rollback', target: 'r1' }), 'r1');
+  assert.equal(entryRun({ action: 'runbook.pass_over', target: 'r1' }), 'r1');
+  const start = { action: 'runbook.start', target: 'restart-and-verify', decision: 'allow', result: 'ok' };
+  assert.equal(entryRun({ ...start, detail: { run: 'r2' } }), 'r2');
+  assert.equal(entryRun({ ...start, detail: {} }), undefined);
+  // A start refused, held or failed made no run: nothing to link to.
+  assert.equal(entryRun({ ...start, decision: 'deny', detail: { run: 'r2' } }), undefined);
+  assert.equal(entryRun({ ...start, decision: 'confirm', detail: { run: 'r2' } }), undefined);
+  assert.equal(entryRun({ ...start, result: 'error: save run: boom', detail: { run: 'r2' } }), undefined);
+  assert.equal(entryRun({ action: 'device.restart', target: 'pihole-pi', detail: { run: 'r3' } }), undefined);
+  assert.equal(runLabel('bfn3ngovvj2d6ldet7yoe2op7'), 'Run bfn3ngov…');
+  assert.equal(runLabel('r1'), 'Run r1');
 });

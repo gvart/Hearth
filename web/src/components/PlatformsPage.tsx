@@ -6,6 +6,8 @@ import { useOpenWrtRouters, type OpenWrtRouter } from '../api/openwrt.ts';
 import { useOPNsenseFirewalls, type OPNsenseFirewall } from '../api/opnsense.ts';
 import { useProxmoxServers, type ProxmoxServer } from '../api/proxmox.ts';
 import { useUniFiControllers, type UniFiController } from '../api/unifi.ts';
+import { usePlugins } from '../api/plugins.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
 import { connectPlatformHash } from '../nav.ts';
 import {
   kindLabel,
@@ -13,8 +15,10 @@ import {
   platformHash,
   platformSummary,
   platformsHash,
+  pluginPlatformCards,
   stateLabel,
   type PlatformCard,
+  type PluginPlatformCard,
   type PlatformKind,
   type PlatformState,
 } from '../platforms.ts';
@@ -27,6 +31,7 @@ import { AddUniFiDialog } from './AddUniFiDialog.tsx';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
 import './PlatformsPage.css';
+import { TierBadge } from './PluginBits.tsx';
 import { Tip } from './Tip.tsx';
 import { buttonClass } from './ui/classes.ts';
 import { Button, EmptyState, PageHeader } from './ui/index.tsx';
@@ -98,6 +103,10 @@ export function PlatformsPage() {
   const choosing = useChoosing();
   const [kind, setKind] = useState<PlatformKind | null>(null);
   const cards = platformCards(clusters.data ?? [], servers.data ?? [], esp.data ?? [], owrt.data ?? [], opn.data ?? [], ufi.data ?? []);
+  // Integrations hub plugins provide, from what each declares: next to the built-in ones.
+  const views = usePluginViews();
+  const runtime = usePlugins();
+  const pluginCards = pluginPlatformCards(views.data?.plugins ?? [], runtime.data?.plugins ?? []);
   const loading = clusters.isPending || servers.isPending || esp.isPending || owrt.isPending || opn.isPending || ufi.isPending;
   const close = () => {
     setKind(null);
@@ -118,7 +127,7 @@ export function PlatformsPage() {
             Platforms <Tip id="platforms" />
           </>
         }
-        description={loading ? undefined : platformSummary(cards)}
+        description={loading ? undefined : platformSummary([...cards, ...pluginCards.filter((c) => c.setUp)])}
         actions={
           <a className={buttonClass('primary')} href={connectPlatformHash}>
             <span aria-hidden="true">＋</span> Connect platform
@@ -156,11 +165,19 @@ export function PlatformsPage() {
           Could not load the UniFi controllers: {ufi.error.message}
         </div>
       ) : null}
+      {views.data?.partial ? (
+        <div className="warn-box" role="status">
+          {views.data.partial}
+        </div>
+      ) : null}
 
-      {cards.length > 0 ? (
+      {cards.length > 0 || pluginCards.length > 0 ? (
         <div className="panel-list">
           {cards.map((c) => (
             <PlatformLink key={`${c.kind}/${c.id}`} card={c} />
+          ))}
+          {pluginCards.map((c) => (
+            <PluginPlatformLink key={c.name} card={c} />
           ))}
         </div>
       ) : loading ? (
@@ -209,6 +226,21 @@ export function PlatformsPage() {
             </button>
           </header>
           <div className="platform-kinds">
+            {pluginCards
+              .filter((c) => !c.setUp)
+              .map((c) => (
+                <a key={c.name} className="platform-kind" href={c.settingsHash}>
+                  <span className="platform-mark" aria-hidden="true">
+                    {markOf(c.label)}
+                  </span>
+                  <span className="platform-kind-text">
+                    <span className="name">
+                      {c.label} <TierBadge tier={c.tier} />
+                    </span>
+                    <span className="muted small">Installed as a plugin, not set up yet. Fill in its settings to connect it.</span>
+                  </span>
+                </a>
+              ))}
             {kinds.map((k) => (
               <button
                 key={k.kind}
@@ -266,6 +298,48 @@ function PlatformLink({ card }: { card: PlatformCard }) {
       <span className="muted small mono platform-address">{card.address}</span>
       <span className="small">
         {card.state === 'unreachable' ? `${stateLabel[card.state]}: ${card.error || 'no answer'}` : card.line}
+      </span>
+    </a>
+  );
+}
+
+/** A plugin's mark: the first letters of what it is called. */
+function markOf(label: string): string {
+  return label.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'PLUG';
+}
+
+/** An integration a hub plugin provides: its page, or its settings while it is not set up. */
+function PluginPlatformLink({ card }: { card: PluginPlatformCard }) {
+  return (
+    <a className="panel-card platform-card" href={card.setUp ? card.hash : card.settingsHash}>
+      <span className="platform-head">
+        <span className="platform-mark" aria-hidden="true">
+          {markOf(card.label)}
+        </span>
+        <span className="platform-kind-text">
+          <span className="name status-line">
+            {card.setUp ? (
+              <span className={`dot ${stateDot[card.state]}`} role="img" aria-label={stateLabel[card.state]} />
+            ) : (
+              <span className="dot dot-unknown" role="img" aria-label="Not set up" />
+            )}
+            {card.label}
+          </span>
+          <span className="muted small">
+            Plugin <TierBadge tier={card.tier} />
+          </span>
+        </span>
+      </span>
+      <span className="small">
+        {!card.setUp ? (
+          <>
+            Not set up yet · <span className="link-text">Set it up</span>
+          </>
+        ) : card.state === 'unreachable' && card.error ? (
+          `${stateLabel[card.state]}: ${card.error}`
+        ) : (
+          card.line
+        )}
       </span>
     </a>
   );

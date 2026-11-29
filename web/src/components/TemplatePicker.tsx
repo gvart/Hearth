@@ -2,7 +2,10 @@ import { useNotifyChannels } from '../api/hooks.ts';
 import type { Template } from '../templates.ts';
 import './TemplatePicker.css';
 
-/** Starter templates as cards: each opens the editor filled in. Nothing is saved until you save there. */
+/**
+ * Starter templates as cards of equal height: each opens the editor filled in, and nothing is saved
+ * until you save there. A template that notifies says so on its card while the hub has no channel.
+ */
 export function TemplatePicker({
   templates,
   hrefOf,
@@ -17,20 +20,19 @@ export function TemplatePicker({
   return (
     <ul className="templates" aria-label={label}>
       {templates.map((t) => (
-        <li key={t.id}>
-          <a className="template" href={hrefOf(t)}>
-            <span className="template-title">{t.title}</span>
-            <span className="muted small">{t.detail}</span>
-            {t.needs ? <span className="muted small">Needs: {t.needs}</span> : null}
-            <span className="template-use small" aria-hidden="true">
-              Use template →
-            </span>
-          </a>
+        <li key={t.id} className="template">
+          <span className="template-title">{t.title}</span>
+          <span className="muted small">{t.detail}</span>
+          {t.needs ? <span className="muted small">Needs: {t.needs}</span> : null}
           {t.needsChannel && noChannel ? (
-            <p className="template-need small">
+            <span className="template-need small">
               It notifies you: <a href="#/notifications">Set up a channel</a>, or add one as you use it.
-            </p>
+            </span>
           ) : null}
+          {/* The whole card opens the template; the channel link above sits over it. */}
+          <a className="template-use small" href={hrefOf(t)} aria-label={`Use template: ${t.title}`}>
+            Use template →
+          </a>
         </li>
       ))}
     </ul>

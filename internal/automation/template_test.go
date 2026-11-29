@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"text/template"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -177,6 +178,24 @@ func parseTestText(raw string) (Text, error) {
 	return Params{node: doc.Content[0]}.Text(raw, "device")
 }
 
+func TestTriggerTimeIsLocalAndReadable(t *testing.T) {
+	at := time.Date(2026, 11, 28, 13, 5, 0, 0, time.UTC)
+	ev := Event{TriggerID: "t", TriggerType: "device", At: at, Data: map[string]any{"Name": "pi"}}
+	raw := "{{ .Trigger.Name }} at {{ .Trigger.Time }} ({{ .Trigger.At }})"
+	tpl, err := template.New("message").Option("missingkey=error").Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Text{raw: raw, t: tpl}.Render(t.Context(), ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "pi at " + at.Local().Format("Mon 2 Jan 15:04 MST") + " (2026-11-28T13:05:00Z)"
+	if got != want {
+		t.Errorf("rendered %q, want %q", got, want)
+	}
+}
+
 func TestTriggerData(t *testing.T) {
 	devs := &fakeDevices{ch: make(chan DeviceEvent)}
 	w := watch(t, mustBuildTrigger(t, TriggerDeps{Devices: devs}, "type: device\nto: offline"))
@@ -210,7 +229,7 @@ func TestPlanShowsTemplatesUnrendered(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"templates see: .Trigger.ID, .Trigger.Type, .Trigger.At, .Trigger.Device, .Trigger.Hostname, .Trigger.Name, .Trigger.State",
+		"templates see: .Trigger.ID, .Trigger.Type, .Trigger.At, .Trigger.Time, .Trigger.Device, .Trigger.Hostname, .Trigger.Name, .Trigger.State",
 		"restart systemd:hearth-agent.service on {{ .Trigger.Device }}",
 	} {
 		if !strings.Contains(b.String(), want) {
