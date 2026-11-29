@@ -189,6 +189,9 @@ type ManifestV2 struct {
 	Author      string `json:"author,omitempty"`
 	Homepage    string `json:"homepage,omitempty"`
 	License     string `json:"license,omitempty"`
+	// Example marks a plugin that only shows how plugins work: listed and
+	// installable, never suggested.
+	Example bool `json:"example,omitempty"`
 }
 
 // IsManifestV2 reports whether the YAML manifest b says it is format 2.
@@ -308,7 +311,7 @@ func (m ManifestV2) Entry() IndexEntry {
 		Name: m.Name, Version: m.Version, Runtime: m.Runtime, Memory: m.Memory, Args: m.Args,
 		Description: m.Description, Author: m.Author, Homepage: m.Homepage, License: m.License,
 		Commands: m.Commands, Kinds: m.Kinds, Instances: m.Instances, Schema: m.Settings, UI: m.UI,
-		Protocol: 2,
+		Protocol: 2, Example: m.Example,
 	}
 	perms := m.Permissions
 	perms.Net = nil

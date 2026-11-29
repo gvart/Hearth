@@ -10,6 +10,12 @@ coverage.*
 /internal/hub/webui/dist/*
 !/internal/hub/webui/dist/.gitkeep
 
+# Bundled official plugins and their release assets (built by `task plugins:build`;
+# .gitkeep keeps `go build` working without them)
+/internal/plugins/bundled/modules/*
+!/internal/plugins/bundled/modules/.gitkeep
+/build/
+
 # Web
 /web/node_modules/
 /web/dist/

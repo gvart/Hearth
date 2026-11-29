@@ -141,6 +141,9 @@ type IndexEntry struct {
 	Author      string `json:"author,omitempty"`
 	Homepage    string `json:"homepage,omitempty"`
 	License     string `json:"license,omitempty"`
+	// Example marks a plugin that only shows how plugins work: the hub
+	// lists it, labelled, and never suggests it.
+	Example bool `json:"example,omitempty"`
 	// Runtime is RuntimeWasm: the registry installs only sandboxed plugins.
 	Runtime string `json:"runtime"`
 	// URL is the module's location: an http(s) URL, or a path relative to
@@ -440,6 +443,9 @@ type Registry struct {
 	// Client fetches over http(s); default: one that takes no redirect to
 	// another scheme and times out.
 	Client *http.Client
+	// bundle, if set, is the bundle of official plugins built into the hub
+	// (bundle.go): read from the binary, never fetched.
+	bundle *Bundle
 }
 
 // NewRegistry checks the source and keys of an index the admin adds: tier
@@ -472,7 +478,7 @@ func NewRegistry(source string, keys []string) (*Registry, error) {
 // hold back its revocations. The names of the built-in indexes are
 // refused, so that no custom index is taken for one.
 func CheckIndexSource(s string) error {
-	if strings.EqualFold(s, TierOfficial) || strings.EqualFold(s, TierCommunity) {
+	if strings.EqualFold(s, TierOfficial) || strings.EqualFold(s, TierCommunity) || strings.EqualFold(s, BundledIndex) {
 		return fmt.Errorf("a custom plugin index may not be named %q: that is a built-in index's name", s)
 	}
 	if !isURL(s) {
@@ -526,6 +532,13 @@ func (r *Registry) client() *http.Client {
 func (r *Registry) Fetch(ctx context.Context) (*Index, error) {
 	if r == nil {
 		return nil, ErrRegistryOff
+	}
+	if r.bundle != nil {
+		idx, err := r.bundle.Index()
+		if err == nil && idx == nil {
+			err = ErrRegistryOff
+		}
+		return idx, err
 	}
 	b, err := r.read(ctx, r.Source, maxIndex)
 	if err != nil {
@@ -590,6 +603,9 @@ func (r *Registry) ModuleLocation(e IndexEntry) (string, error) {
 // Download fetches e's module and checks it against the SHA-256 the index
 // pins: a module that differs is refused.
 func (r *Registry) Download(ctx context.Context, e IndexEntry) ([]byte, error) {
+	if r.bundle != nil {
+		return r.bundle.Module(e.SHA256)
+	}
 	loc, err := r.ModuleLocation(e)
 	if err != nil {
 		return nil, fmt.Errorf("plugin %s %s: %w", e.Name, e.Version, err)

@@ -154,6 +154,11 @@ jobs:
         with:
           version: ${{ env.TASK_VERSION }}
       - run: task build
+      # The bundled official plugins against the 15 MB gate (docs/plugins.md,
+      # "Official plugins"): over it, they ship as a separate archive instead.
+      - name: Bundled plugins size gate
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: task plugins:size
       - name: Verify target and static build
         run: |
           meta="$(go version -m bin/hearth)"

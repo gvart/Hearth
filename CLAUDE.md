@@ -64,6 +64,7 @@ docs/                  user docs (*.md, rendered by site/), design notes, task s
 site/                  docs site: Astro Starlight; publishes the docs/*.md listed in site/src/pages.mjs
 test/e2e/              end-to-end tests (compose: hub + agents)
 examples/              example exec plugins (Go, Python), exercised by internal/plugins tests
+plugins/               official plugins (WASM, pkg/sdk only, AGPL), bundled into the hub by `task plugins:build`
 plugins-index/         community plugin index entries (plugins/<name>.yaml, revoked.yaml) and its check/build tool
 ```
 
@@ -83,6 +84,8 @@ plugins-index/         community plugin index entries (plugins/<name>.yaml, revo
 task build        # build web + binary
 task test         # go test ./... -race
 task test:web     # web UI tests (node --test): the automation editor's YAML round trip
+task plugins:build  # build the official plugins of plugins/ (WASM, reproducibly) into the hub's bundle
+task plugins:size   # check the bundled official plugins against the 15 MB size gate
 task lint         # SPDX header check + golangci-lint + eslint + tsc
 task proto        # buf lint + buf generate (into internal/proto)
 task e2e          # compose-based end-to-end test of the headline demo

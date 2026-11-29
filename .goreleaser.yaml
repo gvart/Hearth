@@ -15,6 +15,13 @@ before:
     - npm --prefix web ci --no-audit --no-fund
     - npm --prefix web run build
     - node scripts/embed-webui.mjs web/dist internal/hub/webui/dist
+    # The official plugins of plugins/ (docs/plugins.md, "Official plugins"),
+    # built once: into the bundle the hub embeds, and as release assets with
+    # official-index.json (unsigned: the release workflow's sign job signs it
+    # with the official key, which this job never holds). Same as
+    # `task plugins:build`, plus the release assets; then the 15 MB gate.
+    - go run ./internal/plugins/cmd/official build -release build/plugins -base-url https://github.com/gvart/hearth/releases/download/{{ .Tag }} -serial {{ .CommitTimestamp }}
+    - go run ./internal/plugins/cmd/official size
 
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot"
@@ -52,6 +59,10 @@ builds:
       - -X main.version=v{{ .Version }}
       - -X main.commit={{ slice .FullCommit 0 12 }}
       - -X main.date={{ .Date }}
+      # The official plugin index's public key (internal/plugins/keys.go), from
+      # the repo variable HEARTH_OFFICIAL_INDEX_KEY; empty leaves the official
+      # index off. Never a private key.
+      - -X github.com/gvart/hearth/internal/plugins.officialIndexKey={{ index .Env "HEARTH_OFFICIAL_INDEX_KEY" }}
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64, arm]
     goarm: ["7"]
@@ -80,6 +91,10 @@ archives:
 checksum:
   name_template: checksums.txt
   algorithm: sha256
+  # The official plugins and their index are hashed too, so checksums.txt.sig
+  # (the release key) and its Sigstore bundle cover them.
+  extra_files:
+    - glob: ./build/plugins/*
 
 dockers_v2:
   - id: hearth
@@ -161,3 +176,7 @@ release:
   # Created as a draft: release.yml publishes it only once checksums.txt.sig,
   # which agents need to upgrade (#359), is uploaded next to it.
   draft: true
+  # The official plugins' modules and official-index.json; the sign job adds
+  # official-index.json.sig.
+  extra_files:
+    - glob: ./build/plugins/*

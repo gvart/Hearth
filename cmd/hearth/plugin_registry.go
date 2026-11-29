@@ -77,7 +77,7 @@ func parseRefresh(s string) (time.Duration, error) {
 func newRegistrySync(dataDir string, st *store.Store, mgr *plugins.Manager, log *slog.Logger) *plugins.RegistrySync {
 	return &plugins.RegistrySync{
 		Installs: plugins.Installs{Store: st}, Cache: plugins.NewModuleCache(dataDir), DataDir: dataDir, Manager: mgr,
-		Revoked: &plugins.RevokedSet{}, Log: log.With("component", "plugins"),
+		Revoked: &plugins.RevokedSet{}, Bundle: plugins.DefaultBundle(), Log: log.With("component", "plugins"),
 	}
 }
 

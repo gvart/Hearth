@@ -73,6 +73,9 @@ type RegistrySync struct {
 	// Fetcher gets a module from the master holding it; nil downloads it
 	// from its source only.
 	Fetcher ModuleFetcher
+	// Bundle holds the official plugins built into this binary: a module
+	// it holds is taken from it first, with no network (bundle.go).
+	Bundle *Bundle
 	// Master reports whether this hub runs hub plugins now; nil: always.
 	Master func() bool
 	// Self is this hub's node id: a drop-in runs only on the hub whose
@@ -307,6 +310,12 @@ func (r *RegistrySync) fetch(ctx context.Context, in Installed) error {
 		return fmt.Errorf("plugin %s: its module is not on this hub yet; trying again at %s", name, next.Format(time.TimeOnly))
 	}
 	var errs []error
+	if b, err := r.Bundle.Module(sum); err == nil {
+		if err = r.Cache.Put(name, sum, b); err == nil {
+			return nil
+		}
+		errs = append(errs, err)
+	}
 	if r.Fetcher != nil && in.Holder != "" {
 		b, err := r.Fetcher.FetchModule(ctx, sum, in.Holder)
 		if err == nil {

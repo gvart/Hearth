@@ -8,7 +8,7 @@ import { useProxmoxServers, type ProxmoxServer } from '../api/proxmox.ts';
 import { useUniFiControllers, type UniFiController } from '../api/unifi.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
-import { connectPlatformHash } from '../nav.ts';
+import { connectPlatformHash, pluginsHash } from '../nav.ts';
 import {
   kindLabel,
   platformCards,
@@ -107,6 +107,8 @@ export function PlatformsPage() {
   const views = usePluginViews();
   const runtime = usePlugins();
   const pluginCards = pluginPlatformCards(views.data?.plugins ?? [], runtime.data?.plugins ?? []);
+  // Official plugins that come with this hub, not turned on yet.
+  const suggested = runtime.data?.suggested ?? [];
   const loading = clusters.isPending || servers.isPending || esp.isPending || owrt.isPending || opn.isPending || ufi.isPending;
   const close = () => {
     setKind(null);
@@ -226,6 +228,21 @@ export function PlatformsPage() {
             </button>
           </header>
           <div className="platform-kinds">
+            {suggested.map((p) => (
+              <a key={p.name} className="platform-kind" href={pluginsHash('browse')}>
+                <span className="platform-mark" aria-hidden="true">
+                  {markOf(p.name)}
+                </span>
+                <span className="platform-kind-text">
+                  <span className="name">
+                    {p.name} <TierBadge tier={p.tier} />
+                  </span>
+                  <span className="muted small">
+                    {p.description ? `${p.description} ` : ''}Comes with this hub: turn it on in Plugins, no download needed.
+                  </span>
+                </span>
+              </a>
+            ))}
             {pluginCards
               .filter((c) => !c.setUp)
               .map((c) => (

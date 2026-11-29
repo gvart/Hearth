@@ -769,6 +769,52 @@ P3. Done when:
   fallback is in place);
 - a fresh hub with no network can turn on a bundled plugin.
 
+P4 settled these details:
+- **One placeholder plugin.** `plugins/hello` (one device, one read command, no network) is the only
+  official plugin until P5 moves the first integration. Its name is reserved.
+- **The bundle is one more built-in index**, `bundled`, of tier official, read from the binary
+  (`internal/plugins/bundled`, an `embed.FS` written by `task plugins:build` and not committed;
+  `internal/plugins/bundle.go`). So Browse, install, update, audit and the CLI need nothing new:
+  turning a plugin on is `plugin.registry.install` with `source: bundled`, and an install stores no
+  module URL. It has no serial and no expiry (it is part of the binary, which the release key and
+  Sigstore cover). Each master takes a module from its own bundle first, by SHA-256, then from the
+  holder; nothing is decompressed until a plugin is turned on, so the agent never touches it.
+- **Reproducible builds.** `GOOS=wasip1 GOARCH=wasm -trimpath -buildvcs=false -ldflags=-s -w`,
+  gzipped with no timestamp: two builds give the same bytes. The same bytes go into the bundle and
+  the release assets; each module is built once.
+- **The official key at build time.** `officialIndexKey` is a variable that goreleaser links in from
+  the repo variable `HEARTH_OFFICIAL_INDEX_KEY` (a public key); empty, the official index stays off.
+  The private half is the secret `HEARTH_OFFICIAL_INDEX_SIGNING_KEY` of the `release` environment.
+  The sign job signs with `internal/plugins/cmd/signindex` (standard library only, as the release
+  signer), refusing a key whose public half is not the one linked in, and skips with a warning while
+  neither is set. The goreleaser job never holds it. The sign job trusts the public key of its own
+  environment (the same variable, set there too), checks every hub archive carries it, and signs
+  only an index and modules it rebuilt from the tag with Go alone, at the goreleaser job's exact Go
+  version, byte for byte the same as the release's: the goreleaser job runs npm.
+- **Every official plugin's name is in `officialNames`** (a test and `official build` check it), so
+  a hub of a release that does not bundle a plugin still keeps community and custom plugins off its
+  name. `bundled` is refused as a custom index's name.
+- **Module URLs are pinned to the tag** (`releases/download/<tag>/hearth-plugin-<name>_<version>.wasm`),
+  not `latest`, so an index read later still names its own release's modules. The index's serial is
+  the release commit's time.
+- **Suggestions** are the bundled plugins not installed and not marked `example: true` in their
+  manifest, as `suggested` in `GET /api/v1/plugins`, shown in Platforms → Connect platform. `hello`
+  is an example: bundled and installable from Browse, labelled Example, never suggested. Matching them to discovered hosts (Proxmox on 8006 and so
+  on) waits for P5: no integration is a plugin yet.
+- **Measured** (`hello` only, Go 1.26.6): its module is 5.2 MB, 1.49 MB gzipped. The linux/amd64
+  binary grows by 1.49 MB and its archive by 1.43 MB, a tenth of the gate (the gate counts the
+  gzipped modules, which is what the binary and so the archive grow by). `TestAgentIdleRSS` in a
+  Linux container: idle VmRSS 10.9 MB with the bundle, 12.1 MB without (noise; peak 33 MB both).
+- **Residual risk: a bundled plugin cannot be revoked while no official key exists.** Revocation
+  comes from a signed index; with none, a hub does not stop a bundled module. The remedy is a new
+  release without it (or with a fixed version) and uninstalling it. Once the key exists, the official
+  index revokes a bundled module by SHA-256 as any other. An embedded revoked list would not help: a
+  hub's binary already decides what it bundles.
+- **Left for later:** a scheduled re-sign of the official index before its 30 days run out (as the
+  community index has), the separate archive and `hearth plugin bundle import` (only if the gate
+  fails), bundled plugins moving to the new version on a hub upgrade without an Update, and running
+  official plugins without stop-on-cancel behind a watchdog (deferred from P2).
+
 **P5 and on: one PR per integration**, in the order of §6. Pi-hole, NetAlertX and Beszel can run in
 parallel once P2 lands. Notifiers and AI can run in parallel with each other. OpenWrt, OPNsense and
 UniFi in parallel after P3. Proxmox next, then ESPHome, then Talos, then Kubernetes alone. Each PR is
@@ -798,6 +844,13 @@ done when:
 7. **Community key in CI:** acceptable that a leaked CI secret can forge community entries (never
    official ones)? The alternative is a maintainer signing each merge by hand.
 8. **When to move `plugins-index/`** to its own repo or org.
+9. **Re-signing the official index (open since P4).** A release's `official-index.json` expires 30
+   days after its commit, and nothing signs it again: the community index has a weekly re-sign, the
+   official one waits for a release. Hubs warn once it expires. Add a scheduled re-sign in the
+   `release` environment, or a longer validity?
+10. **Two official sources (open since P4).** Once the official key exists, a bundled plugin is
+    offered both by `official` (over the network) and by `bundled` (from the binary). An install
+    that names no index takes the bundled one, which comes first. Keep both, or hide the official index's copy of a plugin the binary holds?
 
 ## Decisions
 

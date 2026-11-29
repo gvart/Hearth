@@ -25,6 +25,10 @@ jobs:
       contents: write # GitHub release and assets
       packages: write # ghcr.io/gvart/hearth
       id-token: write # keyless cosign signing (Sigstore, GitHub OIDC)
+    outputs:
+      # The exact Go the official plugins were built with: the sign job
+      # rebuilds them with it, byte for byte.
+      go-version: ${{ steps.go.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,6 +45,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+      - name: Record the Go version
+        id: go
+        run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -61,6 +68,11 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The official plugin index's public key, linked into the hub
+          # (internal/plugins/keys.go): the repo variable, the public half
+          # only. Unset, the hubs read no official index. The sign job checks
+          # the hubs carry the key its environment names before it signs.
+          HEARTH_OFFICIAL_INDEX_KEY: ${{ vars.HEARTH_OFFICIAL_INDEX_KEY }}
 
   # goreleaser leaves the GitHub release a draft (.goreleaser.yaml
   # release.draft). This job signs its checksums.txt with the Ed25519 key
@@ -88,7 +100,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version: ${{ env.GO_VERSION }}
+          # The goreleaser job's exact Go: the official plugins are rebuilt
+          # below and must come out byte for byte the same.
+          go-version: ${{ needs.goreleaser.outputs.go-version }}
           cache: false # nothing restored from a cache another job wrote
       - name: Build the signer
         run: go build -o "$RUNNER_TEMP/sign" ./internal/release/cmd/sign
@@ -115,6 +129,62 @@ jobs:
           "$RUNNER_TEMP/sign" "$RUNNER_TEMP/release/checksums.txt"
       - name: Upload checksums.txt.sig
         run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/release/checksums.txt.sig"
+      # The official plugin index (docs/plugins.md, "Official plugins"): signed
+      # with the official key, held only in this environment, by a signer of
+      # the standard library only. The goreleaser job ran npm, so nothing it
+      # built is signed as it is: the modules and the index are rebuilt here
+      # from the tag with Go alone and must match the release byte for byte,
+      # and every hub archive must carry the key this environment names
+      # (vars.HEARTH_OFFICIAL_INDEX_KEY of the release environment, which
+      # overrides the repo variable the build read). Until the owner makes
+      # the key, nothing is signed: the hubs read no official index, and their
+      # bundled plugins need none.
+      - name: Sign official-index.json
+        env:
+          HEARTH_OFFICIAL_INDEX_SIGNING_KEY: ${{ secrets.HEARTH_OFFICIAL_INDEX_SIGNING_KEY }}
+          OFFICIAL_INDEX_KEY: ${{ vars.HEARTH_OFFICIAL_INDEX_KEY }}
+        run: |
+          if [ -z "$HEARTH_OFFICIAL_INDEX_SIGNING_KEY" ] && [ -z "$OFFICIAL_INDEX_KEY" ]; then
+            echo "::warning::official-index.json is not signed: the release environment has no HEARTH_OFFICIAL_INDEX_SIGNING_KEY yet. The hubs of this release read no official index; bundled plugins still work."
+            exit 0
+          fi
+          if [ -z "$HEARTH_OFFICIAL_INDEX_SIGNING_KEY" ] || [ -z "$OFFICIAL_INDEX_KEY" ]; then
+            echo "::error::set both the secret HEARTH_OFFICIAL_INDEX_SIGNING_KEY and the variable HEARTH_OFFICIAL_INDEX_KEY (its public half) in the release environment, or neither"
+            exit 1
+          fi
+          rel="$RUNNER_TEMP/release" out="$RUNNER_TEMP/rebuilt"
+          mkdir "$RUNNER_TEMP/bundle"
+          go run ./internal/plugins/cmd/official build -bundle "$RUNNER_TEMP/bundle" -release "$out" \
+            -base-url "https://github.com/gvart/hearth/releases/download/$TAG" -serial "$(git log -1 --format=%ct)"
+          if ! cmp -s "$out/official-index.json" "$rel/official-index.json"; then
+            echo "::error::official-index.json of the release differs from the one rebuilt from $TAG: not signed"
+            exit 1
+          fi
+          for m in "$out"/hearth-plugin-*.wasm; do
+            if ! cmp -s "$m" "$rel/$(basename "$m")"; then
+              echo "::error::$(basename "$m") of the release differs from the one rebuilt from $TAG: not signed"
+              exit 1
+            fi
+          done
+          # The key must be linked into every hub, found as a string and
+          # never run: these binaries come from the goreleaser job.
+          mkdir "$RUNNER_TEMP/hubs"
+          for a in "$rel"/hearth_*.tar.gz "$rel"/hearth_*.zip; do
+            [ -e "$a" ] || continue
+            d="$RUNNER_TEMP/hubs/$(basename "$a")"
+            mkdir "$d"
+            case "$a" in
+              *.zip) unzip -q "$a" -d "$d" ;;
+              *) tar -xzf "$a" -C "$d" ;;
+            esac
+            bin=$(find "$d" -type f \( -name hearth -o -name hearth.exe \) | head -n1)
+            if [ -z "$bin" ] || ! grep -qaF -- "$OFFICIAL_INDEX_KEY" "$bin"; then
+              echo "::error::the hub in $(basename "$a") does not carry the official key of the release environment: not signed"
+              exit 1
+            fi
+          done
+          go run ./internal/plugins/cmd/signindex -want-key "$OFFICIAL_INDEX_KEY" "$out/official-index.json"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$out/official-index.json.sig"
       - name: Publish the release
         run: |
           # A pre-release (vX.Y.Z-rc.N) is never "latest"; a release is.

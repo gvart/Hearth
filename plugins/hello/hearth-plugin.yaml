@@ -1,0 +1,26 @@
+# The placeholder official plugin (plugin-ecosystem.md §5): built by `task plugins:build`,
+# bundled into the hub and listed in the release's official index. It reaches nothing outside
+# its sandbox: one device whose entity is a greeting, and a command that says it.
+manifest: 2
+name: hello
+version: 0.1.0
+example: true
+runtime: wasm
+module: hello.wasm
+memory: 16
+description: The smallest official plugin. It reports one device that says hello, to check that bundled plugins run.
+kinds: [integration]
+instances: one
+permissions:
+  inventory: write
+settings:
+  type: object
+  properties:
+    name:
+      type: string
+      title: Who to greet
+      default: world
+commands:
+  - name: greet
+    class: read
+    description: Say hello

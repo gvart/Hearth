@@ -537,7 +537,8 @@ whatever their case, and so is every name the official index lists: a community 
 with one of them is refused (409 `reserved_name`).
 
 This build has no official or community key compiled in yet: until a release has them, those two
-indexes are off, and only the indexes you add, GitHub releases and drop-ins install.
+indexes are off, and only the [bundled official plugins](#official-plugins), the indexes you add,
+GitHub releases and drop-ins install.
 
 ### Indexes
 
@@ -1074,6 +1075,73 @@ locally: `go run ./plugins-index/tool check --online plugins-index`.
 
 Paid plugins and license keys are not part of the registry: a business decision still open.
 
+### Official plugins
+
+The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
+repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
+library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
+For now there is one, `hello`, a placeholder that reports one device saying hello; the integrations
+move there one by one. Its manifest says `example: true`: a plugin marked so is listed and
+installable, labelled **Example**, but never suggested.
+
+**Bundled.** Every hub binary carries the official plugins of its release, each module gzipped
+inside the binary. They show in **Settings → Plugins → Browse** as **Official**, from the index
+`bundled`; `GET /api/v1/plugins` lists the ones not turned on yet, examples left out, as `suggested`,
+and **Platforms → Connect platform** shows them. Turning one on is an install like any other (`plugin.registry.install`,
+dangerous, the password again, audited with `tier: official` and `source: bundled`), but needs no
+network: the module comes out of the binary, checked against the SHA-256 its bundle pins. A hub
+with no internet access can turn them on.
+
+```sh
+hearth plugin search                 # hello, tier official, from bundled
+hearth plugin install hello          # no download
+```
+
+Each master takes a bundled module from its own binary first, then from the master that installed
+it, so a master of another release still runs it. A newer hub release that bundles a newer version
+offers it as an **Update**, with the permission diff, and asks for the password again only if the
+permissions grew. The names of the bundled plugins are reserved like the official index's. The agent
+is the same binary but never reads the bundle: the bytes sit in the file, untouched, and the agent's
+idle memory does not grow.
+
+**Size gate.** The bundle may hold at most 15 MB of gzipped modules: `task plugins:size` checks it
+in CI. Past that, the official plugins ship as a separate archive next to each release instead.
+
+**Build.** `task plugins:build` builds every `plugins/<name>` for `GOOS=wasip1 GOARCH=wasm` with
+`-trimpath` and no VCS stamp, so the same source and Go version give the same bytes, and writes the
+bundle the hub embeds (`internal/plugins/bundled/modules`, not committed). `task build` and `task
+test` run it first. A plugin that imports anything of this repository but `pkg/` is refused.
+
+**Release.** goreleaser runs the same build and also writes each module as a release asset,
+`hearth-plugin-<name>_<version>.wasm`, with `official-index.json`, which lists them at the tag's
+download URL. `checksums.txt` covers them. The release workflow's sign job, in its protected
+environment, signs `official-index.json` with the official key and uploads `official-index.json.sig`;
+hubs built with that key's public half read it from the latest release, as the index `official`, for
+its revocations (which reach any tier's module by SHA-256) and to install an official plugin from it
+rather than from the bundle. Until the official key exists, the sign job skips this with a warning, and the
+release's hubs read no official index: the bundled plugins work without one.
+
+`task release:snapshot` builds all of it locally and then signs `build/plugins/official-index.json`
+with a throwaway key, held in memory only (or with `HEARTH_OFFICIAL_INDEX_SIGNING_KEY` if set), and
+verifies it, and each module against the SHA-256 it lists:
+
+```sh
+go run ./internal/plugins/cmd/official check build/plugins
+go run ./internal/plugins/cmd/official verify -key <public key> build/plugins/official-index.json
+```
+
+To set up the official key, the owner makes one (`hearth plugin index keygen --key-file official.key`,
+kept offline), stores the seed as the secret `HEARTH_OFFICIAL_INDEX_SIGNING_KEY` of the `release`
+environment, and its public half as the variable `HEARTH_OFFICIAL_INDEX_KEY` twice: of the
+repository, which goreleaser links into the hub (`-X github.com/gvart/hearth/internal/plugins.officialIndexKey=…`),
+and of the `release` environment, which the sign job trusts. Only a public key is ever in the build.
+
+The goreleaser job runs npm, so the sign job signs nothing it built as it is. With the exact Go
+version that job used, it rebuilds the modules and `official-index.json` from the tag, with Go
+alone, and refuses to sign unless the release's index and every module match the rebuild byte for
+byte. It also refuses unless every hub archive carries the key of the `release` environment (found
+as a string, never run), and a seed whose public half is another key.
+
 ## Plugins on devices
 
 A plugin can run on a device instead of the hub: a GPIO relay on a Raspberry Pi, a USB sensor, a
@@ -1175,5 +1243,5 @@ commands only.
 - Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.
-- The official and community keys in a release build (until then, those indexes are off); paid
-  plugins.
+- The official and community keys in a release build (until then, those indexes are off; bundled
+  official plugins work without them); paid plugins.

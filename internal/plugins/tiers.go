@@ -46,7 +46,7 @@ var ErrReservedName = errors.New("the name is reserved for an official plugin")
 // (plugin-ecosystem.md §6), reserved whether or not the official index
 // lists them yet, so a community or custom plugin cannot take one first.
 var officialNames = []string{
-	"anthropic", "beszel", "esphome", "kubernetes", "netalertx", "ntfy", "openai", "opnsense", "openwrt",
+	"anthropic", "beszel", "esphome", "hello", "kubernetes", "netalertx", "ntfy", "openai", "opnsense", "openwrt",
 	"pihole", "prometheus", "proxmox", "talos", "telegram", "unifi",
 }
 
