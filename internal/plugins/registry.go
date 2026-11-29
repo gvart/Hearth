@@ -158,6 +158,14 @@ type IndexEntry struct {
 	Capabilities []string      `json:"capabilities"`
 	Commands     []CommandSpec `json:"commands,omitempty"`
 	Host         HostGrants    `json:"host"`
+	// The rest is what manifest v2 adds (plugin-ecosystem.md §3): the
+	// plugin's kinds, how many instances it runs, its permissions besides
+	// its static hosts (Host), the settings of an instance, and its UI.
+	Kinds       []string        `json:"kinds,omitempty"`
+	Instances   string          `json:"instances,omitempty"`
+	Permissions *Permissions    `json:"permissions,omitempty"`
+	Schema      *SettingsSchema `json:"settings,omitempty"`
+	UI          json.RawMessage `json:"ui,omitempty"`
 }
 
 // Digest names everything e says, its manifest and host grants included:
@@ -206,6 +214,14 @@ func (e IndexEntry) Validate() error {
 	if err := e.Manifest("").Validate(); err != nil {
 		errs = append(errs, err)
 	}
+	if e.Permissions != nil {
+		for _, g := range e.Permissions.Net {
+			if g.Host != "" {
+				errs = append(errs, errors.New("permissions.net: an entry's static hosts are its host grants"))
+			}
+		}
+	}
+	errs = append(errs, e.validateV2()...)
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("plugin %s %s: %w", e.Name, e.Version, err)
 	}

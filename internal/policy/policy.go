@@ -326,6 +326,13 @@ const (
 	// PluginRevoke is the hub stopping a plugin an index revoked: it is
 	// marked revoked and never started again.
 	PluginRevoke Action = "plugin.revoke"
+	// PluginInstanceCreate and PluginInstanceUpdate configure a connection
+	// of a hub plugin (plugin-ecosystem.md §3): its settings and secrets,
+	// and the hosts its settings fields grant. PluginInstanceRemove deletes
+	// one, with its secrets.
+	PluginInstanceCreate Action = "plugin.instance.create"
+	PluginInstanceUpdate Action = "plugin.instance.update"
+	PluginInstanceRemove Action = "plugin.instance.remove"
 	// DevicePluginCommandRead, DevicePluginCommandSafe and
 	// DevicePluginCommandDangerous run a command of an exec plugin on a
 	// device, through its agent, of the class the plugin's manifest declares.
@@ -745,6 +752,13 @@ var rules = map[Action]rule{
 	// there to approve it, and a policy that could hold it would keep a
 	// known-bad plugin running.
 	PluginRevoke: {class: Dangerous, actors: []string{ActorHub}, fixed: true},
+	// An instance stores credentials and grants the hosts typed into its
+	// settings: dangerous, and the web UI asks for the password again,
+	// stricter on purpose than adding a Kubernetes cluster. Removing one
+	// only takes away.
+	PluginInstanceCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	PluginInstanceUpdate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	PluginInstanceRemove: {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
 	// A device plugin command is as risky as the class its manifest
 	// declares; the device's agent also refuses one above the class its
 	// ceiling allows for the plugin.

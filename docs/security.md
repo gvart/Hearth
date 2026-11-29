@@ -336,7 +336,13 @@ does.
   Settings an operator gives such a plugin (args, and hosts added to or dropped from those its entry
   grants: `host:port`, no wildcards) are shown before they apply, every added host named as such, and
   bound into the digest the hub confirms, so it installs only what was shown. Changing them later is
-  `plugin.registry.settings`, dangerous too.
+  `plugin.registry.settings`, dangerous too. A plugin's permissions are compared as atoms: an update
+  that grants a new or wider one asks for the password again, one that does not is a plain confirm,
+  and the hub rates every plugin's risk (high for exec, for a dangerous command, and for reading the
+  inventory or events together with an internet host). A plugin instance's secret fields are sealed
+  at rest with a key derived from the hub CA key, one seal per field bound to its row, never answered
+  by the API, logged or audited, and re-sealed on a CA rotation; configuring an instance
+  (`plugin.instance.create`, `.update`) is dangerous, with the password again.
 - An agent's own `--allow-plugin NAME[:CLASS]@DIGEST` pins a release on the device. Without `@DIGEST`
   the agent pins the first release it installs (trust on first use) by plugin name, keeps the pin in
   `<data-dir>/plugin-pins.json`, and refuses any other release while the flag stays, whatever its

@@ -110,6 +110,9 @@ func ParseManifest(b []byte) (Manifest, error) {
 	if m.Command == "" {
 		m.Command = m.Name // ignored on a device; Validate wants one
 	}
+	if m.Permissions != nil {
+		return Manifest{}, errors.New("plugin manifest: permissions are for a hub plugin: a device plugin's ceiling is its device's")
+	}
 	if m.Runtime != "" && m.Runtime != RuntimeExec {
 		return Manifest{}, fmt.Errorf("plugin manifest: runtime %q: a device plugin is an exec plugin (WASM plugins run on the hub only)", m.Runtime)
 	}

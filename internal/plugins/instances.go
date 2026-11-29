@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/store"
+)
+
+// Instances (plugin-ecosystem.md §3): each configured connection of a hub
+// plugin (a Proxmox server, an ntfy topic) is one instance, with its own
+// settings, secrets and hosts. Plain settings are stored as JSON; each
+// secret field is sealed on its own (SecretSealInfo, the row id as the
+// associated data) and never returned, logged or audited: the API answers
+// "set". A settings field the manifest's permissions.net names grants the
+// host:port typed into it, to that instance only.
+
+// SecretSealInfo is the purpose the key of plugin secrets is derived for.
+const SecretSealInfo = "hearth plugin secret v1" //nolint:gosec // a purpose string, not a credential
+
+// DefaultInstance is the instance of a plugin that runs one.
+const DefaultInstance = "default"
+
+// Errors of instances.
+var (
+	// ErrInstance is an instance the hub refuses: bad settings, a second
+	// instance of a plugin that runs one.
+	ErrInstance = errors.New("invalid plugin instance")
+	// ErrInstanceExists is an instance created twice.
+	ErrInstanceExists = errors.New("the plugin instance exists already")
+	// ErrNoInstance is an instance that does not exist.
+	ErrNoInstance = errors.New("no such plugin instance")
+)
+
+// Sealer seals and opens secrets, bound to an id: *seal.Sealer.
+type Sealer interface {
+	Seal(id string, plaintext []byte) ([]byte, error)
+	Open(id string, sealed []byte) ([]byte, error)
+}
+
+// InstanceInput is what an admin sends for an instance: its settings, the
+// secret fields among them, and the secrets to clear.
+type InstanceInput struct {
+	// Settings are every field's value, secrets included; on an update, a
+	// secret field left out keeps its value.
+	Settings map[string]json.RawMessage `json:"settings"`
+	// ClearSecrets are secret fields to unset, on an update.
+	ClearSecrets []string `json:"clear_secrets,omitempty"`
+}
+
+// InstanceChange is a create or an update of an instance, checked against
+// the plugin's entry and planned before anything is written: what policy
+// decides on, and what is stored.
+type InstanceChange struct {
+	Action           policy.Action
+	Plugin, Instance string
+	// Settings are the plain settings, normalized, defaults filled in.
+	Settings map[string]any
+	// Hosts are the host:port its settings grant; Added those the instance
+	// did not have before.
+	Hosts, Added []string
+	// SetSecrets are the secret fields given (their values only in
+	// secrets), Cleared those unset, and Secrets every secret field set
+	// once the change is written.
+	SetSecrets, Cleared, Secrets []string
+	// Previous is the instance before an update.
+	Previous *store.PluginInstance
+
+	secrets map[string]string
+}
+
+// PlanInstance checks in against e, the entry the plugin runs, and plans
+// the create (prev nil) or the update of instance id of it. Every instance
+// is refused for a plugin that runs one, but DefaultInstance.
+func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginInstance, others int) (InstanceChange, error) {
+	bad := func(format string, args ...any) (InstanceChange, error) {
+		return InstanceChange{}, fmt.Errorf("plugin %s instance %s: %w: %s", e.Name, id, ErrInstance, fmt.Sprintf(format, args...))
+	}
+	if !idRE().MatchString(id) {
+		return bad("an instance id is 1-64 letters, digits, '.', '_' and '-'")
+	}
+	if e.InstanceMode() == InstancesOne && id != DefaultInstance {
+		return bad("the plugin runs one instance: name it %s", DefaultInstance)
+	}
+	if prev == nil && e.InstanceMode() == InstancesOne && others > 0 {
+		return bad("the plugin runs one instance, and has it")
+	}
+	c := InstanceChange{
+		Action: policy.PluginInstanceCreate, Plugin: e.Name, Instance: id, Settings: map[string]any{},
+		Hosts: []string{}, Added: []string{}, SetSecrets: []string{}, Cleared: []string{}, Previous: prev,
+		secrets: map[string]string{},
+	}
+	if prev != nil {
+		c.Action = policy.PluginInstanceUpdate
+	}
+	schema := e.Schema
+	if schema == nil {
+		schema = &SettingsSchema{}
+	}
+	had := map[string]bool{}
+	if prev != nil {
+		for _, s := range prev.Secrets {
+			had[s] = true
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(in.Settings)) {
+		f, ok := schema.Properties[name]
+		if !ok {
+			return bad("no settings field %q", name)
+		}
+		var v any
+		if err := json.Unmarshal(in.Settings[name], &v); err != nil {
+			return bad("%s: not JSON", name)
+		}
+		if v == nil {
+			continue // as if left out
+		}
+		n, err := f.check(v)
+		if err != nil {
+			return bad("%s: %v", name, err)
+		}
+		if f.Secret {
+			s := n.(string) //nolint:forcetypeassert // a secret is a string: check returned one
+			if s == "" {
+				return bad("%s: a secret is not empty: clear it instead", name)
+			}
+			c.secrets[name], c.SetSecrets = s, append(c.SetSecrets, name)
+			continue
+		}
+		c.Settings[name] = n
+	}
+	for _, name := range in.ClearSecrets {
+		if f, ok := schema.Properties[name]; !ok || !f.Secret {
+			return bad("%s: not a secret field", name)
+		}
+		if _, given := c.secrets[name]; given {
+			return bad("%s: given and cleared", name)
+		}
+		if had[name] && !slices.Contains(c.Cleared, name) {
+			c.Cleared = append(c.Cleared, name)
+		}
+	}
+	for name, f := range schema.Properties {
+		if _, ok := c.Settings[name]; !ok && !f.Secret && f.Default != nil {
+			c.Settings[name], _ = f.check(f.Default) // validated with the manifest
+		}
+	}
+	for name := range schema.Properties {
+		if (had[name] && !slices.Contains(c.Cleared, name)) || c.secrets[name] != "" {
+			c.Secrets = append(c.Secrets, name)
+		}
+	}
+	slices.Sort(c.Secrets)
+	for _, r := range schema.Required {
+		if _, ok := c.Settings[r]; !ok && !slices.Contains(c.Secrets, r) {
+			return bad("%s is required", r)
+		}
+	}
+	var err error
+	if c.Hosts, err = settingHosts(e, c.Settings); err != nil {
+		return bad("%v", err)
+	}
+	for _, h := range c.Hosts {
+		if prev == nil || !slices.Contains(prev.Hosts, h) {
+			c.Added = append(c.Added, h)
+		}
+	}
+	return c, nil
+}
+
+// InstanceMode is how many instances e runs: one, unless it says many.
+func (e IndexEntry) InstanceMode() string {
+	if e.Instances == "" {
+		return InstancesOne
+	}
+	return e.Instances
+}
+
+// settingHosts are the host:port the settings grant through e's
+// permissions.net fields, sorted.
+func settingHosts(e IndexEntry, settings map[string]any) ([]string, error) {
+	out := []string{}
+	if e.Permissions == nil {
+		return out, nil
+	}
+	for _, g := range e.Permissions.Net {
+		v, ok := settings[g.Setting].(string)
+		if !ok || v == "" {
+			continue
+		}
+		f, _ := e.Schema.field(g.Setting)
+		var (
+			h   string
+			err error
+		)
+		if f.Format == FormatURL {
+			h, err = urlHost(v)
+		} else {
+			h, err = CheckHost(v)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", g.Setting, err)
+		}
+		if !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// Request is c as a policy request. Its detail names the plain settings,
+// the hosts granted and the secret fields set or cleared: never a secret's
+// value.
+func (c InstanceChange) Request() policy.Request {
+	return policy.Request{
+		Action: c.Action, Target: c.Plugin + "/" + c.Instance,
+		Detail: map[string]any{
+			"plugin": c.Plugin, "instance": c.Instance, "settings": c.Settings, "hosts": c.Hosts, "hosts_added": c.Added,
+			"secrets_set": c.SetSecrets, "secrets_cleared": c.Cleared,
+		},
+	}
+}
+
+// Write seals c's secrets and stores c, by by at now.
+func (c InstanceChange) Write(ctx context.Context, st *store.Store, sealer Sealer, by string, now time.Time) error {
+	settings, err := json.Marshal(c.Settings)
+	if err != nil {
+		return err
+	}
+	var sealed []store.PluginSecret
+	for _, name := range c.SetSecrets {
+		if sealer == nil {
+			return fmt.Errorf("plugin %s instance %s: this hub cannot seal secrets", c.Plugin, c.Instance)
+		}
+		b, err := sealer.Seal(store.PluginSecretID(c.Plugin, c.Instance, name), []byte(c.secrets[name]))
+		if err != nil {
+			return fmt.Errorf("plugin %s instance %s: seal %s: %w", c.Plugin, c.Instance, name, err)
+		}
+		sealed = append(sealed, store.PluginSecret{Field: name, Sealed: b})
+	}
+	err = st.PluginInstances().Set(ctx, store.PluginInstance{
+		Plugin: c.Plugin, Instance: c.Instance, Settings: settings, Hosts: c.Hosts, UpdatedAt: now, UpdatedBy: by,
+	}, c.Previous == nil, sealed, c.Cleared)
+	switch {
+	case errors.Is(err, store.ErrExists):
+		return fmt.Errorf("plugin %s instance %s: %w", c.Plugin, c.Instance, ErrInstanceExists)
+	case errors.Is(err, store.ErrNotFound):
+		return fmt.Errorf("plugin %s instance %s: %w", c.Plugin, c.Instance, ErrNoInstance)
+	}
+	return err
+}
+
+// OpenSecrets opens the secrets of instance of plugin, by field: for the
+// plugin's configure message only.
+func OpenSecrets(ctx context.Context, st *store.Store, sealer Sealer, plugin, instance string) (map[string]string, error) {
+	list, err := st.PluginInstances().Secrets(ctx, plugin, instance)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(list))
+	for _, s := range list {
+		b, err := sealer.Open(store.PluginSecretID(plugin, instance, s.Field), s.Sealed)
+		if err != nil {
+			return nil, fmt.Errorf("plugin %s instance %s: open %s: %w", plugin, instance, s.Field, err)
+		}
+		out[s.Field] = string(b)
+	}
+	return out, nil
+}
+
+// Scrubber replaces secrets in text a plugin wrote, such as its stderr, so
+// that a plugin printing its own credentials does not show them.
+type Scrubber struct {
+	values []string
+}
+
+// NewScrubber scrubs values; empty ones, and ones too short to be told from
+// plain words (under 4 bytes), are not scrubbed.
+func NewScrubber(values ...string) *Scrubber {
+	s := &Scrubber{}
+	for _, v := range values {
+		if len(v) >= 4 {
+			s.values = append(s.values, v)
+		}
+	}
+	// The longest first: one secret that holds another is scrubbed whole.
+	slices.SortFunc(s.values, func(a, b string) int { return len(b) - len(a) })
+	return s
+}
+
+// Scrub is line with every secret replaced by [secret].
+func (s *Scrubber) Scrub(line string) string {
+	if s == nil {
+		return line
+	}
+	for _, v := range s.values {
+		line = strings.ReplaceAll(line, v, "[secret]")
+	}
+	return line
+}

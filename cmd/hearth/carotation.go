@@ -19,6 +19,7 @@ import (
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/pki"
+	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -72,10 +73,13 @@ func newServerCert(ctx context.Context, ca *pki.CA, hosts []string, epoch string
 
 // hubSealers seal secrets in the store with keys derived from the hub CA
 // key, which every hub of a cluster holds: kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense and UniFi connections,
-// runbook runs' files, the notify configuration document and the audit keys of earlier CAs. During a hub CA
+// runbook runs' files, the notify configuration document, the audit keys of earlier CAs and the secrets of hub plugin
+// instances. During a hub CA
 // rotation they open with either CA's key and seal with the one the hub serves.
 type hubSealers struct {
 	kube, proxmox, runbook, notify, esphome, openwrt, opnsense, unifi, audit *seal.Sealer
+	// plugin seals the secrets of hub plugin instances.
+	plugin *seal.Sealer
 }
 
 func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSealers, error) {
@@ -111,6 +115,9 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 	if s.audit, err = seal.New(keys[0], auditKeySealInfo); err != nil {
 		return nil, err
 	}
+	if s.plugin, err = seal.New(keys[0], plugins.SecretSealInfo); err != nil {
+		return nil, err
+	}
 	if err := s.rekey(keys); err != nil {
 		return nil, err
 	}
@@ -127,7 +134,7 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 }
 
 func (s *hubSealers) rekey(keys [][]byte) error {
-	for _, sealer := range []*seal.Sealer{s.kube, s.proxmox, s.runbook, s.notify, s.esphome, s.openwrt, s.opnsense, s.unifi, s.audit} {
+	for _, sealer := range []*seal.Sealer{s.kube, s.proxmox, s.runbook, s.notify, s.esphome, s.openwrt, s.opnsense, s.unifi, s.audit, s.plugin} {
 		if err := sealer.SetSecrets(keys...); err != nil {
 			return err
 		}
@@ -158,6 +165,9 @@ func (s *hubSealers) reseal(_ context.Context, secrets []store.SealedSecret) ([]
 			sealer, id = s.notify, hubconfig.SealIDOfRow(sec.ID)
 		case store.SealedAuditKeys:
 			sealer, id = s.audit, auditKeySealID(sec.ID)
+		case store.SealedPluginSecrets:
+			// The row id is the associated data: plugin/instance/field.
+			sealer = s.plugin
 		}
 		out, changed, err := sealer.Reseal(id, sec.Sealed)
 		if err != nil {

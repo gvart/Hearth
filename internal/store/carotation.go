@@ -357,6 +357,7 @@ var sealedColumns = map[string]string{
 	// UniFi controllers (#365).
 	SealedUniFiControllers: "connection",
 	SealedAuditKeys:        "sealed",
+	SealedPluginSecrets:    "sealed",
 }
 
 // sealedWhere narrows a table of sealedColumns to its sealed rows, and
@@ -368,6 +369,7 @@ var (
 		SealedOPNsenseFirewalls: opnsenseFirewallsSchema,
 		SealedAuditKeys:         auditChainSchema,
 		SealedUniFiControllers:  unifiControllersSchema,
+		SealedPluginSecrets:     pluginInstancesSchema,
 	}
 )
 
@@ -415,7 +417,8 @@ type sealedQuerier interface {
 
 func readSealed(ctx context.Context, q sealedQuerier) ([]SealedSecret, error) {
 	return readSealedTables(ctx, q, SealedKubeClusters, SealedProxmoxServers, SealedRunbookRuns, SealedConfigDocs,
-		SealedESPHomeDevices, SealedOpenWrtRouters, SealedOPNsenseFirewalls, SealedUniFiControllers, SealedAuditKeys)
+		SealedESPHomeDevices, SealedOpenWrtRouters, SealedOPNsenseFirewalls, SealedUniFiControllers, SealedAuditKeys,
+		SealedPluginSecrets)
 }
 
 // readSealedTables reads the sealed secrets of tables, in that order.

@@ -80,6 +80,28 @@ func ChangeDigest(e IndexEntry, tier, kind, source, tag, files string) string {
 	return sha256Hex(b)
 }
 
+// Grown are the permission atoms c grants that the release installed does
+// not (Grown): every atom of an install.
+func (c Change) Grown() []Atom {
+	if c.Previous == nil {
+		return c.Effective().Atoms()
+	}
+	return Grown(c.Previous.Effective(), c.Effective())
+}
+
+// NeedsPassword reports whether the admin must enter the password again to
+// confirm c (plugin-ecosystem.md §2, Updates): always, but for an update of
+// a WASM plugin from an index or a repo whose permissions did not grow. A
+// drop-in approved again, an exec plugin, a downgrade and a settings change
+// always do.
+func (c Change) NeedsPassword() bool {
+	if c.Action != policy.PluginRegistryUpdate || c.Previous == nil || c.Kind == KindDropIn || c.Downgrade() ||
+		c.Effective().Runtime != RuntimeWasm || c.Previous.Effective().Runtime != RuntimeWasm {
+		return true
+	}
+	return len(c.Grown()) > 0
+}
+
 // Downgrade reports whether c replaces the release installed with an older
 // version.
 func (c Change) Downgrade() bool {
@@ -429,7 +451,14 @@ func (c Change) Request() policy.Request {
 		"plugin": e.Name, "version": e.Version, "sha256": e.SHA256, "digest": c.Digest(), "source": c.Source,
 		"tier": c.Tier, "kind": c.Kind, "runtime": e.Runtime, "memory": e.MemoryMiB(),
 		"capabilities": nonNilStrings(e.Capabilities), "commands": CommandList(e.Commands),
-		"http_allow": HTTPAllow(e.Host),
+		"http_allow": HTTPAllow(e.Host), "permissions": AtomTexts(e.Atoms()), "risk": e.Risk().Level,
+		"needs_password": c.NeedsPassword(),
+	}
+	if len(e.Kinds) > 0 {
+		d["kinds"] = e.Kinds
+	}
+	if s := e.Schema.SecretFields(); len(s) > 0 {
+		d["secret_fields"] = s // names only, never a value
 	}
 	if e.Repo != "" {
 		d["repo"], d["repo_id"], d["tag"] = e.Repo, e.RepoID, c.Tag
@@ -446,6 +475,7 @@ func (c Change) Request() policy.Request {
 		d["previous_version"] = c.Previous.Entry.Version
 		d["previous_sha256"] = c.Previous.Entry.SHA256
 		d["previous_http_allow"] = HTTPAllow(c.Previous.Effective().Host)
+		d["permissions_added"] = AtomTexts(c.Grown())
 		if c.Previous.Digest != "" {
 			d["previous_files_digest"] = c.Previous.Digest
 		}

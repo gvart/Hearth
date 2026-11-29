@@ -220,6 +220,19 @@ func describeChange(out io.Writer, c plugins.Change) {
 	}
 	row("Capabilities", strings.Join(e.Capabilities, ", "))
 	row("Commands", strings.Join(plugins.CommandList(e.Commands), ", "))
+	row("Permissions", strings.Join(plugins.AtomTexts(e.Atoms()), ", "))
+	if c.Previous != nil {
+		added := plugins.AtomTexts(c.Grown())
+		if len(added) == 0 {
+			added = []string{"none"}
+		}
+		row("New permissions", strings.Join(added, ", "))
+	}
+	risk := e.Risk()
+	row("Risk", strings.ToUpper(risk.Level))
+	for _, reason := range risk.Reasons {
+		row("", "- "+reason)
+	}
 	_ = w.Flush()
 }
 
@@ -578,7 +591,11 @@ func newPluginRemoveCmd() *cobra.Command {
 				return fmt.Errorf("plugin %s: %w (see `hearth plugin list`)", args[0], plugins.ErrNotInstalled)
 			}
 			done, err := adminDo(ctx, dataDir, db, out, dryRun, plugins.RemoveRequest(in), func(ctx context.Context) error {
-				return ins.Remove(ctx, in.Entry.Name)
+				if err := ins.Remove(ctx, in.Entry.Name); err != nil {
+					return err
+				}
+				// Its instances and their secrets go with it.
+				return db.PluginInstances().Remove(ctx, in.Entry.Name, "")
 			})
 			if err != nil || !done {
 				return err

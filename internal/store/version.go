@@ -199,6 +199,12 @@ var tables = map[string]tableSpec{
 	"plugin_revocations": {pk: []string{"sha256"}, setOnce: []string{"revoked_at"}, since: pluginSourcesSchema},
 	// The sealed audit MAC keys of earlier hub CAs (#387).
 	"audit_keys": {pk: []string{"id"}, since: auditChainSchema},
+	// Hub plugin instances (plugin-ecosystem.md §3); a secret's tombstone
+	// keeps no ciphertext.
+	"plugin_instances": {pk: []string{"id"}, deletable: true, since: pluginInstancesSchema},
+	"plugin_secrets": {pk: []string{"id"}, deletable: true, since: pluginInstancesSchema, tombstone: func(r row) {
+		r["sealed"] = []byte{}
+	}},
 }
 
 // deletedName is the name a tombstone of a table with a UNIQUE name holds:

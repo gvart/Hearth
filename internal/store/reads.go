@@ -135,6 +135,17 @@ func ReadsOf(cmd Command) []Read {
 		return []Read{key("plugin_indexes", c.ID)}
 	case RemovePluginIndex:
 		return []Read{key("plugin_indexes", c.ID)}
+	case SetPluginInstance:
+		// A copy that missed the instance would create it twice, or refuse
+		// to update it.
+		return []Read{key("plugin_instances", PluginInstanceID(c.Plugin, c.Instance))}
+	case RemovePluginInstances:
+		w, args := `plugin = ?`, Values{c.Plugin}
+		if c.Instance != "" {
+			w, args = `plugin = ? AND instance = ?`, Values{c.Plugin, c.Instance}
+		}
+		// A secret a copy missed would outlive its instance.
+		return []Read{{Table: "plugin_instances", Where: w, Args: args}, {Table: SealedPluginSecrets, Where: w, Args: args}}
 	case PutAuditKey:
 		// A copy without the key would store it again.
 		return []Read{key("audit_keys", c.ID)}

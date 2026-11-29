@@ -14,6 +14,7 @@ package plugins
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -87,6 +88,9 @@ type Manifest struct {
 	// Host are the host functions a WASM plugin may call; it may call no
 	// other.
 	Host HostGrants `yaml:"host"`
+	// Permissions are a hub plugin's permissions of manifest v2 besides its
+	// host grants (plugin-ecosystem.md §3); never a device plugin's.
+	Permissions *Permissions `yaml:"permissions,omitempty"`
 
 	// Dir is the manifest's directory: the plugin's working directory, and
 	// the base of a relative Command.
@@ -148,6 +152,19 @@ type CommandSpec struct {
 	// Class is the command's policy class: read, safe or dangerous.
 	Class       policy.Class `yaml:"class" json:"class"`
 	Description string       `yaml:"description" json:"description,omitempty"`
+	// Actors are the actor kinds that may run it, of web, automation and
+	// mcp; empty is all three. The hub denies any other before policy runs.
+	Actors []string `yaml:"actors,omitempty" json:"actors,omitempty"`
+	// DryRun says the plugin answers a dry run: the hub may ask for the
+	// plan first.
+	DryRun bool `yaml:"dry_run,omitempty" json:"dry_run,omitempty"`
+	// Args is the JSON Schema of its arguments (manifest v2).
+	Args json.RawMessage `yaml:"-" json:"args,omitempty"`
+}
+
+// AllowsActor reports whether actor kind may run c.
+func (c CommandSpec) AllowsActor(kind string) bool {
+	return len(c.Actors) == 0 || slices.Contains(c.Actors, kind)
 }
 
 // Has reports whether the manifest requests capability c.
@@ -280,6 +297,30 @@ func commandAction(c policy.Class) (policy.Action, bool) {
 		return policy.PluginCommandDangerous, true
 	}
 	return "", false
+}
+
+// loadHubManifest reads a hub plugin's manifest file at path, with the trust
+// checks of LoadManifest: format 2, and the entry it makes, or protocol 1.
+func loadHubManifest(path string) (Manifest, *IndexEntry, error) {
+	f, resolved, err := openTrusted(path)
+	if err != nil {
+		return Manifest{}, nil, fmt.Errorf("plugin manifest: %w", err)
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxManifest+1))
+	_ = f.Close()
+	if err != nil {
+		return Manifest{}, nil, fmt.Errorf("plugin manifest %s: %w", resolved, err)
+	}
+	if !IsManifestV2(b) {
+		m, err := LoadManifest(path)
+		return m, nil, err
+	}
+	v2, err := ParseManifestV2(b)
+	if err != nil {
+		return Manifest{}, nil, fmt.Errorf("plugin manifest %s: %w", resolved, err)
+	}
+	e := v2.Entry()
+	return e.RuntimeManifest(filepath.Dir(resolved), v2.Module), &e, nil
 }
 
 // LoadManifest reads and validates the manifest file at path. It says what

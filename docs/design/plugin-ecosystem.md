@@ -704,6 +704,21 @@ pods (memory, CPU). Done when:
 - the risk rating is High for exec, and for `devices:read` together with an internet host;
 - the spike's numbers are written into this note.
 
+P2 lands in three PRs. The first (manifest v2, atoms, risk, the password on growth, instances and
+their sealed secrets) settled these details:
+- An index entry carries manifest v2's fields inline (`kinds`, `instances`, `permissions`,
+  `settings`, `ui`, and `actors`, `dry_run` and `args` on its commands), not as a nested `manifest`
+  object, so index format 2 and its tooling stay as P1 made them. Its static hosts stay in
+  `host.http.allow`; `permissions.net` in an entry holds only the grants of settings fields.
+- A protocol 1 hub manifest is lifted into the v2 model where it is parsed, so atoms, risk and growth
+  apply to every hub plugin until the runtime speaks protocol 2 only.
+- "Grew" also counts a command that more actors may run. A downgrade always asks for the password,
+  whatever it grants.
+- `memory:<n>MiB` is an atom, so a larger memory cap is growth, as §3 says.
+- Secrets are one row each in `plugin_secrets` (global, critical), so the CA rotation's re-seal,
+  which works per row, covers them unchanged. Instances are stored in the first PR and handed to the
+  plugin by `configure` in the second.
+
 **P3: Schema UI.** The components, routes, the Integrations page from the API, device panels, row
 actions through policy, the settings form with secret fields. It can start in parallel with P2 once
 the `ui` JSON is frozen, using fixture plugins. Done when:
