@@ -108,7 +108,7 @@ and the agent checks again before running. See [Guardrails](guardrails.md#device
 Every policy decision, allowed or denied, is written to the audit log in the hub database: who
 (actor), what (action and target), when, and the decision, with details that never include secrets.
 In a cluster the audit entry is a critical write: it is on two replicas before the action runs.
-The web UI's **Audit** page lists it with filters (time, actor, action, class, decision, device); see
+The web UI's **Audit log** page (under **Activity**) lists it with filters (time, actor, action, class, decision, device); see
 [Guardrails](guardrails.md#audit-log).
 
 ## Automations and integrations

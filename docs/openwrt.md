@@ -68,7 +68,7 @@ itself, whatever Hearth's policy says: the router's ACL is the ceiling.
 
 ## Connect it
 
-**Platforms → Connect platform → OpenWrt router**:
+**Integrations → Platforms → Connect platform → OpenWrt router**:
 
 | Field       | What to give                                                                        |
 | ----------- | ----------------------------------------------------------------------------------- |
@@ -91,7 +91,7 @@ router and connect it again.
 
 ## What Hearth shows
 
-The router's page (**Platforms → the router**), read every 15 seconds:
+The router's page (**Integrations → Platforms → the router**), read every 15 seconds:
 
 - **System**: model, OpenWrt release, uptime, load and memory.
 - **Clients**: one row per MAC, merged from the DHCP leases (IP, hostname, time left on the lease) and

@@ -61,7 +61,7 @@ stream is. The API is `GET /api/v1/devices/{id}/net-edges`.
 
 ## The topology view
 
-**Network**, on the Lab sheet, draws the edges of every device at once, as a graph:
+**Network**, in the left navigation, draws the edges of every device at once, as a graph:
 
 - **Nodes**: the devices whose agents report edges, the hub's host, the hosts network discovery
   found and, unless you untick **Unknown addresses**, addresses the hub knows nothing of (internet
