@@ -503,10 +503,11 @@ func (hc *hostConn) end(reason string) {
 		reason = hc.err.Error()
 	}
 	c := hc.c
+	scrub := hc.t.p.scrubber()
 	detail := map[string]any{
-		"plugin": hc.t.p.m.Name, "version": hc.t.p.m.Version, "function": hostNetClose, "conn": hc.id, "host": hc.host,
+		"plugin": hc.t.p.m.Name, "version": hc.t.p.m.Version, "function": hostNetClose, "conn": hc.id, "host": scrub.ScrubFold(hc.host),
 		"duration_ms": hc.t.now().Sub(hc.opened).Milliseconds(), "bytes_in": hc.bytesIn, "bytes_out": hc.bytesOt,
-		"reason": reason,
+		"reason": scrub.ScrubFold(reason),
 	}
 	if hc.mode != "" {
 		detail["tls"] = hc.mode

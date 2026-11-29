@@ -112,13 +112,13 @@ func (p *plugin) dialer(static bool, timeout time.Duration) *net.Dialer {
 // decision allowed the host, the address it reached is not.
 func (p *plugin) auditRefused(ctx context.Context, function, hostport string, err error) {
 	scrub := p.scrubber()
-	reason := scrub.Scrub(err.Error())
+	reason := scrub.ScrubFold(err.Error())
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_ = p.pol.Do(ctx, policy.Request{
 		ActorKind: policy.ActorHub, ActorID: actorID, Action: policy.PluginHostCall,
 		Target: p.m.Name + "/" + function,
-		Detail: map[string]any{"plugin": p.m.Name, "version": p.m.Version, "function": function, "host": scrub.Scrub(hostport)},
+		Detail: map[string]any{"plugin": p.m.Name, "version": p.m.Version, "function": function, "host": scrub.ScrubFold(hostport)},
 		Precheck: func(context.Context) error {
 			return fmt.Errorf("plugin %s: %s: %w", p.m.Name, reason, policy.ErrDenied)
 		},

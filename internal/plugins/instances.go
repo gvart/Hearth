@@ -326,6 +326,26 @@ func (s *Scrubber) Scrub(line string) string {
 	return line
 }
 
+// ScrubFold is Scrub, then the secrets replaced whatever their case: for
+// what the hub lowercases, such as a host. A line that holds a secret in
+// another case comes back lowercased.
+func (s *Scrubber) ScrubFold(line string) string {
+	line = s.Scrub(line)
+	if s == nil {
+		return line
+	}
+	lower, changed := strings.ToLower(line), false
+	for _, v := range s.values {
+		if lv := strings.ToLower(v); strings.Contains(lower, lv) {
+			lower, changed = strings.ReplaceAll(lower, lv, "[secret]"), true
+		}
+	}
+	if changed {
+		return lower
+	}
+	return line
+}
+
 // ScrubJSON is the JSON value v with every secret replaced in its strings
 // and object keys; a number that holds one becomes the string [secret].
 // The value stays JSON whatever the secret, "true" or "1234" included. A v

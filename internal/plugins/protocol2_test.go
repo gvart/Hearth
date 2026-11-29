@@ -492,6 +492,45 @@ func TestProtocol2TLSDialPinned(t *testing.T) {
 	}
 }
 
+// What a plugin chooses for a dial, its host, TLS server name and ALPN,
+// reaches the audit log scrubbed, in whatever case the secret is written:
+// on a denial and on an allowed dial alike, the server name audited too.
+func TestProtocol2DialAuditScrubbed(t *testing.T) {
+	const secret = "S3cretHost-Tok"
+	srv := newStreamServer(t, secret)
+	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("hi")) }))
+	ts.Config.ErrorLog = log.New(io.Discard, "", 0)
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	tlsAddr := ts.Listener.Addr().String()
+	sum := sha256.Sum256(ts.Certificate().Raw)
+	man := v2Manifest(t, srv.addr())
+	man.Host.HTTP = &HTTPGrant{Allow: []string{tlsAddr}}
+	r := startV2(t, secret, v2Options(), man)
+	waitFor(t, "the stream flowing", func() bool { return srv.auths() == 1 })
+	if _, err := v2Command(t, r.m, "dial", map[string]string{"addr": secret + ".example:443"}); err == nil {
+		t.Fatal("a dial outside the grants was allowed")
+	}
+	_, _ = v2Command(t, r.m, "tls", map[string]any{
+		"addr": tlsAddr, "fingerprint": hex.EncodeToString(sum[:]), "server_name": "a." + secret, "alpn": []string{"x-" + secret},
+	})
+	var serverName bool
+	r.audit.mu.Lock()
+	defer r.audit.mu.Unlock()
+	for _, e := range r.audit.entries {
+		text := strings.ToLower(e.Target + " " + string(e.Detail) + " " + e.Result)
+		if strings.Contains(text, strings.ToLower(secret)) {
+			t.Errorf("audit entry %s %s %s shows the secret", e.Target, e.Detail, e.Result)
+		}
+		if strings.Contains(string(e.Detail), `"server_name":"a.[secret]"`) {
+			serverName = true
+		}
+	}
+	if !serverName {
+		t.Error("no audited server name")
+	}
+}
+
 // A dry run or an instance is refused where it cannot be honoured, before
 // any decision: a device plugin's command, a plugin of protocol 1, an
 // unknown instance, a command that declares no dry run. A dry run is never

@@ -408,7 +408,12 @@ var errHostRequest = errors.New("bad host call")
 // does not grant, or a host its grant does not allow, is denied and
 // audited.
 func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req []byte) (any, error) {
-	if !idRE().MatchString(name) {
+	// What the plugin chose is audited scrubbed: the function's name, the
+	// host, the TLS server name and ALPN, a denial's reason, an error.
+	scrub := p.scrubber()
+	switch {
+	case name == hostHTTP, name == hostNetDial, name == hostTLSDial:
+	case !idRE().MatchString(name), scrub.ScrubFold(name) != name:
 		name = "invalid"
 	}
 	preq := policy.Request{
@@ -419,7 +424,7 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 		Detail:    map[string]any{"plugin": p.m.Name, "version": p.m.Version, "function": name},
 	}
 	deny := func(format string, args ...any) {
-		reason := fmt.Sprintf(format, args...)
+		reason := scrub.ScrubFold(fmt.Sprintf(format, args...))
 		preq.Precheck = func(context.Context) error {
 			return fmt.Errorf("plugin %s: %s: %w", p.m.Name, reason, policy.ErrDenied)
 		}
@@ -435,7 +440,7 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 			err = fmt.Errorf("%w: http: %w", errHostRequest, err)
 		} else if hreq, hostport, err = hr.build(); err == nil {
 			// The host and method only: a path or a query may hold a secret.
-			preq.Detail["method"], preq.Detail["host"] = hreq.Method, hostport
+			preq.Detail["method"], preq.Detail["host"] = hreq.Method, scrub.ScrubFold(hostport)
 		}
 		switch {
 		case p.m.Host.HTTP == nil && len(p.instanceHosts()) == 0:
@@ -451,9 +456,16 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 	case hostNetDial, hostTLSDial:
 		dr, hostport, err := parseDial(name, req)
 		if err == nil {
-			preq.Detail["host"] = hostport
+			preq.Detail["host"] = scrub.ScrubFold(hostport)
 			if dr.TLS != nil {
-				preq.Detail["tls"], preq.Detail["alpn"] = dr.TLS.mode(), nonNil(dr.TLS.ALPN)
+				alpn := make([]string, 0, len(dr.TLS.ALPN))
+				for _, a := range dr.TLS.ALPN {
+					alpn = append(alpn, scrub.ScrubFold(a))
+				}
+				preq.Detail["tls"], preq.Detail["alpn"] = dr.TLS.mode(), alpn
+				if dr.TLS.ServerName != "" {
+					preq.Detail["server_name"] = scrub.ScrubFold(dr.TLS.ServerName)
+				}
 			}
 		}
 		switch {
@@ -482,11 +494,23 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 			return fmt.Errorf("host function %s: %w", name, policy.ErrDenied)
 		}
 		var err error
-		result, err = run(ctx)
+		if result, err = run(ctx); err != nil {
+			err = scrubbedError{msg: scrub.ScrubFold(err.Error()), err: err}
+		}
 		return err
 	})
 	return result, err
 }
+
+// scrubbedError is err with the secrets its text holds scrubbed: it is
+// audited and logged.
+type scrubbedError struct {
+	msg string
+	err error
+}
+
+func (e scrubbedError) Error() string { return e.msg }
+func (e scrubbedError) Unwrap() error { return e.err }
 
 // httpRequest is an http host call's request. Body is base64 in JSON.
 type httpRequest struct {

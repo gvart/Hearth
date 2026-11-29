@@ -78,8 +78,10 @@ func main() {
 			inst := instances[c.Instance]
 			mu.Unlock()
 			var args struct {
-				Addr        string `json:"addr"`
-				Fingerprint string `json:"fingerprint"`
+				Addr        string   `json:"addr"`
+				Fingerprint string   `json:"fingerprint"`
+				ServerName  string   `json:"server_name"`
+				ALPN        []string `json:"alpn"`
 			}
 			_ = json.Unmarshal(c.Args, &args)
 			switch c.Name {
@@ -94,7 +96,13 @@ func main() {
 				return sdk.Result{Output: "dialled"}, nil
 			case "tls":
 				// A TLS dial, pinned: the hub does the handshake.
-				conn, err := p.DialTLS(ctx, args.Addr, sdk.TLSConfig{Fingerprint: args.Fingerprint, ServerName: "example.com", ALPN: []string{"http/1.1"}})
+				if args.ServerName == "" {
+					args.ServerName = "example.com"
+				}
+				if args.ALPN == nil {
+					args.ALPN = []string{"http/1.1"}
+				}
+				conn, err := p.DialTLS(ctx, args.Addr, sdk.TLSConfig{Fingerprint: args.Fingerprint, ServerName: args.ServerName, ALPN: args.ALPN})
 				if err != nil {
 					return sdk.Result{}, err
 				}
