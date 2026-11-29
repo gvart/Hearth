@@ -4,7 +4,9 @@ package hub
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/gvart/hearth/internal/plugins"
 )
@@ -13,7 +15,10 @@ import (
 // turned on yet (plugin-ecosystem.md §5, first-run suggestions): turning it
 // on is an install from the index Index, which needs no network.
 type SuggestedPluginJSON struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// Label is what its ui calls it (nav.label), such as Pi-hole; empty if
+	// it names nothing.
+	Label       string `json:"label,omitempty"`
 	Version     string `json:"version"`
 	Description string `json:"description,omitempty"`
 	Tier        string `json:"tier"`
@@ -40,8 +45,14 @@ func (a *api) suggestedPlugins(ctx context.Context) []SuggestedPluginJSON {
 		if e.Example || slices.ContainsFunc(installed, func(in plugins.Installed) bool { return in.Entry.Name == e.Name }) {
 			continue
 		}
+		var ui struct {
+			Nav struct {
+				Label string `json:"label"`
+			} `json:"nav"`
+		}
+		_ = json.Unmarshal(e.UI, &ui) // a ui that does not parse names nothing
 		out = append(out, SuggestedPluginJSON{
-			Name: e.Name, Version: e.Version, Description: e.Description, Tier: plugins.TierOfficial, Index: plugins.BundledIndex,
+			Name: e.Name, Label: strings.TrimSpace(ui.Nav.Label), Version: e.Version, Description: e.Description, Tier: plugins.TierOfficial, Index: plugins.BundledIndex,
 		})
 	}
 	return out
