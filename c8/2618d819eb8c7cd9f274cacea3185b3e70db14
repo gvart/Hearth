@@ -1,0 +1,60 @@
+cmd/hearth/config.go
+  s_18b57982fdff93::t_10b28f4ec0dbb2 182-184
+internal/hubconfig/docs.go
+  s_18b57982fdff93::t_35e7712b13b25a 173-174,214-216,222
+  s_18b57982fdff93::t_f56c4a7e24eeb5 170-172,187,213,217-221,223-226
+  s_18b57982fdff93::t_92433112a901c6 227-228
+cmd/hearth/config_test.go
+  s_18b57982fdff93::t_eb36a4a98a07d4 282-288,294-296,300-304,307-314,316-324,327-334,336,339-340
+internal/notify/notify.go
+  s_18b57982fdff93::t_cd4321c98fae9c 99,102,106,176-178,182-194,219-224,235-269
+  s_18b57982fdff93::t_32ea50b13f95d2 52-59,64-65,70-78
+  s_18b57982fdff93::t_35e7712b13b25a 79,179-181,195-218,225-234,270,286-287,293-300,343-344,352,369-373,375-377
+  s_18b57982fdff93::t_730a0f504cb940 80,271
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_06ff9538a8a0e3 857-859
+  s_18b57982fdff93::t_c23f1663528a64 863-872
+internal/hub/configedit_test.go
+  s_18b57982fdff93::t_6c955c3341144f 202,217-222,247
+  s_18b57982fdff93::t_9e3d720c2847be 609-660
+  s_18b57982fdff93::t_d6733dc1096dba 243-246,248-265
+  s_18b57982fdff93::t_c556ba80fc0fc3 8-9
+web/src/api/admin.ts
+  s_18b57982fdff93::t_bcbf9736230e2e 61-67,71
+internal/notify/stored_test.go
+  s_18b57982fdff93::t_6bf179ed8a4523 1-71
+internal/notify/notify_test.go
+  s_18b57982fdff93::t_dfcce02f3bc1b5 19
+internal/hubconfig/watcher.go
+  s_18b57982fdff93::t_10b28f4ec0dbb2 207-211
+docs/notifications.md
+  s_18b57982fdff93::t_1561fc01d1ac78 17-21,23-30,43,53,55-57,130-137
+internal/hub/configedit.go
+  s_18b57982fdff93::t_692b6b31e7131e 417-419
+  s_18b57982fdff93::t_8d57e3af5c47e4 371
+  s_18b57982fdff93::t_ce6dc024b1731c 389-396
+  s_18b57982fdff93::t_0c24a398c79109 343-345
+  s_18b57982fdff93::t_2e618c656fc014 342,346,348,350,355,405,426-429,465,499
+  s_18b57982fdff93::t_10b28f4ec0dbb2 97-99
+  s_18b57982fdff93::t_30ddeafb3dab9d 397-398
+web/src/components/NotificationsPage.tsx
+  s_18b57982fdff93::t_cb6cddc47353fd 187-188,197,201
+  s_18b57982fdff93::t_bcbf9736230e2e 2,9,48-49,180-186,189-196,198-200,202-205
+  s_18b57982fdff93::t_e09ca0897e16d8 206-207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c82618d819eb8c7cd9f274cacea3185b3e70db14",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
