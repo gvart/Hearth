@@ -1,0 +1,81 @@
+internal/hub/opnsense_test.go
+  s_18b57982fdff93::t_2430eccffe672b 19,40
+internal/integrations/unifi/manager.go
+  s_18b57982fdff93::t_2430eccffe672b 21,114,135
+docs/threat-model.md
+  s_18b57982fdff93::t_2430eccffe672b 181
+internal/integrations/opnsense/manager_test.go
+  s_18b57982fdff93::t_2430eccffe672b 22,45
+internal/hub/runbooks_test.go
+  s_18b57982fdff93::t_2430eccffe672b 23,57,370
+internal/hub/openwrt_test.go
+  s_18b57982fdff93::t_2430eccffe672b 17,36
+internal/integrations/proxmox/manager_test.go
+  s_18b57982fdff93::t_2430eccffe672b 28,57,80,565
+internal/integrations/esphome/manager.go
+  s_18b57982fdff93::t_2430eccffe672b 26,136,156
+internal/integrations/kubernetes/manager_test.go
+  s_18b57982fdff93::t_2430eccffe672b 15,35,362
+internal/hub/proxmox_test.go
+  s_18b57982fdff93::t_2430eccffe672b 21,38
+cmd/hearth/auditkeys.go
+  s_18b57982fdff93::t_2430eccffe672b 13,32,67
+internal/hub/unifi_test.go
+  s_18b57982fdff93::t_2430eccffe672b 19,42
+internal/integrations/opnsense/manager.go
+  s_18b57982fdff93::t_2430eccffe672b 20,105,124
+internal/hub/esphome_test.go
+  s_18b57982fdff93::t_2430eccffe672b 18,44
+internal/integrations/unifi/manager_test.go
+  s_18b57982fdff93::t_2430eccffe672b 21,49
+CLAUDE.md
+  s_18b57982fdff93::t_2430eccffe672b 52
+cmd/hearth/config.go
+  s_18b57982fdff93::t_2430eccffe672b 23,124,136
+internal/hub/kube_test.go
+  s_18b57982fdff93::t_2430eccffe672b 19,42
+internal/seal/seal_test.go
+  s_18b57982fdff93::t_2430eccffe672b 1-117
+internal/integrations/kubernetes/manager.go
+  s_18b57982fdff93::t_2430eccffe672b 19,23-25,110,128
+cmd/hearth/hub_approvals_test.go
+  s_18b57982fdff93::t_2430eccffe672b 15,23
+internal/hub/panels_test.go
+  s_18b57982fdff93::t_2430eccffe672b 26,274,279
+cmd/hearth/carotation.go
+  s_18b57982fdff93::t_2430eccffe672b 22,78,87,90,93,96,99,102,105,108,111,130
+cmd/hearth/carotation_ai_test.go
+  s_18b57982fdff93::t_2430eccffe672b 10,18
+internal/integrations/openwrt/manager.go
+  s_18b57982fdff93::t_2430eccffe672b 20,106,125
+internal/integrations/esphome/manager_test.go
+  s_18b57982fdff93::t_2430eccffe672b 19,28,59
+internal/seal/seal.go
+  s_18b57982fdff93::t_2430eccffe672b 1-132
+internal/hub/runbook_probe_test.go
+  s_18b57982fdff93::t_2430eccffe672b 19,68
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_2430eccffe672b 46,828,834,840
+internal/hub/recording_test.go
+  s_18b57982fdff93::t_2430eccffe672b 25,89
+internal/integrations/openwrt/manager_test.go
+  s_18b57982fdff93::t_2430eccffe672b 22,46
+internal/integrations/proxmox/manager.go
+  s_18b57982fdff93::t_2430eccffe672b 19,176,194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e82ed0efb868efffeeb3cce6ae51a55cb46e48c0",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
