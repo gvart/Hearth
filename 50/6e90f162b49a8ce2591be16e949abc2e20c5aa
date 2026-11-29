@@ -1,0 +1,123 @@
+examples/plugins/go-wasm-lamp/main.go
+  s_18b57982fdff93::t_c41813dc03aa92 118
+web/src/components/PluginSections.tsx
+  s_18b57982fdff93::t_c12a68c7e3b652 13,177,455-456,461
+web/src/components/Shell.css
+  s_18b57982fdff93::t_8d6b691dda11fd 118-120,122-128
+  s_18b57982fdff93::t_b634f360af42a6 121
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_49048ebb9c9003 7
+  s_18b57982fdff93::t_8225f88c7c418d 212-213,241-242,256-257
+  s_18b57982fdff93::t_f754f8198ee646 48-61
+  s_18b57982fdff93::t_46df69c88a88d6 114-115
+web/src/components/PluginDevices.css
+  s_18b57982fdff93::t_daf5469dea43fd 34-37
+  s_18b57982fdff93::t_2cc2ddf62ae924 9-33,38-45
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_4a06c32dcb66b3 365
+  s_18b57982fdff93::t_5d5f7f7b1e8446 21-22,49,137-138,145-148,150-154,157,162,167-168,178-179,181,283-286,345-350,356-364,366-369,378
+web/src/components/ConfirmDialog.tsx
+  s_18b57982fdff93::t_192efcc29f8dd8 42
+  s_18b57982fdff93::t_ded6150590c2cd 76-82
+  s_18b57982fdff93::t_28bebfe8a72e87 21-25
+web/src/components/PluginRegistryPage.tsx
+  s_18b57982fdff93::t_f871dda4ee4424 38
+web/test/pluginregistry.test.mjs
+  s_18b57982fdff93::t_d80a4f6cf28c1c 78-122
+  s_18b57982fdff93::t_5f2d120ac6ebd9 52
+  s_18b57982fdff93::t_48862df6f386e7 5-17
+web/test/audit.test.mjs
+  s_18b57982fdff93::t_9257f18cad2965 17
+  s_18b57982fdff93::t_c72cef6842f077 194-228
+web/src/components/AuditPage.tsx
+  s_18b57982fdff93::t_8a950757fe9bce 1,4-6,18,22,140-143,361,404,412,417-418,439
+web/src/components/PluginBits.tsx
+  s_18b57982fdff93::t_51ab3da2bcf65f 5
+  s_18b57982fdff93::t_f908ca51db793c 18-19,22-28
+web/test/pluginui.test.mjs
+  s_18b57982fdff93::t_097779017b86cf 375-478
+  s_18b57982fdff93::t_8e398aaa714e61 10,12,14-18
+web/src/components/IntegrationsPage.tsx
+  s_18b57982fdff93::t_54df540814b1e3 3-4,11-18,47-53,65,98-104
+web/src/components/ui/Icon.tsx
+  s_18b57982fdff93::t_f2ee6980fdaf9a 24
+  s_18b57982fdff93::t_f58b7647c44b72 17-23
+  s_18b57982fdff93::t_5f7a7f7b538a2e 41-44
+  s_18b57982fdff93::t_44ed33fd1c4aee 61-65
+  s_18b57982fdff93::t_21774d422511af 66
+web/src/components/PluginPage.css
+  s_18b57982fdff93::t_dba544a9450f38 148
+  s_18b57982fdff93::t_b3421826f4094f 141-147,149-154
+examples/plugins/go-wasm-lamp/hearth-plugin.yaml
+  s_18b57982fdff93::t_010e13f575ae7c 63,65-66,74-75
+web/src/audit.ts
+  s_18b57982fdff93::t_5cc201922d5a5e 68-88,91-172
+  s_18b57982fdff93::t_50696031a06168 239,241
+  s_18b57982fdff93::t_7f8270d9d8dcf4 240,242
+  s_18b57982fdff93::t_5399f7f9ac84bc 173
+web/src/index.css
+  s_18b57982fdff93::t_d7dd91691ad613 579-583
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_30e2290453aa05 88-90
+web/src/components/PluginDevices.tsx
+  s_18b57982fdff93::t_c9c459a1a6e6ea 11-19,38,44-50,52-57,60-71,73-74,95,142,146-160,163-171,173-184,186-187,189-195,197,199-204,206,208-210,212-213,216-220,223-226,228,230-233
+  s_18b57982fdff93::t_dfad24f16c8266 1,10,20,39-43,58-59,72,161-162,172,185,188,196,198,205,207,211,214-215,221-222
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_9f0e092b73f6d6 238
+  s_18b57982fdff93::t_6f5614a8272b15 68-69
+  s_18b57982fdff93::t_115171f2825b3e 150-154,156-172,178-184
+  s_18b57982fdff93::t_20961217a12b45 11-12,19,25-27,31
+  s_18b57982fdff93::t_0a508b5193c65a 428-429,435-440
+web/src/api/pluginviews.ts
+  s_18b57982fdff93::t_1923d0f09d395d 116-117,129-130
+web/src/integrations.ts
+  s_18b57982fdff93::t_2193e833fa6ec3 30-51
+web/src/components/PluginInstalled.tsx
+  s_18b57982fdff93::t_2b28f8fc28147c 4-5,8-9,25-26,29,32-37,50-59,99-100,254-258,283-285,287,291,300-306
+web/src/components/PluginDropIns.tsx
+  s_18b57982fdff93::t_d1a91684bf4e87 74,78-88
+  s_18b57982fdff93::t_3b105e25151c7c 97
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_ede9693ce02d37 274-281,285-286,289-301,311-314
+  s_18b57982fdff93::t_c384a1a8218a04 302-310
+  s_18b57982fdff93::t_42ecfe771cb83f 16-47,56-65,67,74,78-100
+web/test/integrations.test.mjs
+  s_18b57982fdff93::t_e0692af3cff08b 6
+  s_18b57982fdff93::t_30a11827cc75a8 77-98
+  s_18b57982fdff93::t_82d019f543352c 99
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_95dfef717bd680 316-332
+web/src/pluginui.ts
+  s_18b57982fdff93::t_a0ab099929f83f 889-905
+  s_18b57982fdff93::t_169e23f2d2e522 494,846-866,935-956
+  s_18b57982fdff93::t_6abadd2b690d61 867-888
+  s_18b57982fdff93::t_bb183cffa83c04 16-17,42-54,226,232,238-275,477,491-493
+  s_18b57982fdff93::t_dfa709d0b97929 906-934,957
+  s_18b57982fdff93::t_f834756ce037c1 9
+  s_18b57982fdff93::t_8cabf3b98b8d71 958
+web/src/components/CommandBar.tsx
+  s_18b57982fdff93::t_902701e999df95 12-14
+  s_18b57982fdff93::t_76ada17af66696 67-69
+  s_18b57982fdff93::t_d10aadc1ef0e7f 90-91
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_517b7e39419c98 293
+web/src/nav.ts
+  s_18b57982fdff93::t_ebca2d8443eb38 294-297
+  s_18b57982fdff93::t_680f7e74e560b2 363-378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "506e90f162b49a8ce2591be16e949abc2e20c5aa",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
