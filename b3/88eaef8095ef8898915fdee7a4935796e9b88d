@@ -1,0 +1,20 @@
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_143f2668061db1 13-16,39-45,63-67,86,143-144,149
+  s_18b57982fdff93::t_b869c2b4e6e048 112-114,176-180,257-271,364-369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b388eaef8095ef8898915fdee7a4935796e9b88d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
