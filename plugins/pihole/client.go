@@ -83,10 +83,10 @@ func newClient(rawURL, password string, do doer, pace *pacer) (*client, error) {
 		return nil, errors.New("the Pi-hole URL does not parse")
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("Pi-hole URL %q: want http(s)://host[:port]", rawURL)
+		return nil, fmt.Errorf("the Pi-hole URL %q: want http(s)://host[:port]", rawURL)
 	}
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("Pi-hole URL: no user, query or fragment; the password is its own setting")
+		return nil, errors.New("the Pi-hole URL: no user, query or fragment; the password is its own setting")
 	}
 	u.Path = strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/api")
 	u.Path = strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/admin")
