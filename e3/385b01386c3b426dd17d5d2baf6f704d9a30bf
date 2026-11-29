@@ -1,0 +1,139 @@
+web/src/components/PluginRegistryPage.tsx
+  s_18b57982fdff93::t_a2cad731d2d286 104
+cmd/hearth/hub_import_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 15-16
+docs/netalertx.md
+  s_18b57982fdff93::t_a2cad731d2d286 16-18,20-24,26,28-49,56-57,60-66,73-88,94-95,107-110,114-116
+docs/plugins.md
+  s_18b57982fdff93::t_21af658c37e6e7 1083,1091-1092,1105
+  s_18b57982fdff93::t_a2cad731d2d286 447,1085-1090,1093,1106,1250-1251
+  s_18b57982fdff93::t_8d01b1040d8504 1084
+plugins/netalertx/netalertx_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-402
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_a363be614cd414 200
+  s_18b57982fdff93::t_a2cad731d2d286 137-140,655,700-702
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_a2cad731d2d286 12,235,239
+internal/hub/network.go
+  s_18b57982fdff93::t_a2cad731d2d286 40-41
+web/src/components/PluginPage.css
+  s_18b57982fdff93::t_a2cad731d2d286 27,50-54,202-250,252-275,279-280
+docs/threat-model.md
+  s_18b57982fdff93::t_21af658c37e6e7 22,275
+internal/plugins/label_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-29
+web/src/components/PluginPage.tsx
+  s_18b57982fdff93::t_a2cad731d2d286 95,374
+plugins/pihole/pihole_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-514
+internal/discovery/import.go
+  s_18b57982fdff93::t_a2cad731d2d286 29-30,47-48,50,74-77,130-134
+docs/comparison.md
+  s_18b57982fdff93::t_a2cad731d2d286 108-109
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_a2cad731d2d286 25,42,53-54,104-105,131,133,136-137,139-140,157,161,165,409-410
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 93-105
+web/test/integrations.test.mjs
+  s_18b57982fdff93::t_a2cad731d2d286 40,47
+plugins/pihole/hearth-plugin.yaml
+  s_18b57982fdff93::t_a2cad731d2d286 1-74
+docs/getting-started.md
+  s_18b57982fdff93::t_a2cad731d2d286 261-270
+internal/store/telemetry.go
+  s_18b57982fdff93::t_d094cfd07dbe95 160-161,164,168-169,177-179
+  s_18b57982fdff93::t_a2cad731d2d286 162-163,176
+plugins/netalertx/hearth-plugin.yaml
+  s_18b57982fdff93::t_a2cad731d2d286 1-56
+web/src/pluginui.ts
+  s_18b57982fdff93::t_a2cad731d2d286 475-476,479-480,556
+web/test/home.test.mjs
+  s_18b57982fdff93::t_a2cad731d2d286 5-6,172-189
+  s_18b57982fdff93::t_7de329a734eae3 190
+plugins/pihole/client.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-418
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_a2cad731d2d286 7-12,18
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_a2cad731d2d286 42-45,104
+plugins/netalertx/main.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-278
+internal/hub/pluginbundle_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 202,214
+internal/plugins/official_pihole_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-206
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_d094cfd07dbe95 96-97,206
+  s_18b57982fdff93::t_a2cad731d2d286 201-205
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_a2cad731d2d286 56-57
+web/src/home.ts
+  s_18b57982fdff93::t_a2cad731d2d286 313-324
+  s_18b57982fdff93::t_f02a6cd153987d 362
+web/test/pluginui.test.mjs
+  s_18b57982fdff93::t_a2cad731d2d286 479-487
+internal/hub/pluginhosts_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-86
+web/src/components/PluginInstalled.tsx
+  s_18b57982fdff93::t_a2cad731d2d286 8,87-90,217,219,237,264,362,369
+docs/backup.md
+  s_18b57982fdff93::t_a2cad731d2d286 26
+internal/policy/policy.go
+  s_18b57982fdff93::t_a2cad731d2d286 204-206,647-648
+internal/hub/pluginsuggest.go
+  s_18b57982fdff93::t_a2cad731d2d286 16-19,47
+web/src/components/PluginBrowse.tsx
+  s_18b57982fdff93::t_a2cad731d2d286 5,84-87
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_a2cad731d2d286 21-22
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_70bf2af5092326 875-876,900-901
+  s_18b57982fdff93::t_a2cad731d2d286 829-874
+web/src/components/PluginSections.tsx
+  s_18b57982fdff93::t_a2cad731d2d286 42-43,165,167-179,278,295,559
+web/src/components/HomePage.tsx
+  s_18b57982fdff93::t_a2cad731d2d286 18-20,24,87-89,110-113
+docs/pihole.md
+  s_18b57982fdff93::t_a2cad731d2d286 3,9,16-18,20-21,23-27,29,31-44,50-80,109-111,144,148-155,158-161
+internal/plugins/atoms.go
+  s_18b57982fdff93::t_a2cad731d2d286 6,42-55
+  s_18b57982fdff93::t_f00ec5e9e3fcb9 56
+web/test/pluginregistry.test.mjs
+  s_18b57982fdff93::t_a2cad731d2d286 13,43-49
+  s_18b57982fdff93::t_6323d0bbefadb6 50-51
+plugins/pihole/main.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-314
+README.md
+  s_18b57982fdff93::t_a2cad731d2d286 59
+pkg/sdk/host.go
+  s_18b57982fdff93::t_a2cad731d2d286 168-173
+cmd/hearth/hub_import.go
+  s_18b57982fdff93::t_a2cad731d2d286 17-19
+internal/hub/pluginhosts_netalertx_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-68
+internal/plugins/official_netalertx_test.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-183
+internal/hub/pluginhosts.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-64
+plugins/netalertx/client.go
+  s_18b57982fdff93::t_a2cad731d2d286 1-302
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_a2cad731d2d286 61-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e3385b01386c3b426dd17d5d2baf6f704d9a30bf",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
