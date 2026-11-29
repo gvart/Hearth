@@ -92,8 +92,9 @@ type Config struct {
 	// Leader is nil on a single hub, which always sends.
 	Leader  Leader
 	Version string
-	// Integrations names the integrations the hub's flags turn on; Kubernetes
-	// and Proxmox are added when the store holds any.
+	// Integrations names the integrations the hub's flags turn on; Kubernetes,
+	// Proxmox and Beszel (its official plugin) are added when the store holds
+	// any.
 	Integrations []string
 	// Client sends the payload; nil uses a client with a short timeout.
 	Client *http.Client
@@ -196,6 +197,9 @@ func (s *Sender) payload(ctx context.Context, installID string) (Payload, error)
 	}
 	if c.ProxmoxServers > 0 {
 		names = append(names, Proxmox)
+	}
+	if c.BeszelInstances > 0 {
+		names = append(names, Beszel)
 	}
 	return Payload{
 		InstallID:    installID,
