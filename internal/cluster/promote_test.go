@@ -192,8 +192,18 @@ func (tn *apTestNode) start(t *testing.T, n int, seed string) {
 	var dial DialFunc
 	if tn.tailnet != nil {
 		ln, dial = tn.tailnet.listen(t), tn.tailnet.Dial
-	} else if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
-		t.Fatal(err)
+	} else {
+		// A member restarts at the address it had, as a hub does at its
+		// --cluster-listen: at a new one, a peer that took it as dead
+		// before its leave arrived refuses it until it reaps it (30 s).
+		if tn.addr != "" {
+			ln, err = net.Listen("tcp", tn.addr)
+		}
+		if ln == nil {
+			if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	var seeds []string
 	if seed != "" {

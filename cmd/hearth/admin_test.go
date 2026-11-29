@@ -20,6 +20,7 @@ import (
 	"github.com/gvart/hearth/internal/pki"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
+	"github.com/gvart/hearth/internal/store/storetest"
 )
 
 func executeWithStdin(t *testing.T, stdin string, args ...string) (string, error) {
@@ -182,6 +183,8 @@ func (b *lockedBuffer) String() string {
 
 func TestRunHubServesAPIAndStops(t *testing.T) {
 	dir := t.TempDir()
+	// Migrating a new database is most of the start, CPU bound.
+	storetest.Migrated(t, filepath.Join(dir, dbFile))
 	logs := &lockedBuffer{}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
