@@ -165,6 +165,11 @@ export function PlatformsPage() {
           Could not load the UniFi controllers: {ufi.error.message}
         </div>
       ) : null}
+      {views.data?.partial ? (
+        <div className="warn-box" role="status">
+          {views.data.partial}
+        </div>
+      ) : null}
 
       {cards.length > 0 || pluginCards.length > 0 ? (
         <div className="panel-list">

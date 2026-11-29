@@ -9,6 +9,7 @@ import (
 
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/store"
 )
 
 // The views of the installed plugins carry each one's declared ui, as the
@@ -62,6 +63,35 @@ func TestPluginViews(t *testing.T) {
 				t.Fatalf("view = %+v (ui %s)", p, p.UI)
 			}
 		})
+	}
+}
+
+// An installed plugin whose row cannot be read is left out, and the answer
+// says the list is partial rather than passing for whole.
+func TestPluginViewsPartial(t *testing.T) {
+	reg := newTestRegistry(t)
+	e := pveEntry(reg)
+	reg.publish(e)
+	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withPluginRegistry(reg, t.TempDir()))
+	f.api.argon = testArgon
+	fresh := registrySession(t, f)
+	if resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/install", changeBody(e, ""), fresh); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("install = %d %s", resp.StatusCode, resp.body)
+	}
+	// A row whose entry names another plugin: it cannot be read.
+	if err := f.api.store.PluginInstalls().Set(t.Context(), store.PluginInstall{
+		Name: "broken", Tier: plugins.TierCustom, Kind: "wasm", Version: "1.0.0", SHA256: "ab",
+		Entry: json.RawMessage(`{"name":"other"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	resp := f.do(t, http.MethodGet, "/api/v1/plugin-views", "", fresh)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("plugin-views = %d %s", resp.StatusCode, resp.body)
+	}
+	got := decode[PluginViewsJSON](t, resp)
+	if len(got.Plugins) != 1 || got.Plugins[0].Name != "lamp" || got.Partial == "" {
+		t.Fatalf("views = %+v, want lamp only and partial", got)
 	}
 }
 

@@ -77,7 +77,8 @@ const enc = encodeURIComponent;
 export function usePluginViews() {
   return useQuery({
     queryKey: viewsKey,
-    queryFn: () => request<{ plugins: PluginView[] }>('GET', '/plugin-views'),
+    // partial: some installed plugins could not be read, so the list may miss some.
+    queryFn: () => request<{ plugins: PluginView[]; partial?: string }>('GET', '/plugin-views'),
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     retry: false,

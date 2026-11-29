@@ -51,6 +51,9 @@ type PluginViewJSON struct {
 // PluginViewsJSON answers GET /api/v1/plugin-views.
 type PluginViewsJSON struct {
 	Plugins []PluginViewJSON `json:"plugins"`
+	// Partial says some installed plugins could not be read, so the list
+	// may miss some: why, never a secret.
+	Partial string `json:"partial,omitempty"`
 }
 
 func (a *api) pluginViewRoutes(mux *http.ServeMux) {
@@ -69,6 +72,11 @@ func (a *api) listPluginViews(w http.ResponseWriter, r *http.Request) {
 		list, err := a.registryPlugins.Installs.List(ctx)
 		if err != nil && len(list) == 0 {
 			return err
+		}
+		if err != nil {
+			// Some rows read, some not: answer what was read, and say so.
+			a.log.WarnContext(ctx, "plugin views: some installed plugins could not be read", "err", err)
+			out.Partial = "Some installed plugins could not be read; see the hub's log."
 		}
 		for _, in := range list {
 			e := in.Effective()
