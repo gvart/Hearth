@@ -234,7 +234,7 @@ export function planOfHash(hash: string): string | undefined {
   }
 }
 
-export type CommandKind = 'Go to' | 'Device' | 'Platform' | 'Runbook' | 'Run';
+export type CommandKind = 'Go to' | 'Device' | 'Platform' | 'Runbook' | 'Automation' | 'Channel' | 'Run';
 
 /**
  * Something the command bar can do: open a page, a device, a platform or a
@@ -250,6 +250,8 @@ export interface Command {
   hash?: string;
   /** The theme the command switches to, instead of leading anywhere. */
   theme?: 'light' | 'dark';
+  /** Something the bar starts itself, besides leading to hash: a scan of the hub's network. */
+  run?: 'scan';
 }
 
 export interface CommandDevice {
@@ -265,6 +267,10 @@ export interface CommandSources {
   /** Connected clusters and servers, each with its link. */
   platforms?: { name: string; kind: string; hash: string }[];
   runbooks?: { id: string; description?: string }[];
+  /** Automations, by id. */
+  automations?: { id: string; description: string }[];
+  /** Notification channels, by name. */
+  channels?: { name: string; type: string }[];
   /** Whether this hub is a cluster member: the Cluster page is offered on one only. */
   cluster: boolean;
   /** The theme in use: the other one is offered. */
@@ -273,50 +279,17 @@ export interface CommandSources {
   editable?: boolean;
 }
 
-const maxResults = 8;
+/** At most this many results of one kind, so a long list of one kind leaves room for the others. */
+const maxPerKind = 4;
+const maxResults = 10;
 
-/**
- * What a query finds, in this order: pages, devices, platforms, runbooks, then
- * what the UI can run. Every word of the query must appear in the name; an
- * empty query finds nothing.
- */
-export function findCommands(query: string, src: CommandSources): Command[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) {
-    return [];
-  }
-  const matches = (text: string) => words.every((w) => text.toLowerCase().includes(w));
-  const out: Command[] = [];
-  for (const section of sections) {
-    for (const p of section.pages) {
-      // A section of one page is found once, by its own name.
-      const words = section.pages.length > 1 ? `${p.label} ${section.label}` : p.label;
-      if ((p.id !== 'cluster' || src.cluster) && matches(words)) {
-        // "General" alone says nothing in a list of results: it is the Settings section's own page.
-        const label = p.id === 'settings' ? 'Settings' : p.label;
-        out.push({ kind: 'Go to', label, hint: section.label, hash: p.hash });
-      }
-    }
-  }
-  for (const d of src.devices) {
-    if (matches(`${d.name} ${d.hostname}`)) {
-      out.push({ kind: 'Device', label: d.name || d.hostname || d.id, hint: d.status, hash: deviceHash(d.id) });
-    }
-  }
-  for (const p of src.platforms ?? []) {
-    if (matches(`${p.name} ${p.kind}`)) {
-      out.push({ kind: 'Platform', label: p.name, hint: p.kind, hash: p.hash });
-    }
-  }
-  for (const r of src.runbooks ?? []) {
-    if (matches(`${r.id} runbook plan`)) {
-      out.push({ kind: 'Runbook', label: r.id, hint: r.description ?? 'Plan and start', hash: planHash(r.id) });
-    }
-  }
+/** What the UI itself can run: offered on an empty bar, and found by name. */
+function runCommands(src: Pick<CommandSources, 'editable' | 'theme'>): Command[] {
   const runs: Command[] = [
-    { kind: 'Run', label: 'Add a device', hint: 'Enrollment command', hash: addDeviceHash },
-    { kind: 'Run', label: 'Connect a platform', hint: 'Kubernetes, Proxmox, ESPHome, OpenWrt, OPNsense or UniFi', hash: connectPlatformHash },
+    { kind: 'Run', label: 'Add a device', hint: 'Install command', hash: addDeviceHash },
+    { kind: 'Run', label: 'Scan my network', hint: 'Network', hash: '#/network', run: 'scan' },
     { kind: 'Run', label: 'New automation', hint: 'Editor', hash: '#/automations/new' },
+    { kind: 'Run', label: 'Connect a platform', hint: 'Kubernetes, Proxmox, ESPHome, OpenWrt, OPNsense or UniFi', hash: connectPlatformHash },
   ];
   if (src.editable) {
     runs.push({ kind: 'Run', label: 'New runbook', hint: 'Workbench', hash: '#/runbooks/new' });
@@ -330,6 +303,106 @@ export function findCommands(query: string, src: CommandSources): Command[] {
       theme: other,
     });
   }
-  out.push(...runs.filter((r) => matches(r.label)));
-  return out.slice(0, maxResults);
+  return runs;
+}
+
+/**
+ * What a query finds, in this order: pages, devices, platforms, runbooks, automations,
+ * notification channels, then what the UI can run, at most maxPerKind of each. Every word of the
+ * query must appear in the name; an empty query finds nothing.
+ */
+export function findCommands(query: string, src: CommandSources): Command[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return [];
+  }
+  const matches = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  const pages: Command[] = [];
+  for (const section of sections) {
+    for (const p of section.pages) {
+      // A section of one page is found once, by its own name.
+      const words = section.pages.length > 1 ? `${p.label} ${section.label}` : p.label;
+      if ((p.id !== 'cluster' || src.cluster) && matches(words)) {
+        // "General" alone says nothing in a list of results: it is the Settings section's own page.
+        const label = p.id === 'settings' ? 'Settings' : p.label;
+        pages.push({ kind: 'Go to', label, hint: section.label, hash: p.hash });
+      }
+    }
+  }
+  const groups: Command[][] = [
+    pages,
+    src.devices
+      .filter((d) => matches(`${d.name} ${d.hostname}`))
+      .map((d) => ({ kind: 'Device', label: d.name || d.hostname || d.id, hint: d.status, hash: deviceHash(d.id) })),
+    (src.platforms ?? [])
+      .filter((p) => matches(`${p.name} ${p.kind}`))
+      .map((p) => ({ kind: 'Platform', label: p.name, hint: p.kind, hash: p.hash })),
+    (src.runbooks ?? [])
+      .filter((r) => matches(`${r.id} runbook plan`))
+      .map((r) => ({ kind: 'Runbook', label: r.id, hint: r.description ?? 'Plan and start', hash: planHash(r.id) })),
+    (src.automations ?? [])
+      .filter((a) => a.id !== '' && matches(`${a.id} ${a.description} automation`))
+      .map((a) => ({
+        kind: 'Automation',
+        label: a.id,
+        hint: a.description || 'Automation',
+        hash: `#/automations/edit/${encodeURIComponent(a.id)}`,
+      })),
+    (src.channels ?? [])
+      .filter((c) => matches(`${c.name} ${c.type} channel notification`))
+      .map((c) => ({ kind: 'Channel', label: c.name, hint: `${channelType(c.type)} channel`, hash: '#/notifications' })),
+    runCommands(src).filter((r) => matches(r.label)),
+  ];
+  return groups.flatMap((g) => g.slice(0, maxPerKind)).slice(0, maxResults);
+}
+
+function channelType(t: string): string {
+  return t === 'ntfy' ? 'ntfy' : t === 'telegram' ? 'Telegram' : t;
+}
+
+/** What the bar offers before anything is typed: the places opened last, else what the UI can run. */
+export function emptyCommands(recent: Command[], src: Pick<CommandSources, 'editable' | 'theme'>): Command[] {
+  return recent.length > 0 ? recent : runCommands(src).filter((r) => r.theme === undefined).slice(0, 4);
+}
+
+/** How many places the bar remembers. */
+export const maxRecent = 5;
+
+/**
+ * The places opened from the bar, newest first, once cmd opened: each once, at most maxRecent.
+ * Only what leads somewhere is remembered; a theme switch or a scan is not a place.
+ */
+export function rememberRecent(recent: Command[], cmd: Command): Command[] {
+  if (cmd.hash === undefined || cmd.theme !== undefined || cmd.run !== undefined) {
+    return recent;
+  }
+  const entry: Command = { kind: cmd.kind, label: cmd.label, hint: cmd.hint, hash: cmd.hash };
+  return [entry, ...recent.filter((r) => r.hash !== cmd.hash || r.label !== cmd.label)].slice(0, maxRecent);
+}
+
+/** The remembered places from what a browser stored; anything malformed is dropped. */
+export function parseRecent(stored: string | null): Command[] {
+  if (!stored) {
+    return [];
+  }
+  try {
+    const v: unknown = JSON.parse(stored);
+    if (!Array.isArray(v)) {
+      return [];
+    }
+    return v
+      .filter(
+        (c): c is Command =>
+          typeof c === 'object' &&
+          c !== null &&
+          typeof (c as Command).kind === 'string' &&
+          typeof (c as Command).label === 'string' &&
+          typeof (c as Command).hint === 'string' &&
+          typeof (c as Command).hash === 'string' &&
+          (c as Command).hash?.startsWith('#/') === true,
+      )
+      .slice(0, maxRecent);
+  } catch {
+    return [];
+  }
 }

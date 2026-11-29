@@ -90,8 +90,8 @@ const keys = {
   one: (id: string) => ['automations', 'one', id] as const,
 };
 
-export function useAutomations() {
-  return useQuery({ queryKey: keys.list, queryFn: automationsApi.list });
+export function useAutomations(enabled = true) {
+  return useQuery({ queryKey: keys.list, queryFn: automationsApi.list, enabled });
 }
 
 /** The file as it is on the hub. An open editor keeps its own copy. */

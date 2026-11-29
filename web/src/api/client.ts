@@ -213,6 +213,13 @@ export interface TlsInfo {
   lan_origin?: string;
 }
 
+/** One LAN address of the hub machine. */
+export interface HubAddress {
+  address: string;
+  /** The hub certificate names it: agents check the name, so only such an address works in an install command. */
+  in_certificate: boolean;
+}
+
 /** Why device metrics have no charts; `ok` means they do. */
 export type MetricsStatus = 'ok' | 'not_configured' | 'unreachable' | 'no_target' | 'no_data';
 
@@ -861,6 +868,8 @@ export const api = {
     request<DeviceMetrics>('GET', `/devices/${encodeURIComponent(id)}/metrics?range=${encodeURIComponent(range)}`),
   metricsSparklines: () => request<MetricsSparklines>('GET', '/metrics/sparklines'),
   tlsInfo: () => request<TlsInfo>('GET', '/tls'),
+  /** The hub machine's LAN addresses; see GET /api/v1/hub/addresses. */
+  hubAddresses: async () => (await request<{ addresses: HubAddress[] }>('GET', '/hub/addresses')).addresses,
   tailscaleInfo: () => request<TailscaleInfo>('GET', '/tailscale'),
   configDrift: () => request<ConfigDrift>('GET', '/cluster/config-drift'),
   /**

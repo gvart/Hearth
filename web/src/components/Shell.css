@@ -188,6 +188,22 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
+  max-height: min(70vh, 480px);
+  overflow-y: auto;
+}
+
+.cmd-results ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Recent, or Try: what an empty bar offers */
+.cmd-group {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-12);
 }
 
 .cmd-result {
@@ -195,29 +211,31 @@
   align-items: center;
   gap: var(--space-3);
   min-height: var(--control-md);
-  padding: 0 var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius);
   cursor: pointer;
 }
 
 .cmd-kind {
   flex: none;
-  width: var(--space-16);
+  width: calc(var(--space-16) + var(--space-4));
 }
 
+/* A name is never cut: a long one wraps */
 .cmd-label {
   min-width: 0;
-  overflow: hidden;
   font-weight: var(--weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .cmd-hint {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 45%;
   margin-left: auto;
   color: var(--muted);
   font-size: var(--type-12);
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .cmd-result[aria-selected='true'] {

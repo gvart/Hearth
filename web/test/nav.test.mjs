@@ -10,7 +10,11 @@ import {
   deviceOfHash,
   deviceTabOfHash,
   devicesHash,
+  emptyCommands,
   findCommands,
+  maxRecent,
+  parseRecent,
+  rememberRecent,
   navPage,
   pageOf,
   pagesOf,
@@ -159,7 +163,7 @@ test('findCommands finds pages and devices by every word', () => {
   const find = (q, cluster = true) => findCommands(q, { devices, cluster }).map((c) => `${c.kind}: ${c.label}`);
   assert.deepEqual(find(''), []);
   assert.deepEqual(find('   '), []);
-  assert.deepEqual(find('net'), ['Go to: Network']);
+  assert.deepEqual(find('net'), ['Go to: Network', 'Run: Scan my network']);
   assert.deepEqual(find('plat'), ['Go to: Platforms', 'Run: Connect a platform']);
   assert.deepEqual(find('home'), ['Go to: Home']);
   assert.deepEqual(find('devices'), ['Go to: Devices']);
@@ -180,7 +184,7 @@ test('a result links to its page or device, and names where it is', () => {
   assert.deepEqual(page, { kind: 'Go to', label: 'Audit log', hint: 'Activity', hash: '#/audit' });
   const [device] = findCommands('nas', { devices, cluster: true });
   assert.deepEqual(device, { kind: 'Device', label: 'nas', hint: 'offline', hash: '#/devices/d2' });
-  assert.ok(findCommands('a', { devices, cluster: true }).length <= 8);
+  assert.ok(findCommands('a', { devices, cluster: true }).length <= 10);
 });
 
 test('findCommands finds platforms and runbooks, after pages and devices', () => {
@@ -209,7 +213,7 @@ test('findCommands finds platforms and runbooks, after pages and devices', () =>
 test('findCommands offers what the UI itself can run', () => {
   const run = (q, extra = {}) =>
     findCommands(q, { devices: [], cluster: false, ...extra }).filter((c) => c.kind === 'Run');
-  assert.deepEqual(run('add'), [{ kind: 'Run', label: 'Add a device', hint: 'Enrollment command', hash: addDeviceHash }]);
+  assert.deepEqual(run('add'), [{ kind: 'Run', label: 'Add a device', hint: 'Install command', hash: addDeviceHash }]);
   assert.deepEqual(run('connect')[0].hash, connectPlatformHash);
   assert.equal(pageOf(addDeviceHash), 'devices');
   assert.equal(pageOf(connectPlatformHash), 'platforms');
@@ -223,4 +227,70 @@ test('findCommands offers what the UI itself can run', () => {
   // A runbook can be written in the UI only on a hub that keeps its configuration in the store.
   assert.deepEqual(run('new runbook'), []);
   assert.equal(run('new runbook', { editable: true })[0].hash, '#/runbooks/new');
+});
+
+test('findCommands finds automations, notification channels and a network scan', () => {
+  const src = {
+    devices,
+    cluster: false,
+    automations: [
+      { id: 'offline-alert', description: 'Tell me when a device goes offline' },
+      { id: '', description: 'a file without an id' },
+    ],
+    channels: [{ name: 'phone', type: 'ntfy' }],
+  };
+  assert.deepEqual(findCommands('offline', src), [
+    {
+      kind: 'Automation',
+      label: 'offline-alert',
+      hint: 'Tell me when a device goes offline',
+      hash: '#/automations/edit/offline-alert',
+    },
+  ]);
+  assert.deepEqual(findCommands('phone', src), [
+    { kind: 'Channel', label: 'phone', hint: 'ntfy channel', hash: '#/notifications' },
+  ]);
+  assert.deepEqual(findCommands('scan', src), [
+    { kind: 'Run', label: 'Scan my network', hint: 'Network', hash: '#/network', run: 'scan' },
+  ]);
+  assert.deepEqual(
+    findCommands('new aut', src).map((c) => c.label),
+    ['New automation'],
+  );
+});
+
+test('a long list of one kind leaves room for the others', () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: `d${String(i)}`, name: `node-${String(i)}`, hostname: '', status: 'online' }));
+  const got = findCommands('n', { devices: many, cluster: false, automations: [{ id: 'nightly', description: '' }] });
+  assert.equal(got.filter((c) => c.kind === 'Device').length, 4);
+  assert.ok(got.some((c) => c.kind === 'Automation'));
+  assert.ok(got.some((c) => c.label === 'Scan my network'));
+});
+
+test('an empty bar offers the places opened last, else what the UI can run', () => {
+  assert.deepEqual(
+    emptyCommands([], { theme: 'light' }).map((c) => c.label),
+    ['Add a device', 'Scan my network', 'New automation', 'Connect a platform'],
+  );
+  const pi = { kind: 'Device', label: 'pi5', hint: 'online', hash: '#/devices/d1' };
+  const audit = { kind: 'Go to', label: 'Audit log', hint: 'Activity', hash: '#/audit' };
+  let recent = rememberRecent([], pi);
+  recent = rememberRecent(recent, audit);
+  recent = rememberRecent(recent, pi);
+  assert.deepEqual(recent, [pi, audit]);
+  assert.deepEqual(emptyCommands(recent, {}), [pi, audit]);
+  // A theme switch and a scan are not places.
+  assert.deepEqual(rememberRecent(recent, { kind: 'Run', label: 'x', hint: '', theme: 'dark' }), recent);
+  assert.deepEqual(
+    rememberRecent(recent, { kind: 'Run', label: 'Scan my network', hint: '', hash: '#/network', run: 'scan' }),
+    recent,
+  );
+  for (let i = 0; i < 10; i++) {
+    recent = rememberRecent(recent, { kind: 'Device', label: `d${String(i)}`, hint: '', hash: `#/devices/d${String(i)}` });
+  }
+  assert.equal(recent.length, maxRecent);
+  assert.deepEqual(parseRecent(JSON.stringify(recent)), recent);
+  assert.deepEqual(parseRecent(null), []);
+  assert.deepEqual(parseRecent('{'), []);
+  assert.deepEqual(parseRecent('[{"kind":"Go to","label":"x","hint":"","hash":"javascript:alert(1)"}]'), []);
 });

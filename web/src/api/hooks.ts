@@ -38,6 +38,7 @@ export const keys = {
   beszelSystems: ['beszel', 'systems'] as const,
   talosNodes: ['talos', 'nodes'] as const,
   tls: ['tls'] as const,
+  hubAddresses: ['hub', 'addresses'] as const,
   tailscale: ['tailscale'] as const,
   shareOrigin: ['tls', 'share-origin'] as const,
   configDrift: ['cluster', 'config-drift'] as const,
@@ -260,6 +261,11 @@ export function useTlsInfo(enabled: boolean) {
   return useQuery({ queryKey: keys.tls, queryFn: api.tlsInfo, staleTime: Infinity, enabled });
 }
 
+/** The hub machine's LAN addresses, fetched only when enabled: each read is audited. */
+export function useHubAddresses(enabled: boolean) {
+  return useQuery({ queryKey: keys.hubAddresses, queryFn: api.hubAddresses, staleTime: Infinity, enabled });
+}
+
 /**
  * The origin for links and snippets other devices use (MCP, Homepage, panel
  * links): the hub's stable address when this page's host resolves only here
@@ -476,8 +482,8 @@ export function useRemoveKubeCluster() {
 }
 
 /** The hub's notification channels, by name and type. */
-export function useNotifyChannels() {
-  return useQuery({ queryKey: keys.notifyChannels, queryFn: api.notifyChannels });
+export function useNotifyChannels(enabled = true) {
+  return useQuery({ queryKey: keys.notifyChannels, queryFn: api.notifyChannels, enabled });
 }
 
 export function useTestNotifyChannel() {

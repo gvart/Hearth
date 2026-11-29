@@ -96,3 +96,19 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The command names a loopback address: it works on the hub machine only. */
+.add-reach {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+  overflow-wrap: anywhere;
+}
+
+.add-reach p {
+  margin: 0;
+}

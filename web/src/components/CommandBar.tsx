@@ -1,21 +1,33 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRunbookFiles } from '../api/admin.ts';
-import { useDevices, useKubeClusters, useRunbooks } from '../api/hooks.ts';
+import { useAutomations } from '../api/automations.ts';
+import { useDevices, useKubeClusters, useNetworkScan, useNotifyChannels, useRunbooks } from '../api/hooks.ts';
 import { useESPHomeDevices } from '../api/esphome.ts';
 import { useOpenWrtRouters } from '../api/openwrt.ts';
 import { useOPNsenseFirewalls } from '../api/opnsense.ts';
 import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
-import { findCommands, type Command } from '../nav.ts';
+import { emptyCommands, findCommands, parseRecent, rememberRecent, type Command } from '../nav.ts';
 import { kindLabel, platformCards } from '../platforms.ts';
 import { chooseTheme, useTheme } from '../theme.ts';
 import { Icon } from './ui/Icon.tsx';
 
+const recentKey = 'hearth.cmd.recent';
+
+function storedRecent(): Command[] {
+  try {
+    return parseRecent(localStorage.getItem(recentKey));
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Finds a page, a device, a platform or a runbook by name and opens it, and
- * runs what the UI itself can do (add a device, switch the theme). "/" focuses
- * it from anywhere, the arrow keys move through the results, Enter takes one
- * and Escape clears. It never acts on a device: a runbook opens at its plan.
+ * Finds a page, a device, a platform, a runbook, an automation or a notification channel by name
+ * and opens it, and runs what the UI itself can do (add a device, scan the network, switch the
+ * theme). Focused and empty, it offers the places opened from it last. "/" focuses it from
+ * anywhere, the arrow keys move through the results, Enter takes one and Escape clears. It never
+ * acts on a device: a runbook opens at its plan.
  */
 export function CommandBar({
   cluster,
@@ -33,6 +45,8 @@ export function CommandBar({
   const devices = useDevices().data ?? [];
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [recent, setRecent] = useState(storedRecent);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const typed = query.trim() !== '';
@@ -45,20 +59,37 @@ export function CommandBar({
   const ufi = useUniFiControllers(typed);
   const runbooks = useRunbooks(typed);
   const files = useRunbookFiles(typed);
+  const automations = useAutomations(typed);
+  const channels = useNotifyChannels(typed);
+  const scan = useNetworkScan();
   const theme = useTheme();
-  const results = findCommands(query, {
-    devices,
-    platforms: platformCards(clusters.data ?? [], servers.data ?? [], esp.data ?? [], owrt.data ?? [], opn.data ?? [], ufi.data ?? []).map((p) => ({
-      name: p.name,
-      kind: kindLabel[p.kind],
-      hash: p.hash,
-    })),
-    runbooks: runbooks.data?.runbooks,
-    cluster,
-    theme,
-    editable: files.isSuccess,
-  });
+  const results = typed
+    ? findCommands(query, {
+        devices,
+        platforms: platformCards(
+          clusters.data ?? [],
+          servers.data ?? [],
+          esp.data ?? [],
+          owrt.data ?? [],
+          opn.data ?? [],
+          ufi.data ?? [],
+        ).map((p) => ({
+          name: p.name,
+          kind: kindLabel[p.kind],
+          hash: p.hash,
+        })),
+        runbooks: runbooks.data?.runbooks,
+        automations: automations.data,
+        channels: channels.data,
+        cluster,
+        theme,
+        editable: files.isSuccess,
+      })
+    : focused
+      ? emptyCommands(recent, { theme })
+      : [];
   const current = Math.min(active, results.length - 1);
+  const open = results.length > 0 || (typed && focused);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,12 +114,24 @@ export function CommandBar({
     };
   }, []);
 
-  const open = (cmd: Command) => {
+  const take = (cmd: Command) => {
     if (cmd.theme) {
       chooseTheme(cmd.theme);
     }
+    if (cmd.run === 'scan' && !scan.state.running) {
+      scan.start.mutate();
+    }
     if (cmd.hash !== undefined) {
       window.location.hash = cmd.hash;
+    }
+    const next = rememberRecent(recent, cmd);
+    if (next !== recent) {
+      setRecent(next);
+      try {
+        localStorage.setItem(recentKey, JSON.stringify(next));
+      } catch {
+        // Private mode: remembered for this page only.
+      }
     }
     setQuery('');
     setActive(0);
@@ -109,11 +152,18 @@ export function CommandBar({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={results.length > 0 ? `${listId}-${String(current)}` : undefined}
-          placeholder="Search pages, devices, runbooks"
+          placeholder="Search devices, pages, automations or actions"
           autoFocus={autoFocus}
           autoComplete="off"
           spellCheck={false}
           value={query}
+          onFocus={() => {
+            setFocused(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            setActive(0);
+          }}
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(0);
@@ -129,11 +179,12 @@ export function CommandBar({
               e.preventDefault();
               const pick = results[current];
               if (pick) {
-                open(pick);
+                take(pick);
               }
             } else if (e.key === 'Escape') {
               setQuery('');
               setActive(0);
+              input.current?.blur();
               onClose?.();
             }
           }}
@@ -141,32 +192,39 @@ export function CommandBar({
         <kbd aria-hidden="true">/</kbd>
       </label>
       {results.length > 0 ? (
-        <ul id={listId} role="listbox" aria-label="Results" className="cmd-results">
-          {results.map((r, i) => (
-            <li
-              key={`${r.kind}:${r.label}`}
-              id={`${listId}-${String(i)}`}
-              role="option"
-              aria-selected={i === current}
-              className="cmd-result"
-              // mousedown, not click: the input must not lose focus before the result opens.
-              onMouseDown={(e) => {
-                e.preventDefault();
-                open(r);
-              }}
-              onMouseEnter={() => {
-                setActive(i);
-              }}
-            >
-              <span className="cmd-kind">{r.kind}</span>
-              <span className="cmd-label">{r.label}</span>
-              <span className="cmd-hint">{r.hint}</span>
-            </li>
-          ))}
-        </ul>
-      ) : typed ? (
+        <div className="cmd-results">
+          {typed ? null : (
+            <p className="cmd-group" aria-hidden="true">
+              {recent.length > 0 ? 'Recent' : 'Try'}
+            </p>
+          )}
+          <ul id={listId} role="listbox" aria-label={typed ? 'Results' : recent.length > 0 ? 'Recent' : 'Suggestions'}>
+            {results.map((r, i) => (
+              <li
+                key={`${r.kind}:${r.label}`}
+                id={`${listId}-${String(i)}`}
+                role="option"
+                aria-selected={i === current}
+                className="cmd-result"
+                // mousedown, not click: the input must not lose focus before the result opens.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  take(r);
+                }}
+                onMouseEnter={() => {
+                  setActive(i);
+                }}
+              >
+                <span className="cmd-kind">{r.kind}</span>
+                <span className="cmd-label">{r.label}</span>
+                <span className="cmd-hint">{r.hint}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : open ? (
         <p id={listId} className="cmd-results cmd-none" role="status">
-          Nothing matches “{query.trim()}”.
+          No results for “{query.trim()}”. Try a device, a page, an automation or an action such as “scan”.
         </p>
       ) : null}
     </div>
