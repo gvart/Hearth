@@ -28,7 +28,7 @@ settings:
       type: string
       secret: true
       title: API token
-      description: NetAlertX's API_TOKEN setting (Settings → Core → API token).
+      description: NetAlertX's API_TOKEN setting.
 commands:
   - name: status
     class: read

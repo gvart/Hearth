@@ -60,6 +60,12 @@ func TestOfficialNetAlertXPlugin(t *testing.T) {
 	}))
 	t.Cleanup(redirect.Close)
 	ru, _ := url.Parse(redirect.URL)
+	// A device list larger than an http call's answer may be.
+	huge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"success":true,"devices":[`+strings.Repeat(`{"devMac":"02:00:00:00:00:01","devComments":"`+strings.Repeat("x", 1000)+`"},`, 1100)+`{}]}`)
+	}))
+	t.Cleanup(huge.Close)
+	hu, _ := url.Parse(huge.URL)
 
 	dir := tempDir(t)
 	b, err := os.ReadFile(filepath.Join("..", "..", "plugins", "netalertx", RepoManifestAsset))
@@ -81,9 +87,11 @@ func TestOfficialNetAlertXPlugin(t *testing.T) {
 	man := mv2.Entry().RuntimeManifest(dir, mv2.Module)
 	lan, _ := json.Marshal(map[string]string{"url": srv.URL})
 	moved, _ := json.Marshal(map[string]string{"url": redirect.URL})
+	big, _ := json.Marshal(map[string]string{"url": huge.URL})
 	man.Instances = []RunInstance{
 		{ID: "lan", Settings: lan, Hosts: []string{u.Host}, Secrets: []string{"token"}, SecretsDigest: "1"},
 		{ID: "moved", Settings: moved, Hosts: []string{ru.Host}, Secrets: []string{"token"}, SecretsDigest: "1"},
+		{ID: "big", Settings: big, Hosts: []string{hu.Host}, Secrets: []string{"token"}, SecretsDigest: "1"},
 	}
 
 	audit := &memAudit{}
@@ -115,6 +123,17 @@ func TestOfficialNetAlertXPlugin(t *testing.T) {
 		}
 	}
 	waitFor(t, "the redirected one offline", func() bool { return entityState(m, "netalertx", "moved", "status") == `"offline"` })
+	// One too large is offline and says why; the others carry on.
+	waitFor(t, "the large one offline", func() bool { return entityState(m, "netalertx", "big", "status") == `"offline"` })
+	if got := entityState(m, "netalertx", "big", "error"); !strings.Contains(got, "larger than the 1 MiB the hub reads") {
+		t.Errorf("error of the large one = %s", got)
+	}
+	if _, err := m.Hosts(t.Context(), "netalertx", "big"); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("Hosts of the large one = %v; want the size named", err)
+	}
+	if got := entityState(m, "netalertx", "lan", "status"); got != `"online"` {
+		t.Errorf("lan = %s after the large one failed", got)
+	}
 
 	res, err := m.Command(t.Context(), policy.ActorWeb, "x", "netalertx", CommandRequest{Command: "status", Instance: "lan"})
 	if err != nil || res.Output != "2 devices, 1 online, 1 new" || !strings.Contains(string(res.Data), `"stats"`) {

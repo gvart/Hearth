@@ -60,7 +60,8 @@ Archived devices are skipped, and so is NetAlertX's `Internet` node, which is no
 hub does not follow redirects, which could carry the token to another host.
 
 **Limits.** The hub takes at most 1 MiB as the answer to one request of a plugin, which holds
-about 1,000 of NetAlertX's device rows; a longer list fails the read with an error that says so,
+about 1,000 of NetAlertX's device rows; a longer list fails the read, and the NetAlertX's device
+goes offline with an `error` that names the 1 MiB,
 as does one of more than 4096 devices, the most the hub imports from any one source. The hosts
 the plugin hands to the import are capped at 240 KiB (about 2,000 hosts with names and vendors).
 

@@ -261,6 +261,10 @@ func (c *client) get(ctx context.Context, path string, decode func(io.Reader) er
 	}
 	resp, err := c.do(ctx, req)
 	if err != nil {
+		if strings.Contains(err.Error(), "response larger than") {
+			// The hub's cap on an http call's answer, not a network error.
+			return fmt.Errorf("the answer of %s is larger than the 1 MiB the hub reads (about 1,000 devices): %w", c.base.Host, err)
+		}
 		// Its error may name the URL, never a header: no token.
 		return fmt.Errorf("cannot reach %s: %w", c.base.Host, err)
 	}
