@@ -133,10 +133,10 @@ func (p *plugin) wasmRuntimeFor(ctx context.Context) (*wasmRuntime, error) {
 		return hostReply(w.cur, mod, ptr, capacity)
 	}).Export("reply").
 		NewFunctionBuilder().WithFunc(func(_ context.Context, mod api.Module, conn int32, ptr, capacity uint32) int32 {
-		return p.hostRaw(w.cur, mod, false, conn, ptr, capacity)
+		return p.hostRaw(w.cur, mod.Memory(), false, conn, ptr, capacity)
 	}).Export("read").
 		NewFunctionBuilder().WithFunc(func(_ context.Context, mod api.Module, conn int32, ptr, n uint32) int32 {
-		return p.hostRaw(w.cur, mod, true, conn, ptr, n)
+		return p.hostRaw(w.cur, mod.Memory(), true, conn, ptr, n)
 	}).Export("write").
 		Instantiate(ctx)
 	if err != nil {
@@ -613,8 +613,9 @@ func (p *plugin) instanceHosts() []string {
 }
 
 // hostRaw is net.read (write false) or net.write of conn on the n bytes at
-// ptr: it never blocks.
-func (p *plugin) hostRaw(inst *wasmInstance, mod api.Module, write bool, conn int32, ptr, n uint32) int32 {
+// ptr: it never blocks. The range is checked before a read takes anything:
+// a bad pointer loses no byte read ahead.
+func (p *plugin) hostRaw(inst *wasmInstance, mem api.Memory, write bool, conn int32, ptr, n uint32) int32 {
 	if inst == nil {
 		return rawUnknown
 	}
@@ -623,19 +624,16 @@ func (p *plugin) hostRaw(inst *wasmInstance, mod api.Module, write bool, conn in
 		return rawBusy
 	}
 	n = min(n, connBuffer)
-	if write {
-		b, ok := mod.Memory().Read(ptr, n)
-		if !ok {
-			return rawUnknown
-		}
-		return inst.conns.write(int(conn), b)
-	}
-	buf := make([]byte, n)
-	got := inst.conns.read(int(conn), buf)
-	if got > 0 && !mod.Memory().Write(ptr, buf[:got]) {
+	// A view of the guest's memory, not a copy: a read copies straight
+	// into it, with no buffer of its own.
+	b, ok := mem.Read(ptr, n)
+	if !ok {
 		return rawUnknown
 	}
-	return got
+	if write {
+		return inst.conns.write(int(conn), b)
+	}
+	return inst.conns.read(int(conn), b)
 }
 
 // doHTTP makes an allowed http request: no proxy, no redirect, and a dial

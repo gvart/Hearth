@@ -9,6 +9,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/tetratelabs/wazero/api"
 )
 
 // errConn reads data, then fails with err.
@@ -28,6 +30,38 @@ func (c *errConn) Read(b []byte) (int, error) {
 }
 
 func (c *errConn) Close() error { return nil }
+
+// guestMemory is a guest's linear memory of a few bytes.
+type guestMemory struct {
+	api.Memory
+	b []byte
+}
+
+func (m *guestMemory) Read(offset, n uint32) ([]byte, bool) {
+	if uint64(offset)+uint64(n) > uint64(len(m.b)) {
+		return nil, false
+	}
+	return m.b[offset : offset+n : offset+n], true
+}
+
+// net.read checks the guest's memory range before it takes anything: a bad
+// pointer, or a capacity past the end of memory, loses no byte the hub
+// read ahead; it copies at most what is buffered.
+func TestHostRawReadBadPointerKeepsData(t *testing.T) {
+	p := &plugin{m: Manifest{Name: "p"}, now: time.Now}
+	table := newConnTable(t.Context(), p, make(chan []byte, 8))
+	table.conns[1] = &hostConn{id: 1, t: table, in: []byte("hello"), room: make(chan struct{}, 1)}
+	inst := &wasmInstance{conns: table}
+	mem := &guestMemory{b: make([]byte, 64)}
+	for _, bad := range []struct{ ptr, n uint32 }{{1 << 20, 16}, {60, 16}} {
+		if got := p.hostRaw(inst, mem, false, 1, bad.ptr, bad.n); got != rawUnknown {
+			t.Fatalf("read at %d of %d = %d, want unknown", bad.ptr, bad.n, got)
+		}
+	}
+	if got := p.hostRaw(inst, mem, false, 1, 8, 32); got != 5 || string(mem.b[8:13]) != "hello" {
+		t.Fatalf("read = %d, %q: the bytes were lost", got, mem.b[8:13])
+	}
+}
 
 // resetConn is a TCP connection its peer reset.
 func resetConn(t *testing.T) net.Conn {
