@@ -69,6 +69,10 @@ var globalTables = map[string]bool{
 	"unifi_controllers": true,
 	// Exec plugins for devices (#223): every master hands them to its agents.
 	"device_plugins": true,
+	// Hub plugins and their sources (plugin-ecosystem.md, P1): every master
+	// runs every install; the rows grant nothing by themselves.
+	"plugin_installs": true,
+	"plugin_indexes":  true,
 	// Capability ceilings (#346): global, so only masters write them (#382).
 	"device_ceilings": true,
 	"network_hosts":   true,
@@ -119,6 +123,7 @@ var criticalTables = map[string]bool{
 	"admin":            true,
 	"ca_rotations":     true,
 	"device_ceilings":  true,
+	"plugin_installs":  true,
 }
 
 // GlobalTable reports whether table is global: only masters write its rows.
@@ -449,6 +454,10 @@ func RouteOf(cmd Command) (Route, error) {
 	case AddUniFiController, RemoveUniFiController:
 		return global(false)
 	case SetDevicePlugin, RemoveDevicePlugin:
+		return global(false)
+	case SetPluginInstall, RevokePluginInstall, RemovePluginInstall:
+		return global(true)
+	case SetPluginIndex, RemovePluginIndex:
 		return global(false)
 	}
 	return Route{}, fmt.Errorf("%w: %s", ErrNoRoute, cmd.Op())
