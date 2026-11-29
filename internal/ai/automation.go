@@ -70,6 +70,13 @@ var DraftTriggers = []StepRef{
 		{"for", "a duration: how long it must keep failing before it fires (default 0: the first failure)"},
 		{"timeout", "a duration: per check (default 5s)"},
 	}},
+	{Type: "plugin_state", Does: "an entity of a hub plugin's device changes", Fields: []FieldRef{
+		{"plugin", "required: the plugin's name, as listed"},
+		{"device", "required: the plugin's device id"},
+		{"entity", "required: the entity's id"},
+		{"to", "a JSON value, such as true or \"on\": fires only on a change to it; leave out for any change"},
+		{"every", "a duration: how often to read it (default 10s)"},
+	}},
 	{Type: "schedule", Does: "a cron schedule comes due", Fields: []FieldRef{
 		{"cron", `required: five-field cron in quotes, such as "0 3 * * *", or @hourly, @daily, @every 15m`},
 	}},
