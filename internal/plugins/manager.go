@@ -146,7 +146,7 @@ func (m *Manager) Reconcile(manifests []Manifest) map[string]error {
 		case man.Validate() != nil:
 			errs[man.Name] = fmt.Errorf("plugin %s: %w", man.Name, man.Validate())
 		case slices.ContainsFunc(m.plugins, func(p *plugin) bool { return !m.dynamic[p] && p.m.Name == man.Name }):
-			errs[man.Name] = fmt.Errorf("plugin %s is configured with --plugin too: remove one", man.Name)
+			errs[man.Name] = fmt.Errorf("plugin %s is configured twice", man.Name)
 		case want[man.Name].Name != "":
 			errs[man.Name] = fmt.Errorf("plugin %s named twice", man.Name)
 		default:

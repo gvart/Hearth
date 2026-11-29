@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package plugins
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"sync"
+	"time"
+)
+
+// ModuleFetcher gets a module by its SHA-256 from holder, the master that
+// installed it, over the masters' link. The caller checks the bytes.
+type ModuleFetcher interface {
+	FetchModule(ctx context.Context, sum, holder string) ([]byte, error)
+}
+
+// fetchRetry is how long a master waits before it tries again to fetch a
+// module it could not.
+const fetchRetry = 30 * time.Second
+
+// RevokedSet holds the modules an index revoked, by SHA-256, as this hub
+// learned them: a sync stops them even before, or without, the store's row
+// saying so. A revocation fails closed.
+type RevokedSet struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+// Add records that sum is revoked, for reason.
+func (s *RevokedSet) Add(sum, reason string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = map[string]string{}
+	}
+	s.m[sum] = reason
+}
+
+// Reason is why sum is revoked, if it is.
+func (s *RevokedSet) Reason(sum string) (string, bool) {
+	if s == nil {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.m[sum]
+	return r, ok
+}
+
+// RegistrySync keeps a Manager running the plugins installed in the
+// cluster: on a master, it starts the ones installed, restarts the ones
+// updated or reconfigured, and stops the ones removed, revoked, or, for a
+// drop-in, changed on disk, whichever hub or `hearth plugin` changed them.
+// It fetches each module as soon as its row arrives, not at its first
+// start, so a master holds it before the one that installed it goes. On a
+// member that is not a master it runs none.
+type RegistrySync struct {
+	Installs Installs
+	Cache    ModuleCache
+	// DataDir holds the drop-ins (plugins.d).
+	DataDir string
+	Manager *Manager
+	// Fetcher gets a module from the master holding it; nil downloads it
+	// from its source only.
+	Fetcher ModuleFetcher
+	// Master reports whether this hub runs hub plugins now; nil: always.
+	Master func() bool
+	// Revoked are the modules this hub learned are revoked.
+	Revoked *RevokedSet
+	Log     *slog.Logger
+	// Now is the clock; default time.Now.
+	Now func() time.Time
+
+	// syncing serializes Sync: one that read the store before a change
+	// never applies after one that read it since.
+	syncing sync.Mutex
+	hashes  FileHashes
+	mu      sync.Mutex
+	errs    map[string]string
+	// retry is when a module that could not be fetched is tried again.
+	retry map[string]time.Time
+}
+
+func (r *RegistrySync) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+// Sync applies what is installed now.
+func (r *RegistrySync) Sync(ctx context.Context) {
+	r.syncing.Lock()
+	defer r.syncing.Unlock()
+	errs := map[string]error{}
+	var manifests []Manifest
+	reconcile := true
+	if r.Master == nil || r.Master() {
+		list, err := r.Installs.List(ctx)
+		if err != nil {
+			errs[""] = err
+			// The store cannot be read now: what runs keeps running.
+			reconcile = len(list) > 0
+		}
+		keep := map[string]string{}
+		for _, in := range list {
+			if in.Kind != KindDropIn {
+				keep[in.Entry.Name] = in.Entry.SHA256
+			}
+			m, err := r.prepare(ctx, in)
+			if err != nil {
+				errs[in.Entry.Name] = err
+				continue
+			}
+			manifests = append(manifests, m)
+		}
+		if err == nil {
+			r.Cache.Prune(keep)
+		}
+	}
+	if reconcile {
+		for name, err := range r.Manager.Reconcile(manifests) {
+			errs[name] = err
+		}
+	}
+	out := make(map[string]string, len(errs))
+	for name, err := range errs {
+		out[name] = err.Error()
+	}
+	r.mu.Lock()
+	changed := !maps.Equal(out, r.errs)
+	r.errs = out
+	r.mu.Unlock()
+	if changed && r.Log != nil {
+		for name, e := range out {
+			r.Log.WarnContext(ctx, "installed plugin not run", "plugin", name, "err", e)
+		}
+	}
+}
+
+// prepare is the manifest installed plugin in runs with on this master:
+// its module fetched if this master lacks it, or its drop-in checked.
+func (r *RegistrySync) prepare(ctx context.Context, in Installed) (Manifest, error) {
+	name, sum := in.Entry.Name, in.Entry.SHA256
+	if in.Revoked != "" {
+		return Manifest{}, fmt.Errorf("plugin %s: %w: %s", name, ErrRevoked, in.Revoked)
+	}
+	if reason, ok := r.Revoked.Reason(sum); ok {
+		return Manifest{}, fmt.Errorf("plugin %s: %w: %s", name, ErrRevoked, reason)
+	}
+	var m Manifest
+	if in.Kind == KindDropIn {
+		d := loadDropIn(r.DataDir, name, &r.hashes)
+		switch {
+		case d.Err != nil:
+			return Manifest{}, d.Err
+		case d.Digest != in.Digest:
+			return Manifest{}, fmt.Errorf("drop-in %s: %w", name, ErrChangedOnDisk)
+		}
+		m = d.Manifest
+		if d.ProgramSHA256 != "" {
+			// Every start checks the program against it.
+			m.SHA256 = d.ProgramSHA256
+		}
+	} else {
+		if !r.Cache.Has(name, sum) {
+			if err := r.fetch(ctx, in); err != nil {
+				return Manifest{}, err
+			}
+		}
+		var err error
+		if m, err = r.Cache.Manifest(in.Effective()); err != nil {
+			return Manifest{}, err
+		}
+	}
+	m.Tier, m.Source, m.RepoID = in.Tier, in.Source, in.RepoID
+	return m, nil
+}
+
+// fetch copies in's module to this master's cache: from the master that
+// installed it, or from its source, checked against its SHA-256 either way.
+func (r *RegistrySync) fetch(ctx context.Context, in Installed) error {
+	name, sum := in.Entry.Name, in.Entry.SHA256
+	r.mu.Lock()
+	next := r.retry[sum]
+	r.mu.Unlock()
+	if r.now().Before(next) {
+		return fmt.Errorf("plugin %s: its module is not on this hub yet; trying again at %s", name, next.Format(time.TimeOnly))
+	}
+	var errs []error
+	if r.Fetcher != nil && in.Holder != "" {
+		b, err := r.Fetcher.FetchModule(ctx, sum, in.Holder)
+		if err == nil {
+			err = r.Cache.Put(name, sum, b)
+		}
+		if err == nil {
+			return nil
+		}
+		errs = append(errs, err)
+	}
+	if in.ModuleURL != "" {
+		b, err := DownloadModule(ctx, in.ModuleURL, sum)
+		if err == nil {
+			err = r.Cache.Put(name, sum, b)
+		}
+		if err == nil {
+			return nil
+		}
+		errs = append(errs, err)
+	}
+	r.mu.Lock()
+	if r.retry == nil {
+		r.retry = map[string]time.Time{}
+	}
+	r.retry[sum] = r.now().Add(fetchRetry)
+	r.mu.Unlock()
+	if len(errs) == 0 {
+		errs = append(errs, errors.New("no hub holds it and it has no source"))
+	}
+	return fmt.Errorf("plugin %s: fetch its module: %w", name, errors.Join(errs...))
+}
+
+// Errors are why installed plugins do not run, by name ("" for the store
+// itself).
+func (r *RegistrySync) Errors() map[string]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.errs)
+}
+
+// Run syncs every interval until ctx is done.
+func (r *RegistrySync) Run(ctx context.Context, every time.Duration) error {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		r.Sync(ctx)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+	}
+}
+
+// DownloadModule reads the module at loc, an http(s) URL or a file, and
+// checks it against sum.
+func DownloadModule(ctx context.Context, loc, sum string) ([]byte, error) {
+	r := &Registry{}
+	return r.download(ctx, loc, sum)
+}

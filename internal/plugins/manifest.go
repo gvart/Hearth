@@ -91,6 +91,23 @@ type Manifest struct {
 	// Dir is the manifest's directory: the plugin's working directory, and
 	// the base of a relative Command.
 	Dir string `yaml:"-"`
+
+	// Tier, Source and RepoID say where an installed plugin came from, for
+	// the audit of its starts; the hub sets them, never the manifest.
+	Tier   string `yaml:"-"`
+	Source string `yaml:"-"`
+	RepoID int64  `yaml:"-"`
+}
+
+// originDetail adds where m came from to a plugin.start detail.
+func (m Manifest) originDetail(d map[string]any) map[string]any {
+	if m.Tier != "" {
+		d["tier"], d["source"] = m.Tier, m.Source
+	}
+	if m.RepoID != 0 {
+		d["repo_id"] = m.RepoID
+	}
+	return d
 }
 
 // Runtimes a manifest may name.

@@ -36,8 +36,10 @@ import (
 // with the manifest the signed index gave it, never with anything the
 // module or the index's host says otherwise.
 
-// IndexFormat is the version of the index format this hub reads.
-const IndexFormat = 1
+// IndexFormat is the version of the index format this hub reads: 2
+// (plugin-ecosystem.md §2) adds a serial, an issue and an expiry date, the
+// tier the signing key stands for, each entry's GitHub repo, and revocations.
+const IndexFormat = 2
 
 // IndexSigSuffix is appended to an index's location to name its signature.
 const IndexSigSuffix = ".sig"
@@ -77,13 +79,57 @@ var (
 	ErrInstalled = errors.New("the plugin is installed already")
 	// ErrNotInstalled is an update or a removal of a plugin not installed.
 	ErrNotInstalled = errors.New("the plugin is not installed")
+	// ErrIndexReplay is an index whose serial is lower than one the hub
+	// accepted from it: an old copy, which may hide a revocation.
+	ErrIndexReplay = errors.New("the plugin index is older than one this hub has read")
+	// ErrRevoked is a plugin, or a release of one, an index revoked.
+	ErrRevoked = errors.New("the plugin is revoked")
 )
 
 // Index is a plugin registry's index.
 type Index struct {
 	// Format is IndexFormat.
-	Format  int          `json:"format"`
+	Format int `json:"format"`
+	// Serial rises with every publish: the hub refuses one lower than it
+	// has read, so an old copy cannot hide a revocation.
+	Serial int64 `json:"serial"`
+	// IssuedAt and Expires date it; the hub warns once it has expired.
+	IssuedAt time.Time `json:"issued_at"`
+	Expires  time.Time `json:"expires"`
+	// Tier is the tier the index's key stands for: official, community, or
+	// custom for an index the admin added. It must match the key that
+	// verifies it.
+	Tier    string       `json:"tier"`
 	Plugins []IndexEntry `json:"plugins"`
+	// Revoked are the plugins, or releases of them, the hub must stop.
+	Revoked []Revocation `json:"revoked,omitempty"`
+}
+
+// Revocation names what an index revokes: a module by its SHA-256, or
+// versions of a plugin of its own, and why.
+type Revocation struct {
+	Name     string   `json:"name,omitempty"`
+	Versions []string `json:"versions,omitempty"`
+	SHA256   string   `json:"sha256,omitempty"`
+	Reason   string   `json:"reason"`
+}
+
+// Validate checks r.
+func (r Revocation) Validate() error {
+	switch {
+	case r.SHA256 != "" && !ValidSHA256(r.SHA256):
+		return errors.New("revoked: sha256: want 64 lower-case hex digits")
+	case r.SHA256 == "" && (r.Name == "" || len(r.Versions) == 0):
+		return errors.New("revoked: want a sha256, or a name and its versions")
+	case r.Reason == "" || len(r.Reason) > maxIndexText:
+		return fmt.Errorf("revoked: reason: want 1 to %d bytes", maxIndexText)
+	}
+	for _, v := range r.Versions {
+		if !ValidVersion(v) {
+			return fmt.Errorf("revoked %s: version %q: want a semantic version", r.Name, v)
+		}
+	}
+	return nil
 }
 
 // IndexEntry is one version of one plugin in an index: what the operator
@@ -102,27 +148,16 @@ type IndexEntry struct {
 	URL string `json:"url"`
 	// SHA256 pins the module, in lower-case hex.
 	SHA256 string `json:"sha256"`
+	// Repo is the plugin's GitHub repo, github.com/owner/name, and RepoID
+	// its numeric id, which a rename or a transfer keeps.
+	Repo   string `json:"repo,omitempty"`
+	RepoID int64  `json:"repo_id,omitempty"`
 	// The rest is the manifest the plugin runs with.
 	Memory       int           `json:"memory,omitempty"`
 	Args         []string      `json:"args,omitempty"`
 	Capabilities []string      `json:"capabilities"`
 	Commands     []CommandSpec `json:"commands,omitempty"`
 	Host         HostGrants    `json:"host"`
-}
-
-// moduleFile and manifestFile are an installed release's files.
-const (
-	moduleFile   = "plugin.wasm"
-	manifestFile = "plugin.yaml"
-)
-
-// Manifest is the manifest e runs with once installed in dir.
-func (e IndexEntry) Manifest(dir string) Manifest {
-	return Manifest{
-		Protocol: ProtocolVersion, Name: e.Name, Version: e.Version, Runtime: RuntimeWasm,
-		Command: "./" + moduleFile, SHA256: e.SHA256, Memory: e.Memory, Args: e.Args,
-		Capabilities: e.Capabilities, Commands: e.Commands, Host: e.Host, Dir: dir,
-	}
 }
 
 // Digest names everything e says, its manifest and host grants included:
@@ -152,6 +187,11 @@ func (e IndexEntry) Validate() error {
 	}
 	if err := checkModuleURL(e.URL); err != nil {
 		errs = append(errs, err)
+	}
+	if e.Repo != "" {
+		if r, err := ParseRepoRef(e.Repo); err != nil || r.Tag != "" || e.RepoID <= 0 {
+			errs = append(errs, errors.New("repo: want github.com/owner/name and its numeric repo_id"))
+		}
 	}
 	if e.Homepage != "" {
 		if u, err := url.Parse(e.Homepage); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
@@ -214,11 +254,25 @@ func ParseIndex(b []byte) (*Index, error) {
 	if idx.Format != IndexFormat {
 		return nil, fmt.Errorf("plugin index: format %d, this hub reads %d", idx.Format, IndexFormat)
 	}
-	if len(idx.Plugins) > maxIndexEntries {
+	if len(idx.Plugins) > maxIndexEntries || len(idx.Revoked) > maxIndexEntries {
 		return nil, fmt.Errorf("plugin index: more than %d entries", maxIndexEntries)
 	}
-	seen := map[string]bool{}
 	var errs []error
+	if idx.Serial <= 0 {
+		errs = append(errs, errors.New("serial: want a positive number that rises with every publish"))
+	}
+	if idx.IssuedAt.IsZero() || idx.Expires.IsZero() || !idx.Expires.After(idx.IssuedAt) {
+		errs = append(errs, errors.New("issued_at and expires: want two times, expires the later"))
+	}
+	if !ValidTier(idx.Tier) {
+		errs = append(errs, fmt.Errorf("tier %q: want official, community or custom", idx.Tier))
+	}
+	for _, r := range idx.Revoked {
+		if err := r.Validate(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	seen := map[string]bool{}
 	for _, e := range idx.Plugins {
 		if err := e.Validate(); err != nil {
 			errs = append(errs, err)
@@ -343,6 +397,13 @@ func VerifyIndex(keys []ed25519.PublicKey, index, sig []byte) (ed25519.PublicKey
 
 // Registry is a signed plugin index and the keys it is checked with.
 type Registry struct {
+	// Name names the index: official, community, or its Source for an
+	// index the admin added. An installed plugin's source is its index's
+	// Name.
+	Name string
+	// Tier is the tier its keys stand for, which the index must claim:
+	// official, community, or custom (the default).
+	Tier string
 	// Source is the index's location: an http(s) URL or a file path.
 	Source string
 	Keys   []ed25519.PublicKey
@@ -351,23 +412,20 @@ type Registry struct {
 	Client *http.Client
 }
 
-// NewRegistry checks source and keys. An empty source with no keys is no
-// registry: nil, nil. A source needs at least one key, and keys a source.
+// NewRegistry checks the source and keys of an index the admin adds: tier
+// custom, named by its source. It needs at least one key.
 func NewRegistry(source string, keys []string) (*Registry, error) {
 	source = strings.TrimSpace(source)
-	if source == "" && len(keys) == 0 {
-		return nil, nil
-	}
 	if source == "" {
-		return nil, errors.New("--plugin-index-key needs --plugin-index, the index it verifies")
+		return nil, errors.New("a plugin index needs its location: an http(s) URL or a file path")
 	}
 	if len(keys) == 0 {
-		return nil, errors.New("--plugin-index needs --plugin-index-key: the hub trusts no index without a key")
+		return nil, errors.New("a plugin index needs a key: the hub trusts no index without one")
 	}
 	if err := CheckIndexSource(source); err != nil {
 		return nil, err
 	}
-	r := &Registry{Source: source}
+	r := &Registry{Name: source, Tier: TierCustom, Source: source}
 	for _, s := range keys {
 		k, err := ParseIndexKey(s)
 		if err != nil {
@@ -439,11 +497,35 @@ func (r *Registry) Fetch(ctx context.Context) (*Index, error) {
 	if _, err := VerifyIndex(r.Keys, b, sig); err != nil {
 		return nil, err
 	}
-	return ParseIndex(b)
+	idx, err := ParseIndex(b)
+	if err != nil {
+		return nil, err
+	}
+	// A key stands for one tier: an index it signs may claim no other.
+	if tier := r.TierName(); idx.Tier != tier {
+		return nil, fmt.Errorf("%w: the index claims tier %s, its key stands for %s", ErrIndexSignature, idx.Tier, tier)
+	}
+	return idx, nil
 }
 
-// moduleLocation resolves an entry's url against the index's location.
-func (r *Registry) moduleLocation(e IndexEntry) (string, error) {
+// TierName is r's tier: custom unless set.
+func (r *Registry) TierName() string {
+	if r.Tier == "" {
+		return TierCustom
+	}
+	return r.Tier
+}
+
+// ID is r's Name: its Source unless set.
+func (r *Registry) ID() string {
+	if r.Name == "" {
+		return r.Source
+	}
+	return r.Name
+}
+
+// ModuleLocation resolves an entry's url against the index's location.
+func (r *Registry) ModuleLocation(e IndexEntry) (string, error) {
 	if err := checkModuleURL(e.URL); err != nil {
 		return "", err
 	}
@@ -467,18 +549,26 @@ func (r *Registry) moduleLocation(e IndexEntry) (string, error) {
 // Download fetches e's module and checks it against the SHA-256 the index
 // pins: a module that differs is refused.
 func (r *Registry) Download(ctx context.Context, e IndexEntry) ([]byte, error) {
-	loc, err := r.moduleLocation(e)
+	loc, err := r.ModuleLocation(e)
 	if err != nil {
 		return nil, fmt.Errorf("plugin %s %s: %w", e.Name, e.Version, err)
 	}
+	b, err := r.download(ctx, loc, e.SHA256)
+	if err != nil {
+		return nil, fmt.Errorf("plugin %s %s: %w", e.Name, e.Version, err)
+	}
+	return b, nil
+}
+
+// download reads the module at loc and checks it against want.
+func (r *Registry) download(ctx context.Context, loc, want string) ([]byte, error) {
 	b, err := r.read(ctx, loc, MaxProgramSize)
 	if err != nil {
-		return nil, fmt.Errorf("download plugin %s %s: %w", e.Name, e.Version, err)
+		return nil, fmt.Errorf("download the module: %w", err)
 	}
 	sum := sha256.Sum256(b)
-	if got := hex.EncodeToString(sum[:]); got != e.SHA256 {
-		return nil, fmt.Errorf("plugin %s %s: the module's SHA-256 is %s, the index pins %s: %w",
-			e.Name, e.Version, got, e.SHA256, ErrPinMismatch)
+	if got := hex.EncodeToString(sum[:]); got != want {
+		return nil, fmt.Errorf("the module's SHA-256 is %s, the source pins %s: %w", got, want, ErrPinMismatch)
 	}
 	return b, nil
 }
