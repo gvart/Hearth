@@ -580,14 +580,17 @@ func (r *Runbooks) save(ctx context.Context, run *store.RunbookRun, st *RunbookS
 	if runbookFinished(run.Status) {
 		run.FinishedAt = run.UpdatedAt
 	}
+	// Forgotten before the stop is written, so that a run anyone can read as
+	// stopped holds no secrets. If the write fails, a run still going asks for
+	// them again.
+	if runbookFinished(run.Status) || runbookStopped(run.Status) {
+		r.forgetRun(run.ID)
+	}
 	v, err := r.cfg.Runs.Save(ctx, *run)
 	if err != nil {
 		return err
 	}
 	run.Version = v
-	if runbookFinished(run.Status) || runbookStopped(run.Status) {
-		r.forgetRun(run.ID)
-	}
 	return nil
 }
 
@@ -761,7 +764,11 @@ func (r *Runbooks) drive(ctx context.Context, runID string) (progressed bool) {
 	log := r.cfg.Log.With("run", runID)
 	var rb *Runbook
 	for ctx.Err() == nil {
+		// Held so that a run read as answered already has its secret kept,
+		// and whatever stops it from here on forgets that secret too.
+		r.answering.RLock()
 		run, err := r.cfg.Runs.Get(ctx, runID)
+		r.answering.RUnlock()
 		if err != nil {
 			log.WarnContext(ctx, "runbook run not read", "err", err)
 			return progressed
