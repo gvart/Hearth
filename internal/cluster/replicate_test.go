@@ -701,6 +701,48 @@ func TestRefusedConnectionIsNotPooled(t *testing.T) {
 	}
 }
 
+// A read is not failed by a member that refuses this one, not knowing it
+// yet (it just started, its gossip is behind): the other replicas answer
+// for it, as for a member that cannot be reached.
+func TestReadSkipsAMemberThatDoesNotKnowThisOne(t *testing.T) {
+	ctx := t.Context()
+	an := newAPNet(t, 2, "a", "b", "c")
+	keys := []string{"d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"}
+	for _, id := range keys {
+		if err := an.m("a").st.Devices().Upsert(ctx, store.Device{
+			ID: id, Name: id, Facts: []byte(`{}`), FirstSeen: time.Now(), LastSeen: time.Now(), Status: store.StatusOnline,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	an.mu.Lock()
+	an.unknown[[2]string{"b", "a"}] = true
+	an.mu.Unlock()
+	rep := an.m("a").rep
+	parts, err := rep.ReadAll(ctx, `SELECT id FROM devices`, nil)
+	if err != nil {
+		t.Fatalf("read on every member, b not knowing a: %v", err)
+	}
+	seen := map[string]bool{}
+	for _, p := range parts {
+		for _, row := range p.Vals {
+			seen[fmt.Sprint(row[0])] = true
+		}
+	}
+	if len(seen) != len(keys) {
+		t.Errorf("read %d devices, want %d", len(seen), len(keys))
+	}
+	for _, id := range keys {
+		q, args := `SELECT id FROM devices WHERE id = ?`, store.Values{id}
+		if _, err := rep.ReadKey(ctx, id, q, args); err != nil {
+			t.Errorf("read %s, b not knowing a: %v", id, err)
+		}
+		if _, err := rep.ReadReplicas(ctx, id, q, args); err != nil {
+			t.Errorf("read the replicas of %s, b not knowing a: %v", id, err)
+		}
+	}
+}
+
 // Negative: a merge stamped beyond the skew bound is refused whole, and a
 // hub that is not a member gets nothing.
 func TestReplicationRefusals(t *testing.T) {

@@ -1338,7 +1338,7 @@ func (r *Replicator) ReadKey(ctx context.Context, key, query string, args store.
 		if err == nil {
 			return rows, nil
 		}
-		if !errors.Is(err, errUnreachable) {
+		if !noAnswer(err) {
 			return store.Rows{}, err
 		}
 		lastErr = err
@@ -1361,7 +1361,7 @@ func (r *Replicator) ReadReplicas(ctx context.Context, key, query string, args s
 	lastErr := store.ErrUnavailable
 	for i, err := range errs {
 		if err != nil {
-			if !errors.Is(err, errUnreachable) {
+			if !noAnswer(err) {
 				return nil, err
 			}
 			lastErr = err
@@ -1373,6 +1373,14 @@ func (r *Replicator) ReadReplicas(ctx context.Context, key, query string, args s
 		return nil, fmt.Errorf("read: no replica reachable: %w: %w", lastErr, store.ErrUnavailable)
 	}
 	return rows, nil
+}
+
+// noAnswer reports whether a read on a member failed without an answer:
+// the member could not be reached, or refused this one as not a member
+// because its gossip has not learned this one yet (it just started). The
+// read goes on with the other replicas.
+func noAnswer(err error) bool {
+	return errors.Is(err, errUnreachable) || errors.Is(err, errNotMember)
 }
 
 func (r *Replicator) readOn(ctx context.Context, m, query string, args store.Values) (store.Rows, error) {
@@ -1406,7 +1414,7 @@ func (r *Replicator) ReadAll(ctx context.Context, query string, args store.Value
 	var rows []store.Rows
 	for i, err := range errs {
 		if err != nil {
-			if !errors.Is(err, errUnreachable) {
+			if !noAnswer(err) {
 				return nil, err
 			}
 			continue
