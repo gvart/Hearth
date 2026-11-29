@@ -127,6 +127,10 @@ export function canonicalHash(hash: string): string | undefined {
   if (hash === '#/settings/integrations') {
     return '#/integrations/all';
   }
+  // The Activity section has no page of its own: it opens on the audit log, as its entry does.
+  if (hash === '#/activity' || hash === '#/activity/') {
+    return '#/audit';
+  }
   return undefined;
 }
 
@@ -138,6 +142,15 @@ export function pageOf(hash: string): Page {
   }
   // The longest link wins: #/settings/access is Access, not General at #/settings.
   return byLength.find((p) => p.hash !== '#/' && (h === p.hash || h.startsWith(`${p.hash}/`)))?.id ?? 'home';
+}
+
+/**
+ * Whether a hash names no page: pageOf reads it as Home only because it knows nothing there. The
+ * bare #/ (and no hash at all) is Home itself.
+ */
+export function isUnknownHash(hash: string): boolean {
+  const h = canonicalHash(hash) ?? hash;
+  return pageOf(h) === 'home' && !['', '#', '#/'].includes(h);
 }
 
 /** The section a page belongs to. */
@@ -291,6 +304,10 @@ export interface CommandSources {
   devices: CommandDevice[];
   /** Connected clusters and servers, each with its link. */
   platforms?: { name: string; kind: string; hash: string }[];
+  /** Hub plugins' pages (Lamps), each with its link. */
+  pluginPages?: { label: string; hash: string }[];
+  /** Devices hub plugins report, with what their plugin is called and the device's own page. */
+  pluginDevices?: { name: string; plugin: string; hash: string }[];
   runbooks?: { id: string; description?: string }[];
   /** Automations, by id. */
   automations?: { id: string; description: string }[];
@@ -356,12 +373,22 @@ export function findCommands(query: string, src: CommandSources): Command[] {
   }
   const groups: Command[][] = [
     pages,
-    src.devices
-      .filter((d) => matches(`${d.name} ${d.hostname}`))
-      .map((d) => ({ kind: 'Device', label: d.name || d.hostname || d.id, hint: d.status, hash: deviceHash(d.id) })),
-    (src.platforms ?? [])
-      .filter((p) => matches(`${p.name} ${p.kind}`))
-      .map((p) => ({ kind: 'Platform', label: p.name, hint: p.kind, hash: p.hash })),
+    [
+      ...src.devices
+        .filter((d) => matches(`${d.name} ${d.hostname}`))
+        .map((d): Command => ({ kind: 'Device', label: d.name || d.hostname || d.id, hint: d.status, hash: deviceHash(d.id) })),
+      ...(src.pluginDevices ?? [])
+        .filter((d) => matches(`${d.name} ${d.plugin}`))
+        .map((d): Command => ({ kind: 'Device', label: d.name, hint: `From ${d.plugin}`, hash: d.hash })),
+    ],
+    [
+      ...(src.platforms ?? [])
+        .filter((p) => matches(`${p.name} ${p.kind}`))
+        .map((p): Command => ({ kind: 'Platform', label: p.name, hint: p.kind, hash: p.hash })),
+      ...(src.pluginPages ?? [])
+        .filter((p) => matches(`${p.label} plugin platform`))
+        .map((p): Command => ({ kind: 'Platform', label: p.label, hint: 'Plugin', hash: p.hash })),
+    ],
     (src.runbooks ?? [])
       .filter((r) => matches(`${r.id} runbook plan`))
       .map((r) => ({ kind: 'Runbook', label: r.id, hint: r.description ?? 'Plan and start', hash: planHash(r.id) })),

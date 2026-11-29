@@ -8,20 +8,27 @@ import {
   type InstalledPlugin,
   type RegistryReviewRequest,
 } from '../api/pluginregistry.ts';
+import { classLabel } from '../actionclass.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
 import { classPill } from '../plugincommands.ts';
 import {
   accessLines,
   buildSettings,
   changeKind,
   checkHost,
+  commandTitle,
   diffLines,
   isExec,
   normalHost,
   permissionDiff,
   permissionsGrew,
+  riskOf,
+  riskReasons,
+  riskTone,
   sameSettings,
   sourceLabel,
 } from '../pluginregistry.ts';
+import { pluginLanding } from '../pluginui.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { changeError } from './pluginErrors.ts';
 import { CustomNotice, RiskLine, TierBadge } from './PluginBits.tsx';
@@ -58,6 +65,8 @@ export function PluginChangeDialog({
   const update = useUpdateRegistryPlugin();
   const settingsChange = useRegistrySettings();
   const m = mode === 'install' ? install : mode === 'update' ? update : settingsChange;
+  // Where to go once it is installed: refetched when the install settles.
+  const views = usePluginViews();
   const [version, setVersion] = useState(firstVersion);
   const [dropped, setDropped] = useState<string[]>(installed?.settings.drop_hosts ?? []);
   const [added, setAdded] = useState<string[]>(installed?.settings.add_hosts ?? []);
@@ -138,15 +147,41 @@ export function PluginChangeDialog({
           : mode === 'update'
             ? 'Update'
             : 'Install';
+  // Once applied the review is off: what was applied is what the hub answered.
+  const applied = m.data;
+  const appliedName = applied?.name ?? planName;
+  const appliedVersion = applied?.version ?? shown;
+  const landing = pluginLanding(views.data?.plugins.find((v) => v.name === appliedName));
   const doneText =
-    mode === 'settings'
-      ? `Changed the settings of ${name}. The hub restarts it with them now.`
-      : `${kind === 'downgrade' ? 'Downgraded' : dropin ? 'Enabled' : mode === 'update' ? 'Updated' : 'Installed'} ${planName} ${shown}. The hub starts it now.`;
+    mode === 'settings' ? (
+      `Changed the settings of ${name}. The hub restarts it with them now.`
+    ) : (
+      <>
+        {kind === 'downgrade' ? 'Downgraded' : dropin ? 'Enabled' : mode === 'update' ? 'Updated' : 'Installed'}{' '}
+        {[appliedName, appliedVersion].filter(Boolean).join(' ')}. The hub starts it now.
+        {landing && mode === 'install' ? (
+          <>
+            {' '}
+            <a className="link" href={landing.hash} onClick={onClose}>
+              {landing.action} →
+            </a>
+          </>
+        ) : null}
+      </>
+    );
+  const risk = entry ? riskOf(entry) : undefined;
 
   return (
     <ConfirmDialog
       title={title}
       actionClass="dangerous"
+      badge={
+        risk && entry ? (
+          <span className={`pill ${riskTone[risk.level]}`} title={riskReasons(entry)}>
+            {risk.label}
+          </span>
+        ) : null
+      }
       confirmLabel={confirmLabel}
       pendingLabel="Applying…"
       pending={m.isPending}
@@ -200,7 +235,7 @@ export function PluginChangeDialog({
       ) : null}
       {entry ? (
         <p className="registry-source small">
-          <TierBadge tier={entry.tier} /> <RiskLine entry={entry} />
+          <TierBadge tier={entry.tier} /> <RiskLine entry={entry} pill={false} />
           <br />
           <span className="muted">From </span>
           <span className="mono">{sourceLabel({ ...entry, source: planSource })}</span>
@@ -390,16 +425,19 @@ export function PluginChangeDialog({
                 <p className="small">Commands it offers, each decided by policy at its class:</p>
                 <div className="device-plugins-commands">
                   {rv.entry.commands.map((c) => (
-                    <span key={c.name} className={`pill ${classPill[c.class]}`} title={c.description}>
-                      {c.name} · {c.class}
+                    <span key={c.name} className={`pill ${classPill[c.class]}`} title={`${c.description || c.name} (${c.name})`}>
+                      {commandTitle(c.name)} · {classLabel(c.class)}
                     </span>
                   ))}
                 </div>
               </>
             ) : null}
-            <p className="muted small mono" title="The module's SHA-256, pinned when you confirm">
-              sha256 {rv.entry.sha256}
-            </p>
+            <details className="registry-hash-details small">
+              <summary className="muted">Module fingerprint</summary>
+              <p className="muted mono registry-hash" title="The module's SHA-256, pinned when you confirm">
+                sha256 {rv.entry.sha256}
+              </p>
+            </details>
           </>
         )}
       </section>

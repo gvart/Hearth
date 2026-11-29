@@ -148,7 +148,7 @@ func mustBuildRunbookCheck(t *testing.T, src string) *checkTrigger {
 		t.Fatal(err)
 	}
 	var errs []error
-	c := parseRunbookCheck(doc.Content[0], &RunbookStep{ID: "s"}, &errs)
+	c, _ := parseRunbookCheck(doc.Content[0], &RunbookStep{ID: "s"}, &errs)
 	if len(errs) > 0 || c == nil {
 		t.Fatalf("build %q: %v", src, errs)
 	}

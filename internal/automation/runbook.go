@@ -85,9 +85,11 @@ type RunbookStep struct {
 	Rollback *Step[Action]
 	// Check is what a check step checks, from the hub or from the device
 	// in its from. Within is how long it keeps trying, Every how often.
-	Check  *checkTrigger
-	Within time.Duration
-	Every  time.Duration
+	Check *checkTrigger
+	// checkType is the type of Check: http, tcp, dns, kube_node or talos_node.
+	checkType string
+	Within    time.Duration
+	Every     time.Duration
 	// Prompt is what a prompt step asks.
 	Prompt *RunbookPrompt
 	// Wait is how long a wait step lasts.
@@ -126,6 +128,21 @@ func (s *RunbookStep) What() string {
 	default:
 		return "wait " + s.Wait.String()
 	}
+}
+
+// Kind says which kind of its type the step is, for the web UI to name it as
+// its editor does: its action's type (restart), its check's type (tcp) or its
+// prompt's kind (confirm); "" for a wait.
+func (s *RunbookStep) Kind() string {
+	switch {
+	case s.Action != nil:
+		return s.Action.Type
+	case s.Check != nil:
+		return s.checkType
+	case s.Prompt != nil:
+		return s.Prompt.Kind
+	}
+	return ""
 }
 
 // inputScope says which prompt answers an action may use in its templates.
@@ -362,7 +379,7 @@ func parseRunbookStep(s *RunbookStep, value func(string) *yaml.Node, kinds Kinds
 			s.Rollback = parseRunbookAction(n, s, "rollback", kinds, errs)
 		}
 	case RunbookStepCheck:
-		s.Check = parseRunbookCheck(value("check"), s, errs)
+		s.Check, s.checkType = parseRunbookCheck(value("check"), s, errs)
 		s.Within, s.Every = duration("within"), duration("every")
 		if s.Every == 0 {
 			s.Every = defaultCheckRetry
@@ -437,14 +454,14 @@ func parseRunbookAction(n *yaml.Node, s *RunbookStep, field string, kinds Kinds,
 
 // parseRunbookCheck builds the check in n from the http, tcp and dns
 // triggers, or a kube_node, talos_node or plugin_check check.
-func parseRunbookCheck(n *yaml.Node, s *RunbookStep, errs *[]error) *checkTrigger {
+func parseRunbookCheck(n *yaml.Node, s *RunbookStep, errs *[]error) (*checkTrigger, string) {
 	if n == nil {
 		*errs = append(*errs, lineError(s.Line, "a check step needs check"))
-		return nil
+		return nil, ""
 	}
 	if n.Kind != yaml.MappingNode {
 		*errs = append(*errs, lineError(n.Line, "check must be a mapping with the check's type and fields"))
-		return nil
+		return nil, ""
 	}
 	deps := TriggerDeps{}
 	builders := map[string]Builder[Trigger]{
@@ -459,13 +476,13 @@ func parseRunbookCheck(n *yaml.Node, s *RunbookStep, errs *[]error) *checkTrigge
 	list := &yaml.Node{Kind: yaml.SequenceNode, Line: n.Line, Content: []*yaml.Node{n}}
 	built := buildSteps(list, "check", builders, errs)
 	if len(built) != 1 {
-		return nil
+		return nil, ""
 	}
 	c, ok := built[0].Impl.(*checkTrigger)
 	if !ok {
-		return nil
+		return nil, ""
 	}
-	return c
+	return c, built[0].Type
 }
 
 // checkRunbookTemplates renders every template of a runbook's actions with the

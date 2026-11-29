@@ -826,7 +826,8 @@ ui:
             - {field: "on", title: State, format: status}
             - {field: changed, title: Switched, format: time}
           row_actions:
-            - {command: turn_on, label: Turn on}   # on the row's device; args: {vmid: "{{row.vmid}}"} fills one
+            - {command: turn_on, label: Turn on, when: {field: "on", is: false}}   # on the row's device; args: {vmid: "{{row.vmid}}"} fills one
+            - {command: turn_off, label: Turn off, when: {field: "on", is: true}}
   device_panels:                        # on the page of each device it reports
     - match: {plugin_device: true}
       title: Lamp
@@ -845,9 +846,11 @@ ui:
   refreshes it, every 30 s at the fastest. Views are fetched only while policy allows the web UI's
   reads outright: one it holds for approval or denies shows a note instead.
 - **Formats:** `text`, `number`, `bytes`, `percent`, `duration`, `time`, `status` (a dot: ok, warn,
-  error or unknown, with its word).
+  error, off or unknown, with its word).
 - **Actions:** each names a command the manifest declares; `args` and `device` fill only an exact
-  `{{row.field}}`. An action is a plugin command like any other, decided by policy at its class: a
+  `{{row.field}}`. `when: {field, is}` (or `not`) shows it only on a row whose field has (or has not)
+  that value, so a lamp that is on offers Turn off only; on and off, yes and no, true and false
+  match each other. An action is a plugin command like any other, decided by policy at its class: a
   read or safe one the policy allows runs at once, a risky one asks first, and one policy holds
   waits for approval in its dialog (**Waiting for approval**) and finishes once it is approved.
   An action on a device goes to the instance that reports that device, never a guessed one: for a

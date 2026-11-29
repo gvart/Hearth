@@ -160,6 +160,9 @@ type Risk struct {
 //   - medium: secrets, safe commands, or a static internet host;
 //   - low: the rest (read-only, LAN hosts from settings).
 //
+// A host granted by a setting is among the reasons at any level: the
+// plugin reaches the network.
+//
 // It resolves no name: a static host named by a DNS name, or by an address
 // that is not private, loopback or link-local, is an internet host.
 func (e IndexEntry) Risk() Risk {
@@ -207,6 +210,17 @@ func (e IndexEntry) Risk() Risk {
 	}
 	if len(internet) > 0 {
 		raise(RiskMedium, "reaches internet hosts: "+strings.Join(internet, ", "))
+	}
+	// A host an admin types into a setting is the admin's choice: it does
+	// not raise the level, but it is network access, so it is said.
+	var fields []string
+	for _, g := range p.Net {
+		if g.Setting != "" && !slices.Contains(fields, g.Setting) {
+			fields = append(fields, g.Setting)
+		}
+	}
+	if len(fields) > 0 {
+		r.Reasons = append(r.Reasons, "reaches the host you set in "+strings.Join(fields, ", "))
 	}
 	return r
 }

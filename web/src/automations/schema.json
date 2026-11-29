@@ -108,7 +108,7 @@
         { "key": "command", "label": "Command", "kind": "text", "required": true, "help": "A command the plugin's manifest declares. Its policy class is the manifest's." },
         { "key": "instance", "label": "Instance", "kind": "text", "help": "Which of the plugin's instances, if it has more than one." },
         { "key": "device", "label": "Device", "kind": "text", "help": "The plugin's device id, if the command is for one." },
-        { "key": "args", "label": "Arguments", "kind": "map", "help": "One per line, as name: value." }
+        { "key": "args", "label": "Arguments", "kind": "map", "typed": true, "help": "One per line, as name: value." }
       ]
     },
     "restart": {

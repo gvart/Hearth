@@ -168,8 +168,11 @@ type PluginIndexJSON struct {
 
 // DropInJSON is a drop-in directory of plugins.d.
 type DropInJSON struct {
-	Name          string `json:"name"`
-	Version       string `json:"version,omitempty"`
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	// Description is its manifest's (manifest 2), shown before it is
+	// enabled.
+	Description   string `json:"description,omitempty"`
 	Dir           string `json:"dir"`
 	Runtime       string `json:"runtime,omitempty"`
 	Digest        string `json:"digest,omitempty"`
@@ -434,6 +437,9 @@ func (a *api) dropIns(installed []plugins.Installed) []DropInJSON {
 		j := DropInJSON{
 			Name: d.Name, Version: d.Manifest.Version, Dir: d.Dir, Runtime: d.Manifest.Runtime, Digest: d.Digest,
 			ProgramSHA256: d.ProgramSHA256,
+		}
+		if d.Err == nil {
+			j.Description = d.Entry().Description
 		}
 		if j.Runtime == "" && d.Err == nil {
 			j.Runtime = plugins.RuntimeExec

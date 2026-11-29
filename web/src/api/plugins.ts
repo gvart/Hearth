@@ -85,8 +85,9 @@ const key = ['plugins'] as const;
 /** Plugins push state as it changes; this keeps the page close behind it. */
 const refreshMs = 5000;
 
-export function usePlugins() {
-  return useQuery({ queryKey: key, queryFn: pluginsApi.list, refetchInterval: refreshMs });
+/** enabled false reads nothing: the command bar asks only once something is typed. */
+export function usePlugins(enabled = true) {
+  return useQuery({ queryKey: key, queryFn: pluginsApi.list, refetchInterval: refreshMs, enabled });
 }
 
 /** Runs a plugin command. It answers once policy decided (and, if held, an operator approved) and the plugin answered. */

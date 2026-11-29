@@ -60,9 +60,10 @@ ui:
             - {field: name, title: Name, link: device}
             - {field: "on", title: State, format: status}
             - {field: changed, title: Switched, format: time}
+          # when: only the action that applies to the row: Turn on on a lamp that is off.
           row_actions:
-            - {command: turn_on, label: Turn on}
-            - {command: turn_off, label: Turn off}
+            - {command: turn_on, label: Turn on, when: {field: "on", is: false}}
+            - {command: turn_off, label: Turn off, when: {field: "on", is: true}}
   device_panels:
     - match: {plugin_device: true}
       title: Lamp
@@ -70,5 +71,5 @@ ui:
         - type: card
           view: device
           actions:
-            - {command: turn_on, label: Turn on}
-            - {command: turn_off, label: Turn off}
+            - {command: turn_on, label: Turn on, when: {field: "on", is: false}}
+            - {command: turn_off, label: Turn off, when: {field: "on", is: true}}

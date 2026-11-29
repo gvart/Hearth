@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   addDeviceHash,
   canonicalHash,
+  isUnknownHash,
   connectPlatformHash,
   deviceFocusOfHash,
   deviceHash,
@@ -98,6 +99,9 @@ test('old links still lead where they meant', () => {
     ['#/proxmox/pve1', '#/integrations/proxmox/pve1', 'platforms'],
     // The overview of integrations was a Settings page.
     ['#/settings/integrations', '#/integrations/all', 'integrations'],
+    // The Activity section opens on the audit log.
+    ['#/activity', '#/audit', 'audit'],
+    ['#/activity/', '#/audit', 'audit'],
   ];
   for (const [old, now, page] of cases) {
     assert.equal(canonicalHash(old), now, old);
@@ -108,6 +112,19 @@ test('old links still lead where they meant', () => {
   // Current links, and links that never moved, are left alone.
   for (const hash of ['', '#/', '#/devices/d1', '#/runbooks/plan/x', '#/settings/device-plugins', '#/approve/t', '#/terminal/d1', '#/kubernetesx', '#/platformsx', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
     assert.equal(canonicalHash(hash), undefined, hash);
+  }
+});
+
+test('a link to no page is told apart from Home', () => {
+  for (const hash of ['', '#', '#/']) {
+    assert.equal(isUnknownHash(hash), false, hash);
+  }
+  for (const hash of ['#/nothing-here', '#/settingsx', '#/activityx']) {
+    assert.equal(isUnknownHash(hash), true, hash);
+  }
+  // Every page, and the links that moved, are pages.
+  for (const hash of ['#/activity', '#/platforms', '#/add-device', '#/devices/d1', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
+    assert.equal(isUnknownHash(hash), false, hash);
   }
 });
 
@@ -312,4 +329,21 @@ test('an empty bar offers the places opened last, else what the UI can run', () 
   assert.deepEqual(parseRecent(null), []);
   assert.deepEqual(parseRecent('{'), []);
   assert.deepEqual(parseRecent('[{"kind":"Go to","label":"x","hint":"","hash":"javascript:alert(1)"}]'), []);
+});
+
+test('findCommands finds hub plugins’ pages and devices by name', () => {
+  const src = {
+    devices: [],
+    cluster: false,
+    pluginPages: [{ label: 'Lamps', hash: '#/integrations/plugins/go-wasm-lamp' }],
+    pluginDevices: [{ name: 'Desk', plugin: 'Lamps', hash: '#/devices/plugin/go-wasm-lamp/desk' }],
+  };
+  assert.deepEqual(
+    findCommands('lamps', src).map((c) => `${c.kind}: ${c.label}: ${c.hint}: ${c.hash}`),
+    ['Device: Desk: From Lamps: #/devices/plugin/go-wasm-lamp/desk', 'Platform: Lamps: Plugin: #/integrations/plugins/go-wasm-lamp'],
+  );
+  assert.deepEqual(
+    findCommands('desk', src).map((c) => c.hash),
+    ['#/devices/plugin/go-wasm-lamp/desk'],
+  );
 });

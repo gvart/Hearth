@@ -4,6 +4,7 @@
 // Each confirms the digest review answered, so the hub installs only what the dialog showed.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { SettingsSchema } from '../pluginsettingsform.ts';
 import { request } from './client.ts';
 import type { PluginCommandSpec, PolicyDecision } from './plugins.ts';
 import { useWithReauth } from './reauth.ts';
@@ -44,6 +45,20 @@ export interface RegistryEntry {
   repo?: string;
   repo_id?: number;
   tag?: string;
+  /** Its permission atoms (plugin-ecosystem.md §3), such as net:setting:relay or inventory:write. */
+  permissions?: string[];
+  /** The hub's rating of those permissions, with its reasons. */
+  risk?: HubRisk;
+  /** The settings of an instance (manifest 2), for the titles of the fields that grant a host. */
+  settings_schema?: SettingsSchema;
+  /** The names of its secret fields. */
+  secret_fields?: string[];
+}
+
+/** How much a plugin may do, as the hub rates it: never computed by the UI. */
+export interface HubRisk {
+  level: 'low' | 'medium' | 'high';
+  reasons: string[];
 }
 
 /** The operator's settings of a plugin: args, and hosts added to or dropped from the index's. */
@@ -96,6 +111,8 @@ export interface PluginIndex {
 export interface DropIn {
   name: string;
   version?: string;
+  /** Its manifest's description (manifest 2). */
+  description?: string;
   dir: string;
   runtime?: string;
   digest?: string;
@@ -192,6 +209,8 @@ function useChange(path: 'install' | 'update') {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ['plugins'] });
+      // Its pages, its nav entry and its Platforms card come from the views.
+      void qc.invalidateQueries({ queryKey: ['plugin-views'] });
     },
   });
 }
@@ -219,6 +238,8 @@ export function useRegistrySettings() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ['plugins'] });
+      // Its pages, its nav entry and its Platforms card come from the views.
+      void qc.invalidateQueries({ queryKey: ['plugin-views'] });
     },
   });
 }
@@ -232,6 +253,8 @@ export function useRemoveRegistryPlugin() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ['plugins'] });
+      // Its pages, its nav entry and its Platforms card come from the views.
+      void qc.invalidateQueries({ queryKey: ['plugin-views'] });
     },
   });
 }

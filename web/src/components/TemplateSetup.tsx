@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { deviceOptionLabel } from '../devices.ts';
 import { useDevices } from '../api/hooks.ts';
 import type { Device } from '../api/client.ts';
 import { fillTemplate, literalServices, type Question, type Template } from '../templates.ts';
@@ -168,8 +169,7 @@ function QuestionField({
           <option value="">{devices === undefined ? 'Loading devices…' : 'Choose a device…'}</option>
           {(devices ?? []).map((d) => (
             <option key={d.id} value={d.name}>
-              {d.name}
-              {d.hostname && d.hostname !== d.name ? ` (${d.hostname})` : ''}
+              {deviceOptionLabel(d, devices ?? [])}
             </option>
           ))}
         </select>

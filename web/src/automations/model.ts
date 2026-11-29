@@ -18,6 +18,11 @@ export interface FieldSpec {
   required?: boolean;
   options?: string[];
   help?: string;
+  /**
+   * A map whose values are JSON values, not text (a plugin command's args): a number, true or false
+   * is written as one. Any other map's values are strings, quoted where YAML would read them otherwise.
+   */
+  typed?: boolean;
 }
 
 export interface StepSpec {
@@ -215,6 +220,21 @@ function stringOf(node: unknown): string | undefined {
   return isScalar(node) && typeof node.value === 'string' && !hiddenBreak.test(node.value) ? node.value : undefined;
 }
 
+/**
+ * A typed map's value as the form shows it: a number or a boolean as written, text as itself. Text
+ * the form would write back as a number or a boolean ("3", "true") cannot be shown: it is left as is.
+ */
+function typedOf(node: unknown): string | undefined {
+  if (isScalar(node) && typeof node.value === 'number') {
+    return node.source !== undefined && plainNumber.test(node.source) ? node.source : undefined;
+  }
+  if (isScalar(node) && typeof node.value === 'boolean') {
+    return String(node.value);
+  }
+  const s = stringOf(node);
+  return s === undefined || plainNumber.test(s) || s === 'true' || s === 'false' ? undefined : s;
+}
+
 /** A scalar as its JSON text: a boolean, a plain number or a one-line string. */
 function jsonOf(node: unknown): string | undefined {
   if (!isScalar(node)) {
@@ -268,7 +288,7 @@ function readField(spec: FieldSpec, node: unknown): FieldValue | undefined {
       const entries: [string, string][] = [];
       for (const pair of node.items) {
         const key = stringOf(pair.key);
-        const value = stringOf(pair.value);
+        const value = spec.typed ? typedOf(pair.value) : stringOf(pair.value);
         if (key === undefined || value === undefined || key === '' || key.includes(':')) {
           return undefined;
         }
@@ -832,17 +852,39 @@ function setList(state: EditState, ref: StepRef, key: string, items: string[], o
   }
 }
 
-function setEntries(state: EditState, ref: StepRef, key: string, entries: [string, string][], order: string[]) {
+/** What a typed map's value is written as: a number or a boolean as one, anything else as text. */
+function typedValue(v: string): Wanted {
+  return plainNumber.test(v) ? { number: v } : v === 'true' ? true : v === 'false' ? false : v;
+}
+
+function setEntries(
+  state: EditState,
+  ref: StepRef,
+  key: string,
+  entries: [string, string][],
+  order: string[],
+  typed = false,
+) {
   const { source } = state;
+  /** The value as written: in a typed map a number or a boolean is one. */
+  const text = (v: string, flow: boolean) => {
+    const w = typed ? typedValue(v) : v;
+    return typeof w === 'string' ? plainText(w, flow) : scalarText(w, null, flow, 0, 0);
+  };
+  /** Whether a scalar already holds v as it would be written: in a typed map, 3 holds "3" and "3" does not. */
+  const holds = (node: Scalar, v: string) => {
+    const w = typed ? typedValue(v) : v;
+    return typeof w === 'object' ? typeof node.value === 'number' && node.source === w.number : node.value === w;
+  };
   const map = targetMap(state.root, ref);
   const pair = findPair(map, key);
   const raw = Object.create(null) as RawMap;
   for (const [k, v] of entries) {
-    raw[k] = leafOf(v);
+    raw[k] = leafOf(typed ? typedValue(v) : v);
   }
   treeAt(state.tree, ref)[key] = raw;
   if (!pair) {
-    const parts = entries.map(([k, v]) => `${plainText(k, true)}: ${plainText(v, true)}`);
+    const parts = entries.map(([k, v]) => `${plainText(k, true)}: ${text(v, true)}`);
     insertPair(state, map, key, `${plainText(key, map.flow === true)}: {${parts.join(', ')}}`, order);
     return;
   }
@@ -853,11 +895,11 @@ function setEntries(state: EditState, ref: StepRef, key: string, entries: [strin
   if (target.flow) {
     const parts = entries.map(([k, v]) => {
       const had = findPair(target, k);
-      if (had && isScalar(had.value) && had.value.value === v) {
+      if (had && isScalar(had.value) && holds(had.value, v)) {
         return flowItemText(source, had);
       }
       const existing = had && isScalar(had.value) ? had.value : null;
-      return `${plainText(k, true)}: ${scalarText(v, existing, true, 0, 0)}`;
+      return `${plainText(k, true)}: ${scalarText(typed ? typedValue(v) : v, existing, true, 0, 0)}`;
     });
     writeFlow(state, target, parts);
     return;
@@ -870,11 +912,11 @@ function setEntries(state: EditState, ref: StepRef, key: string, entries: [strin
   for (const [k, v] of entries) {
     const had = findPair(target, k);
     if (!had) {
-      insertPair(state, target, k, `${plainText(k, false)}: ${plainText(v, false)}`, []);
+      insertPair(state, target, k, `${plainText(k, false)}: ${text(v, false)}`, []);
     } else if (!isScalar(had.value)) {
       throw refuse(`The value of ${k} is not a single value.`);
-    } else if (had.value.value !== v) {
-      replaceScalar(state, had.value, false, v, columnOf(source, rangeOf(had.key)[0]));
+    } else if (!holds(had.value, v)) {
+      replaceScalar(state, had.value, false, typed ? typedValue(v) : v, columnOf(source, rangeOf(had.key)[0]));
     }
   }
 }
@@ -908,7 +950,7 @@ function applyField(state: EditState, ref: StepRef, field: FieldSpec | string, v
   } else if (kind === 'list') {
     setList(state, ref, key, value as string[], order);
   } else if (kind === 'map') {
-    setEntries(state, ref, key, value as [string, string][], order);
+    setEntries(state, ref, key, value as [string, string][], order, typeof field !== 'string' && field.typed === true);
   } else if (kind === 'json') {
     const text = value as string;
     let parsed: unknown = text;
