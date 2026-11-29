@@ -54,8 +54,6 @@ const (
 	// maxQueryAnswer bounds the answer to a PromQL query, under the 256 KiB
 	// the hub takes as a request's result.
 	maxQueryAnswer = 240 << 10
-	// firstReadTimeout bounds the read of a newly configured instance.
-	firstReadTimeout = 20 * time.Second
 )
 
 // prometheus is the plugin: its instances, by ID.
@@ -105,9 +103,9 @@ func newPlugin(do doer) *prometheus {
 }
 
 // configure takes an instance's settings (its URL, and a username for
-// basic auth) and secrets (a password or a bearer token), then reads its
-// targets once, in the background, so its devices show before the next
-// discover.
+// basic auth) and secrets (a password or a bearer token). The hub restarts
+// the plugin when its instances change, and asks for its devices once
+// they are configured: the targets are read then.
 func (pr *prometheus) configure(_ context.Context, in sdk.Instance) error {
 	var set struct {
 		URL      string `json:"url"`
@@ -128,16 +126,7 @@ func (pr *prometheus) configure(_ context.Context, in sdk.Instance) error {
 	pr.mu.Lock()
 	pr.instances[in.ID] = inst
 	pr.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), firstReadTimeout)
-		defer cancel()
-		inst.refresh(ctx)
-		_ = pr.p.SetDevices(pr.devices()) // before the hub greeted it: dropped
-	}()
-	return nil
+	return err
 }
 
 // sorted are the instances, by ID.

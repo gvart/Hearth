@@ -10,7 +10,7 @@ import (
 )
 
 // The examples in docs/automations.md load and plan with the kinds the hub
-// uses, even without Prometheus or a registry.
+// uses, even without metrics or a registry.
 func TestTriggersLoadAndPlan(t *testing.T) {
 	kinds := Builtin(slog.New(slog.DiscardHandler))
 	maps.Copy(kinds.Triggers, Triggers(TriggerDeps{}))

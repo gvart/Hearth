@@ -34,7 +34,6 @@ import (
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/openwrt"
 	"github.com/gvart/hearth/internal/integrations/opnsense"
-	"github.com/gvart/hearth/internal/integrations/prometheus"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/talos"
 	"github.com/gvart/hearth/internal/integrations/unifi"
@@ -69,9 +68,6 @@ type hubOptions struct {
 	adminPassword string
 	// joinTokenEnv is HEARTH_JOIN_TOKEN, the preferred way to pass --join-token.
 	joinTokenEnv string
-	// prometheusURL is an existing Prometheus server to read device charts
-	// from; empty means none.
-	prometheusURL string
 	// notifyConfig is the notification channels file; default
 	// <dataDir>/notify.yaml if it exists.
 	notifyConfig string
@@ -137,8 +133,6 @@ func newHubCmd() *cobra.Command {
 			"admin password. Otherwise use `hearth admin set-password`.\n\n" +
 			"A hub is a cluster of one; --join adds it to the cluster of another hub, with which it\n" +
 			"shares its store over --cluster-listen (see docs/cluster.md).\n\n" +
-			"--prometheus-url points the hub at an existing Prometheus; device charts then show its\n" +
-			"node-exporter data (see docs/prometheus.md).\n\n" +
 			"--discover-subnet turns on network discovery: hosts without an agent show up as\n" +
 			"unmanaged devices (see docs/discovery.md); CIDR@device sweeps a subnet from that device's\n" +
 			"agent instead, within its --allow-scan. --new-device-alerts CHANNEL then sends a\n" +
@@ -189,8 +183,6 @@ func newHubCmd() *cobra.Command {
 		"do not answer at "+discovery.LANName+": no mDNS announcement, and the certificate does not name it")
 	cmd.Flags().StringVar(&opts.assetsDir, "assets-dir", "",
 		"directory of release archives and checksums.txt to serve at /download/ for `install.sh --from-hub`")
-	cmd.Flags().StringVar(&opts.prometheusURL, "prometheus-url", os.Getenv("HEARTH_PROMETHEUS_URL"),
-		"Prometheus server to read device charts from, e.g. http://prometheus.lan:9090 (env HEARTH_PROMETHEUS_URL)")
 	cmd.Flags().StringVar(&opts.automationsDir, "automations-dir", "",
 		"directory of automation YAML files the hub imports into its store once, on its first start (default <data-dir>/automations; see docs/automations.md)")
 	cmd.Flags().StringVar(&opts.runbooksDir, "runbooks-dir", "",
@@ -258,14 +250,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		if info, err := os.Stat(opts.assetsDir); err != nil || !info.IsDir() {
 			return fmt.Errorf("--assets-dir %s is not a directory", opts.assetsDir)
 		}
-	}
-	var prom *prometheus.Reader
-	if opts.prometheusURL != "" {
-		c, err := prometheus.NewClient(opts.prometheusURL, nil)
-		if err != nil {
-			return fmt.Errorf("--prometheus-url: %w", err)
-		}
-		prom = prometheus.NewReader(c)
 	}
 	if err := os.MkdirAll(opts.dataDir, 0o700); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
@@ -504,6 +488,13 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 			Store: st, Registry: reg, Policy: pol, Log: log.With("component", "device-protocol"), History: ms,
 		})
 	}
+	// Device charts, metric triggers and MCP's device_metrics ask the
+	// metrics-source plugin whose device links to a device first, such as
+	// the official Prometheus plugin, as the cluster runs it.
+	metricsSources := hub.PluginMetricsSources{
+		Plugins: hub.ClusterPlugins{Manager: pluginMgr, Forwarder: hub.PluginForwarder{Masters: node}, Devices: st.Devices()},
+		Claims:  &hub.PluginStatesCache{},
+	}
 	cfg := hub.Config{
 		DeviceProtocol:    protocol,
 		DiscoverInterval:  discoverInterval,
@@ -516,7 +507,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		AgentHosts:        hosts,
 		AgentPort:         agentPort,
 		Stopping:          stopping,
-		Prometheus:        prom,
+		MetricsSources:    metricsSources,
 		Beszel:            beszelSnapshotter(beszelReader),
 		Talos:             talosSnapshotter(talosReader),
 		Metrics:           ms,
@@ -571,7 +562,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	maps.Copy(kinds.Triggers, automation.Triggers(automation.TriggerDeps{
 		Devices: hub.AutomationDevices(reg),
 		Network: hub.AutomationNetwork(reg),
-		Metrics: hub.AutomationMetrics(st, prom, ms, agents),
+		Metrics: hub.AutomationMetrics(st, metricsSources, ms, agents),
 		Probers: agents,
 		Policy:  pol,
 		// A plugin's entities may be reported on another master: read
@@ -630,7 +621,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	uiMux.Handle(mcpserver.Path, hub.EndOnStop(stopping, mcpserver.Handler(mcpserver.Config{
 		Devices: st.Devices(), Tokens: st.MCPTokens(), Policy: pol, Agents: agents, Kube: kube, Plugins: mcpPlugins,
 		DevicePlugins: hub.DevicePluginRunner{Agents: agents, Store: st, Policy: pol},
-		Metrics:       hub.AutomationMetrics(st, prom, ms, agents), AutomationsDir: automationsDir, AutomationDocs: automationDocs, AutomationKinds: kinds, AutomationsLock: &automationsMu,
+		Metrics:       hub.AutomationMetrics(st, metricsSources, ms, agents), AutomationsDir: automationsDir, AutomationDocs: automationDocs, AutomationKinds: kinds, AutomationsLock: &automationsMu,
 		Version: opts.version, Log: log,
 	})))
 	tlsCfg := hub.TLSConfigFunc(ca, serverCert.Load)
@@ -680,7 +671,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		"hosts", hosts, "data_dir", opts.dataDir, "ca_fingerprint", hex.EncodeToString(fp[:]),
 	}
 	logAttrs = append(logAttrs, "node_id", node.ID())
-	logAttrs = append(logAttrs, "prometheus", prom != nil,
+	logAttrs = append(logAttrs,
 		"beszel", opts.beszelURL != "", "talos", opts.talosconfig != "", "dhcp_lease_files", len(opts.dhcpLeases))
 	log.InfoContext(ctx, "hub listening", logAttrs...)
 

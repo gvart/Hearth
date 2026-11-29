@@ -155,7 +155,7 @@ func TestTargetsAndLinks(t *testing.T) {
 	want := map[string]map[string]string{
 		"192.168.2.131-9100": {"ip": "192.168.2.131", "hostname": "raspberrypi"},
 		"nas.lan-9100":       {"hostname": "nas"},
-		"fd00-5-9100":       {"ip": "fd00::5"},
+		"fd00-5-9100":        {"ip": "fd00::5"},
 		// Loopback and localhost never link.
 		"127.0.0.1-9100": {},
 	}

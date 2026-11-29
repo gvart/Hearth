@@ -160,13 +160,9 @@ type apiSeries struct {
 // did not answer is not asked again for downFor: the error is returned at
 // once meanwhile.
 func (c *client) post(ctx context.Context, path string, v url.Values) ([]series, error) {
-	c.mu.Lock()
-	if c.now().Before(c.downUntil) {
-		err := c.downErr
-		c.mu.Unlock()
+	if err := c.down(); err != nil {
 		return nil, err
 	}
-	c.mu.Unlock()
 	u := *c.base
 	u.Path += path
 	req := sdk.HTTPRequest{Method: "POST", URL: u.String(), Body: []byte(v.Encode()), Header: map[string]string{
@@ -176,12 +172,20 @@ func (c *client) post(ctx context.Context, path string, v url.Values) ([]series,
 		req.Header["Authorization"] = c.auth
 	}
 	var resp sdk.HTTPResponse
+	var down error
 	err := c.pace.do(ctx, func() error {
+		// Again once its turn came: the read before may have found it down.
+		if down = c.down(); down != nil {
+			return nil
+		}
 		var err error
 		resp, err = c.do(ctx, req)
 		return err
 	})
-	if ctx.Err() != nil && err != nil {
+	switch {
+	case down != nil:
+		return nil, down
+	case ctx.Err() != nil && err != nil:
 		return nil, err
 	}
 	if err != nil {
@@ -208,6 +212,17 @@ func (c *client) post(ctx context.Context, path string, v url.Values) ([]series,
 		return nil, fmt.Errorf("prometheus: %s: %s", clip(r.ErrorType, maxErrMsg), clip(r.Error, maxErrMsg))
 	}
 	return parseResult(r.Data.ResultType, r.Data.Result)
+}
+
+// down is why the Prometheus is not asked now: the error of a read that
+// found it down less than downFor ago; nil if it is asked.
+func (c *client) down() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.now().Before(c.downUntil) {
+		return c.downErr
+	}
+	return nil
 }
 
 func parseResult(typ string, raw json.RawMessage) ([]series, error) {

@@ -94,6 +94,19 @@ func TestTelemetryCounts(t *testing.T) {
 	if got, err := s.Telemetry().Counts(ctx); err != nil || got.NetAlertXInstances != 1 {
 		t.Errorf("Counts = %+v, %v; want 1 NetAlertX instance", got, err)
 	}
+	// And one of the official Prometheus plugin counts it.
+	if err := s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "prometheus", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "cd",
+		Entry: []byte(`{}`), InstalledAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PluginInstances().Set(ctx, PluginInstance{Plugin: "prometheus", Instance: "lab", Settings: []byte(`{}`), UpdatedAt: time.Now()}, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Telemetry().Counts(ctx); err != nil || got.PrometheusInstances != 1 || got.NetAlertXInstances != 1 {
+		t.Errorf("Counts = %+v, %v; want 1 Prometheus instance", got, err)
+	}
 }
 
 // Before the schema that added the table the admin has not answered, and no

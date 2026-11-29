@@ -4,7 +4,6 @@ package hub
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"math"
 	"net/http"
@@ -92,7 +91,8 @@ type SparklinesJSON struct {
 
 // metricsSparklines serves the last hour of every device's built-in metrics,
 // coarsely, so the device list draws its sparklines from one request. It never
-// reads Prometheus, which would cost a remote query per device per refresh.
+// asks a metrics-source plugin, which would cost a remote query per device per
+// refresh.
 func (a *api) metricsSparklines(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	end := a.now()
@@ -126,23 +126,19 @@ func (a *api) metricsSparklines(w http.ResponseWriter, r *http.Request) {
 // use it: a few of the agents' 15 s intervals.
 const latestMaxAge = time.Minute
 
-// builtinMetrics reads the metric trigger's device values from the hub's own
-// metrics, when no Prometheus is configured. In an AP cluster each master
-// keeps the metrics of the agents streaming to it, so the values of a device
-// whose agent streams to another live master are read from that master
-// (agents forwards the read).
+// builtinMetrics reads a device's values for the metric trigger from the
+// hub's own metrics, when no metrics-source plugin has the device. In an AP
+// cluster each master keeps the metrics of the agents streaming to it, so
+// the values of a device whose agent streams to another live master are
+// read from that master (agents forwards the read).
 type builtinMetrics struct {
 	devices store.Devices
 	metrics *metrics.Store
 	agents  *Agents
 }
 
-// DeviceMetric implements automation.Metrics.
-func (m builtinMetrics) DeviceMetric(ctx context.Context, device, metric string) (float64, error) {
-	d, err := findDevice(ctx, m.devices, device)
-	if err != nil {
-		return 0, err
-	}
+// deviceMetric is the newest value of d's metric.
+func (m builtinMetrics) deviceMetric(ctx context.Context, d store.Device, metric string) (float64, error) {
 	if m.agents != nil {
 		if v, ok, err := m.agents.remoteMetric(ctx, d.ID, metric); ok {
 			return v, err
@@ -150,9 +146,3 @@ func (m builtinMetrics) DeviceMetric(ctx context.Context, device, metric string)
 	}
 	return m.metrics.Latest(ctx, d.ID, metric, latestMaxAge)
 }
-
-// errNoPromQL refuses a PromQL query without a Prometheus.
-var errNoPromQL = errors.New("PromQL queries need a Prometheus: start the hub with --prometheus-url")
-
-// Query implements automation.Metrics.
-func (builtinMetrics) Query(context.Context, string) ([]float64, error) { return nil, errNoPromQL }

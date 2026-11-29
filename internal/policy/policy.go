@@ -133,8 +133,8 @@ const (
 	// DeviceRead lists, searches or reads the facts of devices, for an MCP
 	// client or an automation's script.
 	DeviceRead Action = "device.read"
-	// DeviceMetrics reads a device's current metrics from Prometheus, for an
-	// MCP client.
+	// DeviceMetrics reads a device's current metrics, from a metrics-source
+	// plugin such as Prometheus or the hub's own, for an MCP client.
 	DeviceMetrics Action = "device.metrics"
 	// DeviceRestart restarts a systemd unit or Docker container on a device,
 	// through its agent, for an MCP client or the guest of a panel whose

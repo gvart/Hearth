@@ -20,7 +20,6 @@ import (
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/openwrt"
 	"github.com/gvart/hearth/internal/integrations/opnsense"
-	"github.com/gvart/hearth/internal/integrations/prometheus"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/metrics"
@@ -74,9 +73,10 @@ type Config struct {
 	// VerifyPassword checks login passwords, one at a time. If nil, they are
 	// checked in this process; the hub binary passes ChildVerifier.
 	VerifyPassword PasswordVerifier
-	// Prometheus reads device chart series from an existing Prometheus
-	// server. Nil means none is configured: charts report not_configured.
-	Prometheus *prometheus.Reader
+	// MetricsSources are the metrics-source plugins device charts read a
+	// device's series from first, such as Prometheus. The zero value has
+	// none: charts read the hub's own metrics.
+	MetricsSources PluginMetricsSources
 	// Beszel holds what the hub last read from a Beszel hub. Nil means none
 	// is configured: GET /api/v1/beszel/systems reports not_configured.
 	Beszel BeszelSnapshotter
@@ -88,7 +88,7 @@ type Config struct {
 	// /api/v1/devices/{id}/net-edges. Nil drops them.
 	NetEdges *NetEdges
 	// Metrics stores the host metrics agents send and serves device charts
-	// when no Prometheus is configured. Nil drops the metrics.
+	// of a device no metrics-source plugin claims. Nil drops the metrics.
 	Metrics *metrics.Store
 	// Agents runs exec requests over the open agent streams. Share one with
 	// whatever sends them (the automations). If nil, NewHandler creates one.
