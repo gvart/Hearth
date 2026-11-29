@@ -1,0 +1,158 @@
+/* The shared UI primitives (components/ui/index.tsx). Tokens only, like every stylesheet. */
+
+/* Page header: title and lead on the left, actions on the right */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.page-head > div:first-child {
+  min-width: 0;
+}
+
+.page-head h1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.page-head-lead,
+.page-head p {
+  margin-top: var(--space-1);
+  font-size: var(--type-14);
+}
+
+.page-actions,
+.page-head > div:last-child:not(:first-child) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A titled part of a page */
+.ui-section + .ui-section {
+  margin-top: var(--space-8);
+}
+
+.section-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* Tabs between the pages of one thing: links, the open one underlined */
+.ui-tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin: calc(var(--space-2) * -1) 0 var(--space-6);
+  border-bottom: var(--line-1) solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ui-tabs a {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: calc(var(--line-1) * -1);
+  border-bottom: var(--line-2) solid transparent;
+  color: var(--muted);
+  font-size: var(--type-14);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ui-tabs a:hover {
+  color: var(--text);
+}
+
+.ui-tabs a[aria-current='page'] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+}
+
+/* Badges */
+.pill-accent {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Form fields */
+.field-label {
+  color: var(--text);
+}
+
+/* Danger zone: apart from the routine actions, at the end of the page */
+.danger-zone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-10);
+}
+
+.danger-zone > h2 {
+  font-size: var(--type-14);
+  color: var(--danger);
+}
+
+.danger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  border: var(--line-1) solid var(--danger-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.danger-row + .danger-row {
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.danger-row-title {
+  font-weight: var(--weight-medium);
+}
+
+/* Banner: one line across the top of the page */
+.banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) max(var(--space-4), calc((100% - var(--content-max)) / 2 + var(--space-4)));
+  border-bottom: var(--line-1) solid var(--border);
+  background: var(--surface);
+  font-size: var(--type-13);
+}
+
+.banner-text {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.banner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.banner-accent {
+  background: var(--accent-soft);
+}
+
+.banner-warn {
+  background: var(--warn-soft);
+}
+
+.banner-danger {
+  background: var(--danger-soft);
+}

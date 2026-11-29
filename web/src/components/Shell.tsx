@@ -1,10 +1,22 @@
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { isNotAPCluster, useClusterMembers } from '../api/cluster.ts';
 import { useApprovals, useDeviceEvents, useLogout, useSession } from '../api/hooks.ts';
 import { ApprovalsPage } from './ApprovalsPage.tsx';
 import { AuditPage } from './AuditPage.tsx';
-import { deviceOfHash, pageOf, pagesOf, sheetHash, sheetOf, sheets } from '../nav.ts';
+import {
+  deviceOfHash,
+  pageOf,
+  pagesOf,
+  sectionHash,
+  sectionOf,
+  sections,
+  shownPage,
+  type Page,
+  type Section,
+  type SectionId,
+} from '../nav.ts';
 import { platformOfHash } from '../platforms.ts';
+import { chooseTheme, themeChoices, useTheme, useThemeChoice } from '../theme.ts';
 import { ClusterPage } from './ClusterPage.tsx';
 import { CommandBar } from './CommandBar.tsx';
 import { ConfigDriftBanner } from './ConfigDriftBanner.tsx';
@@ -28,10 +40,24 @@ import { ReauthHost } from './ReauthDialog.tsx';
 import { RunbooksPage } from './RunbooksPage.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
 import { TelemetryPrompt, TelemetryStatus } from './TelemetryPrompt.tsx';
+import { Icon, type IconName } from './ui/Icon.tsx';
 import './Shell.css';
 
 // Loaded when opened: the editor brings a YAML parser no other page needs.
 const AutomationsPage = lazy(() => import('./AutomationsPage.tsx'));
+
+const icons: Record<SectionId, IconName> = {
+  home: 'home',
+  devices: 'devices',
+  network: 'network',
+  integrations: 'integrations',
+  automations: 'automations',
+  activity: 'activity',
+  settings: 'settings',
+};
+
+/** What the tab bar at the bottom of a phone holds; the other sections are under More. */
+const tabbed: SectionId[] = ['home', 'devices', 'automations', 'activity'];
 
 /** The URL hash, which chooses the page, so reloads and links keep it. */
 function useHash(): string {
@@ -58,12 +84,6 @@ function Waiting({ count }: { count: number }) {
 }
 
 /**
- * The signed-in app: the top bar with the command bar, the sheet index, the
- * page, and the live event stream. On a phone the index is a tab bar at the
- * bottom, the open sheet's pages are links above the page, and the command bar
- * sits at the thumb.
- */
-/**
  * Warns on a master of a cluster that reads sign-ins and tokens it could
  * not compare with another master since it started: a sign-out, a
  * revocation or a password change made on a master it cannot reach may not
@@ -83,6 +103,135 @@ function UncomparedBanner() {
   );
 }
 
+/** Switches between light and dark by hand; Settings, General also offers following the system. */
+function ThemeToggle() {
+  const theme = useTheme();
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost icon-btn"
+      aria-label={`Switch to the ${next} theme`}
+      title={`Switch to the ${next} theme`}
+      onClick={() => {
+        chooseTheme(next);
+      }}
+    >
+      <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+    </button>
+  );
+}
+
+/** The pages of the open section, on a phone: tabs for a few, a picker for many. */
+function SectionPages({ section, shown, current }: { section: Section; shown: Section['pages']; current: Page }) {
+  if (shown.length < 2) {
+    return null;
+  }
+  if (shown.length > 3) {
+    return (
+      <label className="shell-picker">
+        <span className="sr-only">{section.label} page</span>
+        <select
+          value={shown.find((p) => p.id === current)?.hash ?? shown[0]?.hash}
+          onChange={(e) => {
+            window.location.hash = e.target.value;
+          }}
+        >
+          {shown.map((p) => (
+            <option key={p.id} value={p.hash}>
+              {section.label}: {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return (
+    <nav className="shell-subnav" aria-label={`${section.label} pages`}>
+      {shown.map((p) => (
+        <a key={p.id} href={p.hash} aria-current={current === p.id ? 'page' : undefined}>
+          {p.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** The sections a phone's tab bar has no room for, and the theme and sign-out. */
+function MoreSheet({ current, onClose, onSignOut }: { current: SectionId; onClose: () => void; onSignOut: () => void }) {
+  const choice = useThemeChoice();
+  const version = useSession().data?.version;
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Focus moves into the sheet, and back to the More button when it closes.
+    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    sheet.current?.querySelector('a')?.focus();
+    return () => {
+      back?.focus();
+    };
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+  return (
+    <>
+      <div className="more-backdrop" aria-hidden="true" onClick={onClose} />
+      <div ref={sheet} className="more-sheet" role="dialog" aria-modal="true" aria-label="More">
+        <nav aria-label="More sections">
+          {sections
+            .filter((s) => !tabbed.includes(s.id))
+            .map((s) => (
+              <a
+                key={s.id}
+                className="more-link"
+                href={sectionHash(s)}
+                aria-current={s.id === current ? 'true' : undefined}
+                onClick={onClose}
+              >
+                <Icon name={icons[s.id]} />
+                {s.label}
+              </a>
+            ))}
+        </nav>
+        <div className="more-theme range-picker" role="group" aria-label="Theme">
+          {themeChoices.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="range-option"
+              aria-pressed={choice === t.id}
+              onClick={() => {
+                chooseTheme(t.id);
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="more-link" onClick={onSignOut}>
+          <Icon name="signout" />
+          Sign out
+        </button>
+        {version ? <p className="muted small more-version">Hearth {version}</p> : null}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The signed-in app: the top bar with the command bar, the sections down the
+ * left (the open one listing its pages), the page, and the live event stream.
+ * On a phone the sections are a tab bar at the bottom with More for the rest,
+ * and the command bar opens from a button in the top bar.
+ */
 export function Shell() {
   useDeviceEvents();
   const logout = useLogout();
@@ -90,80 +239,88 @@ export function Shell() {
   const page = pageOf(hash);
   // A device link (#/devices/<id>) opens that device's page inside Devices.
   const deviceId = page === 'devices' ? deviceOfHash(hash) : undefined;
-  // A platform link (#/platforms/<kind>/<id>) opens that cluster or server inside Platforms.
+  // A platform link (#/integrations/<kind>/<id>) opens that cluster or server inside Integrations.
   const platform = page === 'platforms' ? platformOfHash(hash) : undefined;
-  const sheet = sheetOf(page);
+  const section = sectionOf(page);
+  const marked = shownPage(page);
   const waiting = useApprovals('pending').data?.length ?? 0;
   // The Cluster page is offered on a member of an AP cluster only.
   const cluster = useClusterMembers();
   const apCluster = cluster.isSuccess || (cluster.isError && !isNotAPCluster(cluster.error));
-  const shown = pagesOf(sheet, { cluster: apCluster, current: page });
-  // On a phone the open sheet's pages are one line that scrolls sideways: keep the open page in sight.
-  const subnav = useRef<HTMLElement>(null);
-  useEffect(() => {
-    subnav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [page]);
+  const shown = pagesOf(section, { cluster: apCluster, current: page });
+  const [searching, setSearching] = useState(false);
+  const [more, setMore] = useState(false);
+  const signOut = () => {
+    logout.mutate();
+  };
 
   return (
-    <div className={`app sheet-${sheet.id}`}>
+    <div className="app">
       <header className="topbar">
         <a className="brand" href="#/">
-          <Logo size={28} />
+          <Logo size={24} />
           <span>Hearth</span>
         </a>
         <CommandBar cluster={apCluster} className="cmd-top" />
         <div className="topbar-right">
-          {waiting > 0 ? (
-            <a className="nav-link" href="#/approvals" aria-current={page === 'approvals' ? 'page' : undefined}>
-              Approvals
-              <Waiting count={waiting} />
-            </a>
-          ) : null}
           <button
-            className="btn btn-ghost"
             type="button"
+            className="btn btn-ghost icon-btn search-btn"
+            aria-label="Search"
+            aria-expanded={searching}
             onClick={() => {
-              logout.mutate();
+              setSearching(!searching);
             }}
           >
+            <Icon name="search" />
+          </button>
+          <ThemeToggle />
+          <button className="btn btn-ghost signout-btn" type="button" onClick={signOut}>
             Sign out
           </button>
         </div>
       </header>
+      {searching ? (
+        <div className="shell-search">
+          <CommandBar
+            cluster={apCluster}
+            autoFocus
+            onClose={() => {
+              setSearching(false);
+            }}
+          />
+        </div>
+      ) : null}
       <div className="shell-body">
-        <nav className="sheet-nav shell-rail" aria-label="Sections">
-          {sheets.map((s) => (
-            <Fragment key={s.id}>
-              <a className="sheet-tab" href={sheetHash(s)} aria-current={s.id === sheet.id ? 'true' : undefined}>
-                <span className={`sheet-no sheet-no-${s.id}`}>{s.no}</span>
-                {s.label}
-                {s.id === 'activity' && s.id !== sheet.id ? <Waiting count={waiting} /> : null}
-              </a>
-              {s.id === sheet.id
-                ? shown.map((p) => (
-                    <a key={p.id} className="sheet-sub" href={p.hash} aria-current={page === p.id ? 'page' : undefined}>
-                      {p.label}
-                      {p.id === 'approvals' ? <Waiting count={waiting} /> : null}
-                    </a>
-                  ))
-                : null}
-            </Fragment>
-          ))}
+        <nav className="shell-rail" aria-label="Sections">
+          {sections.map((s) => {
+            const open = s.id === section.id;
+            const pages = open ? shown : [];
+            return (
+              <div key={s.id} className="rail-group">
+                <a className="rail-link" href={sectionHash(s)} aria-current={open ? 'true' : undefined}>
+                  <Icon name={icons[s.id]} />
+                  <span>{s.label}</span>
+                  {s.id === 'activity' ? <Waiting count={waiting} /> : null}
+                </a>
+                {pages.length > 1
+                  ? pages.map((p) => (
+                      <a key={p.id} className="rail-sub" href={p.hash} aria-current={marked === p.id ? 'page' : undefined}>
+                        {p.label}
+                      </a>
+                    ))
+                  : null}
+              </div>
+            );
+          })}
         </nav>
         <div className="shell-main">
-          {shown.length > 1 ? (
-            <nav ref={subnav} className="shell-subnav" aria-label={`${sheet.label} pages`}>
-              {shown.map((p) => (
-                <a key={p.id} href={p.hash} aria-current={page === p.id ? 'page' : undefined}>
-                  {p.label}
-                  {p.id === 'approvals' ? <Waiting count={waiting} /> : null}
-                </a>
-              ))}
-            </nav>
-          ) : null}
           <ConfigDriftBanner />
           <UncomparedBanner />
           <TelemetryPrompt />
+          <div className="shell-pages">
+            <SectionPages section={section} shown={shown} current={marked} />
+          </div>
           {page === 'approvals' ? (
             <ApprovalsPage />
           ) : page === 'network' ? (
@@ -209,23 +366,44 @@ export function Shell() {
           ) : deviceId !== undefined ? (
             <DevicePage key={deviceId} id={deviceId} />
           ) : (
+            // Home is the device list until it has a page of its own.
             <DevicesPage />
           )}
           <TelemetryStatus />
         </div>
       </div>
-      <div className="shell-bottom">
-        <CommandBar cluster={apCluster} />
-        <nav className="tabbar" aria-label="Sections">
-          {sheets.map((s) => (
-            <a key={s.id} className="sheet-tab" href={sheetHash(s)} aria-current={s.id === sheet.id ? 'true' : undefined}>
-              <span className={`sheet-no sheet-no-${s.id}`}>{s.no}</span>
-              {s.label}
+      <nav className="tabbar" aria-label="Sections">
+        {sections
+          .filter((s) => tabbed.includes(s.id))
+          .map((s) => (
+            <a key={s.id} className="tab-link" href={sectionHash(s)} aria-current={s.id === section.id ? 'true' : undefined}>
+              <Icon name={icons[s.id]} size={20} />
+              <span>{s.label}</span>
               {s.id === 'activity' ? <Waiting count={waiting} /> : null}
             </a>
           ))}
-        </nav>
-      </div>
+        <button
+          type="button"
+          className="tab-link"
+          aria-expanded={more}
+          aria-current={!tabbed.includes(section.id) ? 'true' : undefined}
+          onClick={() => {
+            setMore(!more);
+          }}
+        >
+          <Icon name="more" size={20} />
+          <span>More</span>
+        </button>
+      </nav>
+      {more ? (
+        <MoreSheet
+          current={section.id}
+          onClose={() => {
+            setMore(false);
+          }}
+          onSignOut={signOut}
+        />
+      ) : null}
       <ReauthHost />
     </div>
   );

@@ -121,7 +121,7 @@ function Editor({
           <a className="muted small" href={listRoute}>
             Runbooks
           </a>
-          <h1 className="mono">{file ?? 'New runbook'}</h1>
+          <h1 className={file ? 'mono' : undefined}>{file ?? 'New runbook'}</h1>
           <p className="muted small">{file ? 'A runbook file of the hub' : target ? `Will be saved as ${target}` : 'Not saved yet'}</p>
         </div>
         <div className="settings-actions">

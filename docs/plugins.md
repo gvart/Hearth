@@ -632,7 +632,7 @@ program that must run where the hardware is. The hub keeps the plugin's programs
 and hands each device the one for its OS and architecture. The device's agent runs it as a child
 process speaking the same protocol, one process per command.
 
-1. **Upload it** to the hub, once per platform: the web UI under **Settings → Device plugins**, or on
+1. **Upload it** to the hub, once per platform: the web UI under **Settings → Plugins → Device plugins**, or on
    a hub host:
 
    ```sh

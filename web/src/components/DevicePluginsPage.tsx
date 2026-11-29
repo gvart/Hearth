@@ -15,6 +15,8 @@ import { Tip } from './Tip.tsx';
 import './PanelsPage.css';
 import './SettingsPage.css';
 import './DevicePluginsPage.css';
+import { PluginTabs } from './PluginTabs.tsx';
+import { PageHeader } from './ui/index.tsx';
 
 /** What the upload's errors say, beyond the hub's own message. */
 function uploadError(err: Error): string {
@@ -36,14 +38,15 @@ export function DevicePluginsPage() {
   const [deleting, setDeleting] = useState<DevicePlugin>();
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
-            Device plugins <Tip id="deviceplugins" />
-          </h1>
-          <p className="muted">Programs the hub sends to devices, to run their commands there.</p>
-        </div>
-      </div>
+      <PageHeader
+        title={
+          <>
+            Plugins <Tip id="deviceplugins" />
+          </>
+        }
+        description="Programs the hub sends to devices, to run their commands there."
+      />
+      <PluginTabs current="deviceplugins" />
       <div className="settings">
         <UploadCard maxSize={q.data?.max_size} />
         <section className="panel-card" aria-labelledby="registry-title">

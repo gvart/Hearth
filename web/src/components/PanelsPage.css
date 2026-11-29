@@ -155,6 +155,7 @@
 }
 
 .guest-offline {
+  border-style: dashed;
   border-color: var(--offline);
 }
 
@@ -189,7 +190,10 @@
 
 .guest-btn {
   justify-content: center;
+  height: auto;
   min-height: var(--control-lg);
+  padding-block: var(--space-2);
+  white-space: normal;
 }
 
 /* Running or held for approval, maybe for minutes: it must stay readable. */
@@ -295,8 +299,6 @@
   color: var(--on-accent);
   font-size: var(--type-11);
   font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
   text-align: center;
-  text-transform: uppercase;
   overflow-wrap: anywhere;
 }

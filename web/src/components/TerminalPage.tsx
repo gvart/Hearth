@@ -21,6 +21,7 @@ import { Logo } from './Logo.tsx';
 import { MakeRunbook } from './RecordingRunbook.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { token } from '../theme.ts';
+import { devicesHash } from '../nav.ts';
 import './TerminalPage.css';
 import './RecordingRunbook.css';
 
@@ -218,7 +219,7 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
     <div className="terminal-page">
       <ReauthHost />
       <header className="terminal-bar">
-        <a className="brand terminal-brand" href="#/" aria-label="Back to devices">
+        <a className="brand terminal-brand" href={devicesHash} aria-label="Back to devices">
           <Logo size={22} />
         </a>
         <div className="terminal-title">
@@ -291,7 +292,7 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
             onClick={() => {
               window.close();
               // A tab the user opened directly cannot close itself.
-              window.location.hash = '#/';
+              window.location.hash = devicesHash;
             }}
           >
             Close

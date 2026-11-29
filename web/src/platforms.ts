@@ -95,8 +95,8 @@ interface Server {
   guests: number;
 }
 
-/** The Platforms page. */
-export const platformsHash = '#/platforms';
+/** The Platforms page, under Integrations. */
+export const platformsHash = '#/integrations';
 
 const prefix = `${platformsHash}/`;
 

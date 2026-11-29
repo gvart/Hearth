@@ -28,6 +28,8 @@ import { DeviceUpgrade } from './DeviceUpgrade.tsx';
 import { DeviceExplain } from './DeviceExplain.tsx';
 import { DeviceRecordings, RecordTerminalButton } from './RecordingRunbook.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { DangerRow, DangerZone } from './ui/index.tsx';
+import { devicesHash } from '../nav.ts';
 import { StatusDot } from './StatusDot.tsx';
 import { protocolFacts } from '../deviceprotocol.ts';
 import { ProtocolDevicePage } from './ProtocolDevicePage.tsx';
@@ -60,7 +62,7 @@ export function DevicePage({ id }: { id: string }) {
   if (!device) {
     return (
       <main className="content">
-        <a className="back-link" href="#/">
+        <a className="back-link" href={devicesHash}>
           ‹ Devices
         </a>
         {devices.isError ? (
@@ -98,7 +100,7 @@ export function DevicePage({ id }: { id: string }) {
 
   return (
     <main className="content device-page">
-      <a className="back-link" href="#/">
+      <a className="back-link" href={devicesHash}>
         ‹ Devices
       </a>
       <div className="page-head">
@@ -268,11 +270,10 @@ export function DevicePage({ id }: { id: string }) {
         <DeviceCapabilities device={device} />
 
         <DeviceHubSection device={device} />
-
-        <Section title="Access">
-          <RevokeDevice device={device} />
-        </Section>
       </div>
+      <DangerZone>
+        <RevokeDevice device={device} />
+      </DangerZone>
     </main>
   );
 }
@@ -283,22 +284,24 @@ function RevokeDevice({ device }: { device: Device }) {
   const revoke = useRevokeDevice();
   return (
     <>
-      <p className="muted small">
-        Revoking cuts the device off: its agent is disconnected within 10 seconds and cannot connect again
-        until it is enrolled anew.
-      </p>
-      <div>
-        <button
-          className="btn btn-danger btn-small"
-          type="button"
-          onClick={() => {
-            revoke.reset();
-            setOpen(true);
-          }}
-        >
-          Revoke device
-        </button>
-      </div>
+      <DangerRow
+        title="Revoke this device"
+        action={
+          <button
+            className="btn btn-danger btn-small"
+            type="button"
+            onClick={() => {
+              revoke.reset();
+              setOpen(true);
+            }}
+          >
+            Revoke device
+          </button>
+        }
+      >
+        Revoking cuts the device off: its agent is disconnected within 10 seconds and cannot connect again until it is
+        enrolled anew.
+      </DangerRow>
       {open ? (
         <ConfirmDialog
           title={`Revoke ${displayName(device)}`}

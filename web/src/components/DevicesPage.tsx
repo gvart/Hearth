@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { devicesSummary, latest, rememberView, storedView, type DevicesView } from '../devices.ts';
-import { addDeviceHash, deviceHash } from '../nav.ts';
+import { addDeviceHash, deviceHash, devicesHash } from '../nav.ts';
 import type { Device, NetworkHost } from '../api/client.ts';
 import { adoptedHosts } from '../adopt.ts';
 import { useDevices, useMetricsSparklines, useNetworkHosts, useNetworkScan } from '../api/hooks.ts';
@@ -87,7 +87,7 @@ export function DevicesPage() {
   const closeAdd = () => {
     setAdding(false);
     if (window.location.hash === addDeviceHash) {
-      window.location.hash = '#/';
+      window.location.hash = devicesHash;
     }
   };
   useEffect(() => {
