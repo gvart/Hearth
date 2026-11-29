@@ -1,0 +1,49 @@
+pkg/sdk/plugin.go
+  s_18b57982fdff93::t_ec6240de2c6a4e 134-144,158-160,189-192,216,293-316
+  s_18b57982fdff93::t_fd51085d0daa15 317
+docs/plugins.md
+  s_18b57982fdff93::t_5045e12ca9246a 366-371,380-418,423-438,1086-1089
+  s_18b57982fdff93::t_4870fa7f4912fd 457-462
+docs/security.md
+  s_18b57982fdff93::t_4870fa7f4912fd 358-367
+internal/plugins/hostfuncs.go
+  s_18b57982fdff93::t_e2f40878697d29 132-134,162
+examples/plugins/go-wasm-stream/main.go
+  s_18b57982fdff93::t_3bd210e44731de 12-14,27,143,154-155,167-180
+  s_18b57982fdff93::t_def9084632db39 181
+pkg/sdk/host_test.go
+  s_18b57982fdff93::t_f8eb030339b2c0 1-17,32-70
+  s_18b57982fdff93::t_a6ff3db2ad4114 18-31
+examples/plugins/go-wasm-stream/hearth-plugin.yaml
+  s_18b57982fdff93::t_3bd210e44731de 17-18
+test/e2e/Dockerfile
+  s_18b57982fdff93::t_3bd210e44731de 29
+docs/notifications.md
+  s_18b57982fdff93::t_4870fa7f4912fd 42-54
+pkg/sdk/host_other.go
+  s_18b57982fdff93::t_ec6240de2c6a4e 58-62
+pkg/sdk/host_wasip1.go
+  s_18b57982fdff93::t_ec6240de2c6a4e 80-88
+pkg/sdk/host.go
+  s_18b57982fdff93::t_6fe3f8b2709468 1-244
+docs/threat-model.md
+  s_18b57982fdff93::t_4870fa7f4912fd 179-181
+pkg/sdk/host_exec.go
+  s_18b57982fdff93::t_5b9521e80f7972 1-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "014ae8178482578d21dd1dca38c6d9685d9563c8",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
