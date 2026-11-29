@@ -9,17 +9,20 @@ import {
   memberState,
   refusalMessage,
   roleSlots,
+  runsAlone,
   safeToStopLine,
   type ClusterAction,
   type ClusterMember,
   type ClusterStatus,
 } from '../cluster.ts';
+import { classHint, classLabel } from '../actionclass.ts';
 import { AddHubDialog } from './AddHubDialog.tsx';
 import { ClusterCASection } from './ClusterCA.tsx';
 import { Modal } from './Modal.tsx';
 import { Meter } from './Meter.tsx';
 import './ClusterPage.css';
 import { Tip } from './Tip.tsx';
+import { Button, Card, PageHeader } from './ui/index.tsx';
 
 /** The members of the AP cluster, with their roles, and the role changes; the hub CA and new hubs. */
 export function ClusterPage() {
@@ -31,34 +34,90 @@ export function ClusterPage() {
   const members = [...(data?.members ?? [])].sort((a, b) => a.id.localeCompare(b.id));
   // No hub joins during a rotation: every member takes part from its start.
   const rotating = ca.data?.rotation?.active === true;
+  const alone = data !== undefined && runsAlone(members, rotating);
+  const replicas = data?.replicas ?? 0;
+
+  const addHub = (
+    <Button
+      variant="primary"
+      disabled={rotating}
+      title={rotating ? 'No hub can join while the hub certificates are being replaced: finish or abort that first.' : undefined}
+      onClick={() => {
+        setAdding(true);
+      }}
+    >
+      Add a hub
+    </Button>
+  );
+
+  const details = (
+    <>
+      <dl className="cluster-facts">
+        <div className="cluster-fact">
+          <dt>Hubs serving this page</dt>
+          <dd className="cluster-fact-n">{masterCount(members)}</dd>
+          <dd className="muted small">Masters: each serves the UI, the API and the agents. Open any of them.</dd>
+        </div>
+        <div className="cluster-fact">
+          <dt>Hubs storing data</dt>
+          <dd className="cluster-fact-n">{data?.storage_members ?? 0}</dd>
+          <dd className="muted small">Each keeps a share of the records.</dd>
+        </div>
+        <div className="cluster-fact">
+          <dt>Copies of each record</dt>
+          <dd className="cluster-fact-n">{replicas}</dd>
+          <dd className="muted small">
+            Each record is stored on {replicas} hub{replicas === 1 ? '' : 's'}.
+          </dd>
+        </div>
+        <div className="cluster-fact">
+          <dt>Keeps working if a hub stops</dt>
+          <dd>
+            <span className={`pill ${data?.highly_available ? 'pill-ok' : 'pill-warn'}`}>
+              {data?.highly_available ? 'Yes' : 'Not yet'}
+            </span>
+          </dd>
+          <dd className="muted small">
+            {data?.highly_available
+              ? 'Any one hub can stop and nothing is lost.'
+              : 'It needs 2 hubs that store data, and 2 copies of each record.'}
+          </dd>
+        </div>
+      </dl>
+      {data ? <SafeToStopLine status={data} /> : null}
+      <div className="member-grid">
+        {members.map((m) => (
+          <MemberCard
+            key={m.id}
+            member={m}
+            self={data?.node_id ?? ''}
+            now={status.dataUpdatedAt}
+            onAction={(action) => {
+              setPending({ member: m, action });
+            }}
+          />
+        ))}
+      </div>
+    </>
+  );
 
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
+      <PageHeader
+        title={
+          <>
             Cluster <Tip id="cluster" />
-          </h1>
-          {data ? (
-            <p className="muted">
-              {members.length} member{members.length === 1 ? '' : 's'} · {data.storage_members ?? 0} storage · N=
-              {data.replicas ?? 0} ·{' '}
-              {data.highly_available ? 'highly available' : 'not highly available (fewer than 2 storage members, or N < 2)'}
-            </p>
-          ) : null}
-        </div>
-        <button
-          className="btn btn-primary"
-          type="button"
-          disabled={rotating}
-          title={rotating ? 'No hub can join during a hub CA rotation: finish or abort it first.' : undefined}
-          onClick={() => {
-            setAdding(true);
-          }}
-        >
-          Add hub
-        </button>
-      </div>
+          </>
+        }
+        description={
+          data && !alone
+            ? `${String(members.length)} hubs · each record is stored on ${String(replicas)} · ${
+                data.highly_available ? 'keeps working if a hub stops' : 'not yet protected against a hub stopping'
+              }`
+            : undefined
+        }
+        actions={alone ? undefined : addHub}
+      />
 
       {status.isError ? (
         <div className="error-box" role="alert">
@@ -66,56 +125,35 @@ export function ClusterPage() {
         </div>
       ) : status.isPending ? (
         <p className="muted">Loading the cluster…</p>
+      ) : alone ? (
+        <>
+          <Card className="cluster-alone">
+            <h2>This hub runs on its own</h2>
+            <p className="muted">
+              Everything works. If this computer stops, Hearth stops with it until it is back. Add another hub for high
+              availability: each record is then kept on two hubs, and either one serves this page.
+            </p>
+            <div>{addHub}</div>
+          </Card>
+          <details className="cluster-advanced">
+            <summary>Advanced</summary>
+            {details}
+            <ClusterCASection />
+          </details>
+        </>
       ) : (
         <>
-          <dl className="cluster-facts">
-            <div className="cluster-fact">
-              <dt>Masters</dt>
-              <dd className="cluster-fact-n">{masterCount(members)}</dd>
-              <dd className="muted small">Serve the UI, the API and agents. No leader: open any of them.</dd>
-            </div>
-            <div className="cluster-fact">
-              <dt>Storage members</dt>
-              <dd className="cluster-fact-n">{data?.storage_members ?? 0}</dd>
-              <dd className="muted small">Each keeps a share of the store.</dd>
-            </div>
-            <div className="cluster-fact">
-              <dt>Copies of each row</dt>
-              <dd className="cluster-fact-n">{data?.replicas ?? 0}</dd>
-              <dd className="muted small">How many storage members hold every row (N).</dd>
-            </div>
-            <div className="cluster-fact">
-              <dt>Survives losing a hub</dt>
-              <dd>
-                <span className={`pill ${data?.highly_available ? 'pill-ok' : 'pill-warn'}`}>
-                  {data?.highly_available ? 'yes' : 'not yet'}
-                </span>
-              </dd>
-              <dd className="muted small">
-                {data?.highly_available
-                  ? 'Any one hub can fail and nothing is lost.'
-                  : 'It needs 2 storage members and 2 copies of each row.'}
-              </dd>
-            </div>
-          </dl>
-          {data ? <SafeToStopLine status={data} /> : null}
-          <div className="member-grid">
-            {members.map((m) => (
-              <MemberCard
-                key={m.id}
-                member={m}
-                self={data?.node_id ?? ''}
-                now={status.dataUpdatedAt}
-                onAction={(action) => {
-                  setPending({ member: m, action });
-                }}
-              />
-            ))}
-          </div>
+          {details}
+          {rotating ? (
+            <ClusterCASection />
+          ) : (
+            <details className="cluster-advanced">
+              <summary>Hub certificates</summary>
+              <ClusterCASection />
+            </details>
+          )}
         </>
       )}
-
-      <ClusterCASection />
 
       {adding ? (
         <AddHubDialog
@@ -147,7 +185,7 @@ function SafeToStopLine({ status }: { status: ClusterStatus }) {
   return (
     <section className={`safe-stop ${line.ok ? 'safe-stop-ok' : 'safe-stop-warn'}`} aria-label="Safe to stop this hub">
       <p className="safe-stop-title">
-        <span className={`pill ${line.ok ? 'pill-ok' : 'pill-warn'}`}>{line.ok ? 'safe' : 'not yet'}</span>
+        <span className={`pill ${line.ok ? 'pill-ok' : 'pill-warn'}`}>{line.ok ? 'Safe' : 'Not yet'}</span>
         <strong>{line.title}</strong> <span className="muted">({status.node_id})</span>
       </p>
       {line.ok ? (
@@ -276,7 +314,9 @@ function ClusterActionDialog({
         <section className="plan" aria-label="What this does">
           <div className="plan-head">
             <span className="muted small">What this does</span>
-            <span className="pill pill-bad">dangerous</span>
+            <span className="pill pill-bad" title={classHint('dangerous')}>
+              {classLabel('dangerous')}
+            </span>
           </div>
           <p>{actionEffect(action, member.id)}</p>
         </section>

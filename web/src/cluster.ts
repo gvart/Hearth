@@ -48,6 +48,35 @@ export interface SafeToStop {
 }
 
 /**
+ * Whether the Cluster page shows the calm "runs on its own" card: one hub, nothing under way.
+ * A hub CA rotation or a member syncing or draining is never tucked away behind Advanced.
+ */
+export function runsAlone(members: ClusterMember[], rotating: boolean): boolean {
+  const only = members.length === 1 ? members[0] : undefined;
+  return only !== undefined && !rotating && !only.syncing && !only.draining;
+}
+
+/** A reason this hub cannot stop yet, in plain words; the hub's own text when the kind is new. */
+export function safeToStopReason(r: SafeToStopReason): string {
+  const n = r.buckets ?? 0;
+  switch (r.kind) {
+    case 'no_other_master':
+      return 'No other hub serves this page and the agents. Add a hub, or promote one to master.';
+    case 'only_copy':
+      return `Some records are stored only on this hub${n ? ` (${String(n)} group${n === 1 ? '' : 's'})` : ''}. Add a hub that stores data.`;
+    case 'replica_behind':
+      return r.member
+        ? `Hub ${r.member} is down or behind, so this hub holds the only up-to-date copy of some records.`
+        : 'Another hub is down or behind, so this hub holds the only up-to-date copy of some records.';
+    case 'hand_off':
+      return 'This hub is still handing records over to the hubs that now keep them.';
+    case 'writes_in_flight':
+      return 'Changes are still being sent to the other hubs.';
+  }
+  return r.message;
+}
+
+/**
  * The "this hub" line of the Cluster page: green when it is safe to stop,
  * else what is missing. Nothing from a hub too old to say.
  */
@@ -60,10 +89,10 @@ export function safeToStopLine(s: ClusterStatus): { ok: boolean; title: string; 
     return {
       ok: true,
       title: 'Safe to stop this hub',
-      reasons: ['Every row it holds has a caught-up copy on another live hub, and another master is live.'],
+      reasons: ['Every record it keeps is also on another running hub, and another hub serves this page.'],
     };
   }
-  return { ok: false, title: 'Not safe to stop this hub yet', reasons: (ss.reasons ?? []).map((r) => r.message) };
+  return { ok: false, title: 'Not safe to stop this hub yet', reasons: (ss.reasons ?? []).map(safeToStopReason) };
 }
 
 export type ClusterOp = 'promote' | 'demote' | 'remove';
@@ -113,23 +142,23 @@ export function roleSlots(m: ClusterMember): RoleSlot[] {
     if (m.roles.includes(role)) {
       const text =
         role === 'master'
-          ? 'Serves the UI, the API and agents. Holds the CA key.'
+          ? 'Serves this page, the API and the agents.'
           : m.syncing
-            ? 'Copying its share of the store.'
+            ? 'Copying its share of the records.'
             : m.draining
-              ? 'Handing its rows to the other members.'
-              : 'Keeps a share of the store.';
+              ? 'Handing its records to the other hubs.'
+              : 'Keeps a share of the records.';
       return { role, state: 'held', text, action: { op: 'demote', role, label: `Demote from ${role}` } };
     }
     if (m.allowed_roles.includes(role)) {
       return {
         role,
         state: 'open',
-        text: 'Allowed on this host, not taken.',
+        text: 'Allowed on this hub, not taken.',
         action: { op: 'promote', role, label: `Promote to ${role}` },
       };
     }
-    return { role, state: 'off', text: 'Not allowed by this host (--allow-roles).' };
+    return { role, state: 'off', text: 'Not allowed on this hub (--allow-roles).' };
   });
 }
 
