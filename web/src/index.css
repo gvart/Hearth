@@ -1287,8 +1287,10 @@ dialog::backdrop {
   background: var(--danger-soft);
 }
 
+/* An error is a square: not told from online by colour alone */
 .dot-error {
   background: var(--danger);
+  border-radius: var(--space-05);
 }
 
 .link {
@@ -1297,11 +1299,9 @@ dialog::backdrop {
   background: none;
   color: var(--accent);
   font: inherit;
-  cursor: pointer;
-}
-
-.link:hover {
   text-decoration: underline;
+  text-underline-offset: var(--space-05);
+  cursor: pointer;
 }
 
 .events {

@@ -240,6 +240,15 @@
   }
 }
 
+/* Search and More are a phone's: on a wider screen the top bar and the rail have them */
+@media (min-width: 761px) {
+  .shell-search,
+  .more-sheet,
+  .more-backdrop {
+    display: none;
+  }
+}
+
 /* Phones */
 @media (max-width: 760px) {
   .shell-rail,

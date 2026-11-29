@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { isNotAPCluster, useClusterMembers } from '../api/cluster.ts';
 import { useApprovals, useDeviceEvents, useLogout, useSession } from '../api/hooks.ts';
 import { ApprovalsPage } from './ApprovalsPage.tsx';
@@ -161,6 +161,15 @@ function SectionPages({ section, shown, current }: { section: Section; shown: Se
 function MoreSheet({ current, onClose, onSignOut }: { current: SectionId; onClose: () => void; onSignOut: () => void }) {
   const choice = useThemeChoice();
   const version = useSession().data?.version;
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Focus moves into the sheet, and back to the More button when it closes.
+    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    sheet.current?.querySelector('a')?.focus();
+    return () => {
+      back?.focus();
+    };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -175,7 +184,7 @@ function MoreSheet({ current, onClose, onSignOut }: { current: SectionId; onClos
   return (
     <>
       <div className="more-backdrop" aria-hidden="true" onClick={onClose} />
-      <div className="more-sheet" role="dialog" aria-modal="true" aria-label="More">
+      <div ref={sheet} className="more-sheet" role="dialog" aria-modal="true" aria-label="More">
         <nav aria-label="More sections">
           {sections
             .filter((s) => !tabbed.includes(s.id))

@@ -16,7 +16,7 @@ export function TelemetryPrompt() {
   }
   return (
     <Banner
-      tone="accent"
+      tone="neutral"
       label="Share anonymous usage stats?"
       actions={
         <>
