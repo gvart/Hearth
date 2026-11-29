@@ -16,6 +16,7 @@ import {
   pagesOf,
   planHash,
   planOfHash,
+  sectionHash,
   sectionOf,
   sections,
   shownPage,
@@ -34,7 +35,7 @@ test('every page belongs to one section and has its own link', () => {
   assert.equal(new Set(pages.map((p) => p.hash)).size, pages.length);
   assert.deepEqual(
     sections.map((s) => s.label),
-    ['Home', 'Devices', 'Network', 'Integrations', 'Automations', 'Activity', 'Settings'],
+    ['Home', 'Devices', 'Network', 'Platforms', 'Automations', 'Activity', 'Settings'],
   );
 });
 
@@ -112,6 +113,9 @@ test('sectionOf finds the section of a page', () => {
   assert.equal(sectionOf('integrations').id, 'integrations');
   assert.equal(sectionOf('panels').id, 'automations');
   assert.equal(sectionOf('audit').id, 'activity');
+  assert.equal(sectionOf('approvals').id, 'activity');
+  // Activity opens on what happened; Approvals is a page of it.
+  assert.equal(sectionHash(sectionOf('approvals')), '#/audit');
   assert.equal(sectionOf('cluster').id, 'settings');
   assert.equal(sectionOf('deviceplugins').id, 'settings');
 });
@@ -160,7 +164,7 @@ test('findCommands finds pages and devices by every word', () => {
   assert.deepEqual(find(''), []);
   assert.deepEqual(find('   '), []);
   assert.deepEqual(find('net'), ['Go to: Network']);
-  assert.deepEqual(find('plat'), ['Go to: Platforms', 'Run: Connect a platform']);
+  assert.deepEqual(find('plat'), ['Go to: Platforms', 'Go to: All integrations', 'Run: Connect a platform']);
   assert.deepEqual(find('home'), ['Go to: Home']);
   assert.deepEqual(find('devices'), ['Go to: Devices']);
   assert.deepEqual(find('PI5'), ['Device: pi5']);
@@ -170,7 +174,7 @@ test('findCommands finds pages and devices by every word', () => {
   assert.deepEqual(find('zzz'), []);
   // General is found as Settings: its own name says nothing in a list of results.
   assert.deepEqual(find('general'), ['Go to: Settings']);
-  assert.deepEqual(find('integr'), ['Go to: Platforms', 'Go to: All integrations']);
+  assert.deepEqual(find('integr'), ['Go to: All integrations']);
   assert.deepEqual(find('cluster'), ['Go to: Cluster']);
   assert.deepEqual(find('cluster', false), []);
 });

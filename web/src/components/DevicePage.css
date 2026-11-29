@@ -27,6 +27,16 @@
   margin-bottom: var(--space-4);
 }
 
+/* Right now: room for "Memory" beside its bar. */
+.device-page .meter-label {
+  width: 3.5rem;
+}
+
+/* An interface's name stays on one line (bridge100), its addresses wrap. */
+.device-page .ifaces td:first-child {
+  white-space: nowrap;
+}
+
 .show-all {
   display: block;
   margin-top: var(--space-2);

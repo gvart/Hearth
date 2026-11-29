@@ -52,7 +52,7 @@ export const sections: Section[] = [
   { id: 'network', label: 'Network', pages: [{ id: 'network', label: 'Network', hash: '#/network' }] },
   {
     id: 'integrations',
-    label: 'Integrations',
+    label: 'Platforms',
     pages: [
       { id: 'platforms', label: 'Platforms', hash: '#/integrations' },
       { id: 'integrations', label: 'All integrations', hash: '#/integrations/all' },
@@ -70,9 +70,11 @@ export const sections: Section[] = [
   {
     id: 'activity',
     label: 'Activity',
+    // The audit log first: Activity opens on what happened; the waiting approvals are counted on
+    // the section and on their page's entry.
     pages: [
-      { id: 'approvals', label: 'Approvals', hash: '#/approvals' },
       { id: 'audit', label: 'Audit log', hash: '#/audit' },
+      { id: 'approvals', label: 'Approvals', hash: '#/approvals' },
     ],
   },
   {

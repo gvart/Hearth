@@ -126,7 +126,18 @@ function ThemeToggle() {
 }
 
 /** The pages of the open section, on a phone: tabs for a few, a picker for many. */
-function SectionPages({ section, shown, current }: { section: Section; shown: Section['pages']; current: Page }) {
+function SectionPages({
+  section,
+  shown,
+  current,
+  waiting,
+}: {
+  section: Section;
+  shown: Section['pages'];
+  current: Page;
+  /** How many approvals wait: counted on the Approvals page's tab. */
+  waiting: number;
+}) {
   if (shown.length < 2) {
     return null;
   }
@@ -154,6 +165,7 @@ function SectionPages({ section, shown, current }: { section: Section; shown: Se
       {shown.map((p) => (
         <a key={p.id} href={p.hash} aria-current={current === p.id ? 'page' : undefined}>
           {p.label}
+          {p.id === 'approvals' ? <Waiting count={waiting} /> : null}
         </a>
       ))}
     </nav>
@@ -304,12 +316,14 @@ export function Shell() {
                 <a className="rail-link" href={sectionHash(s)} aria-current={open ? 'true' : undefined}>
                   <Icon name={icons[s.id]} />
                   <span>{s.label}</span>
-                  {s.id === 'activity' ? <Waiting count={waiting} /> : null}
+                  {/* Open, the section counts the waiting approvals on their page's entry instead. */}
+                  {s.id === 'activity' && !(open && pages.length > 1) ? <Waiting count={waiting} /> : null}
                 </a>
                 {pages.length > 1
                   ? pages.map((p) => (
                       <a key={p.id} className="rail-sub" href={p.hash} aria-current={marked === p.id ? 'page' : undefined}>
                         {p.label}
+                        {p.id === 'approvals' ? <Waiting count={waiting} /> : null}
                       </a>
                     ))
                   : null}
@@ -322,7 +336,7 @@ export function Shell() {
           <UncomparedBanner />
           <TelemetryPrompt />
           <div className="shell-pages">
-            <SectionPages section={section} shown={shown} current={marked} />
+            <SectionPages section={section} shown={shown} current={marked} waiting={waiting} />
           </div>
           {page === 'approvals' ? (
             <ApprovalsPage />

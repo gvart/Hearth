@@ -208,6 +208,36 @@ export function decide(m: PolicyModel, who: Exclude<Who, 'everyone'>, cls: Polic
   return d ? { mode: d.mode, by: 'default' } : { mode: 'allow', by: 'allow-default' };
 }
 
+const doVerbs: Record<PolicyClass, string> = { read: 'view', safe: 'make safe changes', dangerous: 'make risky changes' };
+const doNouns: Record<PolicyClass, string> = { read: 'views', safe: 'safe changes', dangerous: 'risky changes' };
+
+function andList(words: string[]): string {
+  return words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
+}
+
+/**
+ * What the rules, as written, let the signed-in admin do in this UI, in plain words: "Signed in to
+ * this UI, you may view and make safe changes at once. Risky changes wait for approval."
+ */
+export function webSummary(m: PolicyModel): string {
+  const by: Record<Mode, PolicyClass[]> = { allow: [], confirm: [], deny: [] };
+  for (const cls of classes) {
+    by[decide(m, 'web', cls).mode].push(cls);
+  }
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const out: string[] = [];
+  if (by.allow.length) {
+    out.push(`Signed in to this UI, you may ${andList(by.allow.map((c) => doVerbs[c]))} at once.`);
+  }
+  if (by.confirm.length) {
+    out.push(`${cap(andList(by.confirm.map((c) => doNouns[c])))} ${by.allow.length ? '' : 'in this UI '}wait for approval.`);
+  }
+  if (by.deny.length) {
+    out.push(`${cap(andList(by.deny.map((c) => doNouns[c])))} ${by.allow.length || by.confirm.length ? '' : 'in this UI '}are refused.`);
+  }
+  return out.join(' ');
+}
+
 /**
  * Why the hub would refuse a rule, in plain words, or ''. A guest is never
  * granted a risky change, and a policy that denies risky changes to the web UI

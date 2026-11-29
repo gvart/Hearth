@@ -30,7 +30,7 @@ A self-hosted controller has no API keys: give it a local login.
 
 ## Connect it
 
-**Integrations → Platforms → Connect platform → UniFi controller**:
+**Platforms → Connect platform → UniFi controller**:
 
 | Field          | What to give                                                                                   |
 | -------------- | ---------------------------------------------------------------------------------------------- |
@@ -58,7 +58,7 @@ to change them, remove the controller and connect it again.
 
 ## What Hearth shows
 
-The controller's page (**Integrations → Platforms → the controller**), read every 15 seconds:
+The controller's page (**Platforms → the controller**), read every 15 seconds:
 
 - **Health**: each subsystem's status, with the WAN address, ISP and throughput, the internet latency,
   and the clients on the LAN and on Wi-Fi.
