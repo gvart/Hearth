@@ -21,7 +21,8 @@ const defaultMetricsInterval = 15 * time.Second
 // filesystem) in percent, temperature in °C (the hottest thermal zone, Linux
 // only) and net_rx and net_tx in bytes per second, summed over the
 // non-loopback interfaces. CPU and network are rates since the previous
-// collection, so the first collection has none. Only sendLoop uses it.
+// collection (or prime), so the first collection has none unless primed.
+// Only sendLoop uses it.
 //
 // It runs every 15 s for the agent's whole life, so on Linux it reads /proc
 // and /sys into one reused buffer: what it allocates would otherwise grow
@@ -43,6 +44,23 @@ type netCounters struct {
 
 func newCollector(log *slog.Logger) *collector {
 	return &collector{log: log, platform: newPlatform()}
+}
+
+// prime takes the first readings of the rates (CPU and network) when there
+// are none yet, so the first collection after it has them: the agent primes
+// as it connects, and a device then shows its CPU with its memory, in the
+// first batch, rather than one interval later.
+func (c *collector) prime(ctx context.Context, now time.Time) {
+	if c.prevCPU == nil {
+		if t, err := c.cpuTimes(ctx); err == nil {
+			c.prevCPU = &t
+		}
+	}
+	if c.prevNet == nil {
+		if rx, tx, err := c.netBytes(ctx); err == nil {
+			c.prevNet = &netCounters{rx: rx, tx: tx, at: now}
+		}
+	}
 }
 
 // collect returns the metrics a platform provides; one it cannot read is
