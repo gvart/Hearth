@@ -1,0 +1,126 @@
+internal/plugins/registry_installed.go
+  s_18b57982fdff93::t_050d9a876c7316 216
+cmd/hearth/carotation.go
+  s_18b57982fdff93::t_cad5c5a67713ab 76-77,81-82,118-120,137,168-170
+  s_18b57982fdff93::t_a3a8d0e2ce54c3 22
+internal/store/command_test.go
+  s_18b57982fdff93::t_9bec2da2935bcc 496-498,502-503
+  s_18b57982fdff93::t_9a1b6219e46603 499-501
+  s_18b57982fdff93::t_c7eedd92cf4356 133-137
+  s_18b57982fdff93::t_1c6af50416ba98 495
+internal/plugins/registry_change.go
+  s_18b57982fdff93::t_7c0dbaf4b4d8b1 83-94,97,99-104,454-461,478
+  s_18b57982fdff93::t_1b429f1b7da406 95-96,98
+internal/plugins/manager.go
+  s_18b57982fdff93::t_44856f06202341 307-312,350-351
+  s_18b57982fdff93::t_64603ea2867ef5 352
+internal/store/migrations/00047_plugin_instances.sql
+  s_18b57982fdff93::t_6063af38c6aff1 1-40
+internal/store/command.go
+  s_18b57982fdff93::t_c542d389e8e82c 968-971
+docs/plugins.md
+  s_18b57982fdff93::t_7f2769550df2d7 418-419,486-492,529-617
+  s_18b57982fdff93::t_74fb43c7683b71 618
+internal/plugins/actors_test.go
+  s_18b57982fdff93::t_8f03eab2fa6c8b 1-34
+internal/store/reads.go
+  s_18b57982fdff93::t_c542d389e8e82c 138-148
+internal/hub/api.go
+  s_18b57982fdff93::t_875ea5eab9a616 105,199,318
+internal/hub/plugininstances_test.go
+  s_18b57982fdff93::t_b915d8a0befd79 143-146
+  s_18b57982fdff93::t_b539ff39dcd93c 1-72,74,76-142,147-222
+  s_18b57982fdff93::t_d4106156011c7f 73,75
+docs/security.md
+  s_18b57982fdff93::t_9af01fc80a3189 339-345
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_eeb8c4d941932a 240,246-268,278-285,310,361-362,686
+  s_18b57982fdff93::t_eefdbdf2ac7626 269-277
+  s_18b57982fdff93::t_40d77662faf502 1-239,241-245,286-309,311-360,363-643,647-652,658,660-662,664-685,687-690
+  s_18b57982fdff93::t_bb7141267b2d18 644-646,653-657,659,663
+internal/plugins/instances_test.go
+  s_18b57982fdff93::t_e2d7f7c6f77262 1-78
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_dccfe31f7d9230 177-178
+cmd/hearth/carotation_plugin_test.go
+  s_18b57982fdff93::t_591fa840f69c91 20
+  s_18b57982fdff93::t_442490688da782 1-19,21-67
+internal/store/store_test.go
+  s_18b57982fdff93::t_c7eedd92cf4356 86
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_27592bcc8e117e 1-92,97-98,103-109,111-114,119-167,172-218,220-232
+  s_18b57982fdff93::t_b915d8a0befd79 93-96,99-102,115-118,168-171,219
+  s_18b57982fdff93::t_8abec7bd9c4406 110
+internal/plugins/instances.go
+  s_18b57982fdff93::t_66726e271f9751 91,94,180-181
+  s_18b57982fdff93::t_8ca94ad8d3bc92 1-27,29-90,92-93,95-179,182-310
+  s_18b57982fdff93::t_b915d8a0befd79 28
+internal/plugins/github_v2_test.go
+  s_18b57982fdff93::t_62d5e121057811 1-48
+internal/store/plugininstances.go
+  s_18b57982fdff93::t_c542d389e8e82c 50,83
+  s_18b57982fdff93::t_af120ceb064014 1-49,51-82,84-320
+internal/plugins/atoms.go
+  s_18b57982fdff93::t_1b429f1b7da406 102-104,116-131,133-141
+  s_18b57982fdff93::t_14015d7d3f308f 1-101,105-115,132,142-225,227
+  s_18b57982fdff93::t_b915d8a0befd79 226
+internal/hub/plugininstances.go
+  s_18b57982fdff93::t_61c3c74041a8bd 1-150,154-184,186-198,200-232,234-308
+  s_18b57982fdff93::t_cad5c5a67713ab 151-153,185,199,233
+internal/hub/pluginpermissions_test.go
+  s_18b57982fdff93::t_87cc549065551d 1-130
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_35c1636a047f57 707-721
+internal/plugins/registry.go
+  s_18b57982fdff93::t_050d9a876c7316 161-168,217-224
+internal/plugins/github.go
+  s_18b57982fdff93::t_dccfe31f7d9230 210,214,223,225-226
+internal/policy/policy.go
+  s_18b57982fdff93::t_8a3e7a58aeb876 329-335,755-761
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_cad5c5a67713ab 529
+internal/plugins/dropins_v2_test.go
+  s_18b57982fdff93::t_c999001c7387d3 1-55
+internal/plugins/dropins.go
+  s_18b57982fdff93::t_bd24ca901292cc 64-66,114,123,279-282
+  s_18b57982fdff93::t_8128b2595db79d 283
+internal/store/carotation.go
+  s_18b57982fdff93::t_c542d389e8e82c 360,372,420-421
+internal/store/version.go
+  s_18b57982fdff93::t_c542d389e8e82c 202-207
+internal/policy/guardrails_test.go
+  s_18b57982fdff93::t_6b2fbed0fdcedf 230-232
+internal/plugins/device.go
+  s_18b57982fdff93::t_dccfe31f7d9230 113-115
+internal/plugins/manifest.go
+  s_18b57982fdff93::t_050d9a876c7316 17,91-93,155-167
+  s_18b57982fdff93::t_bd24ca901292cc 302-325
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_66726e271f9751 103
+  s_18b57982fdff93::t_875ea5eab9a616 680-686
+  s_18b57982fdff93::t_9a8e953bb0757d 72-86,102,104,261-266,414-416,479-480,483-487,514-519,530-534,618
+  s_18b57982fdff93::t_b915d8a0befd79 410-413
+internal/store/partition.go
+  s_18b57982fdff93::t_c542d389e8e82c 77-82,135-136,472-473
+internal/hub/server.go
+  s_18b57982fdff93::t_875ea5eab9a616 136-139
+cmd/hearth/plugin_registry.go
+  s_18b57982fdff93::t_875ea5eab9a616 594-598
+  s_18b57982fdff93::t_6d0b48cc505796 223-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "44852abe2f6e1bae6302bd81c64e5977eacbc946",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
