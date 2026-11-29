@@ -1,0 +1,89 @@
+name: Plugins index
+
+# The community plugin index (docs/plugins.md, "Community index"). A pull
+# request that changes plugins-index/ is checked: every entry, every
+# revocation, and every release against GitHub (the repo id, the manifest
+# and the module's SHA-256), with the checker of the base branch, so a PR
+# cannot loosen the check it is held to. A push to main builds the index
+# from the releases and signs it with the community key, which only the
+# protected environment plugins-index holds, then publishes it to the
+# rolling release plugins-index. A weekly run signs it again before it
+# expires.
+
+on:
+  pull_request:
+    paths: ['plugins-index/**', 'internal/plugins/**', '.github/workflows/plugins-index.yml']
+  push:
+    branches: [main]
+    paths: ['plugins-index/**']
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.26.x'
+
+jobs:
+  check:
+    name: Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Check with the base branch's checker
+        env:
+          BASE: ${{ github.base_ref }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # The base branch's checker, if it has one yet; else this PR's.
+          checker="$GITHUB_WORKSPACE"
+          if git cat-file -e "origin/$BASE:plugins-index/tool/main.go" 2>/dev/null; then
+            git worktree add "$RUNNER_TEMP/base" "origin/$BASE"
+            checker="$RUNNER_TEMP/base"
+          fi
+          go -C "$checker" run ./plugins-index/tool check --online "$GITHUB_WORKSPACE/plugins-index"
+
+  publish:
+    name: Build, sign and publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The community signing key lives only in this environment, which
+    # requires a review to deploy.
+    environment: plugins-index
+    permissions:
+      contents: write # the plugins-index release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # The serial is the build's time: it only rises.
+          go run ./plugins-index/tool build -out "$RUNNER_TEMP/index.json" -serial "$(date +%s)" plugins-index
+      - name: Sign
+        env:
+          HEARTH_PLUGIN_INDEX_SIGNING_KEY: ${{ secrets.HEARTH_COMMUNITY_INDEX_SIGNING_KEY }}
+        run: go run ./cmd/hearth plugin index sign "$RUNNER_TEMP/index.json"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view plugins-index >/dev/null 2>&1 ||
+            gh release create plugins-index --prerelease --title "Community plugin index" \
+              --notes "The signed community plugin index, rebuilt from plugins-index/ on every change. See docs/plugins.md."
+          gh release upload plugins-index "$RUNNER_TEMP/index.json" "$RUNNER_TEMP/index.json.sig" --clobber
