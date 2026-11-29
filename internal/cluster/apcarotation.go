@@ -731,7 +731,10 @@ func (n *APNode) RotateCA(ctx context.Context, opts RotateOptions) (RotatePlan, 
 	}
 	n.loadRotation(ctx)
 	n.log.InfoContext(ctx, "started a hub CA rotation", "new_ca", plan.NewCAFP)
-	n.kickCA()
+	// The owner's own node certificate of the new CA, issued now rather
+	// than by the reconcile loop later: a finish right after the start must
+	// not count the owner among the members still on the old CA.
+	n.reconcileCA(ctx)
 	return plan, nil
 }
 

@@ -64,6 +64,7 @@ func TestSeedsFollowAddressChange(t *testing.T) {
 	old := a.addr
 	waitUntil(t, 5*time.Second, "b to save a's address", func() bool { return hasSeed(b, "a", old) })
 	a.stop()
+	a.addr = ""
 	a.start(t, 2, "") // a new port, the cluster found by its own seeds
 	if a.addr == old {
 		t.Fatal("a restarted at its old address")

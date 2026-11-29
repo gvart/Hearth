@@ -20,6 +20,7 @@ import (
 	"github.com/gvart/hearth/internal/pki"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
+	"github.com/gvart/hearth/internal/store/storetest"
 )
 
 func executeWithStdin(t *testing.T, stdin string, args ...string) (string, error) {
@@ -182,6 +183,8 @@ func (b *lockedBuffer) String() string {
 
 func TestRunHubServesAPIAndStops(t *testing.T) {
 	dir := t.TempDir()
+	// Migrating a new database is most of the start, CPU bound.
+	storetest.Migrated(t, filepath.Join(dir, dbFile))
 	logs := &lockedBuffer{}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -193,23 +196,31 @@ func TestRunHubServesAPIAndStops(t *testing.T) {
 		}, slog.New(slog.NewTextHandler(logs, nil)))
 	}()
 
-	addrRe := regexp.MustCompile(`http_addr=(\S+)`)
-	var httpAddr string
-	for deadline := time.Now().Add(10 * time.Second); httpAddr == "" && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if m := addrRe.FindStringSubmatch(logs.String()); m != nil {
-			httpAddr = m[1]
+	// Starting takes what the store's migrations take, CPU bound: seconds
+	// on a loaded machine. No bound of its own: the wait ends when the hub
+	// fails, or at the test binary's deadline.
+	deadline, ok := t.Deadline()
+	if !ok {
+		deadline = time.Now().Add(time.Minute)
+	}
+	waitLog := func(what string, found func(string) bool) {
+		t.Helper()
+		for !found(logs.String()) {
+			select {
+			case err := <-done:
+				t.Fatalf("hub stopped before %s: %v\n%s", what, err, logs.String())
+			case <-time.After(20 * time.Millisecond):
+			}
+			if time.Now().After(deadline.Add(-5 * time.Second)) {
+				t.Fatalf("no %s in logs:\n%s", what, logs.String())
+			}
 		}
 	}
-	if httpAddr == "" {
-		t.Fatalf("hub did not start:\n%s", logs.String())
-	}
+	addrRe := regexp.MustCompile(`http_addr=(\S+)`)
+	waitLog("listening address", addrRe.MatchString)
+	httpAddr := addrRe.FindStringSubmatch(logs.String())[1]
 	// The hint comes once the member has caught up, after the listeners.
-	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(logs.String(), "admin password not set") && time.Now().Before(deadline); {
-		time.Sleep(20 * time.Millisecond)
-	}
-	if !strings.Contains(logs.String(), "admin password not set") {
-		t.Errorf("no set-password hint in logs:\n%s", logs.String())
-	}
+	waitLog("set-password hint", func(l string) bool { return strings.Contains(l, "admin password not set") })
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+httpAddr+"/api/v1/devices", nil)
 	if err != nil {
