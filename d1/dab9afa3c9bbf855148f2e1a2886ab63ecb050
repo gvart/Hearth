@@ -1,0 +1,99 @@
+docs/threat-model.md
+  s_18b57982fdff93::t_6d7526e262a54a 22,275
+web/src/home.ts
+  s_18b57982fdff93::t_c0302ffb39dcb0 313-324
+  s_18b57982fdff93::t_93d7f90286035c 362
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_7cfaa0399bb35a 829-851
+docs/backup.md
+  s_18b57982fdff93::t_6d7526e262a54a 26
+docs/getting-started.md
+  s_18b57982fdff93::t_f59a2f54d362cc 261-265
+internal/store/telemetry.go
+  s_18b57982fdff93::t_5a0e9910a4e231 160-161,164-166,172-173
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_cf8042c4919401 695
+  s_18b57982fdff93::t_4ca3ea669b109b 217
+  s_18b57982fdff93::t_cc1491ed6fc999 740-741
+  s_18b57982fdff93::t_b4a7b965a47dc9 151
+  s_18b57982fdff93::t_d3df621cbcaa82 742
+  s_18b57982fdff93::t_28657b3df9273d 152-153
+web/src/components/HomePage.tsx
+  s_18b57982fdff93::t_7058e86fb21493 87-89
+  s_18b57982fdff93::t_9433e07c7a4dea 110-113
+  s_18b57982fdff93::t_d63131fa3780b4 24
+  s_18b57982fdff93::t_58795fb7cd10b4 18-20
+plugins/pihole/main.go
+  s_18b57982fdff93::t_a2661438a7b933 94
+  s_18b57982fdff93::t_5a7d6b5883c2b7 195-196,199,202
+  s_18b57982fdff93::t_52ce681906a1e6 162
+  s_18b57982fdff93::t_fd13679c44ee60 1-56,60-93,95-161,163-194,197-198,200-201,203-313
+  s_18b57982fdff93::t_144c52b693a210 57-59
+internal/discovery/import.go
+  s_18b57982fdff93::t_724bd5ac6be604 47-48,50
+  s_18b57982fdff93::t_b58dfea8430f49 74-77
+  s_18b57982fdff93::t_436f3b70218b0b 29-30
+  s_18b57982fdff93::t_aefeaa51f0ac98 130-134
+plugins/pihole/client.go
+  s_18b57982fdff93::t_9c098437febdd5 383
+  s_18b57982fdff93::t_dda15493a8431e 1-382,384-418
+plugins/pihole/pihole_test.go
+  s_18b57982fdff93::t_d3df621cbcaa82 326-329,362-365
+  s_18b57982fdff93::t_428ac16597fdbc 449
+  s_18b57982fdff93::t_98ccce3d6e90bd 1-325,330-361,366-448,450-514
+pkg/sdk/host.go
+  s_18b57982fdff93::t_4c013fc9a8da0a 168-173
+plugins/pihole/hearth-plugin.yaml
+  s_18b57982fdff93::t_d40a6c6cc7e4b3 47
+  s_18b57982fdff93::t_b8d3afb1c65b49 1-46,48-74
+internal/hub/pluginhosts.go
+  s_18b57982fdff93::t_6c0615c656958b 1-64
+docs/plugins.md
+  s_18b57982fdff93::t_879675665d5b4d 1083-1089
+  s_18b57982fdff93::t_729af5d00cce4f 447
+  s_18b57982fdff93::t_85c64eb9ba7c4d 1100-1101
+  s_18b57982fdff93::t_28c85d79f1b9ec 1245-1246
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_5a0e9910a4e231 95-97,201-202
+  s_18b57982fdff93::t_71bb0f21f35f6e 203
+internal/plugins/official_pihole_test.go
+  s_18b57982fdff93::t_f9e81808a6443f 1-62,67-197
+  s_18b57982fdff93::t_d3df621cbcaa82 63-66
+web/test/integrations.test.mjs
+  s_18b57982fdff93::t_07880489c4f782 43,51
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_4c013fc9a8da0a 61-65
+internal/hub/pluginhosts_test.go
+  s_18b57982fdff93::t_d3df621cbcaa82 38-41
+  s_18b57982fdff93::t_0d3eaa87088b56 1-37,42-86
+cmd/hearth/hub_import.go
+  s_18b57982fdff93::t_0404866c66b78a 19-20
+cmd/hearth/hub_import_test.go
+  s_18b57982fdff93::t_0404866c66b78a 15,39,48
+web/test/home.test.mjs
+  s_18b57982fdff93::t_a45234973f0d0a 5-6
+  s_18b57982fdff93::t_99b02b037f11bb 172-190
+docs/pihole.md
+  s_18b57982fdff93::t_326461e502dce8 3,9,16-18,20-21,23-24,27,29,31-44,50-80,109-111,144,148-150,156-159
+  s_18b57982fdff93::t_96892e3d87573f 25-26
+  s_18b57982fdff93::t_22fd2e01c1acec 151-152
+  s_18b57982fdff93::t_d2702806872e79 153
+README.md
+  s_18b57982fdff93::t_20e1f9153d2c5e 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d1dab9afa3c9bbf855148f2e1a2886ab63ecb050",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
