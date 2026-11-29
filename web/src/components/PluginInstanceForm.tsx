@@ -1,0 +1,411 @@
+// The settings of a hub plugin's instance, drawn from its manifest's settings schema: one field per
+// setting, the problem of each next to it, and its secrets write-only (set, replace, clear: their
+// value is never shown, nor sent back). Saving shows what the instance will reach, then asks for the
+// password again: it stores credentials and grants hosts (plugin.instance.create / .update).
+
+import { useState, type ReactNode } from 'react';
+import { ApiError } from '../api/client.ts';
+import { reviewInstance, useSaveInstance, type InstanceReview, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
+import {
+  formBody,
+  formFields,
+  initialForm,
+  serverFieldError,
+  validate,
+  visible,
+  type FormField,
+  type FormState,
+  type SettingsSchema,
+} from '../pluginsettingsform.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { Badge, Button } from './ui/index.tsx';
+import { toast } from './ui/toasts.ts';
+import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
+
+const idRE = /^[A-Za-z0-9._-]{1,64}$/;
+
+export function PluginInstanceForm({
+  view,
+  label,
+  data,
+  instance,
+  onSaved,
+  onCancel,
+}: {
+  view: PluginView;
+  /** What the plugin is called on its page. */
+  label: string;
+  data: PluginInstances;
+  /** The instance edited; none for a new one. */
+  instance?: PluginInstance;
+  onSaved: (id: string) => void;
+  onCancel?: () => void;
+}) {
+  const schema = data.settings_schema;
+  const save = useSaveInstance(view.name);
+  const [state, setState] = useState<FormState>(() => initialForm(schema, instance?.settings, instance?.secrets));
+  const [id, setId] = useState(instance?.instance ?? (data.instances === 'one' ? 'default' : ''));
+  const [touched, setTouched] = useState(false);
+  const [server, setServer] = useState<{ field?: string; message: string }>();
+  const [review, setReview] = useState<InstanceReview>();
+  const [reviewing, setReviewing] = useState(false);
+  const fields = formFields(schema);
+  const errors = touched ? validate(schema, state) : {};
+  const idError = touched && !instance && data.instances === 'many' && !idRE.test(id) ? 'A name is 1-64 letters, digits, ".", "_" and "-".' : undefined;
+  const decision = instance ? data.decisions.update : data.decisions.create;
+  const [dirty, setDirty] = useState(false);
+  const guard = useLeaveGuard(dirty, () => undefined);
+
+  const edit = (next: FormState) => {
+    setState(next);
+    setDirty(true);
+    setServer(undefined);
+  };
+  const body = () => {
+    const b = formBody(schema, state);
+    return { instance: instance ? undefined : id, settings: b.settings, clear_secrets: b.clear_secrets };
+  };
+  const fail = (err: Error) => {
+    if (err instanceof ApiError && err.code === 'reauth_cancelled') {
+      return;
+    }
+    setServer(serverFieldError(err.message, schema));
+  };
+
+  return (
+    <>
+      <form
+        className="form pv-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTouched(true);
+          if (Object.keys(validate(schema, state)).length > 0 || (!instance && data.instances === 'many' && !idRE.test(id))) {
+            return;
+          }
+          setReviewing(true);
+          reviewInstance(view.name, body())
+            .then((r) => {
+              setReview(r);
+            })
+            .catch(fail)
+            .finally(() => {
+              setReviewing(false);
+            });
+        }}
+      >
+        {!instance && data.instances === 'many' ? (
+          <label className="field">
+            <span className="field-label">Name</span>
+            <input
+              className="mono"
+              value={id}
+              required
+              autoComplete="off"
+              aria-invalid={idError ? 'true' : undefined}
+              onChange={(e) => {
+                setId(e.target.value);
+                setDirty(true);
+              }}
+            />
+            {idError ? (
+              <span className="error" role="alert">
+                {idError}
+              </span>
+            ) : (
+              <span className="muted small">Tells this connection from the others, such as office or pve1.</span>
+            )}
+          </label>
+        ) : null}
+
+        {fields
+          .filter((f) => visible(f, state))
+          .map((f) => (
+            <FieldInput
+              key={f.name}
+              f={f}
+              state={state}
+              error={errors[f.name] ?? (server?.field === f.name ? server.message : undefined)}
+              onChange={edit}
+            />
+          ))}
+
+        {server && !server.field ? (
+          <div className="error-box" role="alert">
+            {server.message}
+          </div>
+        ) : null}
+        {decision === 'deny' ? (
+          <div className="error-box" role="alert">
+            Policy does not allow configuring plugin instances from the web UI.
+          </div>
+        ) : null}
+
+        <div className="form-actions">
+          {onCancel ? (
+            <button className="btn btn-ghost" type="button" onClick={onCancel}>
+              Cancel
+            </button>
+          ) : null}
+          <Button variant="primary" type="submit" disabled={decision === 'deny' || reviewing || save.isPending}>
+            {reviewing ? 'Checking…' : instance ? 'Save' : `Set up ${label}`}
+          </Button>
+        </div>
+      </form>
+      {review ? (
+        <ConfirmDialog
+          title={instance ? `Save ${label}` : `Set up ${label}`}
+          actionClass="dangerous"
+          confirmLabel={instance ? 'Save' : 'Set up'}
+          pendingLabel="Saving…"
+          asksPassword
+          pending={save.isPending}
+          error={save.isError && !(save.error instanceof ApiError && save.error.code === 'reauth_cancelled') ? save.error.message : undefined}
+          onConfirm={() => {
+            save.mutate(
+              { id: instance?.instance, body: body() },
+              {
+                onSuccess: (saved) => {
+                  setReview(undefined);
+                  setDirty(false);
+                  toast(instance ? `Saved ${label}.` : `${label} is set up.`);
+                  onSaved(saved.instance);
+                },
+                onError: (err) => {
+                  if (!(err instanceof ApiError) || err.code !== 'reauth_cancelled') {
+                    const e = serverFieldError(err.message, schema);
+                    if (e.field) {
+                      setReview(undefined);
+                      setServer(e);
+                    }
+                  }
+                },
+              },
+            );
+          }}
+          onClose={() => {
+            setReview(undefined);
+            save.reset();
+          }}
+        >
+          <ReviewLines review={review} schema={schema} />
+        </ConfirmDialog>
+      ) : null}
+      {guard}
+    </>
+  );
+}
+
+/** What a save stores and grants: the hosts it will reach (new ones marked), the secrets it sets or clears. */
+function ReviewLines({ review, schema }: { review: InstanceReview; schema?: SettingsSchema }) {
+  const title = (f: string) => schema?.properties[f]?.title || f;
+  return (
+    <>
+      <p>Hearth stores these settings and hands them to the plugin, which restarts with them.</p>
+      <ul className="pv-review">
+        {review.hosts.length > 0 ? (
+          <li>
+            Will reach{' '}
+            {review.hosts.map((h, i) => (
+              <span key={h}>
+                {i > 0 ? ', ' : ''}
+                <span className="mono">{h}</span>
+                {review.hosts_added.includes(h) ? (
+                  <>
+                    {' '}
+                    <Badge tone="warn">new</Badge>
+                  </>
+                ) : null}
+              </span>
+            ))}
+          </li>
+        ) : (
+          <li>Reaches no host of yours.</li>
+        )}
+        {review.secrets_set.length > 0 ? <li>Sets {review.secrets_set.map(title).join(', ')}: stored sealed, never shown again.</li> : null}
+        {review.secrets_cleared.length > 0 ? <li>Clears {review.secrets_cleared.map(title).join(', ')}.</li> : null}
+      </ul>
+    </>
+  );
+}
+
+function FieldInput({ f, state, error, onChange }: { f: FormField; state: FormState; error?: string; onChange: (s: FormState) => void }) {
+  const field = f.field;
+  const label = (
+    <span className="field-label">
+      {f.label}
+      {f.required ? null : <span className="muted small"> (optional)</span>}
+    </span>
+  );
+  const help = error ? (
+    <span className="error" role="alert">
+      {error}
+    </span>
+  ) : f.hint ? (
+    <span className="muted small">{f.hint}</span>
+  ) : null;
+  const setValue = (v: string | boolean) => {
+    onChange({ ...state, values: { ...state.values, [f.name]: v } });
+  };
+  const invalid = error ? 'true' : undefined;
+
+  if (field.secret) {
+    return <SecretInput f={f} state={state} label={label} help={help} invalid={invalid} onChange={onChange} />;
+  }
+  if (field.type === 'boolean') {
+    return (
+      <label className="field field-check">
+        <span className="check-row">
+          <input
+            type="checkbox"
+            checked={state.values[f.name] === true}
+            onChange={(e) => {
+              setValue(e.target.checked);
+            }}
+          />
+          {f.label}
+        </span>
+        {help}
+      </label>
+    );
+  }
+  const value = typeof state.values[f.name] === 'string' ? (state.values[f.name] as string) : '';
+  return (
+    <label className="field">
+      {label}
+      {field.enum && field.enum.length > 0 ? (
+        <select
+          value={value}
+          aria-invalid={invalid}
+          onChange={(e) => {
+            setValue(e.target.value);
+          }}
+        >
+          {f.required && value !== '' ? null : <option value="">—</option>}
+          {field.enum.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      ) : field.type === 'array' ? (
+        <textarea
+          rows={Math.min(6, Math.max(3, value.split('\n').length + 1))}
+          value={value}
+          aria-invalid={invalid}
+          onChange={(e) => {
+            setValue(e.target.value);
+          }}
+        />
+      ) : (
+        <input
+          className={field.format ? 'mono' : undefined}
+          inputMode={field.type === 'number' || field.type === 'integer' ? 'decimal' : field.format === 'url' ? 'url' : undefined}
+          placeholder={field.format === 'url' ? 'https://10.0.0.5' : field.format === 'hostport' ? '10.0.0.5:8080' : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          aria-invalid={invalid}
+          onChange={(e) => {
+            setValue(e.target.value);
+          }}
+        />
+      )}
+      {help}
+    </label>
+  );
+}
+
+/** A secret: Set with Replace and Clear once stored, a password box otherwise. Never its value. */
+function SecretInput({
+  f,
+  state,
+  label,
+  help,
+  invalid,
+  onChange,
+}: {
+  f: FormField;
+  state: FormState;
+  label: ReactNode;
+  help: ReactNode;
+  invalid?: 'true';
+  onChange: (s: FormState) => void;
+}) {
+  const s = state.secrets[f.name] ?? { set: false, mode: 'keep' as const, value: '' };
+  const put = (next: Partial<typeof s>) => {
+    onChange({ ...state, secrets: { ...state.secrets, [f.name]: { ...s, ...next } } });
+  };
+  const typing = !s.set || s.mode === 'replace';
+  return (
+    <div className="field">
+      {label}
+      {typing ? (
+        <span className="pv-secret-row">
+          <input
+            type="password"
+            autoComplete="new-password"
+            spellCheck={false}
+            value={s.value}
+            aria-label={f.label}
+            aria-invalid={invalid}
+            placeholder={s.set ? 'A new value' : undefined}
+            onChange={(e) => {
+              put({ mode: 'replace', value: e.target.value });
+            }}
+          />
+          {s.set ? (
+            <Button
+              variant="ghost"
+              small
+              onClick={() => {
+                put({ mode: 'keep', value: '' });
+              }}
+            >
+              Keep the stored one
+            </Button>
+          ) : null}
+        </span>
+      ) : (
+        <span className="pv-secret-row">
+          {s.mode === 'clear' ? <Badge tone="warn">Cleared when you save</Badge> : <Badge tone="ok">Set</Badge>}
+          <span className="muted small">{s.mode === 'clear' ? '' : 'Stored sealed. Hearth never shows it.'}</span>
+          <span className="pv-secret-actions">
+            {s.mode === 'clear' ? (
+              <Button
+                variant="ghost"
+                small
+                onClick={() => {
+                  put({ mode: 'keep' });
+                }}
+              >
+                Undo
+              </Button>
+            ) : (
+              <>
+                <Button
+                  small
+                  onClick={() => {
+                    put({ mode: 'replace', value: '' });
+                  }}
+                >
+                  Replace
+                </Button>
+                <Button
+                  variant="ghost"
+                  small
+                  onClick={() => {
+                    put({ mode: 'clear', value: '' });
+                  }}
+                >
+                  Clear
+                </Button>
+              </>
+            )}
+          </span>
+        </span>
+      )}
+      {help}
+    </div>
+  );
+}

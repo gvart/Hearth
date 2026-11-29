@@ -18,6 +18,7 @@ import {
   type SectionId,
 } from '../nav.ts';
 import { platformOfHash } from '../platforms.ts';
+import { pluginDeviceOfHash, pluginPageOfHash } from '../pluginui.ts';
 import { chooseTheme, themeChoices, useTheme, useThemeChoice } from '../theme.ts';
 import { ClusterPage } from './ClusterPage.tsx';
 import { CommandBar } from './CommandBar.tsx';
@@ -34,6 +35,7 @@ import { NetworkPage } from './NetworkPage.tsx';
 import { NotificationsPage } from './NotificationsPage.tsx';
 import { PanelsPage } from './PanelsPage.tsx';
 import { PlatformsPage } from './PlatformsPage.tsx';
+import { PluginDevicePage, PluginPage } from './PluginPage.tsx';
 import { ESPHomePage } from './ESPHomePage.tsx';
 import { OpenWrtPage } from './OpenWrtPage.tsx';
 import { OPNsensePage } from './OPNsensePage.tsx';
@@ -253,9 +255,13 @@ export function Shell() {
   const hash = useHash();
   const page = pageOf(hash);
   // A device link (#/devices/<id>) opens that device's page inside Devices.
-  const deviceId = page === 'devices' ? deviceOfHash(hash) : undefined;
+  // A hub plugin's device (#/devices/plugin/<name>/<id>) has a page of its own.
+  const pluginDevice = page === 'devices' ? pluginDeviceOfHash(hash) : undefined;
+  const deviceId = page === 'devices' && !pluginDevice ? deviceOfHash(hash) : undefined;
   // A platform link (#/integrations/<kind>/<id>) opens that cluster or server inside Integrations.
   const platform = page === 'platforms' ? platformOfHash(hash) : undefined;
+  // A hub plugin's pages (#/integrations/plugins/<name>/...) are drawn from its declared ui.
+  const pluginPage = page === 'platforms' ? pluginPageOfHash(hash) : undefined;
   const section = sectionOf(page);
   const marked = shownPage(page);
   const waiting = useApprovals('pending').data?.length ?? 0;
@@ -342,7 +348,9 @@ export function Shell() {
           ) : page === 'network' ? (
             <NetworkPage />
           ) : page === 'platforms' ? (
-            platform?.kind === 'kubernetes' ? (
+            pluginPage ? (
+              <PluginPage key={pluginPage.name} name={pluginPage.name} instance={pluginPage.instance} page={pluginPage.page} />
+            ) : platform?.kind === 'kubernetes' ? (
               <KubernetesPage id={platform.id} />
             ) : platform?.kind === 'proxmox' ? (
               <ProxmoxPage id={platform.id} />
@@ -379,6 +387,8 @@ export function Shell() {
             <PluginRegistryPage tab={pluginTabOfHash(hash)} />
           ) : page === 'settings' || page === 'access' || page === 'policy' || page === 'backup' || page === 'ai' ? (
             <SettingsPage section={page} />
+          ) : pluginDevice ? (
+            <PluginDevicePage key={`${pluginDevice.name}/${pluginDevice.device}`} name={pluginDevice.name} device={pluginDevice.device} />
           ) : deviceId !== undefined ? (
             <DevicePage key={deviceId} id={deviceId} tab={deviceTabOfHash(hash)} />
           ) : page === 'devices' ? (

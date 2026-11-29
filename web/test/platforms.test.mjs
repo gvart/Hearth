@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { platformCards, platformHash, platformOfHash, platformSummary } from '../src/platforms.ts';
+import { platformCards, platformHash, platformOfHash, platformSummary, pluginPlatformCards } from '../src/platforms.ts';
 
 const clusters = [
   { id: 'c1', name: 'homelab', server: 'https://10.0.0.10:6443', state: 'connected', error: '', nodes: 3, pods: 41 },
@@ -95,4 +95,28 @@ test('a UniFi controller is a platform card counting its devices and clients', (
     [['home', 'connected', '4 devices · 1 client', '#/integrations/unifi/u1']],
   );
   assert.deepEqual(platformOfHash('#/integrations/unifi/u1'), { kind: 'unifi', id: 'u1' });
+});
+
+test('hub plugins that provide an integration are listed next to the built-in platforms', () => {
+  const view = (over) => ({ name: 'go-wasm-lamp', version: '0.1.0', tier: 'custom', kinds: ['integration'], protocol: 2, instances: 'one', settings: true, configured: 1, commands: [], ...over });
+  const runtime = [{ name: 'go-wasm-lamp', state: 'running', devices: [{ id: 'a' }, { id: 'b' }] }];
+  const cards = pluginPlatformCards(
+    [
+      view({ ui: { nav: { label: 'Lamps' } } }),
+      view({ name: 'notifier', kinds: ['notifier'] }),
+      view({ name: 'fresh', configured: 0 }),
+      view({ name: 'paged', kinds: [], ui: { pages: [{ id: 'p' }] } }),
+    ],
+    runtime,
+  );
+  assert.deepEqual(
+    cards.map((c) => [c.label, c.state, c.line]),
+    [
+      ['fresh', 'unreachable', 'Not set up yet'],
+      ['Lamps', 'connected', '2 devices'],
+      ['paged', 'unreachable', '0 devices'],
+    ],
+  );
+  assert.equal(cards[1].hash, '#/integrations/plugins/go-wasm-lamp');
+  assert.equal(cards[0].settingsHash, '#/integrations/plugins/fresh/-/settings');
 });

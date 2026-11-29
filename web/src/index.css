@@ -1531,11 +1531,11 @@ dialog::backdrop {
     padding: var(--space-3) var(--space-2);
   }
 
-  /* Keep the table readable on phones: name, IP and last seen. */
-  .devices:not(.kube, .audit, .beszel, .talos) th:nth-child(2),
-  .devices:not(.kube, .audit, .beszel, .talos) td:nth-child(2),
-  .devices:not(.kube, .audit, .beszel, .talos) th:nth-child(5),
-  .devices:not(.kube, .audit, .beszel, .talos) td:nth-child(5) {
+  /* Keep the table readable on phones: name, IP and last seen. A plugin's table shows the columns it declares. */
+  .devices:not(.kube, .audit, .beszel, .talos, .pv-table) th:nth-child(2),
+  .devices:not(.kube, .audit, .beszel, .talos, .pv-table) td:nth-child(2),
+  .devices:not(.kube, .audit, .beszel, .talos, .pv-table) th:nth-child(5),
+  .devices:not(.kube, .audit, .beszel, .talos, .pv-table) td:nth-child(5) {
     display: none;
   }
 
