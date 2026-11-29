@@ -115,6 +115,11 @@ func TestCluster(t *testing.T) {
 	s.waitMembers(ctx, clusterHubs, clusterHubs, time.Now().Add(FormationWithin))
 	apis[streamHub] = s.loginTo(ctx, streamHub)
 
+	// 2c. A hub plugin installed on hub-a, from an index only hub-a can
+	// read, runs on every master: they fetch its module from hub-a. Kill
+	// hub-a: it still runs on the others.
+	s.hubPluginOnEveryMaster(ctx, t, apis)
+
 	// 3. Critical writes on every hub, then kill hub-c. Every acknowledged
 	// audit entry is still on the survivors, the device is still listed,
 	// and critical writes go on.
