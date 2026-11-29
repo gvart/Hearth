@@ -870,8 +870,10 @@ The notifiers, ntfy and Telegram (`plugins/ntfy`, `plugins/telegram`), settled t
   15 notifications at once are sent in about 2.3 s. A notifier answering a `notify` after the hub
   stopped waiting (a slow server) was stopped as sending "a result without the command capability":
   a late result to a request the hub issued is now dropped, as for any plugin.
-- **Measured** (Go 1.26.6): ntfy 5.39 MB, 1.53 MB gzipped; telegram 5.39 MB, 1.53 MB gzipped.
+- **Measured** (Go 1.26.6): ntfy 5.39 MB, 1.53 MB gzipped; telegram 5.39 MB, 1.53 MB gzipped; the
+  bundle (hello, ntfy, pihole and telegram) is 6.12 MB gzipped, two fifths of the gate.
 - **Telemetry** reports nothing new: notifications were never in it.
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note
