@@ -63,7 +63,9 @@ func (f *fakeKV) List(_ context.Context, plugin, instance, prefix string) ([]str
 type fakeNotifier struct {
 	mu   sync.Mutex
 	sent []string
-	// types are the channels' types; ntfy if not named.
+	// types are the channels' types; ntfy if not named: a channel that
+	// is not a plugin's, which the notify document no longer has
+	// (notify.send refuses every channel of type plugin).
 	types map[string]string
 	// fromPlugin is whether each send's context was a plugin's.
 	fromPlugin []bool

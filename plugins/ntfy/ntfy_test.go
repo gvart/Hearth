@@ -84,20 +84,28 @@ func TestNotify(t *testing.T) {
 		wantBody    string
 	}{
 		{
-			"with title and token", "tk_secret", sdk.Notification{Title: "nas is offline", Body: "since 10:00 ✓"}, "Bearer tk_secret",
+			"with title and token", "tk_secret",
+			sdk.Notification{Title: "nas is offline", Body: "since 10:00 ✓"},
+			"Bearer tk_secret",
 			`{"message":"since 10:00 ✓","title":"nas is offline","topic":"lab"}`,
 		},
 		{
-			"no title, no token", "", sdk.Notification{Body: "since 10:00 ✓"}, "",
+			"no title, no token", "",
+			sdk.Notification{Body: "since 10:00 ✓"},
+			"",
 			`{"message":"since 10:00 ✓","topic":"lab"}`,
 		},
 		{
-			"an approval link", "", sdk.Notification{Title: "t", Body: "b", Link: "https://hub.lan:8443/#/approve/abc", LinkLabel: "Review"}, "",
+			"an approval link", "",
+			sdk.Notification{Title: "t", Body: "b", Link: "https://hub.lan:8443/#/approve/abc", LinkLabel: "Review"},
+			"",
 			`{"actions":[{"action":"view","clear":true,"label":"Review","url":"https://hub.lan:8443/#/approve/abc"}],` +
 				`"click":"https://hub.lan:8443/#/approve/abc","message":"b","title":"t","topic":"lab"}`,
 		},
 		{
-			"a link without a label", "", sdk.Notification{Body: "b", Link: "https://x/"}, "",
+			"a link without a label", "",
+			sdk.Notification{Body: "b", Link: "https://x/"},
+			"",
 			`{"actions":[{"action":"view","clear":true,"label":"Open","url":"https://x/"}],"click":"https://x/","message":"b","topic":"lab"}`,
 		},
 	}

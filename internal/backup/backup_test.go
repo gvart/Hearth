@@ -24,7 +24,7 @@ import (
 
 const (
 	testPassphrase = "correct horse battery staple"
-	notifySecret   = "channels: {phone: {type: ntfy, url: 'http://ntfy.lan', topic: s3cr3t-topic}}\n"
+	notifySecret   = "channels: {phone: {type: plugin, plugin: ntfy, instance: s3cr3t-topic}}\n"
 )
 
 // testKDF keeps the tests fast; the cost is stored in each file.

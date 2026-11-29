@@ -69,7 +69,8 @@ func TestNotify(t *testing.T) {
 		{"title and body", sdk.Notification{Title: "nas is offline", Body: "since 10:00"}, "nas is offline\nsince 10:00"},
 		{"body only", sdk.Notification{Body: "since 10:00"}, "since 10:00"},
 		{
-			"an approval link", sdk.Notification{Title: "t", Body: "b", Link: "https://hub.lan:8443/#/approve/abc", LinkLabel: "Review"},
+			"an approval link",
+			sdk.Notification{Title: "t", Body: "b", Link: "https://hub.lan:8443/#/approve/abc", LinkLabel: "Review"},
 			"t\nb\nhttps://hub.lan:8443/#/approve/abc",
 		},
 	}

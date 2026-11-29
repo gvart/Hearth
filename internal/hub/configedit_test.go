@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/pki"
+	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 	"github.com/gvart/hearth/internal/store/storetest"
@@ -68,7 +70,7 @@ func withConfigDocs(c *Config) {
 
 func newConfigFixture(t *testing.T, cfg policy.Config) *apiFixture {
 	t.Helper()
-	f := newAPIFixture(t, true, withPolicy(cfg), withConfigDocs)
+	f := newAPIFixture(t, true, withPolicy(cfg), withConfigDocs, withPluginRegistry(nil, t.TempDir()))
 	// A first import, as a hub's start makes, so the store holds documents.
 	if err := f.st.ConfigDocs().Put(t.Context(), "test", []store.ConfigDoc{
 		{Kind: store.ConfigPolicy, Name: hubconfig.PolicyFile, Content: []byte{}},
@@ -156,9 +158,10 @@ func TestConfigEditorsFollowPolicy(t *testing.T) {
 		policy.ActorWeb: {policy.Dangerous: policy.ModeDeny},
 	}})
 	c := sessionCookie(t, f.login(t, testPassword))
+	withNotifier(t, f, "ntfy", "phone")
 	for _, req := range []struct{ method, path, body string }{
 		{http.MethodPut, "/api/v1/policy", docBodyJSON("", automation.Revision(nil))},
-		{http.MethodPut, "/api/v1/notify/channels/phone", `{"type":"ntfy","url":"https://ntfy.sh","topic":"t"}`},
+		{http.MethodPut, "/api/v1/notify/channels/phone", `{"plugin":"ntfy","instance":"phone"}`},
 		{http.MethodPut, "/api/v1/runbook-files/rb.yaml", docBodyJSON(testRunbook, "")},
 	} {
 		if resp := f.do(t, req.method, req.path, req.body, c); resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "forbidden" {
@@ -188,65 +191,82 @@ func TestWebLockout(t *testing.T) {
 	}
 }
 
-const (
-	ntfyToken = "tk_secret_do_not_serve_1f2e"
-	ntfyTopic = "secret-topic-4b5c"
-	ntfyURL   = "https://ntfy.internal.example"
-)
+// withNotifier installs a hub plugin of kind notifier, name, with the
+// instances ids, as the notify editor finds them: its rows only, nothing
+// runs.
+func withNotifier(t *testing.T, f *apiFixture, name string, ids ...string) {
+	t.Helper()
+	err := f.api.registryPlugins.Installs.Put(t.Context(), plugins.Installed{
+		Entry: plugins.IndexEntry{Name: name, Version: "0.1.0", SHA256: strings.Repeat("a", 64), Protocol: 2, Kinds: []string{plugins.PluginKindNotifier}},
+		Tier:  plugins.TierCustom, Kind: plugins.KindDropIn, Source: "plugins.d/" + name, InstalledAt: time.Now(), InstalledBy: "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err := f.st.PluginInstances().Set(t.Context(), store.PluginInstance{
+			Plugin: name, Instance: id, Settings: json.RawMessage(`{}`), UpdatedAt: time.Now(), UpdatedBy: "test",
+		}, true, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
-// A channel's fields are write-only: no answer, log or audit entry holds
-// them, the stored document is sealed, an empty field keeps the stored value
-// and clear empties it.
-func TestNotifyEditorSecretsWriteOnly(t *testing.T) {
+// A channel names an instance of an installed notifier plugin: the editor
+// lists them, refuses any other, and saves the channel through policy with
+// the password again; a channel in use cannot be deleted.
+func TestNotifyEditor(t *testing.T) {
 	f := newConfigFixture(t, policy.Config{})
 	c := sessionCookie(t, f.login(t, testPassword))
 	put := func(body string, cookie *http.Cookie) apiResp {
 		return f.do(t, http.MethodPut, "/api/v1/notify/channels/phone", body, cookie)
 	}
-	full := `{"type":"ntfy","url":"` + ntfyURL + `","topic":"` + ntfyTopic + `","token":"` + ntfyToken + `"}`
-	if resp := put(full, staleSession(t, f)); errorCode(t, resp) != "reauth_required" {
+	// No notifier plugin installed: nothing to send through.
+	if resp := put(`{"plugin":"ntfy","instance":"phone"}`, c); resp.StatusCode != http.StatusBadRequest || errorCode(t, resp) != "bad_plugin" {
+		t.Errorf("a channel through no plugin = %d %s, want 400 bad_plugin", resp.StatusCode, resp.body)
+	}
+	withNotifier(t, f, "ntfy", "phone", "Family.lan")
+	if err := f.api.registryPlugins.Installs.Put(t.Context(), plugins.Installed{
+		Entry: plugins.IndexEntry{Name: "lamps", Version: "0.1.0", SHA256: strings.Repeat("b", 64), Protocol: 2, Kinds: []string{plugins.PluginKindIntegration}},
+		Tier:  plugins.TierCustom, Kind: plugins.KindDropIn, Source: "plugins.d/lamps", InstalledAt: time.Now(), InstalledBy: "test",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if resp := put(`{"plugin":"ntfy","instance":"phone"}`, staleSession(t, f)); errorCode(t, resp) != "reauth_required" {
 		t.Fatalf("save without re-auth = %d %s", resp.StatusCode, resp.body)
 	}
-	if resp := put(`{"type":"pager"}`, c); resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("unknown type = %d", resp.StatusCode)
+	for _, tt := range []struct{ body, code string }{
+		{`{"plugin":"lamps","instance":"default"}`, "bad_plugin"},
+		{`{"plugin":"ntfy","instance":"nope"}`, "bad_instance"},
+		{`{"plugin":"ntfy"}`, "bad_instance"},
+		{`{"type":"ntfy","url":"https://ntfy.sh","topic":"t"}`, "bad_request"},
+	} {
+		if resp := put(tt.body, c); resp.StatusCode != http.StatusBadRequest || errorCode(t, resp) != tt.code {
+			t.Errorf("%s = %d %s, want 400 %s", tt.body, resp.StatusCode, resp.body, tt.code)
+		}
 	}
-	if resp := put(`{"type":"ntfy","topic":"t"}`, c); resp.StatusCode != http.StatusUnprocessableEntity {
-		t.Errorf("a channel without its url = %d %s, want 422", resp.StatusCode, resp.body)
-	}
-	var answers []string
-	resp := put(full, c)
-	answers = append(answers, string(resp.body))
-	if resp.StatusCode != http.StatusNoContent {
+	if resp := put(`{"plugin":"ntfy","instance":"Family.lan"}`, c); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("save = %d %s", resp.StatusCode, resp.body)
 	}
-	cfg := f.do(t, http.MethodGet, "/api/v1/notify/config", "", c)
-	answers = append(answers, string(cfg.body))
-	chans := decode[struct {
-		Channels []NotifyChannelJSON `json:"channels"`
-	}](t, cfg).Channels
-	if len(chans) != 1 || chans[0].Name != "phone" || chans[0].Type != "ntfy" ||
-		!chans[0].Set["url"] || !chans[0].Set["topic"] || !chans[0].Set["token"] {
-		t.Fatalf("channels = %+v", chans)
+	if ch := storedNotify(t, f).Channels["phone"]; ch != (notify.FileChannel{Type: "plugin", Plugin: "ntfy", Instance: "Family.lan"}) {
+		t.Errorf("stored %+v", ch)
 	}
-
-	// Empty keeps; clear empties.
-	resp = put(`{"type":"ntfy"}`, c)
-	answers = append(answers, string(resp.body))
-	if resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("save keeping the fields = %d %s", resp.StatusCode, resp.body)
+	got := decode[struct {
+		Channels  []NotifyChannelJSON `json:"channels"`
+		Notifiers []NotifierJSON      `json:"notifiers"`
+	}](t, f.do(t, http.MethodGet, "/api/v1/notify/config", "", c))
+	if len(got.Channels) != 1 || got.Channels[0] != (NotifyChannelJSON{Name: "phone", Type: "plugin", Plugin: "ntfy", Instance: "Family.lan"}) {
+		t.Errorf("channels = %+v", got.Channels)
 	}
-	file := storedNotify(t, f)
-	if ch := file.Channels["phone"]; ch.Token != ntfyToken || ch.Topic != ntfyTopic || ch.URL != ntfyURL {
-		t.Fatalf("an empty field did not keep the value: %+v", ch)
+	if len(got.Notifiers) != 1 || got.Notifiers[0].Plugin != "ntfy" || !slices.Equal(got.Notifiers[0].Instances, []string{"Family.lan", "phone"}) {
+		t.Errorf("notifiers = %+v, want ntfy and its two instances only", got.Notifiers)
 	}
-	if resp := put(`{"type":"ntfy","clear":["token"]}`, c); resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("clear = %d %s", resp.StatusCode, resp.body)
-	}
-	if ch := storedNotify(t, f).Channels["phone"]; ch.Token != "" || ch.Topic != ntfyTopic {
-		t.Fatalf("clear token: %+v", ch)
-	}
-	if resp := put(`{"type":"ntfy","clear":["bot_token"]}`, c); resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("clearing another type's field = %d", resp.StatusCode)
+	entries, _ := f.st.Audit().List(t.Context(), 50)
+	saved := slices.IndexFunc(entries, func(e store.AuditEntry) bool {
+		return e.Action == string(policy.ConfigImport) && strings.Contains(string(e.Detail), `"instance":"Family.lan"`)
+	})
+	if saved < 0 {
+		t.Errorf("no config.import audited for the channel: %+v", entries)
 	}
 
 	// A channel the policy's approvals use cannot be deleted.
@@ -260,28 +280,6 @@ func TestNotifyEditorSecretsWriteOnly(t *testing.T) {
 	}
 	if resp := f.do(t, http.MethodDelete, "/api/v1/notify/channels/nope", "", c); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("delete an unknown channel = %d", resp.StatusCode)
-	}
-
-	// Nothing served, logged or audited holds a value.
-	all, _ := f.st.Audit().List(t.Context(), 500)
-	for _, secret := range []string{ntfyToken, ntfyTopic, ntfyURL} {
-		for _, a := range answers {
-			if strings.Contains(a, secret) {
-				t.Errorf("an answer holds %q: %s", secret, a)
-			}
-		}
-		if strings.Contains(f.logs.String(), secret) {
-			t.Errorf("the logs hold %q", secret)
-		}
-		for _, e := range all {
-			if strings.Contains(e.Result+e.Target+string(e.Detail), secret) {
-				t.Errorf("audit entry holds %q: %+v", secret, e)
-			}
-		}
-		stored, err := f.st.ConfigDocs().Get(t.Context(), store.ConfigNotify, hubconfig.NotifyFile)
-		if err != nil || bytes.Contains(stored.Content, []byte(secret)) {
-			t.Errorf("the stored notify document is not sealed (%v)", err)
-		}
 	}
 }
 

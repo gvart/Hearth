@@ -227,6 +227,7 @@ func TestOfficialNotifierLateReply(t *testing.T) {
 		t.Errorf("the next notification: %v", err)
 	}
 }
+
 // The official Telegram plugin sends to a local Bot API server set in its
 // settings (never api.telegram.org in a test), the link on its own line;
 // its token and chat id show nowhere.

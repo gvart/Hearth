@@ -14,6 +14,7 @@ import (
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/notify"
+	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -318,36 +319,21 @@ func (a *api) putPolicyDoc(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, DocJSON{File: doc.Name, YAML: body.YAML, Revision: automation.Revision(doc.Content)})
 }
 
-// NotifyChannelJSON is a channel as the editor shows it: its name, its type,
-// and which of its fields are set. No value is ever served: every field is an
-// address or a credential.
+// NotifyChannelJSON is a channel as the editor shows it: its name and the
+// notifier plugin instance it sends through. The provider's address and
+// credentials are that instance's settings, never served here.
 type NotifyChannelJSON struct {
-	Name string          `json:"name"`
-	Type string          `json:"type"`
-	Set  map[string]bool `json:"set"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Plugin   string `json:"plugin,omitempty"`
+	Instance string `json:"instance,omitempty"`
 }
 
-// notifyFields are a channel's write-only fields, by type.
-var notifyFields = map[string][]string{
-	"ntfy":     {"url", "topic", "token"},
-	"telegram": {"bot_token", "chat_id"},
-}
-
-// fieldOf is the field name of c.
-func fieldOf(c *notify.FileChannel, name string) *string {
-	switch name {
-	case "url":
-		return &c.URL
-	case "topic":
-		return &c.Topic
-	case "token":
-		return &c.Token
-	case "bot_token":
-		return &c.BotToken
-	case "chat_id":
-		return &c.ChatID
-	}
-	return nil
+// NotifierJSON is an installed plugin of kind notifier a channel can send
+// through, with its instances.
+type NotifierJSON struct {
+	Plugin    string   `json:"plugin"`
+	Instances []string `json:"instances"`
 }
 
 // notifyFile is the stored notify.yaml, parsed; empty without one.
@@ -363,6 +349,37 @@ func notifyFile(current []hubconfig.Doc) (notify.File, error) {
 	return f, nil
 }
 
+// notifiers are the installed plugins of kind notifier and their instances,
+// by name; none on a hub without hub plugins.
+func (a *api) notifiers(ctx context.Context) ([]NotifierJSON, error) {
+	out := []NotifierJSON{}
+	if a.registryPlugins == nil {
+		return out, nil
+	}
+	list, err := a.registryPlugins.Installs.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, in := range list {
+		e := in.Effective()
+		if !slices.Contains(e.Kinds, plugins.PluginKindNotifier) {
+			continue
+		}
+		insts, err := a.store.PluginInstances().List(ctx, e.Name)
+		if err != nil {
+			return nil, err
+		}
+		ids := []string{}
+		for _, i := range insts {
+			ids = append(ids, i.Instance)
+		}
+		slices.Sort(ids)
+		out = append(out, NotifierJSON{Plugin: e.Name, Instances: ids})
+	}
+	slices.SortFunc(out, func(x, y NotifierJSON) int { return strings.Compare(x.Plugin, y.Plugin) })
+	return out, nil
+}
+
 func (a *api) getNotifyConfig(w http.ResponseWriter, r *http.Request) {
 	current, err := a.loadConfig(r.Context())
 	if err != nil {
@@ -374,78 +391,64 @@ func (a *api) getNotifyConfig(w http.ResponseWriter, r *http.Request) {
 		a.writeConfigError(w, r, "read the notification channels", err)
 		return
 	}
+	notifiers, err := a.notifiers(r.Context())
+	if err != nil {
+		a.writeActionError(w, r, "list the notifier plugins", err)
+		return
+	}
 	out := make([]NotifyChannelJSON, 0, len(f.Channels))
 	for name, c := range f.Channels {
-		set := map[string]bool{}
-		for _, field := range notifyFields[c.Type] {
-			set[field] = *fieldOf(&c, field) != ""
-		}
-		out = append(out, NotifyChannelJSON{Name: name, Type: c.Type, Set: set})
+		out = append(out, NotifyChannelJSON{Name: name, Type: c.Type, Plugin: c.Plugin, Instance: c.Instance})
 	}
 	slices.SortFunc(out, func(x, y NotifyChannelJSON) int { return strings.Compare(x.Name, y.Name) })
 	writeJSON(w, http.StatusOK, struct {
-		Channels []NotifyChannelJSON `json:"channels"`
-	}{Channels: out})
+		Channels  []NotifyChannelJSON `json:"channels"`
+		Notifiers []NotifierJSON      `json:"notifiers"`
+	}{Channels: out, Notifiers: notifiers})
 }
 
-// notifyChannelBody is an edit of a channel: an empty field keeps the value
-// stored for it, while the type stays; Clear empties fields.
+// notifyChannelBody is a channel as saved: the notifier plugin instance it
+// sends through.
 type notifyChannelBody struct {
-	Type     string   `json:"type"`
-	URL      string   `json:"url"`
-	Topic    string   `json:"topic"`
-	Token    string   `json:"token"`
-	BotToken string   `json:"bot_token"`
-	ChatID   string   `json:"chat_id"`
-	Clear    []string `json:"clear"`
+	Plugin   string `json:"plugin"`
+	Instance string `json:"instance"`
 }
 
 // putNotifyChannel adds or edits a channel of notify.yaml, merged into the
 // stored file: sensitive, as it changes where notifications and approval
-// links go. The file is sealed before it is stored, and no value is logged,
-// audited or served.
+// links go. It must name an instance of an installed notifier plugin.
 func (a *api) putNotifyChannel(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	var body notifyChannelBody
-	if !decodeJSON(w, r, maxTokenBody, &body, `{"type": "ntfy|telegram", ...fields}`) {
+	if !decodeJSON(w, r, maxTokenBody, &body, `{"plugin": "ntfy", "instance": "phone"}`) {
 		return
 	}
-	if _, ok := notifyFields[body.Type]; !ok {
-		writeError(w, http.StatusBadRequest, "bad_type", "the type must be ntfy or telegram")
+	notifiers, err := a.notifiers(r.Context())
+	if err != nil {
+		a.writeActionError(w, r, "list the notifier plugins", err)
 		return
 	}
-	for _, field := range body.Clear {
-		if !slices.Contains(notifyFields[body.Type], field) {
-			writeError(w, http.StatusBadRequest, "bad_field", "only a field of the channel's type can be cleared")
-			return
-		}
+	i := slices.IndexFunc(notifiers, func(n NotifierJSON) bool { return n.Plugin == body.Plugin })
+	switch {
+	case i < 0:
+		writeError(w, http.StatusBadRequest, "bad_plugin", "plugin must name an installed plugin of kind notifier")
+		return
+	case !slices.Contains(notifiers[i].Instances, body.Instance):
+		writeError(w, http.StatusBadRequest, "bad_instance", "instance must name one of the plugin's instances: set one up on its page first")
+		return
 	}
 	id := store.ConfigDocID(store.ConfigNotify, hubconfig.NotifyFile)
-	err := a.writeConfig(r, configWrite{
+	err = a.writeConfig(r, configWrite{
 		build: func(current []hubconfig.Doc) ([]hubconfig.Doc, error) {
 			f, err := notifyFile(current)
 			if err != nil {
 				return nil, err
 			}
-			c := f.Channels[name]
-			if c.Type != body.Type {
-				// Nothing of another type's channel carries over.
-				c = notify.FileChannel{Type: body.Type}
-			}
-			given := notify.FileChannel{URL: body.URL, Topic: body.Topic, Token: body.Token, BotToken: body.BotToken, ChatID: body.ChatID}
-			for _, field := range notifyFields[body.Type] {
-				if v := *fieldOf(&given, field); v != "" {
-					*fieldOf(&c, field) = v
-				}
-				if slices.Contains(body.Clear, field) {
-					*fieldOf(&c, field) = ""
-				}
-			}
-			f.Channels[name] = c
+			f.Channels[name] = notify.FileChannel{Type: "plugin", Plugin: body.Plugin, Instance: body.Instance}
 			return notifyDocs(f)
 		},
 		sensitive: true, target: id,
-		detail: map[string]any{"documents": []string{id}, "channel": name},
+		detail: map[string]any{"documents": []string{id}, "channel": name, "plugin": body.Plugin, "instance": body.Instance},
 	})
 	if err != nil {
 		a.writeConfigError(w, r, "save the notification channel", err)

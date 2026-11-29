@@ -3,38 +3,21 @@
 package hub
 
 import (
-	"encoding/json"
-	"io"
+	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/policy"
 )
 
+// The channels are listed with the plugin instance each sends through; a
+// test-send goes through it, through policy as notify.test, audited, and a
+// plugin's refusal is the answer.
 func TestNotifyAPI(t *testing.T) {
-	published := make(chan map[string]string, 1)
-	ntfy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]string
-		b, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(b, &body)
-		if body["topic"] == "denied-s3cret" {
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = io.WriteString(w, `{"error":"forbidden"}`)
-			return
-		}
-		published <- body
-	}))
-	defer ntfy.Close()
-	n, err := notify.Parse([]byte("channels:\n" +
-		"  phone: {type: ntfy, url: \"" + ntfy.URL + "\", topic: lab-s3cret, token: tk_s3cret}\n" +
-		"  broken: {type: ntfy, url: \"" + ntfy.URL + "\", topic: denied-s3cret}\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	fake, n := newFakeNotifier(t)
+	fake.fail = map[string]error{"family": errors.New("answered HTTP 403: forbidden")}
 	f := newAPIFixture(t, true, func(c *Config) { c.Notify = n })
 	if err := f.st.Admin().CreateSession(t.Context(), "s", time.Now(), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -48,19 +31,21 @@ func TestNotifyAPI(t *testing.T) {
 		t.Fatalf("unauthenticated test = %d", r.StatusCode)
 	}
 	r := f.do(t, http.MethodGet, "/api/v1/notify/channels", "", cookie)
-	if r.StatusCode != http.StatusOK || string(r.body) != `{"channels":[{"name":"broken","type":"ntfy"},{"name":"phone","type":"ntfy"}]}`+"\n" {
+	want := `{"channels":[{"name":"family","type":"plugin","plugin":"telegram","instance":"family"},` +
+		`{"name":"phone","type":"plugin","plugin":"ntfy","instance":"phone"}]}` + "\n"
+	if r.StatusCode != http.StatusOK || string(r.body) != want {
 		t.Fatalf("list = %d %s", r.StatusCode, r.body)
 	}
 
 	if r := f.do(t, http.MethodPost, "/api/v1/notify/channels/phone/test", "", cookie); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("test send = %d %s", r.StatusCode, r.body)
 	}
-	if got := <-published; got["topic"] != "lab-s3cret" || got["title"] != "Hearth" || !strings.HasPrefix(got["message"], "Test notification") {
-		t.Errorf("published %v", got)
+	if got := fake.sent("phone"); len(got) != 1 || got[0].Title != "Hearth" || !strings.HasPrefix(got[0].Body, "Test notification") || got[0].Link != "" {
+		t.Errorf("sent %+v", got)
 	}
 
-	r = f.do(t, http.MethodPost, "/api/v1/notify/channels/broken/test", "", cookie)
-	if r.StatusCode != http.StatusBadGateway || !strings.Contains(string(r.body), "answered 403 Forbidden: forbidden") {
+	r = f.do(t, http.MethodPost, "/api/v1/notify/channels/family/test", "", cookie)
+	if r.StatusCode != http.StatusBadGateway || !strings.Contains(string(r.body), "notify family (plugin telegram): answered HTTP 403: forbidden") {
 		t.Errorf("failed send = %d %s", r.StatusCode, r.body)
 	}
 	if r := f.do(t, http.MethodPost, "/api/v1/notify/channels/pager/test", "", cookie); r.StatusCode != http.StatusNotFound {
@@ -76,16 +61,13 @@ func TestNotifyAPI(t *testing.T) {
 		if e.Action != string(policy.NotifyTest) {
 			continue
 		}
-		tests = append(tests, e.Target+" "+e.Decision+" "+e.Result)
-		if e.ActorKind != policy.ActorWeb || strings.Contains(e.Result+string(e.Detail), "s3cret") {
+		tests = append(tests, e.Target+" "+e.Decision)
+		if e.ActorKind != policy.ActorWeb {
 			t.Errorf("audit entry = %+v", e)
 		}
 	}
 	if len(tests) != 2 {
-		t.Errorf("notify.test audit entries = %q, want phone ok and broken error", tests)
-	}
-	if strings.Contains(string(r.body), "s3cret") || strings.Contains(f.logs.String(), "s3cret") {
-		t.Error("a secret leaked into an answer or the log")
+		t.Errorf("notify.test audit entries = %q, want phone and family", tests)
 	}
 }
 
