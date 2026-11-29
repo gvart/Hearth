@@ -1,0 +1,38 @@
+web/src/components/AuditPage.css
+  s_18b57982fdff93::t_bebf34f85411dd 1-47,49-92,103,125
+  s_18b57982fdff93::t_e2e6167e68bb88 93-97
+  s_18b57982fdff93::t_8162dc0d3949b0 48
+  s_18b57982fdff93::t_05a90540e7c7d1 98-102,104-124
+web/src/tips.ts
+  s_18b57982fdff93::t_d9f3916665349f 100-101,108-109,116-117,125,141-142
+web/test/audit.test.mjs
+  s_18b57982fdff93::t_3b68a68e9d145e 1-70
+web/src/audit.ts
+  s_18b57982fdff93::t_8162dc0d3949b0 57
+  s_18b57982fdff93::t_f4dc5685201d15 43-50
+  s_18b57982fdff93::t_5cac8b2ae2cc24 1-42,51-56,58-145
+web/src/components/AuditPage.tsx
+  s_18b57982fdff93::t_21f1da8922ab9e 411-412,414-416
+  s_18b57982fdff93::t_c11deee3c193cc 377-380,382
+  s_18b57982fdff93::t_e8346d3269af75 381
+  s_18b57982fdff93::t_f26474984eb1c7 4-5,9,22,24,26,28-29,65-69,75-76,78,80-81,105,135,139-144,146-148,150,156-157,165-166,168-171,176-177,179,189-198,201,207-217,220,226,240,248-252,263,271-291,321-334,350-365,368-374,383-384,395,407-409,432,435,446
+  s_18b57982fdff93::t_2340e8487a0c50 413,417
+web/src/index.css
+  s_18b57982fdff93::t_6e6915f2076818 224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "71a8eec6b60e973e2339e00502696524a71dc472",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
