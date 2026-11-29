@@ -1,0 +1,26 @@
+web/src/components/AutomationsPage.css
+  s_18b57982fdff93::t_ee74de25193571 566-572
+web/src/components/ChannelDialog.tsx
+  s_18b57982fdff93::t_dbf0a23639b9de 100-101
+web/src/automations/problems.ts
+  s_18b57982fdff93::t_7a3c571ec5a24d 79-82
+  s_18b57982fdff93::t_32a3378d2b9b5a 48-57
+web/test/automation-problems.test.mjs
+  s_18b57982fdff93::t_e38f576fc9e30a 39-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "cf1c4d4036f2ad6df6d500f97c03f38b983780bc",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
