@@ -367,8 +367,8 @@ function RuleText({ rule, builtIn = false }: { rule: Rule; builtIn?: boolean }) 
       <span className="policy-arrow" aria-hidden="true">
         →
       </span>
-      <span className="policy-what">
-        {classInfo[rule.cls].label} <span className="mono muted small">{rule.cls}</span>
+      <span className="policy-what" title={`Policy class "${rule.cls}"`}>
+        {classInfo[rule.cls].label}
       </span>
       {builtIn ? <span className="muted small policy-default-tag">Built-in default</span> : null}
     </span>
@@ -467,8 +467,8 @@ function RuleSheet({
               }}
             />
             <span>
-              <span className="policy-option-title">
-                {classInfo[c].label} <span className="mono muted small">{c}</span>
+              <span className="policy-option-title" title={`Policy class "${c}"`}>
+                {classInfo[c].label}
               </span>
               <span className="muted small">{classInfo[c].hint}</span>
             </span>
