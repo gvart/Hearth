@@ -5,6 +5,7 @@ package plugins
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -226,5 +227,57 @@ func TestEmbeddedBundle(t *testing.T) {
 		if e.License != "AGPL-3.0-only" {
 			t.Errorf("%s: license %q, official plugins are AGPL-3.0-only", e.Name, e.License)
 		}
+	}
+}
+
+// fakeFetcher serves modules as the master holding them would.
+type fakeFetcher map[string][]byte
+
+func (f fakeFetcher) FetchModule(_ context.Context, sum, _ string) ([]byte, error) {
+	if b, ok := f[sum]; ok {
+		return b, nil
+	}
+	return nil, errors.New("not held")
+}
+
+// A hub release that bundles a newer version offers it as an update from
+// the bundle, and a master of another release, whose bundle lacks the
+// installed module, takes it from the master holding it.
+func TestBundledUpdateAndOtherRelease(t *testing.T) {
+	ctx := t.Context()
+	v1mod, v2mod := []byte("\x00asm\x01\x00\x00\x00v1"), []byte("\x00asm\x01\x00\x00\x00v2")
+	v1, v2 := fakeEntry("zz-official", v1mod), fakeEntry("zz-official", v2mod)
+	v2.Version = "1.1.0"
+	old, next := NewBundle(bundleFS(t, v1, v1mod, TierOfficial)), NewBundle(bundleFS(t, v2, v2mod, TierOfficial))
+	st := testStore(t)
+	ins := Installs{Store: st}
+
+	c, err := Planner{Installs: ins, Sources: &Sources{Builtin: []*Registry{old.Registry()}, Store: st}}.Index(ctx, BundledIndex, v1.Name, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ins.Put(ctx, c.Installed("admin/test", "hub-a", time.Now())); err != nil {
+		t.Fatal(err)
+	}
+
+	up, err := Planner{Installs: ins, Sources: &Sources{Builtin: []*Registry{next.Registry()}, Store: st}}.Update(ctx, v1.Name, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up.Action != policy.PluginRegistryUpdate || up.Entry.Version != "1.1.0" || up.Source != BundledIndex || up.Previous == nil {
+		t.Fatalf("update %+v", up)
+	}
+	if mod, err := up.Module(ctx); err != nil || !bytes.Equal(mod, v2mod) {
+		t.Fatalf("update's module %q, %v", mod, err)
+	}
+
+	in, _, err := ins.Get(ctx, v1.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := NewModuleCache(tempDir(t))
+	r := &RegistrySync{Installs: ins, Cache: cache, Bundle: next, Fetcher: fakeFetcher{v1.SHA256: v1mod}}
+	if err := r.fetch(ctx, in); err != nil || !cache.Has(v1.Name, v1.SHA256) {
+		t.Fatalf("a module of another release not taken from its holder: %v", err)
 	}
 }
