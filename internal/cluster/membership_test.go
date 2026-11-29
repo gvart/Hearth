@@ -177,6 +177,47 @@ func TestMembershipJoinLeaveFail(t *testing.T) {
 		sees(a, map[string]string{"a": MemberAlive, "b": MemberDead, "c": MemberLeft}))
 }
 
+// TestSetLocalDoesNotWaitForTheGossip: a role change says its new roles at
+// once, and on the gossip soon, without waiting for an announcement under
+// way. A memberlist UpdateNode can wait its whole timeout, 10 s by default:
+// its alive message is dropped when a refute takes a newer incarnation
+// first. A role change, run in a master's request, must not wait for it (#454).
+func TestSetLocalDoesNotWaitForTheGossip(t *testing.T) {
+	ca := newTestCA(t)
+	a := newTestMember(t, ca, "a", memberOpts{})
+	aAddr, _ := runMember(t, a)
+	b := newTestMember(t, ca, "b", memberOpts{seeds: []string{aAddr}})
+	runMember(t, b)
+	both := map[string]string{"a": MemberAlive, "b": MemberAlive}
+	waitUntil(t, 10*time.Second, "a and b to see each other", func() bool { return sees(a, both)() && sees(b, both)() })
+
+	// An announcement stuck in UpdateNode holds updateMu.
+	a.updateMu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- a.SetLocal(LocalState{Roles: RolesOf(RoleStorage)}) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		a.updateMu.Unlock()
+		t.Fatalf("SetLocal waited for an announcement under way (then returned %v)", <-done)
+	}
+	if got := a.Local().Roles; got != RolesOf(RoleStorage) {
+		t.Errorf("a says roles %s, want storage", got)
+	}
+	a.updateMu.Unlock()
+	waitUntil(t, 10*time.Second, "b to see a's new roles", func() bool {
+		for _, mi := range b.Members() {
+			if mi.ID == "a" {
+				return mi.Roles == RolesOf(RoleStorage)
+			}
+		}
+		return false
+	})
+}
+
 // TestMembershipRefusesNonHubPeers checks that a peer cannot join the gossip
 // with a device certificate, a hub certificate of another CA, or a revoked
 // hub certificate, and that none of them can make a member join it.
