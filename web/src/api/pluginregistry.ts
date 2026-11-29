@@ -18,6 +18,8 @@ export type SourceKind = 'index' | 'repo' | 'dropin';
 /** A plugin as a source offers it, or as installed. */
 export interface RegistryEntry {
   name: string;
+  /** What its ui calls it, such as Pi-hole: the UI names it by this, by name when absent (pluginLabel). */
+  label?: string;
   version: string;
   description?: string;
   author?: string;

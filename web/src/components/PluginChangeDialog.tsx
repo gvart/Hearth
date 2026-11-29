@@ -22,6 +22,7 @@ import {
   normalHost,
   permissionDiff,
   permissionsGrew,
+  pluginLabel,
   sameSettings,
   sourceLabel,
 } from '../pluginregistry.ts';
@@ -38,6 +39,7 @@ import { CustomNotice, RiskLine, RiskPill, TierBadge } from './PluginBits.tsx';
 export function PluginChangeDialog({
   mode,
   name,
+  label,
   source,
   versions,
   version: firstVersion,
@@ -48,6 +50,8 @@ export function PluginChangeDialog({
   mode: 'install' | 'update' | 'settings';
   /** Empty for a repo install: the release names the plugin. */
   name: string;
+  /** What its ui calls it, such as Pi-hole, when the caller knows: shown until the review names it. */
+  label?: string;
   /** Where an install comes from; an update and a settings change go where it was installed from. */
   source?: ChangeSource;
   /** The versions an index lists; none for a repo or drop-in, which offer one. */
@@ -97,6 +101,8 @@ export function PluginChangeDialog({
   const entry = rv?.entry;
   const planSource = rv?.source;
   const planName = entry?.name ?? name;
+  // What the dialog calls it: its ui label, its name when it has none.
+  const shownName = pluginLabel({ name: planName, label: entry?.label ?? label ?? installed?.label });
   const indexHosts = rv?.index_http_allow ?? firstIndexHosts;
   const indexArgs =
     overrideArgs || (!rv && installed?.settings.args !== undefined) ? undefined : (rv?.entry.args ?? installed?.args);
@@ -122,16 +128,16 @@ export function PluginChangeDialog({
   const shown = version || entry?.version || '';
   const title =
     mode === 'settings'
-      ? `Settings of ${name} ${from}`
+      ? `Settings of ${shownName} ${from}`
       : kind === 'downgrade'
-        ? `Downgrade ${name} ${from} to ${shown}`
+        ? `Downgrade ${shownName} ${from} to ${shown}`
         : mode === 'update'
           ? dropin
-            ? `Approve ${name} again`
-            : `Update ${name} ${from} to ${shown}`
+            ? `Approve ${shownName} again`
+            : `Update ${shownName} ${from} to ${shown}`
           : dropin
-            ? `Enable ${planName}`
-            : `Install ${planName} ${shown}`.trim();
+            ? `Enable ${shownName}`
+            : `Install ${shownName} ${shown}`.trim();
   const confirmLabel =
     mode === 'settings'
       ? 'Apply settings'
@@ -148,14 +154,15 @@ export function PluginChangeDialog({
   const applied = m.data;
   const appliedName = applied?.name ?? planName;
   const appliedVersion = applied?.version ?? shown;
+  const appliedLabel = applied ? pluginLabel(applied) : shownName;
   const landing = pluginLanding(views.data?.plugins.find((v) => v.name === appliedName));
   const doneText =
     mode === 'settings' ? (
-      `Changed the settings of ${name}. The hub restarts it with them now.`
+      `Changed the settings of ${shownName}. The hub restarts it with them now.`
     ) : (
       <>
         {kind === 'downgrade' ? 'Downgraded' : dropin ? 'Enabled' : mode === 'update' ? 'Updated' : 'Installed'}{' '}
-        {[appliedName, appliedVersion].filter(Boolean).join(' ')}. The hub starts it now.
+        {[appliedLabel, appliedVersion].filter(Boolean).join(' ')}. The hub starts it now.
         {landing && mode === 'install' ? (
           <>
             {' '}
@@ -399,8 +406,8 @@ export function PluginChangeDialog({
           <>
             <p>
               {isExec(rv.entry)
-                ? `Runs third-party code on this hub, with nothing fencing it in. Once applied, ${planName} may:`
-                : `Runs third-party code in the hub’s WASM sandbox. Once applied, ${planName} may only:`}
+                ? `Runs third-party code on this hub, with nothing fencing it in. Once applied, ${shownName} may:`
+                : `Runs third-party code in the hub’s WASM sandbox. Once applied, ${shownName} may only:`}
             </p>
             <ul className="registry-access">
               {accessLines(rv.entry, rv.added_hosts).map((l) => (

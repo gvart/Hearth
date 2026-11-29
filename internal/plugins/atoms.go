@@ -3,6 +3,7 @@
 package plugins
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
@@ -37,6 +38,21 @@ type Atom struct {
 
 // classLevel orders the command classes.
 var classLevel = map[policy.Class]int64{policy.Read: 1, policy.Safe: 2, policy.Dangerous: 3}
+
+// Label is what e's ui calls the plugin (ui.nav.label), such as Pi-hole:
+// what the web UI names it by. Empty if its ui names nothing (or does not
+// parse), and then the UI names it by its name.
+func (e IndexEntry) Label() string {
+	var ui struct {
+		Nav struct {
+			Label string `json:"label"`
+		} `json:"nav"`
+	}
+	if json.Unmarshal(e.UI, &ui) != nil {
+		return ""
+	}
+	return strings.TrimSpace(ui.Nav.Label)
+}
 
 // Atoms are e's permissions, sorted by key. e is the entry that runs: its
 // settings applied.
