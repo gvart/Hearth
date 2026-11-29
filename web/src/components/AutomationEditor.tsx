@@ -22,13 +22,16 @@ import {
   removeStep,
   setField,
   setKey,
+  sections,
   setLocal,
   stepSpecs,
 } from '../automations/model.ts';
 import { mayEdit, savedNotice } from '../automations/session.ts';
+import { listWords, missingFields, stepSummary } from '../automations/summary.ts';
 import { AutomationDraftCard } from './AutomationDraft.tsx';
 import { AutomationRuns, DeleteAutomationButton } from './AutomationRuns.tsx';
 import { Modal } from './Modal.tsx';
+import { Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx';
 
 const listRoute = '#/automations';
 
@@ -187,52 +190,53 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
 
   return (
     <main className="content auto-editor">
-      <div className="page-head auto-head">
-        <div className="auto-title">
-          <a
-            className="muted small"
-            href={listRoute}
-            onClick={(e) => {
-              if (dirty) {
-                e.preventDefault();
-                setLeaving(true);
-              }
-            }}
-          >
-            Automations
-          </a>
-          <h1 className={id ? 'mono' : undefined}>{id ?? 'New automation'}</h1>
-          <p className="muted small" aria-live="polite">
+      <a
+        className="back-link"
+        href={listRoute}
+        onClick={(e) => {
+          if (dirty) {
+            e.preventDefault();
+            setLeaving(true);
+          }
+        }}
+      >
+        ← Automations
+      </a>
+      <PageHeader
+        title={id ?? 'New automation'}
+        description={
+          <span aria-live="polite">
             {file ?? 'Not saved yet'}
             {dirty ? ' · unsaved changes' : ''}
-          </p>
-        </div>
-        <div className="auto-actions">
-          <div className="auto-view" role="group" aria-label="Editor view">
-            {(['visual', 'yaml'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                className="btn btn-small"
-                aria-pressed={shownView === v}
-                disabled={v === 'visual' && yamlOnly !== undefined}
-                onClick={() => {
-                  setView(v);
-                }}
-              >
-                {v === 'visual' ? 'Visual' : 'YAML'}
-              </button>
-            ))}
-          </div>
-          {id !== undefined ? <DeleteAutomationButton id={id} disabled={busy} /> : null}
-          <button type="button" className="btn" disabled={busy} onClick={runDryRun}>
-            {dryRun.isPending ? 'Checking…' : 'Dry run'}
-          </button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={runSave}>
-            {save.isPending ? 'Saving…' : 'Save'}
-          </button>
-        </div>
-      </div>
+          </span>
+        }
+        actions={
+          <>
+            <div className="range-picker auto-view" role="group" aria-label="Editor view">
+              {(['visual', 'yaml'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="range-option"
+                  aria-pressed={shownView === v}
+                  disabled={v === 'visual' && yamlOnly !== undefined}
+                  onClick={() => {
+                    setView(v);
+                  }}
+                >
+                  {v === 'visual' ? 'Visual' : 'YAML'}
+                </button>
+              ))}
+            </div>
+            <Button disabled={busy} onClick={runDryRun}>
+              {dryRun.isPending ? 'Checking…' : 'Dry run'}
+            </Button>
+            <Button variant="primary" disabled={busy} onClick={runSave}>
+              {save.isPending ? 'Saving…' : 'Save'}
+            </Button>
+          </>
+        }
+      />
 
       {id === undefined ? <AutomationDraftCard disabled={busy} onDraft={applyDraft} /> : null}
       {draftProblems.length > 0 ? (
@@ -295,6 +299,13 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
         )}
       </fieldset>
       {id !== undefined ? <AutomationRuns id={id} /> : null}
+      {id !== undefined ? (
+        <DangerZone>
+          <DangerRow title="Delete this automation" action={<DeleteAutomationButton id={id} disabled={busy} />}>
+            Every hub stops running it within seconds; its run history stays.
+          </DangerRow>
+        </DangerZone>
+      ) : null}
       {leaving ? (
         <Modal
           className="dialog"
@@ -374,65 +385,100 @@ function YamlView({
 
 type Edit = (fn: (current: string) => string) => void;
 
-const sectionInfo: Record<Section, { title: string; hint: string; noun: string }> = {
-  triggers: { title: 'Triggers', hint: 'Any of these starts a run.', noun: 'trigger' },
-  conditions: { title: 'Conditions', hint: 'All must hold, or the run is skipped.', noun: 'condition' },
-  actions: { title: 'Actions', hint: 'Run in order. The first failure or denial ends the run.', noun: 'action' },
+const sectionInfo: Record<Section, { title: string; hint: string; noun: string; empty: string }> = {
+  triggers: { title: 'When', hint: 'Any one of these starts it.', noun: 'trigger', empty: 'Nothing starts it yet.' },
+  conditions: { title: 'Only if', hint: 'All of these must hold, or the run is skipped.', noun: 'condition', empty: '' },
+  actions: {
+    title: 'Then do',
+    hint: 'In order. The first failure or denial ends the run.',
+    noun: 'action',
+    empty: 'It does nothing yet.',
+  },
 };
 
+/** The one step card that is open, if any. */
+type OpenStep = { section: Section; index: number } | null;
+
 function VisualView({ model, isNew, edit }: { model: AutomationModel; isNew: boolean; edit: Edit }) {
+  const [open, setOpen] = useState<OpenStep>(null);
   return (
     <div className="auto-visual">
-      <section className="auto-card" aria-labelledby="auto-general">
-        <h2 id="auto-general">General</h2>
-        <div className="auto-fields">
-          {isNew ? (
-            <TextField
-              label="Id"
-              value={model.id}
-              required
-              help="Lowercase letters, digits, - and _."
-              onCommit={(v) => {
-                edit((s) => setKey(s, null, 'id', v));
+      <AboutCard model={model} isNew={isNew} edit={edit} />
+      <ol className="auto-flow">
+        {sections.map((section) => (
+          <li key={section}>
+            <SectionView section={section} model={model} edit={edit} open={open} setOpen={setOpen} />
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** Its id and description up front; how runs overlap and where it runs behind More options. */
+function AboutCard({ model, isNew, edit }: { model: AutomationModel; isNew: boolean; edit: Edit }) {
+  const [more, setMore] = useState(model.local || model.mode !== '');
+  return (
+    <section className="auto-card" aria-label="About this automation">
+      <div className={isNew ? 'auto-about auto-about-new' : 'auto-about'}>
+        {isNew ? (
+          <TextField
+            label="Id"
+            value={model.id}
+            required
+            help="Lowercase letters, digits, - and _."
+            onCommit={(v) => {
+              edit((s) => setKey(s, null, 'id', v));
+            }}
+          />
+        ) : null}
+        <TextField
+          label="Description"
+          value={model.description}
+          help="What it is for, in a few words."
+          onCommit={(v) => {
+            edit((s) => setKey(s, null, 'description', v));
+          }}
+        />
+      </div>
+      <details
+        className="auto-more"
+        open={more}
+        onToggle={(e) => {
+          setMore(e.currentTarget.open);
+        }}
+      >
+        <summary>More options</summary>
+        <div className="auto-more-body">
+          <div className="auto-fields">
+            <SelectField
+              label="While a run is in progress"
+              value={model.mode}
+              options={['single', 'queued', 'restart']}
+              emptyLabel="Default (single)"
+              help="single skips a new start, queued runs it next, restart stops the run and starts again."
+              onChange={(v) => {
+                edit((s) => setKey(s, null, 'mode', v));
               }}
             />
-          ) : null}
-          <TextField
-            label="Description"
-            value={model.description}
-            onCommit={(v) => {
-              edit((s) => setKey(s, null, 'description', v));
-            }}
-          />
-          <SelectField
-            label="While a run is in progress"
-            value={model.mode}
-            options={['single', 'queued', 'restart']}
-            emptyLabel="Default (single)"
-            onChange={(v) => {
-              edit((s) => setKey(s, null, 'mode', v));
-            }}
-          />
+          </div>
+          <label className="auto-check">
+            <input
+              type="checkbox"
+              checked={model.local}
+              onChange={(e) => {
+                edit((s) => setLocal(s, e.target.checked));
+              }}
+            />
+            Run on the device (works when the hub is down)
+          </label>
+          {model.local ? <LocalNote model={model} /> : null}
         </div>
-        <label className="auto-check">
-          <input
-            type="checkbox"
-            checked={model.local}
-            onChange={(e) => {
-              edit((s) => setLocal(s, e.target.checked));
-            }}
-          />
-          Run on the device (works when the hub is down)
-        </label>
-        {model.local ? <LocalNote model={model} /> : null}
-        {model.extras.map((e) => (
-          <ReadOnly key={e.yaml} part={e} />
-        ))}
-      </section>
-      {(['triggers', 'conditions', 'actions'] as const).map((section) => (
-        <SectionView key={section} section={section} model={model} edit={edit} />
+      </details>
+      {model.extras.map((e) => (
+        <ReadOnly key={e.yaml} part={e} />
       ))}
-    </div>
+    </section>
   );
 }
 
@@ -466,10 +512,21 @@ function LocalNote({ model }: { model: AutomationModel }) {
   );
 }
 
-function SectionView({ section, model, edit }: { section: Section; model: AutomationModel; edit: Edit }) {
+function SectionView({
+  section,
+  model,
+  edit,
+  open,
+  setOpen,
+}: {
+  section: Section;
+  model: AutomationModel;
+  edit: Edit;
+  open: OpenStep;
+  setOpen: (o: OpenStep) => void;
+}) {
   const info = sectionInfo[section];
   const types = Object.keys(stepSpecs[section]);
-  const [type, setType] = useState(types[0] ?? '');
   const focus = useRef<string | null>(null);
   const blocks = model.blocks[section];
   const raw = model.rawSections[section];
@@ -483,10 +540,22 @@ function SectionView({ section, model, edit }: { section: Section; model: Automa
     }
   });
 
+  // No condition types and none in the file: one quiet line, not an empty box.
+  if (types.length === 0 && blocks.length === 0 && !raw) {
+    return (
+      <section className="auto-section auto-section-quiet" aria-labelledby={`auto-${section}`}>
+        <h2 id={`auto-${section}`}>{info.title}</h2>
+        <p className="muted small">No conditions: every start runs the actions.</p>
+      </section>
+    );
+  }
+
   return (
-    <section className="auto-card" aria-labelledby={`auto-${section}`}>
-      <h2 id={`auto-${section}`}>{info.title}</h2>
-      <p className="muted small">{info.hint}</p>
+    <section className="auto-section" aria-labelledby={`auto-${section}`}>
+      <header className="auto-section-head">
+        <h2 id={`auto-${section}`}>{info.title}</h2>
+        <p className="muted small">{info.hint}</p>
+      </header>
       {raw ? <ReadOnly part={raw} /> : null}
       {blocks.length > 0 ? (
         <ol className="auto-steps">
@@ -497,6 +566,10 @@ function SectionView({ section, model, edit }: { section: Section; model: Automa
                 section={section}
                 count={blocks.length}
                 edit={edit}
+                expanded={open?.section === section && open.index === block.index}
+                setExpanded={(on, index = block.index) => {
+                  setOpen(on ? { section, index } : null);
+                }}
                 onFocus={(target) => {
                   focus.current = target;
                 }}
@@ -505,39 +578,80 @@ function SectionView({ section, model, edit }: { section: Section; model: Automa
             </li>
           ))}
         </ol>
+      ) : !raw && info.empty ? (
+        <p className="muted small auto-empty">{info.empty}</p>
       ) : null}
       {raw ? null : types.length > 0 ? (
-        <div className="auto-add">
-          <label className="field">
-            New {info.noun}
-            <select
-              value={type}
-              onChange={(e) => {
-                setType(e.target.value);
+        <AddStep
+          id={addId}
+          section={section}
+          types={types}
+          onAdd={(type) => {
+            edit((s) => addStep(s, section, type));
+            setOpen({ section, index: blocks.length });
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+/** "Add trigger": a button that opens the kinds of step to pick from, in place. */
+function AddStep({
+  id,
+  section,
+  types,
+  onAdd,
+}: {
+  id: string;
+  section: Section;
+  types: string[];
+  onAdd: (type: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const noun = sectionInfo[section].noun;
+  const menuId = `${id}-menu`;
+  return (
+    <div
+      className="auto-add"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          setOpen(false);
+          document.getElementById(id)?.focus();
+        }
+      }}
+    >
+      <button
+        id={id}
+        type="button"
+        className="btn btn-small auto-add-btn"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <span aria-hidden="true">+</span> Add {noun}
+      </button>
+      {open ? (
+        <div id={menuId} className="auto-add-menu" role="group" aria-label={`Kinds of ${noun}`}>
+          {types.map((t) => (
+            <button
+              key={t}
+              type="button"
+              className="auto-add-option"
+              onClick={() => {
+                setOpen(false);
+                onAdd(t);
               }}
             >
-              {types.map((t) => (
-                <option key={t} value={t}>
-                  {stepSpecs[section][t]?.label ?? t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            id={addId}
-            type="button"
-            className="btn"
-            onClick={() => {
-              edit((s) => addStep(s, section, type));
-            }}
-          >
-            Add {info.noun}
-          </button>
+              {stepSpecs[section][t]?.label ?? t}
+            </button>
+          ))}
         </div>
-      ) : (
-        <p className="muted small">The hub has no condition types yet.</p>
-      )}
-    </section>
+      ) : null}
+    </div>
   );
 }
 
@@ -546,6 +660,8 @@ function StepView({
   section,
   count,
   edit,
+  expanded,
+  setExpanded,
   onFocus,
   addId,
 }: {
@@ -553,107 +669,153 @@ function StepView({
   section: Section;
   count: number;
   edit: Edit;
+  expanded: boolean;
+  setExpanded: (on: boolean, index?: number) => void;
   onFocus: (id: string) => void;
   addId: string;
 }) {
   const { index } = block;
   const position = `${sectionInfo[section].noun} ${String(index + 1)}`;
   const title = block.kind === 'step' ? block.spec.label : 'Read-only step';
+  const summary = block.kind === 'step' ? stepSummary(block) : 'Kept as written; change it in the YAML view.';
+  const missing = block.kind === 'step' ? missingFields(block) : [];
   const buttonId = (dir: string, i: number) => `auto-${section}-${String(i)}-${dir}`;
+  const bodyId = `auto-${section}-${String(index)}-body`;
   const move = (delta: -1 | 1, dir: string) => {
     edit((s) => moveStep(s, section, index, delta));
     const next = index + delta;
+    setExpanded(true, next);
     // At the end of the list the button is disabled: use the other one.
     const edge = next === 0 || next === count - 1;
     onFocus(buttonId(edge ? (dir === 'up' ? 'down' : 'up') : dir, next));
   };
 
   return (
-    <article className="auto-step" aria-label={`${title}, ${position}`}>
-      <header className="auto-step-head">
-        <div className="auto-step-title">
-          <strong>{title}</strong>
-          {block.kind === 'step' ? <span className="mono muted">{block.type}</span> : null}
+    <article className={expanded ? 'auto-step is-open' : 'auto-step'} aria-label={`${title}, ${position}`}>
+      <button
+        type="button"
+        className="auto-step-head"
+        aria-expanded={expanded}
+        aria-controls={bodyId}
+        onClick={() => {
+          setExpanded(!expanded);
+        }}
+      >
+        {section === 'actions' ? (
+          <span className="auto-step-no" aria-hidden="true">
+            {index + 1}
+          </span>
+        ) : null}
+        <span className="auto-step-main">
+          <span className="auto-step-title">{title}</span>
+          <span className="auto-step-sum">{summary}</span>
+        </span>
+        {missing.length > 0 ? (
+          <Badge tone="warn">Missing {listWords(missing)}</Badge>
+        ) : block.kind === 'raw' ? (
+          <Badge>Read-only</Badge>
+        ) : null}
+        <span className="auto-step-chevron" aria-hidden="true" />
+      </button>
+      {expanded ? (
+        <div id={bodyId} className="auto-step-body">
+          {block.kind === 'raw' ? <ReadOnly part={block} /> : <StepFields block={block} section={section} edit={edit} />}
+          <div className="auto-step-tools">
+            <button
+              id={buttonId('up', index)}
+              type="button"
+              className="btn btn-small btn-ghost"
+              disabled={index === 0}
+              aria-label={`Move ${position} up`}
+              onClick={() => {
+                move(-1, 'up');
+              }}
+            >
+              ↑ Up
+            </button>
+            <button
+              id={buttonId('down', index)}
+              type="button"
+              className="btn btn-small btn-ghost"
+              disabled={index === count - 1}
+              aria-label={`Move ${position} down`}
+              onClick={() => {
+                move(1, 'down');
+              }}
+            >
+              ↓ Down
+            </button>
+            <button
+              type="button"
+              className="btn btn-small btn-ghost auto-remove"
+              aria-label={`Remove ${position}`}
+              onClick={() => {
+                edit((s) => removeStep(s, section, index));
+                setExpanded(false);
+                onFocus(addId);
+              }}
+            >
+              Remove
+            </button>
+          </div>
         </div>
-        <div className="auto-step-buttons">
-          <button
-            id={buttonId('up', index)}
-            type="button"
-            className="btn btn-small btn-ghost"
-            disabled={index === 0}
-            aria-label={`Move ${position} up`}
-            onClick={() => {
-              move(-1, 'up');
-            }}
-          >
-            Up
-          </button>
-          <button
-            id={buttonId('down', index)}
-            type="button"
-            className="btn btn-small btn-ghost"
-            disabled={index === count - 1}
-            aria-label={`Move ${position} down`}
-            onClick={() => {
-              move(1, 'down');
-            }}
-          >
-            Down
-          </button>
-          <button
-            type="button"
-            className="btn btn-small btn-ghost"
-            aria-label={`Remove ${position}`}
-            onClick={() => {
-              edit((s) => removeStep(s, section, index));
-              onFocus(addId);
-            }}
-          >
-            Remove
-          </button>
-        </div>
-      </header>
-      {block.kind === 'raw' ? <ReadOnly part={block} /> : <StepFields block={block} section={section} edit={edit} />}
+      ) : null}
     </article>
   );
 }
 
 function StepFields({ block, section, edit }: { block: StepBlock; section: Section; edit: Edit }) {
   const ref: StepRef = { section, index: block.index };
+  const [more, setMore] = useState(block.id !== '' || block.description !== '');
   return (
     <>
-      <div className="auto-fields">
-        {block.spec.fields.map((field) => (
-          <FieldInput
-            key={field.key}
-            field={field}
-            value={block.values[field.key]}
-            shadowed={block.extras.some((e) => e.yaml.startsWith(`${field.key}:`))}
-            onChange={(v) => {
-              edit((s) => setField(s, ref, field, v));
-            }}
-          />
-        ))}
-        <TextField
-          label="Step id"
-          value={block.id}
-          help="Optional."
-          onCommit={(v) => {
-            edit((s) => setKey(s, ref, 'id', v));
-          }}
-        />
-        <TextField
-          label="Note"
-          value={block.description}
-          help="Optional."
-          onCommit={(v) => {
-            edit((s) => setKey(s, ref, 'description', v));
-          }}
-        />
-      </div>
+      {block.spec.fields.length > 0 ? (
+        <div className="auto-fields">
+          {block.spec.fields.map((field) => (
+            <FieldInput
+              key={field.key}
+              field={field}
+              value={block.values[field.key]}
+              shadowed={block.extras.some((e) => e.yaml.startsWith(`${field.key}:`))}
+              onChange={(v) => {
+                edit((s) => setField(s, ref, field, v));
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="muted small">Nothing to set up.</p>
+      )}
       {block.extras.map((e) => (
         <ReadOnly key={e.yaml} part={e} />
       ))}
+      <details
+        className="auto-more"
+        open={more}
+        onToggle={(e) => {
+          setMore(e.currentTarget.open);
+        }}
+      >
+        <summary>More options</summary>
+        <div className="auto-fields auto-more-body">
+          <TextField
+            label="Step id"
+            value={block.id}
+            help="Names the step in runs and the audit log. Optional."
+            onCommit={(v) => {
+              edit((s) => setKey(s, ref, 'id', v));
+            }}
+          />
+          <TextField
+            label="Note"
+            value={block.description}
+            help="For whoever reads the file. Optional."
+            onCommit={(v) => {
+              edit((s) => setKey(s, ref, 'description', v));
+            }}
+          />
+        </div>
+      </details>
     </>
   );
 }
