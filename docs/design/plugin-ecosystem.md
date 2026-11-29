@@ -10,9 +10,10 @@ proposed here; the open questions are at the end. Related: [#74](https://github.
 Plugins work today, but stay a side door. There is one signed index per hub, set with a flag. Installs
 are per hub and not replicated. A plugin cannot hold a secret, declare settings, or add anything to the
 UI beyond devices, entities and command buttons. The only host function is `http`, so it cannot hold
-a connection open. Meanwhile 11 integrations, notifications and AI (about 22,000 lines of Go with tests,
-six replicated tables, about 35 policy actions, 18 web pages and dialogs) sit in core. Each is hand-wired into the hub, the API, the UI,
-CA rotation and sometimes automations, runbooks and MCP.
+a connection open. Meanwhile 11 integrations, notifications and AI sit in core: about 22,000 lines
+of Go with tests, six replicated tables, about 35 policy actions and about 19 web pages and dialogs.
+Each is hand-wired into the hub, the API, the UI, CA rotation and sometimes automations, runbooks and
+MCP.
 
 The goal: integrations become plugins, the core gets smaller, and anyone can write a plugin without
 asking the project. Every action still goes through policy.
@@ -35,7 +36,13 @@ asking the project. Every action still goes through policy.
   and AGPL, like the integrations they replace.
 - Plugin JavaScript, iframes or custom CSS in the web UI.
 - Back-compat with the old integration config. Before 1.0, a moved integration simply becomes a
-  plugin: re-add its connection once. The release notes and each docs page say so.
+  plugin: re-add its connection once. This is more than settings: automation and runbook files that
+  use the Kubernetes actions or the `kube_node` and `talos_node` checks must be rewritten to
+  `plugin_command` and `plugin_check`, MCP clients see new tool names, and notify channels are set up
+  again as notifier instances. The release notes and each docs page say so.
+- Protocol 1 plugins. After P2 the hub speaks protocol 2 only, and `--plugin` is gone. The
+  `pkg/sdk` API changes in a v2 note (CLAUDE.md: `pkg/` is a contract) and the four examples move to
+  v2 in the same PR.
 
 ## 1. Tiers and trust
 
@@ -53,10 +60,11 @@ asking the project. Every action still goes through policy.
 - **Names.** The official index reserves its names. The hub refuses a community or custom plugin
   whose name an official one uses, and community CI refuses one too. So an attacker cannot shadow
   `proxmox`. Names are unique per hub (per cluster, since installs replicate).
-- **Two keys, both offline.** The official index key and the community index key are compiled into
-  the binary, like the release key (`internal/release/key.go`), and are kept apart from it. The
-  community key lives in CI secrets, because CI signs community entries without a person. If it
-  leaks, an attacker can forge the community tier only. The official key signs in the release workflow.
+- **Two keys, apart from the release key.** The public halves of the official index key and the
+  community index key are compiled into the binary, like the release key
+  (`internal/release/key.go`). The official key signs in the release workflow, as the release key
+  does. The community key lives in CI secrets, because CI signs community entries without a person:
+  if it leaks, an attacker can forge the community tier only, never official entries.
 - **Extra indexes.** An admin can still add their own index and key (today's `--plugin-index`). It
   becomes a stored setting, `plugin.index.add` (dangerous, password again), and its plugins show as
   Custom.
@@ -75,6 +83,7 @@ asking the project. Every action still goes through policy.
 | I | A notifier plugin seeing approval links | A link can only deny (guardrails.md). Only notifiers the admin picked for `approval_notify` get them |
 | D | A plugin flooding the hub | Host-call budgets per function, plus today's limits on lines, rate, memory and restarts |
 | R | Unclear what ran | `plugin.start` records the tier, source, repo ID, SHA-256 and granted permissions |
+| E | A declared host (`api.example.com:443`) resolving to the LAN, loopback or the hub's own ports | The hub resolves the name itself and refuses loopback, link-local and its own listening addresses for static hosts. LAN addresses stay allowed for hosts the admin typed into a setting. A static name that resolves into the LAN is shown as a warning, not refused: residual risk |
 | E | A revoked plugin running while the hub is offline | Not mitigated: revocation needs a fresh index. Documented as a residual risk |
 
 Still not defended: a malicious exec drop-in, which runs as the hub's user (as today).
@@ -100,7 +109,9 @@ manifest, embedded) and `revoked`. Every index is fetched together with its `.si
   move this to its own repo later; only the URL compiled into the hub changes.
 - **Refresh:** the hub reads the indexes when an admin opens **Browse**, on install or update, and
   every 12 h while any plugin from that index is installed. Bundled official plugins need no index
-  (§5). The refresh is outbound traffic: see open question 2.
+  (§5). The official index is also read every 12 h whenever any non-bundled plugin is installed,
+  whatever its tier, because only it can revoke a community or custom module by SHA-256. The refresh
+  is outbound traffic: see open question 2.
 
 ### Repo URL (Custom)
 
@@ -129,11 +140,13 @@ manifest, embedded) and `revoked`. Every index is fetched together with its `.si
 - This is the only way to run a third-party **exec** plugin. Its risk is always High: the network
   allow-list cannot be enforced on a native process.
 - `--plugin` (manifest path) goes away, replaced by drop-ins (pre-1.0, no shim).
+- What stays in core and is not a plugin: `--dhcp-leases` (files on the hub host), network discovery,
+  and the Talos agent DaemonSet (it is the agent).
 
 ### Revocation
 
 Each index carries `revoked: [{name, versions | sha256, reason}]`. On refresh the hub stops every
-matching plugin, marks it **Revoked: <reason>** and audits `plugin.revoke` (actor `hub`). A revoked
+matching plugin, marks it `Revoked: <reason>` and audits `plugin.revoke` (actor `hub`). A revoked
 plugin can be removed, or replaced by a version that is not revoked. It cannot be started again.
 The official index may revoke any tier's plugin by SHA-256 (for example a known-malicious module);
 the community index only its own entries.
@@ -160,6 +173,11 @@ the community index only its own entries.
 
 - **Only masters run hub plugins.** Secrets are sealed with a key derived from the CA key (as for
   kubeconfigs today), so only masters can open them. Storage-only members hold only ciphertext.
+  The tables are global, not master-only like `masterTables`, because their rows grant no access by
+  themselves (a sign-in or a token would): they are ciphertext and settings, and keeping them on
+  storage members keeps them durable, as `kube_clusters` and `device_plugins` are today. A storage
+  member cannot forge them: members take global rows only from a peer that proved it holds the CA
+  key (`internal/cluster/replauth.go`).
 - **One master per instance.** Each instance runs on the master that owns
   `plugin/<name>/<instance>` on the ring of live masters (the mechanism automations use,
   `internal/cluster/apnode.go`'s `OwnerOf`, and the singletons of `cmd/hearth/hub_ap_loops.go`). If
@@ -235,6 +253,21 @@ ui: {...}                     # §4
   never logged, audited or exported in clear, and the hub scrubs their exact values from the stderr
   tail. The plugin gets them in its `configure` message: it is trusted with its own credentials,
   and nothing else.
+
+### Lifecycle actions
+
+| Action | Class | Actors | Notes |
+| --- | --- | --- | --- |
+| `plugin.install`, `plugin.update` | dangerous | `admin`, `web` | password again; an update whose permissions did not grow needs no password |
+| `plugin.remove` | safe | `admin`, `web` | stops every instance, deletes its rows and secrets |
+| `plugin.enable` / `plugin.disable` | dangerous / safe | `admin`, `web` | |
+| `plugin.instance.create`, `plugin.instance.update` | dangerous | `admin`, `web` | password again: it stores credentials and grants the hosts typed into `net: setting:` fields. Changing such a field is a new grant and is shown as one. Today's `kube.cluster.add` and `proxmox.server.add` are safe; this is stricter on purpose |
+| `plugin.instance.remove` | safe | `admin`, `web` | |
+| `plugin.view` | read | `web`, `mcp`, `guest` (panels) | one decision per page load or MCP call, not per poll; audited as other reads are |
+| `plugin.stream` | read, or the class a section declares | `web`, `mcp` | log-style streams, as `kube.pod.logs` (read) today |
+| `plugin.index.add` / `plugin.index.remove` | dangerous / safe | `admin`, `web` | |
+| `plugin.revoke` | dangerous | `hub` (fixed) | the hub stopping a revoked plugin |
+| `plugin.command.read`, `.safe`, `.dangerous` | as today | the command's `actors` | |
 
 ### Host functions
 
@@ -328,8 +361,12 @@ Integrations call core today, and core calls them. The API above replaces each l
   audit. Only the provider transport (OpenAI-compatible, Anthropic) becomes an `llm` plugin.
 - **Policy granularity:** `policy.yaml` matches actor and class, not action names
   ([guardrails.md](../guardrails.md#policy-file)), so moving `kube.node.drain` to
-  `plugin.command.dangerous` with target `kubernetes/<instance>/drain` loses no control. Audit
-  searches by the old action names change: noted in the release notes.
+  `plugin.command.dangerous` with target `kubernetes/<instance>/drain` keeps its class. But today
+  each action also has its own set of actors (`internal/policy/policy.go`): `kube.node.delete` is
+  automation only, Proxmox guest stop and reboot are web only, `kube.read` is MCP only. So a v2
+  command declares `actors` (a subset of `web`, `automation`, `mcp`; default all), and the hub
+  denies any other actor before policy runs. The official plugins copy today's sets. Audit searches
+  by the old action names change: noted in the release notes.
 
 ## 4. Schema-driven UI
 
