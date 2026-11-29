@@ -1,0 +1,26 @@
+cmd/hearth/admin_test.go
+  s_18b57982fdff93::t_4bddacb2fbadd3 196-213,216-218,220
+internal/cluster/apcarotation.go
+  s_18b57982fdff93::t_019632190ebe5a 734-737
+internal/cluster/replicate_test.go
+  s_18b57982fdff93::t_5bbb5127216031 704-727,730-735,737-745
+  s_18b57982fdff93::t_8dcdeed28a402c 728-729,736
+internal/cluster/replicate.go
+  s_18b57982fdff93::t_6ca6e16ce1eb1d 1341,1364,1378-1385,1417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e89657e8d10b0e95e6a3fb1f4658edc7268ca83f",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
