@@ -92,3 +92,17 @@ export function devicesSummary(agents: { status: string }[], adopted: { online: 
   const summary = `${String(online)} of ${String(total)} online`;
   return adopted.length === 0 ? summary : `${summary} · ${String(adopted.length)} without an agent`;
 }
+
+/**
+ * A device as a picker lists it: its name and whether it is online. Its hostname is added only when
+ * another device has the same name, so it tells them apart; otherwise it says nothing more.
+ */
+export function deviceOptionLabel(
+  d: { id: string; name: string; hostname: string; status: string },
+  all: { id: string; name: string }[],
+): string {
+  const shared = all.some((o) => o.id !== d.id && o.name === d.name);
+  const where = shared && d.hostname && d.hostname !== d.name ? ` (${d.hostname})` : '';
+  const state = d.status === 'online' ? ' · online' : d.status === 'offline' ? ' · offline' : '';
+  return `${d.name}${where}${state}`;
+}

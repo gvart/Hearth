@@ -619,6 +619,8 @@ export interface RunbookPlanStep {
   id: string;
   type: string;
   what: string;
+  /** Its kind within its type: an action's type, a check's type, a prompt's kind. */
+  kind?: string;
   description?: string;
   target?: string;
   action?: string;
@@ -662,6 +664,8 @@ export interface RunbookStep {
   id: string;
   type: string;
   what: string;
+  /** Its kind within its type: an action's type, a check's type, a prompt's kind. Absent from older runs. */
+  kind?: string;
   description?: string;
   status: string;
   attempts: number;

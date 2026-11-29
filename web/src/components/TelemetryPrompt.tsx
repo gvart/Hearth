@@ -12,7 +12,7 @@ function snoozed(): boolean {
 }
 
 /** The full list of what an opted-in hub sends, and where to read more. */
-function TelemetryDetails({ id }: { id?: string }) {
+function TelemetryDetails({ id, onHome = false }: { id?: string; onHome?: boolean }) {
   return (
     <div id={id} className="telemetry-details small">
       <p>If you say yes, this hub sends once a week, and nothing else:</p>
@@ -27,6 +27,11 @@ function TelemetryDetails({ id }: { id?: string }) {
           What is sent, and where
         </a>
       </p>
+      {onHome ? (
+        <p className="muted">
+          Not now asks again in 30 days. <a href="#/settings">Change your answer in Settings</a> at any time.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -35,7 +40,7 @@ function TelemetryDetails({ id }: { id?: string }) {
  * Asks the admin, on Home, whether to share anonymous usage stats: a card until they answer, the
  * full list of what is sent behind Details. Nothing is sent until yes. Not now, its one way to
  * dismiss it, hides it for 30 days in this browser; No, like any change of answer, is in Settings,
- * General.
+ * General, which Details links to quietly.
  */
 export function TelemetryPrompt() {
   const view = telemetryView(useTelemetry().data);
@@ -61,9 +66,9 @@ export function TelemetryPrompt() {
     >
       <p className="muted small">
         A weekly count for the Hearth project, to see which versions and integrations are in use. Nothing is sent until
-        you say yes. Not now asks again in 30 days; to say no for good, or change your answer, go to Settings, General.
+        you say yes.
       </p>
-      {details ? <TelemetryDetails id="telemetry-details" /> : null}
+      {details ? <TelemetryDetails id="telemetry-details" onHome /> : null}
       <div className="telemetry-actions">
         <Button
           variant="ghost"

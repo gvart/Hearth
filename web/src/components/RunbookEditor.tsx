@@ -17,25 +17,22 @@ import { ProblemList } from './SettingsPage.tsx';
 import { toast } from './ui/toasts.ts';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { leaveTo } from './ui/leave.ts';
-import { sentence } from '../runstatus.ts';
+import { sentence, stepDetail, stepTitle } from '../runbooklabels.ts';
 import { useStartRunbook } from '../api/hooks.ts';
+import { runbookTemplates } from '../templates.ts';
+import { TemplatePicker } from './TemplatePicker.tsx';
 import './SettingsPage.css';
 
 // Loaded when a runbook is opened for editing: it brings the YAML parser, which the list does not need.
 const RunbookWorkbench = lazy(() => import('./RunbookWorkbench.tsx'));
 
 const listRoute = '#/runbooks';
+const templateRoute = '#/runbooks/new/';
 
+// Empty: the steps are added one by one, or a starter template is picked instead.
 const newRunbookYaml = `id: my-runbook
 description: ""
 steps:
-  - id: go-ahead
-    type: prompt
-    prompt: confirm
-    message: Go ahead?
-  - id: settle
-    type: wait
-    duration: 30s
 `;
 
 /** Opens a runbook file of the hub, or a new one, from a starter template when given. */
@@ -82,7 +79,7 @@ export function RunbookEditor({
       <main className="content">
         <div className="error-box" role="alert">
           Could not load {file}: {doc.error.message}
-          <a href={listRoute}>Back to runbooks</a>
+          <a href={listRoute}>← Runbooks</a>
         </div>
       </main>
     );
@@ -374,6 +371,14 @@ function Editor({
           setView={setView}
           isNew={file === undefined}
           onChange={change}
+          noSteps={
+            file === undefined ? (
+              <>
+                <p className="muted small rb-empty">Add the first step, or start from a template: it opens here, filled in.</p>
+                <TemplatePicker templates={runbookTemplates} hrefOf={(t) => `${templateRoute}${encodeURIComponent(t.id)}`} label="Starter templates" />
+              </>
+            ) : undefined
+          }
         />
       </Suspense>
 
@@ -439,8 +444,8 @@ function PlanLine({ step }: { step: RunbookPlanStep }) {
   return (
     <>
       <div className="rb-plan-row">
-        <span>
-          <strong>{sentence(step.what)}</strong> <span className="muted small mono">{step.id}</span>
+        <span className="rb-plan-name">
+          <strong>{stepTitle(step)}</strong> <span className="muted small">{sentence(stepDetail(step))}</span>
         </span>
         {step.decision ? <Badge tone={decision[step.decision].tone}>{decision[step.decision].label}</Badge> : null}
       </div>

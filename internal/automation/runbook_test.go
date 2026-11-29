@@ -377,9 +377,14 @@ steps:
 	if got, want := h.script.calls(), []string{"act", "after"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("ran %v, want %v", got, want)
 	}
+	// Each step names its kind, as the web UI's editor does: an action's type, a check's, a prompt's.
+	kinds := map[string]string{"ask": PromptInput, "sure": PromptConfirm, "act": "script", "reachable": "tcp", "settle": "", "after": "script"}
 	for _, s := range run.Steps {
 		if s.Status != stepOK {
 			t.Errorf("step %s is %s", s.ID, s.Status)
+		}
+		if s.Kind != kinds[s.ID] {
+			t.Errorf("step %s kind = %q, want %q", s.ID, s.Kind, kinds[s.ID])
 		}
 	}
 	if run.Inputs["ask"] != "v1.2" {
@@ -475,6 +480,9 @@ steps:
 	}
 	if risky.Decision != policy.Deny || risky.Reason == "" || risky.Action != string(policy.AutomationExec) {
 		t.Errorf("risky step plan = %+v", risky)
+	}
+	if plan.Steps[0].Kind != PromptInput || safe.Kind != "script" || safe.Rollback.Kind != "script" || risky.Kind != "exec" || plan.Steps[3].Kind != "" {
+		t.Errorf("plan kinds = %q %q %q %q %q", plan.Steps[0].Kind, safe.Kind, safe.Rollback.Kind, risky.Kind, plan.Steps[3].Kind)
 	}
 	if n := len(h.script.calls()); n != 0 {
 		t.Errorf("planning ran %d actions", n)

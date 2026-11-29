@@ -68,10 +68,6 @@
   white-space: pre-wrap;
 }
 
-.runbook-back {
-  margin-bottom: var(--space-3);
-}
-
 .runbook-sub {
   display: flex;
   flex-direction: column;
@@ -112,4 +108,48 @@
 /* The runbook a plan link opened: marked, so the eye finds it in the list */
 .runbook-list .runbook-card-planned {
   border-color: var(--accent);
+}
+
+/* A step of a run: its number, as in the workbench, then its name and what it does */
+.runbook-step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.runbook-no {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A known error: a plain sentence, the hub's words under Details */
+.runbook-explained {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.runbook-explained-lead {
+  margin: 0;
+  color: var(--danger);
+}
+
+.runbook-explained-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--type-12);
+}
+
+.runbook-explained-details .runbook-step-error {
+  margin-top: var(--space-1);
 }

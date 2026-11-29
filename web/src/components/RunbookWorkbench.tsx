@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { deviceOptionLabel } from '../devices.ts';
 import { useDevices } from '../api/hooks.ts';
 import type { Device } from '../api/client.ts';
 import {
@@ -76,10 +77,13 @@ export default function RunbookWorkbench({
   setView,
   isNew,
   onChange,
+  noSteps,
 }: {
   value: string;
   invalid: boolean;
   isNew: boolean;
+  /** Shown in place of the steps while there are none: a new runbook offers its templates. */
+  noSteps?: ReactNode;
   view: RunbookView;
   setView: (v: RunbookView) => void;
   onChange: (value: string) => void;
@@ -104,6 +108,7 @@ export default function RunbookWorkbench({
   const errors = a.problems.filter((p) => p.severity === 'error').length;
   const warnings = a.problems.length - errors;
   const step = a.steps[selected];
+  const empty = noSteps !== undefined && a.parsed && a.steps.length === 0;
 
   // A step opened in YAML is opened once: back in Steps, the next YAML view starts at the selected step.
   const [lastView, setLastView] = useState(view);
@@ -210,7 +215,8 @@ export default function RunbookWorkbench({
             <header className="rb-steps-head">
               <h2 id="rb-steps-title">Steps</h2>
               <span className="muted small">Run top to bottom. A step that fails stops the run.</span>
-              <span className="rb-status">{status}</span>
+              {/* A new runbook with no steps yet asks for its first one below, not with a problem. */}
+              {empty ? null : <span className="rb-status">{status}</span>}
             </header>
             {a.steps.length > 0 ? (
               <ol className="rb-list">
@@ -230,7 +236,7 @@ export default function RunbookWorkbench({
                 ))}
               </ol>
             ) : (
-              <p className="muted small rb-empty">No steps yet. Add the first one.</p>
+              (noSteps ?? <p className="muted small rb-empty">No steps yet. Add the first one.</p>)
             )}
             <AddStep
               after={selected}
@@ -240,7 +246,7 @@ export default function RunbookWorkbench({
                 select(stepAt(analyze(r.text, ceilings).steps, r.line));
               }}
             />
-            <FileProblems a={a} onStep={select} onLine={openInYaml} />
+            {empty ? null : <FileProblems a={a} onStep={select} onLine={openInYaml} />}
           </section>
         ) : null}
       </div>
@@ -366,8 +372,6 @@ function StepCard({
           <StepMark step={step} />
         </span>
         <span className="rb-card-sum">
-          {step.id ? <span className="mono rb-card-stepid">{step.id}</span> : null}
-          {step.id ? ' · ' : ''}
           {/* A question is its title already: say only how it is answered. */}
           {step.tone === 'ask' && step.title.startsWith('Ask: ') ? step.summary.split(':')[0] : step.summary}
         </span>
@@ -469,7 +473,7 @@ function FileProblems({ a, onStep, onLine }: { a: Analysis; onStep: (i: number) 
               {p.severity === 'error' ? 'Problem' : 'Warning'}
             </span>
             <span className="rb-problem-where">
-              {p.step >= 0 ? (a.steps[p.step]?.id ?? `line ${String(p.line)}`) : `line ${String(p.line)}`}
+              {p.step >= 0 ? `Step ${String(p.step + 1)}` : `line ${String(p.line)}`}
             </span>
             <span className="rb-problem-msg">{p.message}</span>
           </button>
@@ -573,6 +577,141 @@ function StepSettings({
   const valueAt = (path: string) => fields.find((f) => f.path === path)?.value ?? '';
   // An action this panel has no guide for: its type, as written.
   const actionType = step.guide === 'action' ? valueAt('action.type') : '';
+  const main = shown.filter((f) => f.path !== 'id');
+  const idField = shown.find((f) => f.path === 'id');
+  /** One value as a field, with a heading where the keys above it change from prev's: "Rollback", "Headers". */
+  const fieldView = (f: StepField, prev: StepField | undefined) => {
+    const group = fieldGroup(f.group);
+    const rollbackType = group === 'Rollback' ? valueAt('rollback.type') : '';
+    const heading = group !== fieldGroup(prev?.group ?? '') ? group : '';
+    const mine = draft?.path === f.path ? draft : undefined;
+    const change = (text: string) => {
+      setDraft({ path: f.path, text, refused: !onField(f.path, text) });
+    };
+    const blur = () => {
+      setDraft(undefined);
+    };
+    const help = docOf(f.key);
+    const id = `${formId}-${f.path}`;
+    const hintId = `${id}-hint`;
+    const label = fieldLabel(f);
+    // Unique in the panel: a rollback's Device is not the step's Device.
+    const name = group ? `${group}: ${label}` : label;
+    const value = mine?.text ?? f.value;
+    const common = {
+      id,
+      'aria-label': group ? name : undefined,
+      'aria-describedby': mine?.refused || help ? hintId : undefined,
+    };
+    // A device of the step or its rollback, which the service beside it is restarted on.
+    const device = deviceNamed(devices, valueAt(f.path.replace(/[^.]+$/, 'device')));
+    let control;
+    if (f.kind === 'block') {
+      control = (
+        <textarea
+          {...common}
+          className="rb-field-block"
+          rows={Math.min(12, Math.max(3, value.split('\n').length + 1))}
+          wrap="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => {
+            change(e.target.value);
+          }}
+          onBlur={blur}
+        />
+      );
+    } else if (f.key === 'device' && !value.includes('${{') && devices.length > 0) {
+      const current = deviceNamed(devices, value);
+      control = (
+        <select
+          {...common}
+          value={value}
+          onChange={(e) => {
+            change(e.target.value);
+          }}
+        >
+          {value === '' ? <option value="">Choose a device…</option> : null}
+          {value !== '' && !current ? <option value={value}>{value} (not enrolled)</option> : null}
+          {devices.map((d) => (
+            // The device the file names keeps the name it is written with.
+            <option key={d.id} value={d === current ? value : d.name}>
+              {deviceOptionLabel(d, devices)}
+            </option>
+          ))}
+        </select>
+      );
+    } else if (f.key === 'channel' && step.guide === 'notify') {
+      control = (
+        <ChannelPicker
+          id={id}
+          value={value}
+          describedBy={common['aria-describedby']}
+          onChange={(v) => {
+            change(v);
+            blur();
+          }}
+        />
+      );
+    } else {
+      const suggestions =
+        f.key === 'service' ? literalServices(device) : f.key === 'from' ? devices.map((d) => d.name) : [];
+      // A real list to pick from; anything may still be typed (${{ vars }}, a pattern the device allows).
+      control =
+        suggestions.length > 0 && !value.includes('${{') ? (
+          <Combobox
+            {...common}
+            className="mono"
+            spellCheck={false}
+            autoCapitalize="off"
+            label={f.key === 'service' ? 'Services the device allows' : 'Devices'}
+            suggestions={suggestions}
+            value={value}
+            onChange={change}
+            onBlur={blur}
+          />
+        ) : (
+          <input
+            {...common}
+            type="text"
+            className="mono"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            value={value}
+            onChange={(e) => {
+              change(e.target.value);
+            }}
+            onBlur={blur}
+          />
+        );
+    }
+    return (
+      <div key={f.path} className="rb-field-wrap">
+        {heading ? (
+          <span className="rb-group-label">
+            {heading}
+            {rollbackType ? <span className="mono"> · {rollbackType}</span> : null}
+          </span>
+        ) : null}
+        <div className="field rb-field">
+          <label className="field-label" htmlFor={id}>
+            {label}
+          </label>
+          {control}
+          {mine?.refused ? (
+            <span id={hintId} className="error small" role="alert">
+              This cannot be written here without changing the lines around it. Edit it in YAML.
+            </span>
+          ) : help ? (
+            <span id={hintId} className="muted small">
+              {help}
+            </span>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="rb-settings">
@@ -596,141 +735,15 @@ function StepSettings({
           </p>
         ))}
       </header>
-      {shown.length === 0 ? <p className="muted small">This step has no values yet. Write them in YAML.</p> : null}
-      {shown.map((f, i) => {
-        // A heading where the keys above the value change: "Rollback", "Headers".
-        const group = fieldGroup(f.group);
-        const rollbackType = group === 'Rollback' ? valueAt('rollback.type') : '';
-        const heading = group !== fieldGroup(shown[i - 1]?.group ?? '') ? group : '';
-        const mine = draft?.path === f.path ? draft : undefined;
-        const change = (text: string) => {
-          setDraft({ path: f.path, text, refused: !onField(f.path, text) });
-        };
-        const blur = () => {
-          setDraft(undefined);
-        };
-        const help = docOf(f.key);
-        const id = `${formId}-${f.path}`;
-        const hintId = `${id}-hint`;
-        const label = fieldLabel(f);
-        // Unique in the panel: a rollback's Device is not the step's Device.
-        const name = group ? `${group}: ${label}` : label;
-        const value = mine?.text ?? f.value;
-        const common = {
-          id,
-          'aria-label': group ? name : undefined,
-          'aria-describedby': mine?.refused || help ? hintId : undefined,
-        };
-        // A device of the step or its rollback, which the service beside it is restarted on.
-        const device = deviceNamed(devices, valueAt(f.path.replace(/[^.]+$/, 'device')));
-        let control;
-        if (f.kind === 'block') {
-          control = (
-            <textarea
-              {...common}
-              className="rb-field-block"
-              rows={Math.min(12, Math.max(3, value.split('\n').length + 1))}
-              wrap="off"
-              spellCheck={false}
-              value={value}
-              onChange={(e) => {
-                change(e.target.value);
-              }}
-              onBlur={blur}
-            />
-          );
-        } else if (f.key === 'device' && !value.includes('${{') && devices.length > 0) {
-          const current = deviceNamed(devices, value);
-          control = (
-            <select
-              {...common}
-              value={value}
-              onChange={(e) => {
-                change(e.target.value);
-              }}
-            >
-              {value === '' ? <option value="">Choose a device…</option> : null}
-              {value !== '' && !current ? <option value={value}>{value} (not enrolled)</option> : null}
-              {devices.map((d) => (
-                // The device the file names keeps the name it is written with.
-                <option key={d.id} value={d === current ? value : d.name}>
-                  {d.name}
-                  {d.hostname && d.hostname !== d.name ? ` (${d.hostname})` : ''}
-                </option>
-              ))}
-            </select>
-          );
-        } else if (f.key === 'channel' && step.guide === 'notify') {
-          control = (
-            <ChannelPicker
-              id={id}
-              value={value}
-              describedBy={common['aria-describedby']}
-              onChange={(v) => {
-                change(v);
-                blur();
-              }}
-            />
-          );
-        } else {
-          const suggestions =
-            f.key === 'service' ? literalServices(device) : f.key === 'from' ? devices.map((d) => d.name) : [];
-          // A real list to pick from; anything may still be typed (${{ vars }}, a pattern the device allows).
-          control =
-            suggestions.length > 0 && !value.includes('${{') ? (
-              <Combobox
-                {...common}
-                className="mono"
-                spellCheck={false}
-                autoCapitalize="off"
-                label={f.key === 'service' ? 'Services the device allows' : 'Devices'}
-                suggestions={suggestions}
-                value={value}
-                onChange={change}
-                onBlur={blur}
-              />
-            ) : (
-              <input
-                {...common}
-                type="text"
-                className="mono"
-                spellCheck={false}
-                autoCapitalize="off"
-                autoComplete="off"
-                value={value}
-                onChange={(e) => {
-                  change(e.target.value);
-                }}
-                onBlur={blur}
-              />
-            );
-        }
-        return (
-          <div key={f.path} className="rb-field-wrap">
-            {heading ? (
-              <span className="rb-group-label">
-                {heading}
-                {rollbackType ? <span className="mono"> · {rollbackType}</span> : null}
-              </span>
-            ) : null}
-            <div className="field rb-field">
-              <label className="field-label" htmlFor={id}>
-                {label}
-              </label>
-              {control}
-              {mine?.refused ? (
-                <span id={hintId} className="error small" role="alert">
-                  This cannot be written here without changing the lines around it. Edit it in YAML.
-                </span>
-              ) : help ? (
-                <span id={hintId} className="muted small">
-                  {help}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        );
-      })}
+      {main.length === 0 ? <p className="muted small">This step has no values yet. Write them in YAML.</p> : null}
+      {main.map((f, i) => fieldView(f, main[i - 1]))}
+      {idField ? (
+        // Its id names it in the file, the log and the answers later steps use: rarely changed.
+        <details className="rb-more rb-step-more">
+          <summary>More options</summary>
+          {fieldView(idField, undefined)}
+        </details>
+      ) : null}
       <p className="muted small">
         A setting that is not here yet, such as a rollback or a timeout, is added in YAML.{' '}
         <button type="button" className="rb-link" onClick={openInYaml}>

@@ -78,9 +78,11 @@ type RunbookState struct {
 
 // RunbookStepState is the state of one step of a run.
 type RunbookStepState struct {
-	ID          string             `json:"id"`
-	Type        string             `json:"type"`
-	What        string             `json:"what"`
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	What string `json:"what"`
+	// Kind is the step's kind within its type: see RunbookStep.Kind.
+	Kind        string             `json:"kind,omitempty"`
 	Description string             `json:"description,omitempty"`
 	Status      string             `json:"status"`
 	Attempts    int                `json:"attempts"`
@@ -126,7 +128,7 @@ func newRunbookState(rb *Runbook) *RunbookState {
 	for i := range rb.Steps {
 		s := &rb.Steps[i]
 		st.Steps[i] = RunbookStepState{
-			ID: s.ID, Type: s.Type, What: s.What(), Description: s.Description, Status: stepPending,
+			ID: s.ID, Type: s.Type, What: s.What(), Kind: s.Kind(), Description: s.Description, Status: stepPending,
 		}
 		if s.Prompt != nil {
 			st.Steps[i].Prompt = &RunbookPromptJSON{
