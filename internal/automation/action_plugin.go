@@ -44,7 +44,7 @@ type pluginAction struct {
 
 func buildPluginCommand(p Params, pl Plugins) (Action, error) {
 	var cfg struct {
-		Plugin  string         `yaml:"plugin"`
+		Plugin   string         `yaml:"plugin"`
 		Command  string         `yaml:"command"`
 		Instance string         `yaml:"instance"`
 		Device   string         `yaml:"device"`
