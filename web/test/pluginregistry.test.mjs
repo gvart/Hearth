@@ -10,6 +10,7 @@ import {
   compareVersions,
   matches,
   mayReach,
+  pluginLabel,
   reachesNetwork,
   riskOf,
   riskReasons,
@@ -37,6 +38,15 @@ test('matches searches the name, description and author', () => {
   assert.equal(matches(entry(), 'over http'), true);
   assert.equal(matches(entry(), 'hearth'), true);
   assert.equal(matches(entry(), 'thermostat'), false);
+});
+
+test('a plugin is named by its ui label, by its name when it has none', () => {
+  assert.equal(pluginLabel(entry({ name: 'pihole', label: 'Pi-hole' })), 'Pi-hole');
+  assert.equal(pluginLabel(entry({ name: 'pihole' })), 'pihole');
+  assert.equal(pluginLabel(entry({ name: 'pihole', label: '  ' })), 'pihole');
+  // Searching finds it by either.
+  assert.equal(matches(entry({ name: 'pihole', label: 'Pi-hole' }), 'pi-hole'), true);
+  assert.equal(matches(entry({ name: 'pihole', label: 'Pi-hole' }), 'pihole'), true);
 });
 
 test('accessLines lists every host the plugin may reach, or none', () => {

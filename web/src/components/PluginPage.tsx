@@ -92,7 +92,7 @@ export function PluginPage({ name, instance, page }: { name: string; instance?: 
   // Until it is set up, its pages have nothing to show: only its settings.
   const tabs = [...(needsSetup ? [] : ui.pages.map((p) => ({ id: p.id, label: p.title }))), ...(view.settings ? [{ id: 'settings', label: 'Settings' }] : [])];
   const open = needsSetup ? 'settings' : tabs.some((t) => t.id === page) ? (page as string) : (tabs[0]?.id ?? 'settings');
-  const ctx: SectionContext = { view, runtime, decisions, instance: view.protocol >= 2 ? current : undefined };
+  const ctx: SectionContext = { view, label: ui.nav.label, runtime, decisions, instance: view.protocol >= 2 ? current : undefined };
   const shownPage = ui.pages.find((p) => p.id === open);
 
   return (
@@ -371,7 +371,7 @@ export function PluginDevicePage({ name, device: id }: { name: string; device: s
   // The connection that reports this device: the only one of a plugin of one, or the device's own
   // once the hub says. Never the first of many: that could be another connection's device "100".
   const only = view.instances === 'one' ? instances.data?.list[0]?.instance : undefined;
-  const ctx: SectionContext = { view, runtime, decisions, device, instance: view.protocol >= 2 ? (device.instance ?? only) : undefined };
+  const ctx: SectionContext = { view, label: ui.nav.label, runtime, decisions, device, instance: view.protocol >= 2 ? (device.instance ?? only) : undefined };
   const panels = ui.panels.length > 0 ? ui.panels : [{ title: 'Entities', sections: [{ type: 'card' as const, source: { kind: 'inventory' as const, view: 'device' as const }, actions: [] }] }];
   return (
     <main className="content pv-page">

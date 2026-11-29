@@ -5,7 +5,7 @@ import { usePluginInstances, usePluginViews } from '../api/pluginviews.ts';
 import { startedByLabel } from '../audit.ts';
 import { formatDateTime } from '../format.ts';
 import { pluginsHash } from '../nav.ts';
-import { accessSummary, mayReach, sourceLabel, tierInfo } from '../pluginregistry.ts';
+import { accessSummary, mayReach, pluginLabel, sourceLabel, tierInfo } from '../pluginregistry.ts';
 import { pluginLanding } from '../pluginui.ts';
 import { changeError } from './pluginErrors.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
@@ -84,7 +84,10 @@ export function InstalledTab({ reg, onDialog }: { reg: PluginRegistry; onDialog:
               return (
                 <tr key={p.name}>
                   <td>
-                    <span className="name">{p.name}</span> <span className="muted small mono">{p.version}</span>{' '}
+                    <span className="name" title={p.label ? p.name : undefined}>
+                      {pluginLabel(p)}
+                    </span>{' '}
+                    <span className="muted small mono">{p.version}</span>{' '}
                     <TierBadge tier={p.tier} />
                     {p.update ? (
                       <div>
@@ -211,9 +214,9 @@ function RowUpdate({
 /** A plugin its publisher withdrew: stopped for good, and what to do about it. */
 function RevokedNotice({ plugin: p, newer, onDialog }: { plugin: InstalledPlugin; newer?: string; onDialog: OpenDialog }) {
   return (
-    <section className="registry-revoked" aria-label={`${p.name} was withdrawn`}>
+    <section className="registry-revoked" aria-label={`${pluginLabel(p)} was withdrawn`}>
       <h2>
-        {p.name} {p.version}: withdrawn by its publisher, stopped
+        {pluginLabel(p)} {p.version}: withdrawn by its publisher, stopped
       </h2>
       <p>
         The index it came from says: <q>{p.revoked}</q>. The hub stopped it on every master and will never start it
@@ -231,7 +234,7 @@ function RevokedNotice({ plugin: p, newer, onDialog }: { plugin: InstalledPlugin
           onDialog({ kind: 'remove', plugin: p });
         }}
       >
-        Remove {p.name}
+        Remove {pluginLabel(p)}
       </Button>
     </section>
   );
@@ -258,7 +261,7 @@ export function PluginDetails({
   const configured = [...new Set((instances.data?.list ?? []).flatMap((i) => i.hosts))];
   return (
     <Sheet
-      title={`${p.name} ${p.version}`}
+      title={`${pluginLabel(p)} ${p.version}`}
       description={p.description}
       onClose={onClose}
     >
@@ -356,14 +359,14 @@ export function RemoveDialog({ plugin, onClose }: { plugin: InstalledPlugin; onC
   const del = useRemoveRegistryPlugin();
   return (
     <ConfirmDialog
-      title={`Remove ${plugin.name} ${plugin.version}`}
+      title={`Remove ${pluginLabel(plugin)} ${plugin.version}`}
       actionClass="safe"
       confirmLabel="Remove"
       pendingLabel="Removing…"
       asksPassword
       pending={del.isPending}
       error={del.isError ? changeError(del.error) : undefined}
-      done={del.isSuccess ? `Removed ${plugin.name}.` : undefined}
+      done={del.isSuccess ? `Removed ${pluginLabel(plugin)}.` : undefined}
       onConfirm={() => {
         del.mutate(plugin.name);
       }}
