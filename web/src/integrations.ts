@@ -27,6 +27,29 @@ export interface Integration {
   where?: { label: string; hash: string };
   /** The page of the docs that sets it up, under docs/. */
   docs: string;
+  /** Where it is set up in the UI instead of the docs: a plugin's settings. */
+  setUpHash?: string;
+}
+
+/**
+ * The integrations hub plugins provide, as cards like the built-in ones: on once set up and running,
+ * off until it is set up, failing when it does not run.
+ */
+export function pluginIntegrations(
+  cards: { name: string; label: string; state: 'connected' | 'connecting' | 'unreachable'; setUp: boolean; line: string; error: string; hash: string; settingsHash: string }[],
+  descriptions: Record<string, string | undefined>,
+): Integration[] {
+  return cards.map((c) => ({
+    id: `plugin:${c.name}`,
+    name: c.label,
+    gives: descriptions[c.name] || `What the ${c.name} plugin reports.`,
+    state: c.state === 'unreachable' ? 'trouble' : !c.setUp ? 'off' : 'on',
+    detail: c.state === 'unreachable' ? `Not running: ${c.error || 'unknown why'}` : !c.setUp ? 'Installed as a plugin. Fill in its settings to connect it.' : `${c.line}, from the ${c.name} plugin`,
+    where: { label: c.label, hash: c.hash },
+    docs: 'plugins.md',
+    // Its own settings, not the docs: that is where it is set up and changed.
+    setUpHash: c.settingsHash,
+  }));
 }
 
 /** A source the hub reads on its own schedule, as /talos/nodes and /beszel/systems report it. */

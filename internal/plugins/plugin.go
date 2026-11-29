@@ -611,6 +611,16 @@ func scrubDevices(scrub *Scrubber, devs []Device) []Device {
 			continue
 		}
 		d.Name, d.Kind = scrub.Scrub(d.Name), scrub.Scrub(d.Kind)
+		if len(d.Links) > 0 {
+			// A link key that holds a secret links nothing.
+			links := make(map[string]string, len(d.Links))
+			for k, v := range d.Links {
+				if !holds(k) && !holds(v) {
+					links[k] = v
+				}
+			}
+			d.Links = links
+		}
 		ents := make([]Entity, 0, len(d.Entities))
 		for _, e := range d.Entities {
 			if holds(e.ID) {

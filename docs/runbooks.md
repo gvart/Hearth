@@ -114,7 +114,7 @@ most 100 steps, in a file of at most 64 KiB.
 - **action** takes any action of the [automation reference](automations.md), with the same fields.
   `rollback` is another action, which undoes this one.
 - **check** takes an `http`, `tcp` or `dns` check as in the automation reference, or a `kube_node`
-  or `talos_node` check, and is tried every `every` until it passes or `within` has passed. It runs
+  or `talos_node` check, or a `plugin_check` (see [plugins.md](plugins.md#read-a-plugin-from-automations-and-runbooks)), and is tried every `every` until it passes or `within` has passed. It runs
   from the hub unless it sets `from`; see [Checks from a device](#checks-from-a-device).
 - **prompt** is `input` for a line of text or `confirm` for yes or no. Answering no fails the step.
   `timeout` is 1 hour by default and at most 7 days. A prompt nobody answers in time fails the step.
@@ -319,6 +319,7 @@ People act through a signed-in session. These actions are audited with who took 
 | `automation.probe` | read  | run a check step `from` a device |
 | `kube.node.ready`  | read  | run a `kube_node` check step |
 | `plugin.command.*` | the manifest's | run a `plugin_command` action step (see [automations.md](automations.md#plugin-commands)) |
+| `plugin.command.read` | read | run a `plugin_check` check: a read command of a hub plugin (see [plugins.md](plugins.md#read-a-plugin-from-automations-and-runbooks)) |
 | `talos.read`       | read  | run a `talos_node` check step |
 
 ## A run keeps its definition

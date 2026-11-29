@@ -453,7 +453,7 @@ func parseRunbookAction(n *yaml.Node, s *RunbookStep, field string, kinds Kinds,
 }
 
 // parseRunbookCheck builds the check in n from the http, tcp and dns
-// triggers, or a kube_node or talos_node check.
+// triggers, or a kube_node, talos_node or plugin_check check.
 func parseRunbookCheck(n *yaml.Node, s *RunbookStep, errs *[]error) (*checkTrigger, string) {
 	if n == nil {
 		*errs = append(*errs, lineError(s.Line, "a check step needs check"))
@@ -469,8 +469,9 @@ func parseRunbookCheck(n *yaml.Node, s *RunbookStep, errs *[]error) (*checkTrigg
 		"tcp":  func(p Params) (Trigger, error) { return buildTCPCheck(p, deps) },
 		"dns":  func(p Params) (Trigger, error) { return buildDNSCheck(p, deps) },
 		// Runbooks only: an automation reacts to the cluster's own events.
-		"kube_node":  buildKubeNodeCheck,
-		"talos_node": buildTalosNodeCheck,
+		"kube_node":    buildKubeNodeCheck,
+		"talos_node":   buildTalosNodeCheck,
+		"plugin_check": buildPluginCheck,
 	}
 	list := &yaml.Node{Kind: yaml.SequenceNode, Line: n.Line, Content: []*yaml.Node{n}}
 	built := buildSteps(list, "check", builders, errs)

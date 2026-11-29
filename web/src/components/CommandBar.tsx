@@ -9,6 +9,9 @@ import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
 import { emptyCommands, findCommands, parseRecent, rememberRecent, type Command } from '../nav.ts';
 import { kindLabel, platformCards } from '../platforms.ts';
+import { usePlugins } from '../api/plugins.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import { pluginDeviceEntries, pluginNavItems } from '../pluginui.ts';
 import { chooseTheme, useTheme } from '../theme.ts';
 import { Icon } from './ui/Icon.tsx';
 
@@ -61,6 +64,9 @@ export function CommandBar({
   const files = useRunbookFiles(typed);
   const automations = useAutomations(typed);
   const channels = useNotifyChannels(typed);
+  // Hub plugins' pages and devices: the views are read once per load (the navigation reads them too).
+  const pluginViews = usePluginViews().data?.plugins ?? [];
+  const pluginRuntime = usePlugins(typed).data?.plugins ?? [];
   const scan = useNetworkScan();
   const theme = useTheme();
   const results = typed
@@ -81,6 +87,8 @@ export function CommandBar({
         runbooks: runbooks.data?.runbooks,
         automations: automations.data,
         channels: channels.data,
+        pluginPages: pluginNavItems(pluginViews),
+        pluginDevices: pluginDeviceEntries(pluginViews, pluginRuntime),
         cluster,
         theme,
         editable: files.isSuccess,

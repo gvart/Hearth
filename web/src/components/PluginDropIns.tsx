@@ -71,12 +71,21 @@ export function DropInsTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: O
                   <td className="registry-source-cell">
                     <span className="name">{d.name}</span>{' '}
                     {d.version ? <span className="muted small mono">{d.version}</span> : null} <TierBadge tier="custom" />
+                    {d.description ? <div className="small registry-dropin-about">{d.description}</div> : null}
                     <div className="muted small mono" title={d.dir}>
                       plugins.d/{d.dir.split('/').pop()}
                     </div>
-                    {d.digest ? (
-                      <div className="muted small mono" title={`Digest of every file: ${d.digest}`}>
-                        {d.digest.slice(0, 12)}
+                    {/* The module's SHA-256, as Installed shows it; the digest of every file is on hover. */}
+                    {d.program_sha256 ? (
+                      <div
+                        className="muted small"
+                        title={`The module's SHA-256: ${d.program_sha256}${d.digest ? `\nDigest of every file: ${d.digest}` : ''}`}
+                      >
+                        module <span className="mono">{d.program_sha256.slice(0, 12)}</span>
+                      </div>
+                    ) : d.digest ? (
+                      <div className="muted small" title={`Digest of every file: ${d.digest}`}>
+                        files <span className="mono">{d.digest.slice(0, 12)}</span>
                       </div>
                     ) : null}
                   </td>
@@ -85,7 +94,7 @@ export function DropInsTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: O
                       'WASM, sandboxed'
                     ) : d.runtime ? (
                       <>
-                        A program <Badge tone="danger">High risk</Badge>
+                        A program, not sandboxed <Badge tone="danger">High risk</Badge>
                       </>
                     ) : (
                       ''

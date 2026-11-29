@@ -60,6 +60,16 @@
         { "key": "timeout", "label": "Timeout", "kind": "duration" }
       ]
     },
+    "plugin_state": {
+      "label": "Plugin entity changes",
+      "fields": [
+        { "key": "plugin", "label": "Plugin", "kind": "text", "required": true },
+        { "key": "device", "label": "Device", "kind": "text", "required": true, "help": "The plugin's device id." },
+        { "key": "entity", "label": "Entity", "kind": "text", "required": true },
+        { "key": "to", "label": "Changes to", "kind": "json", "help": "A JSON value, such as true or \"on\". Empty means any change." },
+        { "key": "every", "label": "Every", "kind": "duration", "help": "How often to read it. Default: 10s." }
+      ]
+    },
     "schedule": {
       "label": "Schedule",
       "fields": [

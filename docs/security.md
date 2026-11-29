@@ -360,6 +360,11 @@ does.
   roots, a CA or a pinned certificate; never unchecked), caps a plugin at 16 connections of 8 MiB/s
   each way, and closes them all when the plugin stops. The error of a failed `http` call names its
   host, never its URL.
+- In a cluster, an instance of a protocol 2 plugin runs on one master. A command for it is decided
+  and audited where it was asked, then forwarded over the masters' mTLS link; the master that runs it
+  takes it only from a peer that proved it holds the hub CA key, only for an instance it runs, a
+  command its manifest declares with the same class and the same release, and never forwards it
+  again. The forwarded request carries the command's arguments, never an instance's secrets.
 - An agent's own `--allow-plugin NAME[:CLASS]@DIGEST` pins a release on the device. Without `@DIGEST`
   the agent pins the first release it installs (trust on first use) by plugin name, keeps the pin in
   `<data-dir>/plugin-pins.json`, and refuses any other release while the flag stays, whatever its

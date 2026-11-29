@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"reflect"
 	"slices"
 	"sync"
@@ -52,6 +53,11 @@ type Config struct {
 	// Secrets opens the secrets of a plugin's instances; nil runs no
 	// instance with a secret.
 	Secrets SecretOpener
+	// Placement places the instances of the protocol 2 plugins Reconcile
+	// runs on the masters of a cluster, and Forwarder sends commands to
+	// the master running their instance; nil runs every instance here.
+	Placement Placement
+	Forwarder Forwarder
 }
 
 // Manager runs the configured plugins, and those Reconcile adds.
@@ -60,6 +66,8 @@ type Manager struct {
 	pol     Policy
 	log     *slog.Logger
 	secrets SecretOpener
+	place   Placement
+	fwd     Forwarder
 
 	// reconcile serializes Reconcile.
 	reconcile sync.Mutex
@@ -68,6 +76,9 @@ type Manager struct {
 	plugins []*plugin
 	// dynamic are the plugins Reconcile added, by plugin.
 	dynamic map[*plugin]bool
+	// full are the manifests of the placed plugins Reconcile was given, by
+	// name, with every instance: those run here or elsewhere.
+	full map[string]Manifest
 	// handles stop the plugins running, by plugin.
 	handles map[*plugin]handle
 	// runCtx is Run's, once it runs; stopping is set once Run waits for
@@ -91,7 +102,10 @@ func New(cfg Config) (*Manager, error) {
 		log = slog.New(slog.DiscardHandler)
 	}
 	o := cfg.Options.withDefaults()
-	m := &Manager{o: o, pol: cfg.Policy, log: log, secrets: cfg.Secrets, dynamic: map[*plugin]bool{}, handles: map[*plugin]handle{}}
+	m := &Manager{
+		o: o, pol: cfg.Policy, log: log, secrets: cfg.Secrets, place: cfg.Placement, fwd: cfg.Forwarder,
+		dynamic: map[*plugin]bool{}, handles: map[*plugin]handle{}, full: map[string]Manifest{},
+	}
 	seen := map[string]bool{}
 	for _, man := range cfg.Manifests {
 		if err := man.Validate(); err != nil {
@@ -143,25 +157,36 @@ func (m *Manager) start(p *plugin) {
 // configured with: it starts the new ones, restarts those whose manifest
 // changed (once the one before stopped) and stops those not named any more.
 // A manifest that is invalid, or names a configured plugin, is not run: its
-// error is returned by name.
+// error is returned by name. With a Placement, a protocol 2 plugin runs here
+// with the instances this master owns only, and not at all when it owns none
+// (see Placement): call Reconcile again when the masters change.
 func (m *Manager) Reconcile(manifests []Manifest) map[string]error {
 	m.reconcile.Lock()
 	defer m.reconcile.Unlock()
 	errs := map[string]error{}
 	m.mu.Lock()
 	want := map[string]Manifest{}
+	full := map[string]Manifest{}
+	named := map[string]bool{}
 	for _, man := range manifests {
 		switch {
 		case man.Validate() != nil:
 			errs[man.Name] = fmt.Errorf("plugin %s: %w", man.Name, man.Validate())
 		case slices.ContainsFunc(m.plugins, func(p *plugin) bool { return !m.dynamic[p] && p.m.Name == man.Name }):
 			errs[man.Name] = fmt.Errorf("plugin %s is configured twice", man.Name)
-		case want[man.Name].Name != "":
+		case named[man.Name]:
 			errs[man.Name] = fmt.Errorf("plugin %s named twice", man.Name)
+		case m.placed(man):
+			named[man.Name], full[man.Name] = true, man
+			if local, here := m.local(man); here {
+				want[man.Name] = local
+			}
 		default:
+			named[man.Name] = true
 			want[man.Name] = man
 		}
 	}
+	m.full = full
 	var stop []*plugin
 	keep := m.plugins[:0:0]
 	for _, p := range m.plugins {
@@ -219,31 +244,65 @@ type Status struct {
 	// Stderr is the tail of what the plugin printed on stderr, each line
 	// cut short.
 	Stderr []string `json:"stderr"`
+	// Instances say where each instance of a plugin placed on the masters
+	// of a cluster runs; none for a plugin that runs on every master.
+	Instances []InstanceStatus `json:"instances,omitempty"`
 }
 
-// Running are the manifests of the plugins Reconcile runs now.
+// Running are the manifests of the plugins Reconcile runs now, here or, a
+// placed plugin, on another master: with every instance, as given.
 func (m *Manager) Running() []Manifest {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []Manifest
 	for _, p := range m.plugins {
 		if m.dynamic[p] {
+			if full, ok := m.full[p.m.Name]; ok {
+				out = append(out, full)
+				continue
+			}
 			out = append(out, p.m)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(m.full)) {
+		if !slices.ContainsFunc(out, func(x Manifest) bool { return x.Name == name }) {
+			out = append(out, m.full[name])
 		}
 	}
 	return out
 }
 
-// Plugins returns the status of every plugin, in configuration order.
+// Plugins returns the status of every plugin, in configuration order, then
+// those that run on other masters only (StateElsewhere). A placed plugin's
+// status says where each of its instances runs.
 func (m *Manager) Plugins() []Status {
+	out := m.LocalPlugins()
 	m.mu.Lock()
-	list := slices.Clone(m.plugins)
+	full := maps.Clone(m.full)
 	m.mu.Unlock()
-	out := make([]Status, 0, len(list))
-	for _, p := range list {
-		out = append(out, p.status())
+	for _, name := range slices.Sorted(maps.Keys(full)) {
+		if slices.ContainsFunc(out, func(s Status) bool { return s.Name == name }) {
+			continue
+		}
+		man := full[name]
+		s := (&plugin{m: man, state: StateElsewhere}).status()
+		s.Instances = m.instanceStatus(man)
+		out = append(out, s)
 	}
 	return out
+}
+
+// statusOf is p's status, with where its instances run if it is placed.
+func (m *Manager) statusOf(p *plugin) Status {
+	s := p.status()
+	m.mu.Lock()
+	full, ok := m.full[p.m.Name]
+	dynamic := m.dynamic[p]
+	m.mu.Unlock()
+	if ok && dynamic {
+		s.Instances = m.instanceStatus(full)
+	}
+	return s
 }
 
 func (p *plugin) status() Status {
@@ -309,15 +368,19 @@ type CommandResult struct {
 // errors match policy.ErrDenied. The arguments are not audited: they may
 // hold secrets.
 func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, req CommandRequest) (CommandResult, error) {
-	p, err := m.lookup(name, req)
+	p, man, master, err := m.route(name, req)
 	if err != nil {
 		return CommandResult{}, err
 	}
-	action, declared := p.m.commandPolicy(req.Command)
+	action, declared := man.commandPolicy(req.Command)
 	preq := policy.Request{
 		ActorKind: actorKind, ActorID: actorID, Action: action,
 		Target: name + "/" + req.Command,
-		Detail: map[string]any{"plugin": name, "version": p.m.Version, "command": req.Command, "device": req.Device},
+		Detail: map[string]any{"plugin": name, "version": man.Version, "command": req.Command, "device": req.Device},
+	}
+	if master != "" {
+		// Run on the master that runs the instance: decided here.
+		preq.Detail["master"] = master
 	}
 	if req.Instance != "" {
 		preq.Detail["instance"] = req.Instance
@@ -329,7 +392,7 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 		preq.Precheck = func(context.Context) error {
 			return fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 		}
-	} else if spec, _ := p.m.command(req.Command); !spec.AllowsActor(actorKind) {
+	} else if spec, _ := man.command(req.Command); !spec.AllowsActor(actorKind) {
 		// The manifest names who may run it: any other actor is denied
 		// before policy runs, and audited.
 		preq.Precheck = func(context.Context) error {
@@ -337,9 +400,9 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 		}
 	}
 	var res CommandResult
-	err = p.pol.Do(ctx, preq, func(ctx context.Context) error {
+	err = m.pol.Do(ctx, preq, func(ctx context.Context) error {
 		var err error
-		res, err = p.command(ctx, req)
+		res, err = m.run(ctx, p, man, master, req)
 		return err
 	})
 	return res, err
@@ -351,6 +414,15 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 // plugin.command.dangerous, and declared is false: such a command is
 // denied. The caller never chooses the class. A nil Manager has no plugins.
 func (m *Manager) CommandPolicy(name, command string) (action policy.Action, declared bool) {
+	if m == nil {
+		return policy.PluginCommandDangerous, false
+	}
+	m.mu.Lock()
+	full, ok := m.full[name]
+	m.mu.Unlock()
+	if ok {
+		return full.commandPolicy(command)
+	}
 	p := m.find(name)
 	if p == nil {
 		return policy.PluginCommandDangerous, false
@@ -364,22 +436,22 @@ func (m *Manager) CommandPolicy(name, command string) (action policy.Action, dec
 // policy's grant of the action CommandPolicy returns for the command
 // (policy.Granted), and it refuses a command the manifest does not declare.
 func (m *Manager) RunGranted(ctx context.Context, name string, req CommandRequest) (CommandResult, error) {
-	p, err := m.lookup(name, req)
+	p, man, master, err := m.route(name, req)
 	if err != nil {
 		return CommandResult{}, err
 	}
-	action, declared := p.m.commandPolicy(req.Command)
+	action, declared := man.commandPolicy(req.Command)
 	if !declared {
 		return CommandResult{}, fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 	}
-	if spec, _ := p.m.command(req.Command); !spec.AllowsActor(policy.ActorAutomation) {
+	if spec, _ := man.command(req.Command); !spec.AllowsActor(policy.ActorAutomation) {
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: an automation may not run it: %w", name, req.Command, policy.ErrDenied)
 	}
 	if !policy.Granted(ctx, action) {
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: %s was not granted by policy: %w",
 			name, req.Command, action, policy.ErrDenied)
 	}
-	return p.command(ctx, req)
+	return m.run(ctx, p, man, master, req)
 }
 
 // Configured reports whether plugin name is one m was configured with, not
@@ -406,21 +478,6 @@ func (m *Manager) find(name string) *plugin {
 		return nil
 	}
 	return m.plugins[i]
-}
-
-// lookup returns plugin name, once req is well formed.
-func (m *Manager) lookup(name string, req CommandRequest) (*plugin, error) {
-	p := m.find(name)
-	if p == nil {
-		return nil, ErrNotFound
-	}
-	if err := checkRequest(req); err != nil {
-		return nil, err
-	}
-	if err := p.m.checkV2Request(req); err != nil {
-		return nil, err
-	}
-	return p, nil
 }
 
 // checkV2Request checks a request's instance and dry run against m: only a

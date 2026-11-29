@@ -65,7 +65,111 @@ const actionNames: Record<string, string> = {
   'ai.explain': 'Asked AI to explain a device',
   'ai.automation.draft': 'Asked AI to draft an automation',
   'ai.runbook.draft': 'Asked AI to draft a runbook',
+  'plugin.start': 'Started a plugin',
+  'plugin.command.read': 'Read from a plugin',
+  'plugin.command.safe': 'Ran a plugin command',
+  'plugin.command.dangerous': 'Ran a risky plugin command',
+  'plugin.host.call': 'Plugin network use',
+  'plugin.binary.upload': 'Uploaded a device plugin',
+  'plugin.binary.delete': 'Deleted a device plugin',
+  'plugin.registry.install': 'Installed a plugin',
+  'plugin.registry.update': 'Updated a plugin',
+  'plugin.registry.remove': 'Removed a plugin',
+  'plugin.registry.settings': "Changed a plugin's settings",
+  'plugin.index.add': 'Added a plugin index',
+  'plugin.index.remove': 'Removed a plugin index',
+  'plugin.revoke': 'Stopped a withdrawn plugin',
+  'plugin.instance.create': 'Set up a plugin connection',
+  'plugin.instance.update': 'Changed a plugin connection',
+  'plugin.instance.remove': 'Removed a plugin connection',
+  'plugin.view': 'Viewed plugin pages',
+  'device.plugin.command.read': 'Read from a device plugin',
+  'device.plugin.command.safe': 'Ran a device plugin command',
+  'device.plugin.command.dangerous': 'Ran a risky device plugin command',
 };
+
+/** What the hub knows of its plugins, to name them in the log as their pages do. */
+export interface PluginNames {
+  /** What its ui calls a plugin: "Lamps" for go-wasm-lamp. */
+  label: (plugin: string) => string | undefined;
+  /** What its ui calls a command: "Turn on" for turn_on. */
+  command: (plugin: string, command: string) => string | undefined;
+  /** A device's name, by its id. */
+  device: (plugin: string, id: string) => string | undefined;
+}
+
+/** Verbs a command's label starts with, as done: "Turn on" reads "Turned on". */
+const done: Record<string, string> = {
+  turn: 'Turned',
+  start: 'Started',
+  stop: 'Stopped',
+  restart: 'Restarted',
+  reboot: 'Rebooted',
+  open: 'Opened',
+  close: 'Closed',
+  lock: 'Locked',
+  unlock: 'Unlocked',
+  enable: 'Enabled',
+  disable: 'Disabled',
+  toggle: 'Toggled',
+  switch: 'Switched',
+  set: 'Set',
+  reset: 'Reset',
+  run: 'Ran',
+  refresh: 'Refreshed',
+  sync: 'Synced',
+  scan: 'Scanned',
+  update: 'Updated',
+  wake: 'Woke',
+  pause: 'Paused',
+  resume: 'Resumed',
+};
+
+function detailOf(e: { detail?: unknown }): Record<string, unknown> {
+  return e.detail && typeof e.detail === 'object' ? (e.detail as Record<string, unknown>) : {};
+}
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/**
+ * A hub plugin's entry in the words of its pages: what was done and on what. A command reads as its
+ * label, done ("Turned on", on "Desk (Lamps)"); a host call as the plugin and the host it reached.
+ * Undefined for any other entry, or when the plugin is not known: the generic label stands.
+ */
+export function pluginEntryWords(
+  e: { action: string; target: string; detail?: unknown },
+  names: PluginNames,
+): { what?: string; on?: string } | undefined {
+  if (!e.action.startsWith('plugin.')) {
+    return undefined;
+  }
+  const d = detailOf(e);
+  const plugin = str(d.plugin) || e.target.split('/')[0] || '';
+  const label = names.label(plugin);
+  if (!plugin || !label) {
+    return undefined;
+  }
+  if (e.action.startsWith('plugin.command.')) {
+    const command = str(d.command) || e.target.slice(plugin.length + 1);
+    const cmd = names.command(plugin, command);
+    const device = str(d.device);
+    const on = device ? `${names.device(plugin, device) ?? device} (${label})` : label;
+    if (!cmd) {
+      return { on };
+    }
+    if (e.action === 'plugin.command.read') {
+      return { what: `Read ${cmd}`, on };
+    }
+    const [verb = '', ...rest] = cmd.split(' ');
+    const past = done[verb.toLowerCase()];
+    return { what: past ? [past, ...rest].join(' ') : `Ran ${cmd}`, on };
+  }
+  if (e.action === 'plugin.host.call') {
+    const host = str(d.host);
+    return { on: host ? `${label}: ${host}` : label };
+  }
+  return { on: label };
+}
 
 /** Words of action names that read better spelled out. */
 const words: Record<string, string> = {
@@ -132,6 +236,10 @@ export function actorLabel(kind: string, id: string): string {
     case 'automation':
       return id.startsWith('runbook/') ? `Runbook ${id.slice('runbook/'.length)}` : `Automation ${id}`;
     case 'hub':
+      // The hub running its plugins: starting them, and making their HTTP requests for them.
+      if (id === 'hub/plugins') {
+        return 'Hub, for its plugins';
+      }
       return id ? `Hub ${id}` : 'Hub';
     case 'token':
       return 'A device enrolling';

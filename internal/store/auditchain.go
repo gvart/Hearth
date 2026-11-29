@@ -277,6 +277,10 @@ func (r Audit) appendSealed(ctx context.Context, c AppendAudit, key string, seal
 	c.Seal = &AuditSeal{Origin: raw.Origin, Seq: raw.Seq, Prev: raw.Prev, KID: raw.KID, MAC: raw.MAC}
 	res, err := r.s.apply(ctx, auditCommand(c, key))
 	if err != nil {
+		// A write the cluster refused may still have landed here (1 of 2
+		// replicas took it): read the head from the log again, so that the
+		// next entry follows it rather than taking its sequence number.
+		ch.loaded = false
 		return 0, fmt.Errorf("append audit %s: %w", c.Action, err)
 	}
 	if res.AuditExisted {

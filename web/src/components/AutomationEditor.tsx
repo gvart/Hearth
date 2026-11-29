@@ -972,6 +972,10 @@ function StepFields({
   const pluginCommand = section === 'actions' && block.type === 'plugin_command';
   const argsField = block.spec.fields.find((f) => f.key === 'args');
   const [argsAsLines, setArgsAsLines] = useState(false);
+  // Fields the pickers do not draw (a plugin command's later keys, such as an instance) stay plain fields.
+  const otherFields = pluginCommand
+    ? block.spec.fields.filter((f) => !pickedKeys.has(f.key))
+    : block.spec.fields;
   return (
     <>
       {pluginCommand ? (
@@ -983,9 +987,10 @@ function StepFields({
           triggers={triggers}
           onArgsAsLines={setArgsAsLines}
         />
-      ) : block.spec.fields.length > 0 ? (
+      ) : null}
+      {pluginCommand && otherFields.length === 0 ? null : otherFields.length > 0 ? (
         <div className="auto-fields">
-          {block.spec.fields.map((field) => (
+          {otherFields.map((field) => (
             <FieldInput
               key={field.key}
               field={field}
@@ -1056,6 +1061,9 @@ function StepFields({
     </>
   );
 }
+
+/** The plugin command keys the pickers set; any other key in its schema is a plain field. */
+const pickedKeys = new Set(['plugin', 'command', 'device', 'args']);
 
 /** The name a plugin's ui gives it in the navigation, if it declares one. */
 function navTitle(ui: unknown): string | undefined {

@@ -91,7 +91,10 @@ type RunbooksConfig struct {
 	// TalosNodes runs the talos_node check steps. Without it, such a step
 	// fails.
 	TalosNodes TalosNodes
-	Log        *slog.Logger
+	// Plugins run the plugin_check steps, forwarded to the master running
+	// the plugin's instance. Without them, such a step fails.
+	Plugins Plugins
+	Log     *slog.Logger
 	// Poll is how often the engine looks for work. Default 1s.
 	Poll time.Duration
 	// Now is the clock; default time.Now.
@@ -261,6 +264,10 @@ func checkAction(c *checkTrigger) (policy.Action, string) {
 	}
 	if c.talosNode != nil {
 		return policy.TalosRead, c.target
+	}
+	if c.pluginCheck != nil {
+		// A read command only: run under this decision (RunGranted).
+		return policy.PluginCommandRead, c.target
 	}
 	return policy.RunbookCheck, c.what
 }
@@ -1121,6 +1128,13 @@ func (r *Runbooks) runCheck(ctx context.Context, d *RunbookStep) error {
 			return errNoTalos
 		}
 		once = func(ctx context.Context) (bool, error) { return true, c.talosNode.run(ctx, r.cfg.TalosNodes) }
+	}
+	if c.pluginCheck != nil {
+		if r.cfg.Plugins == nil {
+			return errNoPluginChecks
+		}
+		once = func(ctx context.Context) (bool, error) { return c.pluginCheck.run(ctx, r.cfg.Plugins) }
+		cannot = "the check cannot run"
 	}
 	for {
 		ran, err := once(ctx)

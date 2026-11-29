@@ -6,14 +6,15 @@
 // node --test can check it (web/test/pluginui.test.mjs).
 
 import type { PluginCommandSpec, PluginDevice, PluginEntity } from './api/plugins.ts';
+import type { PluginNames } from './audit.ts';
 
 /** How a value is shown. */
 export type Format = 'text' | 'number' | 'bytes' | 'percent' | 'duration' | 'time' | 'status';
 
 const formats: readonly Format[] = ['text', 'number', 'bytes', 'percent', 'duration', 'time', 'status'];
 
-/** A status a value may name, shown as a word and a tone, never by colour alone. */
-export type StatusTone = 'ok' | 'warn' | 'error' | 'unknown';
+/** A status a value may name, shown as a word and a tone, never by colour alone. off: switched off, not a fault. */
+export type StatusTone = 'ok' | 'warn' | 'error' | 'off' | 'unknown';
 
 /** Hearth's own views of a plugin, answered from what it reports, with no call to it. */
 export const inventoryViews = ['devices', 'device'] as const;
@@ -38,6 +39,19 @@ export interface Action {
   args: Record<string, unknown>;
   /** The device it is for: "{{row.id}}" by default in a table of devices. */
   device?: string;
+  /** Shown only when a field of the row (or of the panel's device) is, or is not, a value. */
+  when?: When;
+}
+
+/**
+ * When an action applies: `{field: "on", is: false}` shows Turn on only on a lamp that is off. The
+ * value is compared as the row shows it, case aside, and on, yes and true are one value, as are off,
+ * no and false.
+ */
+export interface When {
+  field: string;
+  is?: string | number | boolean;
+  not?: string | number | boolean;
 }
 
 export type Section =
@@ -209,14 +223,54 @@ function parseActions(v: unknown, at: string, commands: PluginCommandSpec[], pro
       continue;
     }
     const device = own(a, 'device');
+    const when = parseWhen(own(a, 'when'), here, problems);
     out.push({
       command: name,
       label: plain(own(a, 'label')) || name,
       args: args ? { ...args } : {},
       device: typeof device === 'string' ? device : undefined,
+      ...(when ? { when } : {}),
     });
   }
   return out;
+}
+
+const scalar = (v: unknown): v is string | number | boolean => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+
+/** An action's when: a field, and the value it is or is not. Anything else is dropped: the action always shows. */
+function parseWhen(v: unknown, at: string, problems: string[]): When | undefined {
+  if (v === undefined) {
+    return undefined;
+  }
+  const field = isObj(v) ? own(v, 'field') : undefined;
+  const is = isObj(v) ? own(v, 'is') : undefined;
+  const not = isObj(v) ? own(v, 'not') : undefined;
+  if (!isObj(v) || typeof field !== 'string' || !fieldRE.test(field) || (is === undefined) === (not === undefined) || ![is, not].some(scalar)) {
+    problems.push(`${at}: when wants a field and one of is or not, a string, number or boolean: ignored, always shown`);
+    return undefined;
+  }
+  return is !== undefined ? { field, is: is as When['is'] } : { field, not: not as When['not'] };
+}
+
+/** A value as a when compares it: lower case, and on, yes, true (or off, no, false) as one. */
+function whenValue(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim().toLowerCase() : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
+  if (['on', 'yes', 'true'].includes(s)) {
+    return 'true';
+  }
+  return ['off', 'no', 'false'].includes(s) ? 'false' : s;
+}
+
+/**
+ * Whether an action applies to a row: always without a when, or without a row to test (a page's
+ * own buttons). A row without the field shows it too: what is not known hides nothing.
+ */
+export function actionApplies(a: Pick<Action, 'when'>, row: Row | undefined): boolean {
+  if (!a.when || !row || !Object.hasOwn(row, a.when.field)) {
+    return true;
+  }
+  const v = whenValue(row[a.when.field]);
+  return a.when.is !== undefined ? v === whenValue(a.when.is) : v !== whenValue(a.when.not);
 }
 
 function parseColumns(v: unknown, at: string, problems: string[]): Column[] {
@@ -420,7 +474,7 @@ export interface Shown {
   tone?: StatusTone;
 }
 
-const statusWords: Record<StatusTone, string> = { ok: 'OK', warn: 'Warning', error: 'Error', unknown: 'Unknown' };
+const statusWords: Record<StatusTone, string> = { ok: 'OK', warn: 'Warning', error: 'Error', off: 'Off', unknown: 'Unknown' };
 
 /** The status tone a value names: ok, warn, error, or unknown for anything else. */
 export function statusOf(v: unknown): StatusTone {
@@ -433,6 +487,10 @@ export function statusOf(v: unknown): StatusTone {
   }
   if (['error', 'down', 'failed', 'offline', 'stopped', 'critical'].includes(s)) {
     return 'error';
+  }
+  // Switched off, idle or turned off on purpose: a state, not a fault and not unknown.
+  if (['off', 'idle', 'disabled', 'paused', 'standby'].includes(s)) {
+    return 'off';
   }
   return 'unknown';
 }
@@ -783,6 +841,119 @@ export function rowName(row: Row | undefined): string {
     }
   }
   return '';
+}
+
+/**
+ * Where a person goes next with an installed plugin: its settings while it waits to be set up, else
+ * its own page. Undefined for a plugin with neither (its devices are on the Devices page).
+ */
+export function pluginLanding(v: { name: string; ui?: unknown; commands: PluginCommandSpec[]; settings: boolean; configured: number } | undefined):
+  | { label: string; action: string; hash: string; setUp: boolean }
+  | undefined {
+  if (!v) {
+    return undefined;
+  }
+  const ui = parseUI(v.ui, v.name, v.commands);
+  const setUp = !v.settings || v.configured > 0;
+  if (!setUp) {
+    return { label: ui.nav.label, action: `Set up ${ui.nav.label}`, hash: pluginPageHash(v.name), setUp };
+  }
+  if (ui.pages.length === 0) {
+    return undefined;
+  }
+  return { label: ui.nav.label, action: `Open ${ui.nav.label}`, hash: pluginPageHash(v.name), setUp };
+}
+
+/** A hub plugin's entry under Platforms in the navigation and the command bar. */
+export interface PluginNavItem {
+  name: string;
+  /** What its ui calls it: "Lamps". */
+  label: string;
+  /** The icon its ui names, if Hearth draws one by that name. */
+  icon?: string;
+  hash: string;
+}
+
+/**
+ * The plugins that have a page of their own, by the name their ui gives them: those with pages, or
+ * with settings to fill in (their page holds the form). Sorted by label.
+ */
+export function pluginNavItems(views: { name: string; ui?: unknown; commands: PluginCommandSpec[]; settings: boolean }[]): PluginNavItem[] {
+  return views
+    .map((v) => ({ v, ui: parseUI(v.ui, v.name, v.commands) }))
+    .filter(({ v, ui }) => ui.pages.length > 0 || v.settings)
+    .map(({ v, ui }) => ({ name: v.name, label: ui.nav.label, icon: ui.nav.icon, hash: pluginPageHash(v.name) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** What a hub plugin is called: the label its ui gives it, else its name. */
+export function pluginLabel(views: { name: string; ui?: unknown; commands: PluginCommandSpec[] }[], name: string): string {
+  const v = views.find((x) => x.name === name);
+  return v ? parseUI(v.ui, v.name, v.commands).nav.label : name;
+}
+
+/** The devices hub plugins report, for the command bar: each by name, its plugin by label, its page. */
+export function pluginDeviceEntries(
+  views: { name: string; ui?: unknown; commands: PluginCommandSpec[] }[],
+  runtime: { name: string; devices: PluginDevice[] }[],
+): { name: string; plugin: string; hash: string }[] {
+  return runtime.flatMap((p) => {
+    const label = pluginLabel(views, p.name);
+    return p.devices.map((d) => ({ name: plain(d.name) || plain(d.id), plugin: label, hash: pluginDeviceHash(p.name, d.id) }));
+  });
+}
+
+/** The names the audit log gives plugins, their commands and their devices: those their pages show. */
+export function pluginNames(
+  views: { name: string; ui?: unknown; commands: PluginCommandSpec[] }[],
+  runtime: { name: string; devices: PluginDevice[] }[],
+): PluginNames {
+  const uis = new Map(views.map((v) => [v.name, { ui: parseUI(v.ui, v.name, v.commands), commands: v.commands }]));
+  const labels = new Map<string, Record<string, string>>();
+  const commandsOf = (plugin: string) => {
+    const u = uis.get(plugin);
+    if (!u) {
+      return undefined;
+    }
+    let l = labels.get(plugin);
+    if (!l) {
+      l = commandLabels(u.ui, u.commands);
+      labels.set(plugin, l);
+    }
+    return l;
+  };
+  return {
+    label: (plugin) => uis.get(plugin)?.ui.nav.label,
+    command: (plugin, command) => commandsOf(plugin)?.[command],
+    device: (plugin, id) => {
+      const d = runtime.find((p) => p.name === plugin)?.devices.find((x) => x.id === id);
+      return d ? plain(d.name) || undefined : undefined;
+    },
+  };
+}
+
+/**
+ * What each command is called on a plugin's buttons: the label its ui gives the command (the first
+ * one it gives), else the command's name in words ("turn_on" is "Turn on"). Never a raw id.
+ */
+export function commandLabels(ui: PluginUI, commands: PluginCommandSpec[]): Record<string, string> {
+  const out: Record<string, string> = Object.create(null) as Record<string, string>;
+  const sections = [...ui.pages.flatMap((p) => p.sections), ...ui.panels.flatMap((p) => p.sections)];
+  for (const s of sections) {
+    const actions = s.type === 'table' ? s.rowActions : s.type === 'card' ? s.actions : [];
+    for (const a of actions) {
+      if (!(a.command in out) && a.label !== a.command) {
+        out[a.command] = a.label;
+      }
+    }
+  }
+  for (const c of commands) {
+    if (!(c.name in out)) {
+      const s = c.name.replace(/[_.-]+/g, ' ').trim();
+      out[c.name] = s.charAt(0).toUpperCase() + s.slice(1);
+    }
+  }
+  return out;
 }
 
 // Routes.

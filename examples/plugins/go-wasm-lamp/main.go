@@ -115,7 +115,7 @@ func (l *lamps) discover(context.Context) ([]sdk.Device, error) {
 	devs := make([]sdk.Device, 0, len(l.order))
 	for _, id := range l.order {
 		d := l.byID[id]
-		ents := []sdk.Entity{{ID: "on", Name: "On", Kind: "switch", State: d.on}}
+		ents := []sdk.Entity{{ID: "on", Name: "State", Kind: "switch", State: d.on}}
 		if d.changed != "" {
 			ents = append(ents, sdk.Entity{ID: "changed", Name: "Switched", Kind: "time", State: d.changed})
 		}

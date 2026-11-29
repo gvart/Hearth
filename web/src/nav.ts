@@ -304,6 +304,10 @@ export interface CommandSources {
   devices: CommandDevice[];
   /** Connected clusters and servers, each with its link. */
   platforms?: { name: string; kind: string; hash: string }[];
+  /** Hub plugins' pages (Lamps), each with its link. */
+  pluginPages?: { label: string; hash: string }[];
+  /** Devices hub plugins report, with what their plugin is called and the device's own page. */
+  pluginDevices?: { name: string; plugin: string; hash: string }[];
   runbooks?: { id: string; description?: string }[];
   /** Automations, by id. */
   automations?: { id: string; description: string }[];
@@ -369,12 +373,22 @@ export function findCommands(query: string, src: CommandSources): Command[] {
   }
   const groups: Command[][] = [
     pages,
-    src.devices
-      .filter((d) => matches(`${d.name} ${d.hostname}`))
-      .map((d) => ({ kind: 'Device', label: d.name || d.hostname || d.id, hint: d.status, hash: deviceHash(d.id) })),
-    (src.platforms ?? [])
-      .filter((p) => matches(`${p.name} ${p.kind}`))
-      .map((p) => ({ kind: 'Platform', label: p.name, hint: p.kind, hash: p.hash })),
+    [
+      ...src.devices
+        .filter((d) => matches(`${d.name} ${d.hostname}`))
+        .map((d): Command => ({ kind: 'Device', label: d.name || d.hostname || d.id, hint: d.status, hash: deviceHash(d.id) })),
+      ...(src.pluginDevices ?? [])
+        .filter((d) => matches(`${d.name} ${d.plugin}`))
+        .map((d): Command => ({ kind: 'Device', label: d.name, hint: `From ${d.plugin}`, hash: d.hash })),
+    ],
+    [
+      ...(src.platforms ?? [])
+        .filter((p) => matches(`${p.name} ${p.kind}`))
+        .map((p): Command => ({ kind: 'Platform', label: p.name, hint: p.kind, hash: p.hash })),
+      ...(src.pluginPages ?? [])
+        .filter((p) => matches(`${p.label} plugin platform`))
+        .map((p): Command => ({ kind: 'Platform', label: p.label, hint: 'Plugin', hash: p.hash })),
+    ],
     (src.runbooks ?? [])
       .filter((r) => matches(`${r.id} runbook plan`))
       .map((r) => ({ kind: 'Runbook', label: r.id, hint: r.description ?? 'Plan and start', hash: planHash(r.id) })),
