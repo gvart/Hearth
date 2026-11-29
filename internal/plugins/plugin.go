@@ -58,7 +58,16 @@ type Options struct {
 	MaxLine int
 	// MaxRate is the most lines a plugin may print in a second. Default 200.
 	MaxRate int
+	// ConnIdle is how long a WASM plugin's connection may carry nothing
+	// before the hub closes it. Default 5m.
+	ConnIdle time.Duration
+	// HubAddrs are the hub's listening addresses (host:port): a static
+	// host a WASM plugin's manifest grants is refused a dial to one of
+	// this machine's addresses at one of their ports.
+	HubAddrs []string
 
+	// allowLocalStatic lets static hosts reach loopback: tests only.
+	allowLocalStatic bool
 	// wasmCache shares compiled WASM modules between the plugins that share
 	// it; withDefaults makes one.
 	wasmCache *wasmCache
@@ -78,6 +87,7 @@ func (o Options) withDefaults() Options {
 	def(&o.ReplyTimeout, 10*time.Second)
 	def(&o.DiscoverEvery, time.Minute)
 	def(&o.CommandTimeout, 30*time.Second)
+	def(&o.ConnIdle, 5*time.Minute)
 	if o.MaxLine <= 0 {
 		o.MaxLine = 1 << 20
 	}
@@ -100,11 +110,12 @@ func violation(format string, args ...any) error {
 // plugin supervises one plugin: it runs its process, restarts it with
 // backoff, and keeps what it reported.
 type plugin struct {
-	m   Manifest
-	o   Options
-	pol Policy
-	log *slog.Logger
-	now func() time.Time
+	m       Manifest
+	o       Options
+	pol     Policy
+	log     *slog.Logger
+	secrets SecretOpener
+	now     func() time.Time
 
 	mu        sync.Mutex
 	state     string
@@ -114,6 +125,9 @@ type plugin struct {
 	devices   []Device
 	stderr    []string
 	proc      *proc
+	// scrub scrubs the secrets of the instances it runs with from what it
+	// writes: its stderr, its errors, its commands' output.
+	scrub *Scrubber
 
 	// wasm is a WASM plugin's runtime, once it started; only run's
 	// goroutine and the module's host calls touch it.
@@ -157,12 +171,13 @@ func (p *plugin) run(ctx context.Context) {
 		if p.now().Sub(started) >= p.o.HealthyAfter {
 			delay = p.o.BackoffMin
 		}
+		msg := p.scrubber().Scrub(err.Error())
 		p.mu.Lock()
 		p.restarts++
-		p.state, p.lastErr = StateRestarting, err.Error()
+		p.state, p.lastErr = StateRestarting, msg
 		p.devices = nil
 		p.mu.Unlock()
-		p.log.WarnContext(ctx, "plugin stopped; restarting", "plugin", p.m.Name, "err", err, "in", delay)
+		p.log.WarnContext(ctx, "plugin stopped; restarting", "plugin", p.m.Name, "err", msg, "in", delay)
 		t := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
@@ -173,6 +188,41 @@ func (p *plugin) run(ctx context.Context) {
 		}
 		delay = min(delay*2, p.o.BackoffMax)
 	}
+}
+
+// scrubber is the plugin's Scrubber: nil scrubs nothing.
+func (p *plugin) scrubber() *Scrubber {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.scrub
+}
+
+// openInstances opens the secrets of the instances the plugin runs with,
+// by instance, and scrubs them from what it writes from now on. It fails,
+// naming no secret, on a hub that cannot open them.
+func (p *plugin) openInstances(ctx context.Context) (map[string]map[string]string, error) {
+	out := make(map[string]map[string]string, len(p.m.Instances))
+	var values []string
+	for _, in := range p.m.Instances {
+		if len(in.Secrets) == 0 {
+			continue
+		}
+		if p.secrets == nil {
+			return nil, fmt.Errorf("plugin %s instance %s: this hub cannot open its secrets", p.m.Name, in.ID)
+		}
+		s, err := p.secrets(ctx, p.m.Name, in.ID)
+		if err != nil {
+			return nil, fmt.Errorf("plugin %s instance %s: open its secrets: %w", p.m.Name, in.ID, err)
+		}
+		out[in.ID] = s
+		for _, v := range s {
+			values = append(values, v)
+		}
+	}
+	p.mu.Lock()
+	p.scrub = NewScrubber(values...)
+	p.mu.Unlock()
+	return out, nil
 }
 
 func (p *plugin) setState(state, lastErr string) {
@@ -192,6 +242,10 @@ type running struct {
 	stop func()
 	// release, if set, is called once the plugin and the hub's loops ended.
 	release func()
+	// events are lines for the plugin's stdin the runtime sends on its
+	// own, such as a WASM plugin's io events: written as they come, never
+	// taken for a plugin that stopped reading.
+	events <-chan []byte
 }
 
 // stdioPipes returns three pipes: the plugin's stdin, stdout and stderr, as
@@ -217,6 +271,10 @@ func stdioPipes(name string) ([6]*os.File, error) {
 // ctx is done. It returns why it stopped.
 func (p *plugin) runOnce(ctx context.Context) error {
 	p.setState(StateStarting, "")
+	secrets, err := p.openInstances(ctx)
+	if err != nil {
+		return err
+	}
 	pctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	start := p.startExec
@@ -261,13 +319,30 @@ func (p *plugin) runOnce(ctx context.Context) error {
 	}
 	wg.Go(func() { cancel(afterExit(p.readLoop(pctx, pr, r.stdout, hello))) })
 	wg.Go(func() { p.stderrLoop(r.stderr) })
-	wg.Go(func() { cancel(afterExit(writeLoop(pctx, pr, r.stdin))) })
+	wg.Go(func() { cancel(afterExit(writeLoop(pctx, pr, r.stdin, r.events))) })
 
-	pr.send <- line(message{Type: typeHello, Protocol: ProtocolVersion})
+	// Offered the protocol its manifest names: it answers with it.
+	pr.send <- line(message{Type: typeHello, Protocol: p.m.Protocol})
 	t := time.NewTimer(p.o.StartTimeout)
 	select {
 	case <-hello:
 		t.Stop()
+		// Each instance's settings and secrets, before any command.
+		configured := true
+		for _, in := range p.m.Instances {
+			m := message{Type: typeConfigure, Instance: in.ID, Settings: in.Settings, Secrets: secrets[in.ID]}
+			select {
+			case pr.send <- line(m):
+			case <-pctx.Done():
+				configured = false
+			}
+			if !configured {
+				break
+			}
+		}
+		if !configured {
+			break
+		}
 		p.mu.Lock()
 		p.state, p.proc = StateRunning, pr
 		p.mu.Unlock()
@@ -392,16 +467,19 @@ func line(m message) []byte {
 	return append(b, '\n')
 }
 
-// writeLoop writes queued lines to the plugin's stdin until pctx is done.
-func writeLoop(pctx context.Context, pr *proc, w io.Writer) error {
+// writeLoop writes queued lines, and the runtime's events, to the plugin's
+// stdin until pctx is done.
+func writeLoop(pctx context.Context, pr *proc, w io.Writer, events <-chan []byte) error {
 	for {
+		var b []byte
 		select {
 		case <-pctx.Done():
 			return nil
-		case b := <-pr.send:
-			if _, err := w.Write(b); err != nil {
-				return fmt.Errorf("write to plugin: %w", err)
-			}
+		case b = <-pr.send:
+		case b = <-events:
+		}
+		if _, err := w.Write(b); err != nil {
+			return fmt.Errorf("write to plugin: %w", err)
 		}
 	}
 }
@@ -436,15 +514,19 @@ func (p *plugin) readLoop(pctx context.Context, pr *proc, r io.Reader, hello cha
 		if err := json.Unmarshal(b, &m); err != nil {
 			return violation("a line is not a JSON message (%d bytes)", len(b))
 		}
+		// No secret of its instances goes further: what it wrote is
+		// scrubbed once decoded, field by field (handle, command), and
+		// before a violation quotes it cut short.
+		scrub := p.scrubber()
 		if !greeted {
 			if m.Type != typeHello {
-				return violation("first message is %.32q, not hello", m.Type)
+				return violation("first message is %.32q, not hello", scrub.Scrub(m.Type))
 			}
-			if m.Protocol != ProtocolVersion {
-				return violation("plugin speaks protocol %d, the hub %d", m.Protocol, ProtocolVersion)
+			if m.Protocol != p.m.Protocol {
+				return violation("plugin speaks protocol %d, its manifest %d", m.Protocol, p.m.Protocol)
 			}
 			if m.Name != p.m.Name {
-				return violation("plugin says it is %.64q, its manifest %q", m.Name, p.m.Name)
+				return violation("plugin says it is %.64q, its manifest %q", scrub.Scrub(m.Name), p.m.Name)
 			}
 			greeted = true
 			close(hello)
@@ -485,11 +567,13 @@ func (p *plugin) handle(pr *proc, m message) error {
 		if !p.m.Has(CapDiscover) {
 			return violation("devices without the discover capability")
 		}
-		if err := validDevices(m.Devices); err != nil {
+		scrub := p.scrubber()
+		devs := scrubDevices(scrub, m.Devices)
+		if err := validDevices(devs); err != nil {
 			return violation("devices: %v", err)
 		}
 		p.mu.Lock()
-		p.devices = m.Devices
+		p.devices = devs
 		p.mu.Unlock()
 		if m.ID != "" {
 			return pr.deliver(m)
@@ -502,7 +586,7 @@ func (p *plugin) handle(pr *proc, m message) error {
 		if len(m.State) > maxState {
 			return violation("state larger than %d bytes", maxState)
 		}
-		p.setEntityState(m.Device, m.Entity, m.State)
+		p.setEntityState(m.Device, m.Entity, p.scrubber().ScrubJSON(m.State))
 		return nil
 	case typeResult:
 		if !p.m.Has(CapCommand) {
@@ -510,7 +594,36 @@ func (p *plugin) handle(pr *proc, m message) error {
 		}
 		return pr.deliver(m)
 	}
-	return violation("unknown message type %.32q", m.Type)
+	return violation("unknown message type %.32q", p.scrubber().Scrub(m.Type))
+}
+
+// scrubDevices are devs with their secrets scrubbed from their names,
+// kinds, units and states. A device or an entity whose id holds a secret is
+// dropped: its id is how it is addressed, and is shown.
+func scrubDevices(scrub *Scrubber, devs []Device) []Device {
+	if scrub.MaxLen() == 0 {
+		return devs
+	}
+	holds := func(s string) bool { return scrub.Scrub(s) != s }
+	out := make([]Device, 0, len(devs))
+	for _, d := range devs {
+		if holds(d.ID) {
+			continue
+		}
+		d.Name, d.Kind = scrub.Scrub(d.Name), scrub.Scrub(d.Kind)
+		ents := make([]Entity, 0, len(d.Entities))
+		for _, e := range d.Entities {
+			if holds(e.ID) {
+				continue
+			}
+			e.Name, e.Kind, e.Unit = scrub.Scrub(e.Name), scrub.Scrub(e.Kind), scrub.Scrub(e.Unit)
+			e.State = scrub.ScrubJSON(e.State)
+			ents = append(ents, e)
+		}
+		d.Entities = ents
+		out = append(out, d)
+	}
+	return out
 }
 
 // setEntityState sets an entity's state. A state of a device or entity the
@@ -537,19 +650,37 @@ func (p *plugin) setEntityState(dev, ent string, state json.RawMessage) {
 	}
 }
 
-// stderrLoop keeps the tail of the plugin's stderr, each line cut short.
+// stderrLoop keeps the tail of the plugin's stderr, each line cut short,
+// its secrets scrubbed.
 func (p *plugin) stderrLoop(r io.Reader) {
 	br := bufio.NewReaderSize(r, 4<<10)
+	scrub := p.scrubber()
+	// Kept beyond the cut by the longest secret: one that starts before the
+	// cut is scrubbed whole before the line is cut.
+	keep := maxStderrLine + scrub.MaxLen()
 	var cur []byte
+	cut := false
 	for {
 		chunk, err := br.ReadSlice('\n')
-		if len(cur) < maxStderrLine {
-			cur = append(cur, chunk[:min(len(chunk), maxStderrLine-len(cur))]...)
+		if n := min(len(chunk), keep-len(cur)); n < len(chunk) {
+			cut = true
+			cur = append(cur, chunk[:max(n, 0)]...)
+		} else {
+			cur = append(cur, chunk...)
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
-		if s := strings.TrimRight(string(cur), "\r\n"); s != "" {
+		s := strings.TrimRight(scrub.Scrub(string(cur)), "\r\n")
+		if len(s) > maxStderrLine {
+			s, cut = s[:maxStderrLine], true
+		}
+		if cut {
+			// Cut, it may end in the start of a secret.
+			s = scrub.TrimPartial(s)
+		}
+		cut = false
+		if s != "" {
 			p.mu.Lock()
 			p.stderr = append(p.stderr, s)
 			if len(p.stderr) > stderrLines {

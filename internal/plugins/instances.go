@@ -3,6 +3,7 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -132,6 +133,10 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 			s := n.(string) //nolint:forcetypeassert // a secret is a string: check returned one
 			if s == "" {
 				return bad("%s: a secret is not empty: clear it instead", name)
+			}
+			if len(s) < minSecret {
+				// Shorter, it could not be told from plain text to scrub.
+				return bad("%s: a secret is at least %d bytes", name, minSecret)
 			}
 			c.secrets[name], c.SetSecrets = s, append(c.SetSecrets, name)
 			continue
@@ -278,6 +283,10 @@ func OpenSecrets(ctx context.Context, st *store.Store, sealer Sealer, plugin, in
 	return out, nil
 }
 
+// minSecret is the shortest secret an instance takes: the Scrubber scrubs
+// every one.
+const minSecret = 4
+
 // Scrubber replaces secrets in text a plugin wrote, such as its stderr, so
 // that a plugin printing its own credentials does not show them.
 type Scrubber struct {
@@ -285,12 +294,20 @@ type Scrubber struct {
 }
 
 // NewScrubber scrubs values; empty ones, and ones too short to be told from
-// plain words (under 4 bytes), are not scrubbed.
+// plain words (under minSecret bytes, which an instance refuses), are not
+// scrubbed.
 func NewScrubber(values ...string) *Scrubber {
 	s := &Scrubber{}
 	for _, v := range values {
-		if len(v) >= 4 {
-			s.values = append(s.values, v)
+		if len(v) < minSecret {
+			continue
+		}
+		s.values = append(s.values, v)
+		// As it is written in a JSON string too, when that differs.
+		if b, err := json.Marshal(v); err == nil {
+			if e := string(b[1 : len(b)-1]); e != v && !slices.Contains(s.values, e) {
+				s.values = append(s.values, e)
+			}
 		}
 	}
 	// The longest first: one secret that holds another is scrubbed whole.
@@ -307,4 +324,97 @@ func (s *Scrubber) Scrub(line string) string {
 		line = strings.ReplaceAll(line, v, "[secret]")
 	}
 	return line
+}
+
+// ScrubFold is Scrub, then the secrets replaced whatever their case: for
+// what the hub lowercases, such as a host. A line that holds a secret in
+// another case comes back lowercased.
+func (s *Scrubber) ScrubFold(line string) string {
+	line = s.Scrub(line)
+	if s == nil {
+		return line
+	}
+	lower, changed := strings.ToLower(line), false
+	for _, v := range s.values {
+		if lv := strings.ToLower(v); strings.Contains(lower, lv) {
+			lower, changed = strings.ReplaceAll(lower, lv, "[secret]"), true
+		}
+	}
+	if changed {
+		return lower
+	}
+	return line
+}
+
+// ScrubJSON is the JSON value v with every secret replaced in its strings
+// and object keys; a number that holds one becomes the string [secret].
+// The value stays JSON whatever the secret, "true" or "1234" included. A v
+// that holds no secret, or is not JSON, is returned as it is.
+func (s *Scrubber) ScrubJSON(v json.RawMessage) json.RawMessage {
+	if s == nil || len(v) == 0 || s.Scrub(string(v)) == string(v) {
+		return v
+	}
+	dec := json.NewDecoder(bytes.NewReader(v))
+	dec.UseNumber()
+	var x any
+	if err := dec.Decode(&x); err != nil {
+		return v
+	}
+	b, err := json.Marshal(s.scrubValue(x))
+	if err != nil {
+		return v
+	}
+	return b
+}
+
+func (s *Scrubber) scrubValue(x any) any {
+	switch x := x.(type) {
+	case string:
+		return s.Scrub(x)
+	case json.Number:
+		if s.Scrub(string(x)) != string(x) {
+			return "[secret]"
+		}
+		return x
+	case []any:
+		for i := range x {
+			x[i] = s.scrubValue(x[i])
+		}
+		return x
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, v := range x {
+			out[s.Scrub(k)] = s.scrubValue(v)
+		}
+		return out
+	}
+	return x
+}
+
+// TrimPartial is line, cut short, without what it ends in that starts a
+// secret: a cut across a secret keeps none of it.
+func (s *Scrubber) TrimPartial(line string) string {
+	if s == nil {
+		return line
+	}
+	for trimmed := true; trimmed; {
+		trimmed = false
+		for _, v := range s.values {
+			for k := min(len(v)-1, len(line)); k > 0; k-- {
+				if strings.HasSuffix(line, v[:k]) {
+					line, trimmed = line[:len(line)-k], true
+					break
+				}
+			}
+		}
+	}
+	return line
+}
+
+// MaxLen is the length of the longest secret s scrubs.
+func (s *Scrubber) MaxLen() int {
+	if s == nil || len(s.values) == 0 {
+		return 0
+	}
+	return len(s.values[0])
 }

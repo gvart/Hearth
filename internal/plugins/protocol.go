@@ -32,6 +32,32 @@ const (
 	typeResult  = "result"
 )
 
+// Message types protocol version 2 adds (docs/plugins.md, Protocol 2).
+const (
+	// typeConfigure gives the plugin one instance's settings and secrets,
+	// after hello.
+	typeConfigure = "configure"
+	// typeIO is an event of a connection a WASM plugin dialled: open,
+	// readable, eof or error.
+	typeIO = "io"
+)
+
+// Events of a typeIO message.
+const (
+	ioOpen     = "open"
+	ioReadable = "readable"
+	ioEOF      = "eof"
+	ioError    = "error"
+)
+
+// Outcomes a protocol 2 result may carry: the command did what it was
+// asked, the plugin cannot tell whether it did, or it did part of it.
+const (
+	OutcomeDone    = "done"
+	OutcomeUnknown = "unknown"
+	OutcomePartial = "partial"
+)
+
 // Limits on what a plugin reports.
 const (
 	maxDevices  = 256
@@ -62,7 +88,24 @@ type message struct {
 	OK       bool            `json:"ok,omitempty"`
 	Output   string          `json:"output,omitempty"`
 	Error    string          `json:"error,omitempty"`
+
+	// Protocol 2: a command's instance and dry run, and a result's data
+	// and outcome.
+	Instance string          `json:"instance,omitempty"`
+	DryRun   bool            `json:"dry_run,omitempty"`
+	Data     json.RawMessage `json:"data,omitempty"`
+	Outcome  string          `json:"outcome,omitempty"`
+	// Protocol 2: configure's settings and secrets.
+	Settings json.RawMessage   `json:"settings,omitempty"`
+	Secrets  map[string]string `json:"secrets,omitempty"`
+	// Protocol 2: an io event's connection, event and negotiated ALPN.
+	Conn  int    `json:"conn,omitempty"`
+	Event string `json:"event,omitempty"`
+	ALPN  string `json:"alpn,omitempty"`
 }
+
+// maxData bounds a protocol 2 result's data.
+const maxData = 256 << 10
 
 // Device is a device a plugin reports.
 type Device struct {

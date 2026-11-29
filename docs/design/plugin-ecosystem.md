@@ -83,7 +83,7 @@ asking the project. Every action still goes through policy.
 | I | A notifier plugin seeing approval links | A link can only deny (guardrails.md). Only notifiers the admin picked for `approval_notify` get them |
 | D | A plugin flooding the hub | Host-call budgets per function, plus today's limits on lines, rate, memory and restarts |
 | R | Unclear what ran | `plugin.start` records the tier, source, repo ID, SHA-256 and granted permissions |
-| E | A declared host (`api.example.com:443`) resolving to the LAN, loopback or the hub's own ports | The hub resolves the name itself and refuses loopback, link-local and its own listening addresses for static hosts. LAN addresses stay allowed for hosts the admin typed into a setting. A static name that resolves into the LAN is shown as a warning, not refused: residual risk |
+| E | A declared host (`api.example.com:443`) resolving to the LAN, loopback or the hub's own ports | The hub checks the address each dial of a static host connects to (DNS rebinding included) and refuses loopback, link-local, unspecified, multicast and its own listening addresses, audited. Hosts the admin typed into a setting are not checked. A static name that resolves into the LAN is shown as a warning, not refused: residual risk |
 | E | A revoked plugin running while the hub is offline | Not mitigated: revocation needs a fresh index. Documented as a residual risk |
 
 Still not defended: a malicious exec drop-in, which runs as the hub's user (as today).
@@ -718,6 +718,39 @@ their sealed secrets) settled these details:
 - Secrets are one row each in `plugin_secrets` (global, critical), so the CA rotation's re-seal,
   which works per row, covers them unchanged. Instances are stored in the first PR and handed to the
   plugin by `configure` in the second.
+
+The second (protocol 2, connections, the SDK v2) settled these:
+- **One module per plugin.** A plugin of manifest 2 runs one module for all its instances, each sent
+  by one `configure` after the hello. Its grants are its static hosts plus the hosts its instances'
+  settings grant; any change to an instance changes the runtime manifest, so the existing reconcile
+  restarts the plugin, and its connections with it. Start and stop on masters are unchanged.
+- **Protocol per manifest.** The hub offers the manifest's protocol (1 or 2) and the plugin must
+  answer it; the SDK answers the version offered, up to its own. Device plugins stay at protocol 1.
+- **Pull model, no acks.** `net.dial`/`tls.dial` return a handle at once; the hub sends `readable`
+  when a connection's buffer goes from empty to not empty, and the module's `read` copies what is
+  buffered without blocking. Byte budgets (8 MiB/s each way, 256 KiB buffered) and a cap of 2,000
+  `read`/`write` calls a second replace per-call accounting; the dial and the close are audited.
+- **SDK.** Handlers of protocol 2 run on goroutines; `Conn.Read` parks on its event and yields;
+  `sdk.Yield()` parks 100 µs at most every 2 ms.
+- **Secrets** are opened by the hub when the plugin starts, never put into the manifest (only a
+  digest of the sealed blobs, so a changed secret restarts it), and scrubbed before anything is
+  stored: in what the plugin wrote once decoded (field by field, JSON values leaf by leaf, so a
+  secret such as `true` cannot break a line), in its host calls' audit details, and in a stderr line
+  cut short, which drops whatever it ends in that starts a secret. A failed `http` call's error
+  names its host, not its URL.
+- **Static hosts are checked at the dial** (threat row E): a `net.Dialer` Control checks the address
+  each `net.dial`, `tls.dial` and `http` dial of a static host connects to, so DNS rebinding is
+  closed; loopback, link-local, unspecified, multicast and this machine's addresses at the hub's
+  listening ports (from its listen flags) are refused and audited. Hosts an instance's setting
+  grants, typed by an admin, are not checked; a host both grant counts as the instance's.
+- **Configure before commands.** The SDK starts a discover or a command only once every `configure`
+  before it returned, without blocking its read loop (a `Configure` may dial). A dry run goes only
+  to `Handle`, never to a `Command` handler, which predates dry runs.
+- **Moved to the third PR:** the kv, devices, events, notify, metrics and `inventory.put` host
+  functions, the exec `call` message, and an audit roll-up of http calls.
+- **Deferred:** running official plugins without stop-on-cancel, with a watchdog, waits for P4 (a
+  spinning module cannot be stopped otherwise, and no official key is compiled in yet); TLS client
+  certificates and unchecked TLS are not offered.
 
 **P3: Schema UI.** The components, routes, the Integrations page from the API, device panels, row
 actions through policy, the settings form with secret fields. It can start in parallel with P2 once

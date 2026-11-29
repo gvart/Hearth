@@ -294,7 +294,7 @@ func TestLoadManifest(t *testing.T) {
 		t.Errorf("manifest = %+v", m)
 	}
 	for _, tt := range []struct{ name, body, want string }{
-		{"wrong protocol", strings.Replace(good, "protocol: 1", "protocol: 2", 1), "protocol must be 1"},
+		{"wrong protocol", strings.Replace(good, "protocol: 1", "protocol: 3", 1), "protocol must be 1 to 2"},
 		{"bad name", strings.Replace(good, "name: lamp", "name: ../lamp", 1), "name"},
 		{"no command", strings.Replace(good, "command: ./lamp\n", "", 1), "command is required"},
 		{"bad class", strings.Replace(good, "class: safe", "class: harmless", 1), `class "harmless"`},

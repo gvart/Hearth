@@ -254,6 +254,9 @@ func TestWasmHostCalls(t *testing.T) {
 		{"granted", "raw", map[string]string{"name": "exec"}, "granted/exec", `no host function "exec"`},
 		// A malformed request ({}) of a function not granted is denied all the same.
 		{"ungranted", "raw", map[string]string{"name": "http"}, "ungranted/http", "grants no http host function"},
+		// Connections are protocol 2's, whatever the grants.
+		{"granted", "raw", map[string]string{"name": "net.dial"}, "granted/net.dial", "protocol 1 grants no connections"},
+		{"granted", "raw", map[string]string{"name": "tls.dial"}, "granted/tls.dial", "protocol 1 grants no connections"},
 	}
 	for _, d := range denied {
 		res, err := run(t, m, d.plugin, d.command, d.args)

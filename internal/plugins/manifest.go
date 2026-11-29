@@ -29,8 +29,13 @@ import (
 	"github.com/gvart/hearth/internal/policy"
 )
 
-// ProtocolVersion is the version of the plugin protocol this hub speaks.
+// ProtocolVersion is the plugin protocol version of a manifest that names
+// none newer: the only one a device plugin speaks.
 const ProtocolVersion = 1
+
+// MaxProtocol is the newest plugin protocol the hub speaks: it offers a
+// plugin the version its manifest names, which must answer with it.
+const MaxProtocol = 2
 
 // Capabilities a manifest may request.
 const (
@@ -54,7 +59,8 @@ var idRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A
 // operator writes or reviews it; nothing the plugin's process prints can
 // change it.
 type Manifest struct {
-	// Protocol is the plugin protocol version the plugin speaks: 1.
+	// Protocol is the plugin protocol version the plugin speaks: 1, or 2
+	// for a hub plugin of manifest v2.
 	Protocol int `yaml:"protocol"`
 	// Name identifies the plugin: letters, digits, '.', '_' and '-'.
 	Name string `yaml:"name"`
@@ -101,6 +107,26 @@ type Manifest struct {
 	Tier   string `yaml:"-"`
 	Source string `yaml:"-"`
 	RepoID int64  `yaml:"-"`
+
+	// Instances are a protocol 2 plugin's configured instances, which the
+	// hub sends it with configure after hello; the hub sets them, never the
+	// manifest. They hold no secret: only the names of the fields set, and
+	// a digest of their sealed values, so that a changed secret restarts
+	// the plugin.
+	Instances []RunInstance `yaml:"-"`
+}
+
+// RunInstance is an instance a protocol 2 plugin runs with.
+type RunInstance struct {
+	ID string
+	// Settings are its plain settings, a JSON object.
+	Settings json.RawMessage
+	// Hosts are the host:port its settings grant.
+	Hosts []string
+	// Secrets name its secret fields that are set; SecretsDigest is the
+	// SHA-256 of their sealed values.
+	Secrets       []string
+	SecretsDigest string
 }
 
 // originDetail adds where m came from to a plugin.start detail.
@@ -197,8 +223,11 @@ func (m Manifest) commandPolicy(name string) (action policy.Action, declared boo
 // Validate checks the manifest.
 func (m Manifest) Validate() error {
 	var errs []error
-	if m.Protocol != ProtocolVersion {
-		errs = append(errs, fmt.Errorf("protocol must be %d, not %d", ProtocolVersion, m.Protocol))
+	if m.Protocol < ProtocolVersion || m.Protocol > MaxProtocol {
+		errs = append(errs, fmt.Errorf("protocol must be %d to %d, not %d", ProtocolVersion, MaxProtocol, m.Protocol))
+	}
+	if len(m.Instances) > 0 && m.Protocol < 2 {
+		errs = append(errs, errors.New("instances are for a plugin of protocol 2"))
 	}
 	if !idRE().MatchString(m.Name) {
 		errs = append(errs, fmt.Errorf("name %q: want 1-64 letters, digits, '.', '_' or '-'", m.Name))
@@ -321,6 +350,15 @@ func loadHubManifest(path string) (Manifest, *IndexEntry, error) {
 	}
 	e := v2.Entry()
 	return e.RuntimeManifest(filepath.Dir(resolved), v2.Module), &e, nil
+}
+
+// checkFormat1 refuses a manifest of format 1 that names another protocol
+// than 1: protocol 2 comes with a manifest of format 2.
+func (m Manifest) checkFormat1() error {
+	if m.Protocol != ProtocolVersion {
+		return fmt.Errorf("protocol must be %d: protocol 2 needs a manifest of format 2 (manifest: 2)", ProtocolVersion)
+	}
+	return nil
 }
 
 // LoadManifest reads and validates the manifest file at path. It says what

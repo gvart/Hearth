@@ -274,6 +274,9 @@ func ParseHubManifest(b []byte) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("plugin manifest: command %q: name the module, a .wasm asset of the same release: %w", c, ErrNotPlugin)
 	}
 	m.SHA256 = "" // the hub pins what it downloads
+	if err := m.checkFormat1(); err != nil {
+		return Manifest{}, fmt.Errorf("plugin manifest: %w", err)
+	}
 	if err := m.Validate(); err != nil {
 		return Manifest{}, fmt.Errorf("plugin manifest: %w", err)
 	}

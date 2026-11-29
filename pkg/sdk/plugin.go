@@ -10,11 +10,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 )
 
-// ProtocolVersion is the version of the plugin protocol this SDK speaks.
-const ProtocolVersion = 1
+// ProtocolVersion is the newest plugin protocol this SDK speaks. It answers
+// the hub's hello with the version the hub offers, which is the one the
+// plugin's manifest names, up to this one.
+const ProtocolVersion = 2
 
 // maxLine is the longest line the SDK reads from the hub.
 const maxLine = 1 << 20
@@ -49,6 +52,45 @@ type Command struct {
 	Device string
 	// Args are the command's arguments: a JSON object, or empty.
 	Args json.RawMessage
+	// Instance is the instance the command is for, if the caller named one
+	// (protocol 2).
+	Instance string
+	// DryRun asks the plugin to say what the command would do, and do
+	// nothing (protocol 2): only for a command whose manifest declares
+	// dry_run, and only to Handle.
+	DryRun bool
+}
+
+// Result is what a command did (protocol 2).
+type Result struct {
+	// Output is shown to whoever ran the command, up to 64 KiB.
+	Output string
+	// Data is any JSON value, up to 256 KiB: what an automation's
+	// plugin_check reads.
+	Data any
+	// Outcome is OutcomeDone (also when empty), OutcomeUnknown when the
+	// plugin cannot tell whether the command acted, or OutcomePartial.
+	Outcome string
+}
+
+// Outcomes of a Result.
+const (
+	OutcomeDone    = "done"
+	OutcomeUnknown = "unknown"
+	OutcomePartial = "partial"
+)
+
+// Instance is one configured instance of a plugin of protocol 2: a
+// connection to one server, with its settings and secrets.
+type Instance struct {
+	ID string
+	// Settings are its settings, a JSON object, as the manifest's settings
+	// schema says; never a secret.
+	Settings json.RawMessage
+	// Secrets are its secret fields that are set, by name. The hub never
+	// shows them, and scrubs them from what the plugin writes on stderr and
+	// in its commands' output and errors.
+	Secrets map[string]string
 }
 
 // ErrNotStarted is a state or devices update sent before the hub greeted
@@ -68,12 +110,36 @@ type Plugin struct {
 	// needs the discover capability in the manifest. An error ends Serve.
 	Discover func(ctx context.Context) ([]Device, error)
 	// Command runs a command and returns its output, up to 64 KiB, or why
-	// it failed. It needs the command capability in the manifest.
+	// it failed. It needs the command capability in the manifest. It is
+	// never given a dry run: one fails unless Handle is set, so that a
+	// handler written before dry runs never acts for real on one.
 	Command func(ctx context.Context, c Command) (string, error)
+	// Handle runs a command as Command does, with a Result: data and an
+	// outcome besides the output (protocol 2). When set, Command is not
+	// called. It is given dry runs, Command.DryRun set, for the commands
+	// whose manifest declares dry_run: it must then do nothing.
+	Handle func(ctx context.Context, c Command) (Result, error)
+	// Configure takes one instance's settings and secrets (protocol 2): at
+	// start, once for each instance, before any command. A discover or a
+	// command waits until every Configure begun before it returned; the
+	// hub's pings and connection events are answered meanwhile, so
+	// Configure may dial. An error is printed on stderr; the plugin keeps
+	// running.
+	Configure func(ctx context.Context, in Instance) error
 
 	mu      sync.Mutex
 	w       io.Writer
 	greeted bool
+	// proto is the protocol of the session, once greeted.
+	proto int
+	// fail ends Serve with an error a handler of protocol 2 returned.
+	fail func(error)
+	// configuring are the Configure calls begun, each closed once it
+	// returned: only Serve's loop touches it.
+	configuring []chan struct{}
+	// conns are the connections the plugin dialled, by handle (protocol 2,
+	// WASM).
+	conns connRouter
 }
 
 // message is one line of the protocol, in either direction.
@@ -92,6 +158,16 @@ type message struct {
 	OK       bool            `json:"ok,omitempty"`
 	Output   string          `json:"output,omitempty"`
 	Error    string          `json:"error,omitempty"`
+
+	Instance string            `json:"instance,omitempty"`
+	DryRun   bool              `json:"dry_run,omitempty"`
+	Data     any               `json:"data,omitempty"`
+	Outcome  string            `json:"outcome,omitempty"`
+	Settings json.RawMessage   `json:"settings,omitempty"`
+	Secrets  map[string]string `json:"secrets,omitempty"`
+	Conn     int               `json:"conn,omitempty"`
+	Event    string            `json:"event,omitempty"`
+	ALPN     string            `json:"alpn,omitempty"`
 }
 
 // Run serves the hub on stdin and stdout until the hub closes stdin, or ctx
@@ -100,15 +176,35 @@ func (p *Plugin) Run(ctx context.Context) error { return p.Serve(ctx, stdin(), o
 
 // Serve serves the hub's messages read from r, writing the plugin's to w,
 // until r ends, or ctx is done (checked between messages: a read waiting
-// for the hub is not interrupted). Messages are handled one at a time, with
-// ctx; SetState and SetDevices may be called from other goroutines
-// meanwhile.
+// for the hub is not interrupted). With protocol 1, messages are handled
+// one at a time, with ctx. With protocol 2, Configure, Discover and each
+// command run on goroutines of their own, so that a handler may wait on a
+// connection while the hub's pings and other messages are answered: they
+// must be safe to run at once. A discover or a command still starts only
+// once every Configure before it returned. SetState and SetDevices may be called from
+// other goroutines meanwhile.
 func (p *Plugin) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 	p.mu.Lock()
-	p.w, p.greeted = w, false
+	p.w, p.greeted, p.proto = w, false, 0
 	p.mu.Unlock()
+	p.configuring = nil
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer p.conns.closeAll()
+	failed := make(chan error, 1)
+	p.fail = func(err error) {
+		select {
+		case failed <- err:
+		default:
+		}
+	}
 	br := bufio.NewReaderSize(r, 64<<10)
 	for {
+		select {
+		case err := <-failed:
+			return err
+		default:
+		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -159,12 +255,76 @@ func (p *Plugin) handle(ctx context.Context, m message) error {
 		if name == "" {
 			name = os.Getenv("HEARTH_PLUGIN")
 		}
+		// The version the hub offers, which its manifest names; a hub of
+		// protocol 1 says 1, or nothing.
+		proto := min(max(m.Protocol, 1), ProtocolVersion)
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.greeted = true
-		return p.writeLocked(message{Type: "hello", Protocol: ProtocolVersion, Name: name, Version: p.Version})
+		p.greeted, p.proto = true, proto
+		return p.writeLocked(message{Type: "hello", Protocol: proto, Name: name, Version: p.Version})
 	case "ping":
 		return p.write(message{Type: "pong", ID: m.ID})
+	case "io":
+		p.conns.event(m)
+		return nil
+	case "discover", "command", "configure":
+		if p.protocol() < 2 {
+			return p.run(ctx, m)
+		}
+		// On a goroutine of its own: the loop goes on reading, and answers
+		// pings and connection events while the handler waits. A discover
+		// or a command waits for the configures before it first.
+		var wait []chan struct{}
+		var done chan struct{}
+		if m.Type == "configure" {
+			done = make(chan struct{})
+			p.configuring = append(p.configuring, done)
+		} else {
+			wait = p.unconfigured()
+		}
+		go func() {
+			if done != nil {
+				defer close(done)
+			}
+			for _, ch := range wait {
+				select {
+				case <-ch:
+				case <-ctx.Done():
+					return
+				}
+			}
+			if err := p.run(ctx, m); err != nil {
+				p.fail(err)
+			}
+		}()
+	}
+	return nil
+}
+
+// unconfigured are the Configure calls begun that have not returned yet.
+func (p *Plugin) unconfigured() []chan struct{} {
+	open := p.configuring[:0]
+	for _, ch := range p.configuring {
+		select {
+		case <-ch:
+		default:
+			open = append(open, ch)
+		}
+	}
+	clear(p.configuring[len(open):])
+	p.configuring = open
+	return slices.Clone(open)
+}
+
+func (p *Plugin) protocol() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.proto
+}
+
+// run handles a discover, a command or a configure.
+func (p *Plugin) run(ctx context.Context, m message) error {
+	switch m.Type {
 	case "discover":
 		devs := []Device{}
 		if p.Discover != nil {
@@ -175,18 +335,38 @@ func (p *Plugin) handle(ctx context.Context, m message) error {
 			devs = append(devs, d...)
 		}
 		return p.write(message{Type: "devices", ID: m.ID, Devices: &devs})
-	case "command":
-		res := message{Type: "result", ID: m.ID}
-		if p.Command == nil {
-			res.Error = "the plugin has no commands"
-		} else if out, err := p.Command(ctx, Command{Name: m.Command, Device: m.Device, Args: m.Args}); err != nil {
+	case "configure":
+		if p.Configure == nil {
+			return nil
+		}
+		if err := p.Configure(ctx, Instance{ID: m.Instance, Settings: m.Settings, Secrets: m.Secrets}); err != nil {
+			// Its own stderr: the hub scrubs the secrets from it.
+			_, _ = fmt.Fprintf(os.Stderr, "configure %s: %v\n", m.Instance, err)
+		}
+		return nil
+	}
+	c := Command{Name: m.Command, Device: m.Device, Args: m.Args, Instance: m.Instance, DryRun: m.DryRun}
+	res := message{Type: "result", ID: m.ID}
+	switch {
+	case p.Handle != nil:
+		if r, err := p.Handle(ctx, c); err != nil {
+			res.Error = err.Error()
+		} else {
+			res.OK, res.Output, res.Data, res.Outcome = true, r.Output, r.Data, r.Outcome
+		}
+	case c.DryRun:
+		// Command predates dry runs: it could act for real.
+		res.Error = "sdk: this plugin takes no dry run: its Handle is not set"
+	case p.Command != nil:
+		if out, err := p.Command(ctx, c); err != nil {
 			res.Error = err.Error()
 		} else {
 			res.OK, res.Output = true, out
 		}
-		return p.write(res)
+	default:
+		res.Error = "the plugin has no commands"
 	}
-	return nil
+	return p.write(res)
 }
 
 // SetState pushes an entity's new state; it needs the state capability in

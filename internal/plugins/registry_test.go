@@ -145,7 +145,7 @@ func newTestSource(t *testing.T, st *store.Store, tier string) *testSource {
 func (s *testSource) add(name, version string, module []byte) IndexEntry {
 	s.t.Helper()
 	file := name + "-" + version + ".wasm"
-	if err := os.WriteFile(filepath.Join(s.dir, file), module, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(s.dir, file), module, 0o600); err != nil { //nolint:gosec // a test names its own files
 		s.t.Fatal(err)
 	}
 	e := testEntry(name, version, file, module)

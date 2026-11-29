@@ -171,6 +171,8 @@ var fastOptions = Options{
 	CommandTimeout: 2 * time.Second, MaxLine: 64 << 10, MaxRate: 100,
 	// Every test's WASM plugins share one: each module compiles once.
 	wasmCache: &wasmCache{},
+	// Test servers listen on loopback; the dial guard's tests set it false.
+	allowLocalStatic: true,
 }
 
 // memAudit is an in-memory audit log.

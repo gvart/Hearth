@@ -4,10 +4,13 @@ package plugins
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 )
@@ -113,6 +116,7 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 			reconcile = len(list) > 0
 		}
 		keep := map[string]string{}
+		running := r.Manager.Running()
 		for _, in := range list {
 			if in.Kind != KindDropIn {
 				keep[in.Entry.Name] = in.Entry.SHA256
@@ -120,6 +124,15 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 				continue // another hub's drop-in
 			}
 			m, err := r.prepare(ctx, in)
+			if errors.Is(err, errInstancesUnread) {
+				// The store cannot be read now: the plugin keeps running
+				// as it is, if it runs.
+				errs[in.Entry.Name] = err
+				if i := slices.IndexFunc(running, func(m Manifest) bool { return m.Name == in.Entry.Name }); i >= 0 {
+					manifests = append(manifests, running[i])
+				}
+				continue
+			}
 			if err != nil {
 				errs[in.Entry.Name] = err
 				continue
@@ -203,7 +216,44 @@ func (r *RegistrySync) prepare(ctx context.Context, in Installed) (Manifest, err
 		}
 	}
 	m.Tier, m.Source, m.RepoID = in.Tier, in.Source, in.RepoID
+	if m.Protocol >= 2 {
+		insts, err := r.instances(ctx, name)
+		if err != nil {
+			return Manifest{}, fmt.Errorf("%w: %w", errInstancesUnread, err)
+		}
+		m.Instances = insts
+	}
 	return m, nil
+}
+
+// errInstancesUnread is a plugin whose instances cannot be read now.
+var errInstancesUnread = errors.New("its instances cannot be read now")
+
+// instances are the instances plugin name runs with: their settings, the
+// hosts those grant, and which secrets are set, never their values. A
+// changed secret changes the digest, which restarts the plugin.
+func (r *RegistrySync) instances(ctx context.Context, name string) ([]RunInstance, error) {
+	list, err := r.Installs.Store.PluginInstances().List(ctx, name)
+	if err != nil {
+		return nil, fmt.Errorf("plugin %s: read its instances: %w", name, err)
+	}
+	out := make([]RunInstance, 0, len(list))
+	for _, in := range list {
+		ri := RunInstance{ID: in.Instance, Settings: in.Settings, Hosts: in.Hosts, Secrets: in.Secrets}
+		if len(in.Secrets) > 0 {
+			sealed, err := r.Installs.Store.PluginInstances().Secrets(ctx, name, in.Instance)
+			if err != nil {
+				return nil, fmt.Errorf("plugin %s: read the secrets of %s: %w", name, in.Instance, err)
+			}
+			h := sha256.New()
+			for _, s := range sealed {
+				_, _ = fmt.Fprintf(h, "%s\n%x\n", s.Field, s.Sealed)
+			}
+			ri.SecretsDigest = hex.EncodeToString(h.Sum(nil))
+		}
+		out = append(out, ri)
+	}
+	return out, nil
 }
 
 // fetch copies in's module to this master's cache: from the master that

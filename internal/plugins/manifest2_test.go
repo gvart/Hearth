@@ -77,7 +77,7 @@ func TestParseManifestV2(t *testing.T) {
 	if got := AtomTexts(e.Atoms()); !slices.Equal(got, want) {
 		t.Fatalf("atoms = %v\nwant %v", got, want)
 	}
-	// The runtime runs it with protocol 1 until it speaks 2.
+	// The runtime runs it with protocol 2.
 	rm := e.RuntimeManifest("/x", m.Module)
 	if err := rm.Validate(); err != nil || rm.Command != "./pve.wasm" || !rm.IsWasm() {
 		t.Fatalf("runtime manifest %+v: %v", rm, err)

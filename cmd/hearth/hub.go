@@ -416,7 +416,16 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	}
 	// A hub always has a plugin manager: hub plugins installed in the
 	// cluster start and stop while it runs.
-	pluginMgr, err := plugins.New(plugins.Config{Policy: pol, Log: log.With("component", "plugins")})
+	pluginMgr, err := plugins.New(plugins.Config{
+		Policy: pol, Log: log.With("component", "plugins"),
+		// A plugin's static hosts never reach the hub's own ports.
+		Options: plugins.Options{HubAddrs: []string{opts.listen, opts.httpListen, opts.cluster.listen, opts.mqtt.listen}},
+		// A hub plugin's instances get their secrets when it starts, opened
+		// with the hub CA key's sealer: a hub without the key runs none.
+		Secrets: func(ctx context.Context, plugin, instance string) (map[string]string, error) {
+			return plugins.OpenSecrets(ctx, st, sealers.plugin, plugin, instance)
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("plugins: %w", err)
 	}
