@@ -826,6 +826,28 @@ done when:
   and `docs/plugins.md` are updated;
 - `task e2e` still shows a device in < 10 s.
 
+The notifiers, ntfy and Telegram (`plugins/ntfy`, `plugins/telegram`), settled these:
+- **Core keeps the routing, the providers move.** Channels, the `notify` action, `approval_notify`,
+  `notify.test`, the Notifications page and the 10 s send timeout stay in core; `internal/notify`
+  keeps only `type: plugin` channels, each naming a notifier plugin instance. The built-in
+  `type: ntfy` and `type: telegram` and their fields are gone, with no migration: a document with one
+  is refused naming the channel and its plugin (a hub with one stored does not start until it is
+  re-imported), and docs say to re-add each channel once. The web editor picks an instance of an
+  installed notifier plugin; the provider forms are the plugins' settings forms.
+- **Approval links stay safe.** Only the channel `approval_notify` picks is sent a link, so only the
+  instance it sends through sees one; a link can only deny. `notify` requests gain `link_label`
+  (additive in `pkg/sdk`), so ntfy keeps its **Review** button. A plugin's `notify.send` still never
+  goes through a plugin; as every channel is a plugin's now, it has nowhere to send for now.
+- **Secrets.** The ntfy topic and token, the Telegram bot token and chat id are secret settings. The
+  ntfy plugin reaches only its `url` setting's host; Telegram has a fixed `api.telegram.org:443` grant
+  and an optional `api_url` setting for a self-hosted Bot API server (which is also how its tests reach
+  a local fake: no test ever calls ntfy.sh or api.telegram.org).
+- **Bursts.** Each plugin spaces its http calls 150 ms apart, under the 10 host calls a second limit;
+  15 notifications at once are sent in about 2.3 s. A notifier answering a `notify` after the hub
+  stopped waiting (a slow server) was stopped as sending "a result without the command capability":
+  a late result to a request the hub issued is now dropped, as for any plugin.
+- **Measured** (Go 1.26.6): ntfy 5.39 MB, 1.53 MB gzipped; telegram 5.39 MB, 1.53 MB gzipped.
+- **Telemetry** reports nothing new: notifications were never in it.
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note

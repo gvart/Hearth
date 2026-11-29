@@ -123,8 +123,8 @@ the admin password entered again, audited. What it does and does not protect aga
   rotate.
 - Backups taken before the finish with the CA key still hold the old key. Destroy them if its leak is
   why you rotate.
-- A leaked database also leaked the Kubernetes, Proxmox, ESPHome, OpenWrt, OPNsense and UniFi credentials and the notification channel
-  credentials sealed in it, whatever the key: rotate them at their source.
+- A leaked database also leaked the Kubernetes, Proxmox, ESPHome, OpenWrt, OPNsense and UniFi credentials and the plugin instance
+  secrets (the ntfy and Telegram tokens among them) sealed in it, whatever the key: rotate them at their source.
 - Enrollment and join tokens created before the finish stop working.
 - A cluster of one can also replace its CA without a rotation: delete `ca.crt` and `ca.key` and enroll
   every agent again.
@@ -455,12 +455,13 @@ does.
   dashboard summary alone (device counts and states, no addresses, facts or labels), stored as a
   SHA-256 hash, and created and revoked by a signed-in admin through policy. See
   [Homepage](homepage.md).
-- **Notifications**: channel credentials (ntfy tokens, Telegram bot tokens) are in the `notify.yaml`
-  document, sealed with AES-256-GCM (key derived from the hub CA key) before it enters the store, and
-  re-sealed by a hub CA rotation. No API returns it; only `hearth config export` on a hub host writes it
-  in clear. The web editor of channels is write-only: it shows whether each field is set, never its
-  value, and an empty field keeps what is stored. Automations, the UI, run history and the audit log
-  name a channel only.
+- **Notifications**: ntfy and Telegram are official notifier plugins ([notifications.md](notifications.md)):
+  their servers, topics, chat ids and tokens are the secret settings of a plugin instance, sealed as
+  every plugin secret is, never shown again and scrubbed from what the plugin says. A channel of
+  `notify.yaml` names only the plugin instance it sends through; the document is sealed all the same
+  (AES-256-GCM, key derived from the hub CA key) before it enters the store. Only the channel
+  `approval_notify` picks gets approval links, so only the plugin instance it sends through sees them.
+  Automations, the UI, run history and the audit log name a channel only.
 - **Configuration documents**: policy, automations and runbooks are documents of the replicated store
   (see [guardrails](guardrails.md#configuration-documents)). Changing them is `config.import`
   (dangerous, audited), from the CLI or from the web editors of the policy, notification channels and

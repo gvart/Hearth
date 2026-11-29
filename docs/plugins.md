@@ -417,7 +417,8 @@ plugins and other masters, not from each other.
   case), and their title starts with `[plugin <name>]`, so that one cannot pass for Hearth's own or
   for an approval. A notification a plugin sends never goes through a plugin: `notify.send` to a
   channel of `type: plugin` is denied and audited, so a notifier plugin never waits on itself, and
-  two never send to each other.
+  two never send to each other. Every channel is of `type: plugin` since ntfy and Telegram became
+  plugins, so `notify.send` has nowhere to send for now.
 
 An **exec plugin** of protocol 2 calls the same functions, but `http`, `net.*` and `tls.*` (it has
 its own network, which cannot be restricted), with a message on its stdout; the hub answers on its
@@ -442,7 +443,7 @@ answer, and goes to the master running the instance it names, as a command does.
 
 | Kind | Request | Answer (`data`) | Used by |
 | --- | --- | --- | --- |
-| `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…"}}` | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
+| `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…","link_label":"Review"}}`: `link` is an approval link only on the channel `approval_notify` picks | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
 | `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}` | the series, as the plugin has it | not yet by core |
 | `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor"}]}` | not yet by core |
 | `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…}`, credentials redacted first | `{"text":"…"}` | not yet by core |
@@ -1080,9 +1081,13 @@ Paid plugins and license keys are not part of the registry: a business decision 
 The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
 library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
-For now there is one, `hello`, a placeholder that reports one device saying hello; the integrations
-move there one by one. Its manifest says `example: true`: a plugin marked so is listed and
-installable, labelled **Example**, but never suggested.
+The built-in integrations move there one by one. Today there are:
+
+- [`ntfy`](notifications.md) and [`telegram`](notifications.md): kind `notifier`, an instance per
+  ntfy topic or Telegram chat; a notification channel sends through one. They replaced the hub's
+  built-in ntfy and Telegram channels.
+- `hello`, a placeholder that reports one device saying hello. Its manifest says `example: true`: a
+  plugin marked so is listed and installable, labelled **Example**, but never suggested.
 
 **Bundled.** Every hub binary carries the official plugins of its release, each module gzipped
 inside the binary. They show in **Settings → Plugins → Browse** as **Official**, from the index
@@ -1093,8 +1098,8 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, tier official, from bundled
-hearth plugin install hello          # no download
+hearth plugin search                 # hello, ntfy and telegram, tier official, from bundled
+hearth plugin install ntfy           # no download
 ```
 
 Each master takes a bundled module from its own binary first, then from the master that installed
