@@ -3,6 +3,7 @@
 // under Node (web/test/automation-summary.test.mjs).
 
 import type { FieldValue, StepBlock } from './model.ts';
+import { commandStepSummary, type PluginSummaryInfo } from './plugincommand.ts';
 
 const text = (v: FieldValue | undefined): string =>
   typeof v === 'string'
@@ -22,7 +23,7 @@ const oneLine = (s: string, max = 90): string => {
 const from = (b: StepBlock) => (text(b.values.from) ? ` from ${text(b.values.from)}` : '');
 
 /** The words a step type is summed up in, given its values; '' when its values say nothing yet. */
-const byType: Record<string, (b: StepBlock, v: (k: string) => string) => string> = {
+const byType: Record<string, (b: StepBlock, v: (k: string) => string, plugins?: PluginSummaryInfo[]) => string> = {
   manual: () => 'Starts only when run by hand',
   device: (_, v) => (v('to') ? `${v('device') || 'Any device'} goes ${v('to')}` : ''),
   network: (b, v) =>
@@ -39,7 +40,8 @@ const byType: Record<string, (b: StepBlock, v: (k: string) => string) => string>
   log: (_, v) => v('message'),
   webhook: (_, v) => (v('url') ? `${v('method') || 'POST'} ${v('url')}` : ''),
   notify: (_, v) => (v('channel') ? `To ${v('channel')}${v('title') || v('message') ? `: ${v('title') || v('message')}` : ''}` : ''),
-  plugin_command: (_, v) => (v('plugin') && v('command') ? `${v('plugin')} ${v('command')}${v('device') ? ` on ${v('device')}` : ''}` : ''),
+  plugin_command: (_, v, plugins) =>
+    v('plugin') && v('command') ? commandStepSummary(v('plugin'), v('command'), v('device'), plugins) : '',
   restart: (_, v) => (v('service') ? `${v('service')}${v('device') ? ` on ${v('device')}` : ''}` : ''),
   check: (b, v) => {
     const target = v('url') || v('address') || v('name');
@@ -57,10 +59,13 @@ const byType: Record<string, (b: StepBlock, v: (k: string) => string) => string>
   kube_drain: (_, v) => v('node'),
 };
 
-/** What the step does, in one short line; its note when it has one and nothing else says more. */
-export function stepSummary(b: StepBlock): string {
+/**
+ * What the step does, in one short line; its note when it has one and nothing else says more. A
+ * plugin command reads in the words of its pickers when the hub's plugins are given.
+ */
+export function stepSummary(b: StepBlock, plugins?: PluginSummaryInfo[]): string {
   const v = (k: string) => text(b.values[k]);
-  const own = byType[b.type]?.(b, v) ?? '';
+  const own = byType[b.type]?.(b, v, plugins) ?? '';
   if (own) {
     return oneLine(own);
   }

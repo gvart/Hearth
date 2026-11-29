@@ -79,3 +79,28 @@ test('missing required fields are named', () => {
   assert.equal(listWords(['A']), 'A');
   assert.equal(listWords(['A', 'B', 'C']), 'A, B and C');
 });
+
+test('a plugin command reads in the words of its pickers, and as written when the plugin is not known', () => {
+  const spec = stepSpecs.actions.plugin_command;
+  const step = (values) => ({ kind: 'step', index: 0, type: 'plugin_command', spec, id: '', description: '', values, extras: [] });
+  const plugins = [
+    {
+      name: 'go-wasm-lamp',
+      title: 'Lamps',
+      commands: [{ name: 'turn_on', description: 'Turn the lamp on.' }, { name: 'status' }],
+      devices: [{ id: 'porch', name: 'Porch' }],
+    },
+  ];
+  const lamp = { plugin: 'go-wasm-lamp', command: 'turn_on', device: 'porch' };
+  assert.equal(stepSummary(step(lamp), plugins), 'Lamps: Turn the lamp on · Porch');
+  assert.equal(stepSummary(step({ ...lamp, device: '' }), plugins), 'Lamps: Turn the lamp on');
+  assert.equal(stepSummary(step({ ...lamp, command: 'status' }), plugins), 'Lamps: Status · Porch');
+  // A command the plugin does not declare, a device it does not report and a template read as written.
+  assert.equal(stepSummary(step({ ...lamp, command: 'blink' }), plugins), 'Lamps: blink · Porch');
+  assert.equal(stepSummary(step({ ...lamp, device: 'attic' }), plugins), 'Lamps: Turn the lamp on · attic');
+  assert.equal(stepSummary(step({ ...lamp, device: '{{ .Trigger.Target }}' }), plugins), 'Lamps: Turn the lamp on · {{ .Trigger.Target }}');
+  // No title: the plugin's own name. Not installed, or not loaded yet: the ids.
+  assert.equal(stepSummary(step(lamp), [{ ...plugins[0], title: undefined }]), 'go-wasm-lamp: Turn the lamp on · Porch');
+  assert.equal(stepSummary(step(lamp), []), 'go-wasm-lamp turn_on on porch');
+  assert.equal(stepSummary(step(lamp)), 'go-wasm-lamp turn_on on porch');
+});

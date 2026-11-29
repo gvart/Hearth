@@ -239,8 +239,10 @@ func TestWasmHostCalls(t *testing.T) {
 	if res, err := run(t, m, "granted", "http", map[string]string{"url": srv.URL + "/redirect"}); err != nil || !strings.HasPrefix(res.Output, "302") {
 		t.Errorf("redirect = %q, %v", res.Output, err)
 	}
-	if allowed := audit.find(string(policy.PluginHostCall), policy.Allow); len(allowed) == 0 || allowed[0].Target != "granted/http" {
-		t.Errorf("allowed entries = %+v", allowed)
+	// Allowed http calls are rolled up (TestNetRollup), not audited one
+	// by one.
+	if allowed := audit.find(string(policy.PluginHostCall), policy.Allow); len(allowed) != 0 {
+		t.Errorf("allowed http calls audited one by one: %+v", allowed)
 	}
 
 	denied := []struct {
@@ -430,7 +432,8 @@ func TestGoWasmExamplePlugin(t *testing.T) {
 			}
 			mu.Unlock()
 			if man.IsWasm() {
-				if e := audit.find(string(policy.PluginHostCall), policy.Allow); len(e) != 2 {
+				// Its http call is rolled up, not audited on its own.
+				if e := audit.find(string(policy.PluginHostCall), policy.Allow); len(e) != 0 {
 					t.Errorf("host call entries = %+v", e)
 				}
 			}

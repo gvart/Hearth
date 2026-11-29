@@ -45,6 +45,8 @@ export interface Plugin {
   capabilities: string[];
   commands: PluginCommandSpec[];
   devices: PluginDevice[];
+  /** A protocol 2 plugin's instances, each with the master that runs it. */
+  instances?: { id: string; master?: string; here?: boolean }[];
   stderr: string[];
 }
 

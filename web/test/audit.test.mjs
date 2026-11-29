@@ -17,6 +17,7 @@ import {
   pluginEntryWords,
   runLabel,
   runLogText,
+  signInSource,
   startedByLabel,
   targetLabel,
 } from '../src/audit.ts';
@@ -93,6 +94,20 @@ test('the web UI is admin signed in; a sign-in reads as where it came from', () 
   // Asked before anyone is signed in: a wrong password is no admin.
   assert.equal(entryActorLabel('web', '10.0.0.9', 'admin.login'), 'Web UI from 10.0.0.9');
   assert.equal(entryActorLabel('automation', 'runbook/fix', 'admin.login'), 'Runbook fix');
+  // A sign-in that succeeded took the admin password: the web UI's one user signed in.
+  const login = { actor_kind: 'web', actor_id: '127.0.0.1', action: 'admin.login', decision: 'allow', result: 'ok' };
+  assert.equal(entryActorLabel('web', '127.0.0.1', 'admin.login', login), 'admin');
+  assert.equal(signInSource(login), 'from 127.0.0.1 (Web UI)');
+  // A wrong password, a refusal, or one with no outcome yet is no admin: the address stays.
+  for (const e of [
+    { ...login, result: 'error: wrong password' },
+    { ...login, decision: 'deny', result: 'denied by policy' },
+    { ...login, result: 'started' },
+  ]) {
+    assert.equal(entryActorLabel('web', '127.0.0.1', 'admin.login', e), 'Web UI from 127.0.0.1', JSON.stringify(e));
+    assert.equal(signInSource(e), '', JSON.stringify(e));
+  }
+  assert.equal(signInSource({ ...login, action: 'config.import' }), '');
   assert.equal(actorSource('web', '127.0.0.1'), 'Web UI from 127.0.0.1');
   assert.equal(actorSource('automation', 'fix'), '');
   assert.equal(startedByLabel('web/127.0.0.1'), 'admin');

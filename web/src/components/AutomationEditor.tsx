@@ -12,10 +12,13 @@ import {
   automationMayRun,
   commandLabel,
   deviceGroups,
+  devicesOf,
+  instanceIds,
   pluginLabel,
   setArg,
   type ArgField,
   type CommandInfo,
+  type PluginSummaryInfo,
 } from '../automations/plugincommand.ts';
 import type { Device } from '../api/client.ts';
 import { literalServices } from '../templates.ts';
@@ -841,7 +844,8 @@ function StepView({
   const { index } = block;
   const position = `${sectionInfo[section].noun} ${String(index + 1)}`;
   const title = block.kind === 'step' ? block.spec.label : 'Read-only step';
-  const summary = block.kind === 'step' ? stepSummary(block) : 'Kept as written; change it in the YAML view.';
+  const plugins = usePluginSummaries(block.kind === 'step' && block.type === 'plugin_command');
+  const summary = block.kind === 'step' ? stepSummary(block, plugins) : 'Kept as written; change it in the YAML view.';
   const missing = block.kind === 'step' ? missingFields(block) : [];
   const buttonId = (dir: string, i: number) => `auto-${section}-${String(i)}-${dir}`;
   const bodyId = `auto-${section}-${String(index)}-body`;
@@ -1063,13 +1067,29 @@ function StepFields({
 }
 
 /** The plugin command keys the pickers set; any other key in its schema is a plain field. */
-const pickedKeys = new Set(['plugin', 'command', 'device', 'args']);
+const pickedKeys = new Set(['plugin', 'command', 'instance', 'device', 'args']);
 
 /** The name a plugin's ui gives it in the navigation, if it declares one. */
 function navTitle(ui: unknown): string | undefined {
   const nav = ui && typeof ui === 'object' ? (ui as { nav?: unknown }).nav : undefined;
   const label = nav && typeof nav === 'object' ? (nav as { label?: unknown }).label : undefined;
   return typeof label === 'string' && label.trim() !== '' ? label.trim().slice(0, 40) : undefined;
+}
+
+/** The hub's plugins as a plugin command step's summary names them; undefined until they load, or when off. */
+function usePluginSummaries(enabled: boolean): PluginSummaryInfo[] | undefined {
+  const plugins = usePlugins(enabled).data?.plugins;
+  const views = usePluginViews().data?.plugins;
+  return useMemo(
+    () =>
+      plugins?.map((p) => ({
+        name: p.name,
+        title: navTitle(views?.find((v) => v.name === p.name)?.ui),
+        commands: p.commands,
+        devices: p.devices,
+      })),
+    [plugins, views],
+  );
 }
 
 /**
@@ -1096,7 +1116,7 @@ function PluginCommandFields({
 }) {
   const plugins = usePlugins();
   const views = usePluginViews();
-  const ids = { plugin: useId(), command: useId(), device: useId() };
+  const ids = { plugin: useId(), command: useId(), instance: useId(), device: useId() };
   const specOf = (key: string) => block.spec.fields.find((f) => f.key === key);
   const text = (key: string) => (typeof block.values[key] === 'string' ? block.values[key] : '');
   const errorOf = (key: string) => problems.find((p) => p.field === key)?.message;
@@ -1125,7 +1145,11 @@ function PluginCommandFields({
     onArgsAsLines(asLines);
   }, [asLines, onArgsAsLines]);
   const title = (name: string) => navTitle(views.data?.plugins.find((v) => v.name === name)?.ui);
-  const groups = deviceGroups(current?.devices ?? []);
+  const instance = text('instance');
+  // An instance is picked only for a plugin of several, and narrows its devices to that instance's.
+  const instances = instanceIds(current);
+  const pickInstance = instances.length > 1 || (instance !== '' && !instances.includes(instance));
+  const groups = deviceGroups(devicesOf(current?.devices ?? [], pickInstance ? instance : ''));
   const deviceKnown = groups.some((g) => g.devices.some((d) => d.id === device));
   const loading = plugins.isPending;
 
@@ -1146,6 +1170,7 @@ function PluginCommandFields({
               set({
                 plugin: e.target.value,
                 command: next?.commands.some((c) => c.name === command) ? command : undefined,
+                instance: instanceIds(next).includes(instance) ? instance : undefined,
                 device: next?.devices.some((d) => d.id === device) || device.includes('{{') ? device : undefined,
               });
             }}
@@ -1204,10 +1229,46 @@ function PluginCommandFields({
                 <span className={`pill ${classTone(cmd.class)}`} title={classHint(cmd.class)}>
                   {classLabel(cmd.class)}
                 </span>{' '}
-                The plugin&apos;s manifest sets its risk; policy decides on it when the automation runs.
+                The plugin&apos;s manifest sets its action class; policy decides on it when the automation runs.
               </>
             ) : null}
           </span>
+        </div>
+      )}
+      {shadowed('instance') || !pickInstance ? null : (
+        <div className="field">
+          <label htmlFor={ids.instance}>Instance</label>
+          <select
+            id={ids.instance}
+            value={instance}
+            required
+            aria-invalid={instance === '' || errorOf('instance') !== undefined}
+            aria-describedby={`${ids.instance}-hint`}
+            onChange={(e) => {
+              const next = e.target.value;
+              // A device of another instance is not this one's.
+              const keep = device.includes('{{') || devicesOf(current?.devices ?? [], next).some((d) => d.id === device);
+              set({ instance: next === '' ? undefined : next, device: keep ? device : undefined });
+            }}
+          >
+            <option value="" disabled>
+              Choose an instance…
+            </option>
+            {instance !== '' && !instances.includes(instance) ? (
+              <option value={instance}>{loading ? instance : `${instance} (not found)`}</option>
+            ) : null}
+            {instances.map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
+          <Hint
+            id={`${ids.instance}-hint`}
+            help="The plugin runs several: the command goes to this one."
+            missing={instance === ''}
+            error={errorOf('instance')}
+          />
         </div>
       )}
       {shadowed('device') ? null : device.includes('{{') ? (

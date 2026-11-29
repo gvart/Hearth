@@ -17,6 +17,7 @@ import {
   outcomeOf,
   pluginEntryWords,
   runLabel,
+  signInSource,
   targetLabel,
   type OutcomeTone,
   type PluginNames,
@@ -433,7 +434,7 @@ function Row({
         {relativeTime(e.ts, now)}
       </td>
       <td className="wrap" title={actorSource(e.actor_kind, e.actor_id) || `${e.actor_kind}/${e.actor_id}`}>
-        {entryActorLabel(e.actor_kind, e.actor_id, e.action)}
+        {entryActorLabel(e.actor_kind, e.actor_id, e.action, e)}
       </td>
       <td className="wrap" title={e.action}>
         {words?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id)}
@@ -509,8 +510,12 @@ function Detail({ entry: e }: { entry: AuditEntry }) {
       <dl className="audit-raw small">
         <dt>Who</dt>
         <dd>
-          {entryActorLabel(e.actor_kind, e.actor_id, e.action)}
-          {source && e.action !== 'admin.login' ? <span className="muted"> · {source}</span> : null}{' '}
+          {entryActorLabel(e.actor_kind, e.actor_id, e.action, e)}
+          {e.action === 'admin.login' ? (
+            signInSource(e) ? <span className="muted"> {signInSource(e)}</span> : null
+          ) : source ? (
+            <span className="muted"> · {source}</span>
+          ) : null}{' '}
           <span className="mono muted">
             ({e.actor_kind}/{e.actor_id})
           </span>

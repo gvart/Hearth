@@ -277,7 +277,7 @@ when each call is audited.
 
 | Function | Grant | Class | Audit |
 | --- | --- | --- | --- |
-| `http` (today's, plus TLS modes and client cert below) | `net` | safe | one decision per call; denials audited at once; allowed calls rolled up into one `plugin.host.net` entry per instance, host and hour (counts, bytes, errors) |
+| `http` (today's, plus TLS modes and client cert below) | `net` | safe | one decision per call; denials audited at once; allowed calls rolled up into one `plugin.host.net` entry per plugin, host and hour (counts, bytes, errors): an `http` call names no instance, and the instances of one module share it |
 | `net.dial`, `tls.dial`, `net.write`, `net.close` | `net` | safe | connection open and close audited (host:port, duration, bytes); no entry per write |
 | `inventory.put` | `inventory: write` | safe | not audited: it is the plugin's data, like agent facts; counted in status |
 | `metrics.put` | `metrics: write` | safe | not audited; at most 1,000 samples a minute |

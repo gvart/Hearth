@@ -35,15 +35,26 @@ test('templates hold no made-up names: every one of their placeholders is a ques
   for (const t of [...automationTemplates, ...runbookTemplates]) {
     assert.doesNotMatch(t.yaml, /my-server|\bphone\b/, t.id);
     const keys = new Set((t.questions ?? []).map((q) => q.key));
-    for (const m of t.yaml.matchAll(/\$\{([a-z]+)\}/g)) {
+    for (const m of t.yaml.matchAll(/\$\{([a-z]+)(\|plain)?\}/g)) {
       assert.ok(keys.has(m[1]), `${t.id}: \${${m[1]}} is not asked`);
     }
     const filled = fillTemplate(t.yaml, answersOf(t));
-    assert.doesNotMatch(filled, /\$\{[a-z]+\}/, t.id);
+    assert.doesNotMatch(filled, /\$\{[a-z|]+\}/, t.id);
     if (t.questions?.some((q) => q.kind === 'channel')) {
       assert.ok(t.needsChannel, `${t.id} asks for a channel: it needs one`);
     }
   }
+});
+
+test('the restart template asks about a service as people know it, and restarts it as written', () => {
+  const t = templateOf(runbookTemplates, 'restart-and-verify');
+  const doc = parse(fillTemplate(t.yaml, { device: 'pihole-pi', service: 'systemd:pihole-FTL.service', address: 'pihole-pi:53' }));
+  const [ask, restart] = doc.steps;
+  assert.equal(ask.message, 'Restart pihole-FTL (systemd) on pihole-pi?');
+  assert.equal(restart.action.service, 'systemd:pihole-FTL.service');
+  const docker = parse(fillTemplate(t.yaml, { device: 'nas', service: 'docker:say "hi"', address: 'nas:80' }));
+  assert.equal(docker.steps[0].message, 'Restart say "hi" (Docker) on nas?');
+  assert.equal(docker.steps[1].action.service, 'docker:say "hi"');
 });
 
 test('an answer goes everywhere its placeholder is, read back exactly, whatever it holds', () => {

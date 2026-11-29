@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
@@ -74,5 +75,29 @@ func TestClusterPluginsEntityStateWithoutDevices(t *testing.T) {
 	c := ClusterPlugins{Manager: newTestPluginManager(t), Forwarder: PluginForwarder{Masters: &linkMasters{self: "b", live: []string{"b"}}}}
 	if state, ok := c.EntityState(t.Context(), "lamp", "desk", "on"); ok || state != nil {
 		t.Errorf("EntityState of no plugin = %s, %v", state, ok)
+	}
+}
+
+// The plugin_state triggers' reads within the TTL read the masters once.
+func TestPluginStatesCache(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	c := &PluginStatesCache{TTL: 5 * time.Second, now: func() time.Time { return now }}
+	reads := 0
+	read := func() []plugins.Status { reads++; return []plugins.Status{{Name: "p"}} }
+	for range 3 {
+		if got := c.getOr(read); len(got) != 1 {
+			t.Fatalf("cached %v", got)
+		}
+	}
+	if reads != 1 {
+		t.Errorf("read %d times within the TTL, want 1", reads)
+	}
+	now = now.Add(5 * time.Second)
+	c.getOr(read)
+	if reads != 2 {
+		t.Errorf("read %d times once the TTL passed, want 2", reads)
+	}
+	if (*PluginStatesCache)(nil).getOr(read); reads != 3 {
+		t.Errorf("no cache read %d times, want 3", reads)
 	}
 }
