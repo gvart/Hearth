@@ -244,3 +244,31 @@
 .safe-stop-reasons {
   padding-left: var(--space-5);
 }
+
+/* One hub: a calm card with its one action, the details behind Advanced. */
+.cluster-alone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 40rem;
+}
+
+.cluster-alone h2 {
+  font-size: var(--type-16);
+}
+
+.cluster-advanced {
+  margin-top: var(--space-8);
+}
+
+.cluster-advanced > summary {
+  margin-bottom: var(--space-4);
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--type-14);
+  font-weight: var(--weight-medium);
+}
+
+.cluster-advanced .unmanaged {
+  margin-top: var(--space-6);
+}

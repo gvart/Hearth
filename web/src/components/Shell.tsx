@@ -5,6 +5,7 @@ import { ApprovalsPage } from './ApprovalsPage.tsx';
 import { AuditPage } from './AuditPage.tsx';
 import {
   deviceOfHash,
+  deviceTabOfHash,
   pageOf,
   pagesOf,
   sectionHash,
@@ -365,7 +366,7 @@ export function Shell() {
           ) : page === 'settings' || page === 'access' || page === 'policy' || page === 'backup' || page === 'ai' ? (
             <SettingsPage section={page} />
           ) : deviceId !== undefined ? (
-            <DevicePage key={deviceId} id={deviceId} />
+            <DevicePage key={deviceId} id={deviceId} tab={deviceTabOfHash(hash)} />
           ) : page === 'devices' ? (
             <DevicesPage />
           ) : (

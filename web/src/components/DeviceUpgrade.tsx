@@ -11,7 +11,7 @@ const backWithin = 90_000;
 /** The id of the Agent version card, for links from elsewhere on the device page. */
 const agentVersionAnchor = 'agent-version';
 
-/** Scrolls to the Agent version card, where an out-of-date agent is upgraded. */
+/** Scrolls to the Agent version card, where an out-of-date agent is upgraded. Both sit on the Settings tab. */
 export function AgentVersionLink({ children }: { children: string }) {
   return (
     <button

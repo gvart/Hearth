@@ -6,7 +6,8 @@ import { Tip } from './Tip.tsx';
 import { builtInAutomations } from '../home.ts';
 import { automationTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
-import { EmptyState, Section } from './ui/index.tsx';
+import { EmptyState, PageHeader, Section } from './ui/index.tsx';
+import { buttonClass } from './ui/classes.ts';
 
 const editRoute = '#/automations/edit/';
 const newRoute = '#/automations/new';
@@ -49,21 +50,25 @@ function AutomationList() {
 
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
+      <PageHeader
+        title={
+          <>
             Automations <Tip id="automations" />
-          </h1>
-          {automations.data ? (
-            <p className="muted">
-              {list.length === 0 ? 'No automations yet' : `${String(list.length)} file${list.length === 1 ? '' : 's'}`}
-            </p>
-          ) : null}
-        </div>
-        <a className="btn btn-primary" href={newRoute}>
-          New automation
-        </a>
-      </div>
+          </>
+        }
+        description={
+          automations.data
+            ? list.length === 0
+              ? 'No automations yet'
+              : `${String(list.length)} automation${list.length === 1 ? '' : 's'}`
+            : undefined
+        }
+        actions={
+          <a className={buttonClass('primary')} href={newRoute}>
+            New automation
+          </a>
+        }
+      />
 
       {automations.isError ? (
         <div className="error-box" role="alert">

@@ -16,7 +16,8 @@ import './RunbooksPage.css';
 import { Tip } from './Tip.tsx';
 import { runbookTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
-import { EmptyState } from './ui/index.tsx';
+import { EmptyState, PageHeader } from './ui/index.tsx';
+import { buttonClass } from './ui/classes.ts';
 
 const runHash = '#/runbooks/run/';
 const editHash = '#/runbooks/edit/';
@@ -125,19 +126,21 @@ function ListPage() {
 
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
+      <PageHeader
+        title={
+          <>
             Runbooks <Tip id="runbooks" />
-          </h1>
-          <p className="muted">Step-by-step procedures with checks, prompts and rollback.</p>
-        </div>
-        {files.isSuccess ? (
-          <a className="btn btn-primary runbooks-new" href={newHash}>
-            New runbook
-          </a>
-        ) : null}
-      </div>
+          </>
+        }
+        description="Step-by-step procedures with checks, prompts and a way back."
+        actions={
+          files.isSuccess ? (
+            <a className={`${buttonClass('primary')} runbooks-new`} href={newHash}>
+              New runbook
+            </a>
+          ) : undefined
+        }
+      />
 
       {runbooks.data?.errors.map((e) => (
         <div key={e} className="error-box" role="alert">

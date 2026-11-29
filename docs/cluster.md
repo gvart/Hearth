@@ -166,8 +166,9 @@ so the service never forms a cluster of its own.
 
 ### A device's page: make it a hub, or agent-only
 
-Each device's page in the UI has a **Hub** card: the cluster member the device became, with its roles
-and state, or **agent only** when the hub service is not installed. The device and the member are
+A device's page in the UI shows, on its **Settings** tab, a **This device as a hub** card: the cluster
+member the device became, with its roles and state. A device whose hub service is not installed has
+**Make this device a hub** in the danger zone at the bottom of that tab instead. The device and the member are
 linked by the join recorded on the device's join token (the one minted at its enrollment, or the one
 below), while that hub's certificate is not revoked; a hub joined with a hand-made join token (`hearth
 hub --join`, Add hub) shows no device. `GET /api/v1/devices/{id}/hub` answers the same, with the
@@ -388,10 +389,13 @@ its previous entry) and signs the whole entry with an HMAC-SHA256 key derived (H
 key. A storage-only member has no CA key, so it cannot seal an entry. When a master lists the log, or
 `hearth audit verify` and the web UI's Audit page check it, each entry is marked:
 
-- **verified**: its seal checks;
-- **unverified**: its seal does not check: forged, changed, or sealed with a key the master does not know;
-- **legacy**: no seal, and older than the oldest sealed entry of the cluster (written before sealing started), so nothing to check;
-- **unchecked**: on a hub without the CA key, which cannot check seals.
+- **verified** (**Intact** on the Audit page): its seal checks;
+- **unverified** (**Altered**): its seal does not check: forged, changed, or sealed with a key the master does not know;
+- **legacy** (**Not sealed**): no seal, and older than the oldest sealed entry of the cluster (written before sealing started), so nothing to check;
+- **unchecked** (**Not checked**): on a hub without the CA key, which cannot check seals.
+
+When the whole log checks, the Audit page says **Seal verified** above the entries; when it does
+not, a red banner lists what is missing or altered.
 
 `hearth audit verify` (and `GET /api/v1/audit/verify`) also reads each master's chain end to end and
 reports what is missing ("entries 120-131 from hub-a missing"), what does not follow the entry before
@@ -820,7 +824,8 @@ removed a master whose data dir you could not wipe, or as routine hygiene.
 Run the commands on a master's host. The running hub decides them with its policy engine, so a master
 that is cut off refuses them.
 
-The **Cluster** page of a master's UI does the same in its **Hub CA** section: the stage, the owner,
+The **Cluster** page of a master's UI does the same in its **Hub certificates** section (under
+**Advanced** while the hub runs on its own): the stage, the owner,
 each member's progress (and who a finish still waits for), the agents not renewed yet, and **Start
 rotation**, **Finish rotation** and **Abort rotation** (`GET /api/v1/cluster/ca`,
 `POST /api/v1/cluster/ca/rotate|finish|abort`). Each step says what it does, asks for the admin

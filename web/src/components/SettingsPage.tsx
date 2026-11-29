@@ -229,9 +229,9 @@ function PolicyCard() {
         </div>
       </div>
       <p className="muted small">
-        <code>policy.yaml</code> decides every action: <code>allow</code>, hold for approval (<code>confirm</code>) or{' '}
-        <code>deny</code>, per class and actor kind. Empty means the defaults: everything allowed, except dangerous
-        actions of automations (denied) and of MCP clients (held).
+        Decides every action: allow it, hold it for your approval, or deny it, by its risk and by who asks. Empty
+        means the defaults: everything allowed, except risky actions of automations (denied) and of AI assistants
+        (held).
       </p>
       {policy.isError ? (
         <p className="error" role="alert">
