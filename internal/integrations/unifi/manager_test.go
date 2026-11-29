@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/discovery"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/unifi/unifimock"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -46,7 +46,7 @@ func newFixture(t *testing.T, m mode, cfg policy.Config) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), SealInfo)
+	sealer, err := seal.New([]byte("test CA key"), SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

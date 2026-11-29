@@ -17,10 +17,10 @@ import (
 
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/pki"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -121,7 +121,7 @@ func openConfigStore(ctx context.Context, dataDir string) (*store.Store, error) 
 }
 
 // cliNotifySealer is the hub's notify sealer, from the CA key in dataDir.
-func cliNotifySealer(dataDir string) (*kubernetes.Sealer, error) {
+func cliNotifySealer(dataDir string) (*seal.Sealer, error) {
 	if _, err := os.Stat(filepath.Join(dataDir, pki.CAKeyFile)); err != nil {
 		return nil, fmt.Errorf("read the hub CA key: %w", err)
 	}
@@ -133,7 +133,7 @@ func cliNotifySealer(dataDir string) (*kubernetes.Sealer, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err := kubernetes.NewPurposeSealer(keys[0], notifySealInfo)
+	s, err := seal.New(keys[0], notifySealInfo)
 	if err != nil {
 		return nil, err
 	}

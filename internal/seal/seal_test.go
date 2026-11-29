@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package kubernetes
+package seal
 
 import (
 	"bytes"
@@ -9,11 +9,11 @@ import (
 )
 
 func TestSealer(t *testing.T) {
-	s, err := NewSealer([]byte("ca key a"))
+	s, err := New([]byte("ca key a"), "test seal v1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := NewSealer([]byte("ca key b"))
+	other, err := New([]byte("ca key b"), "test seal v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +46,8 @@ func TestSealer(t *testing.T) {
 			t.Errorf("Open with %s succeeded", name)
 		}
 	}
-	if _, err := NewSealer(nil); err == nil {
-		t.Error("NewSealer with an empty secret succeeded")
+	if _, err := New(nil, "test seal v1"); err == nil {
+		t.Error("New with an empty secret succeeded")
 	}
 }
 
@@ -55,7 +55,7 @@ func TestSealer(t *testing.T) {
 // either; Reseal moves what the old key sealed to the new one.
 func TestSealerKeyring(t *testing.T) {
 	oldKey, newKey := []byte("old ca key"), []byte("new ca key")
-	s, err := NewPurposeSealer(oldKey, "test seal v1")
+	s, err := New(oldKey, "test seal v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestSealerKeyring(t *testing.T) {
 			t.Errorf("Open(%s) during the rotation = %q, %v", name, got, err)
 		}
 	}
-	onlyNew, err := NewPurposeSealer(newKey, "test seal v1")
+	onlyNew, err := New(newKey, "test seal v1")
 	if err != nil {
 		t.Fatal(err)
 	}

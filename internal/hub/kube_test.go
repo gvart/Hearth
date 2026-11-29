@@ -16,6 +16,7 @@ import (
 
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 )
 
 // unreachableKubeconfig points at a closed port: the cluster is added and
@@ -38,7 +39,7 @@ func newKubeAPIFixture(t *testing.T) (*httptest.Server, *http.Cookie) {
 	t.Helper()
 	st := newTestStore(t)
 	log := slog.New(slog.DiscardHandler)
-	sealer, err := kubernetes.NewSealer([]byte("test CA key"))
+	sealer, err := seal.New([]byte("test CA key"), kubernetes.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}
