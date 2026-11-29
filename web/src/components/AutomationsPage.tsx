@@ -6,6 +6,7 @@ import { Tip } from './Tip.tsx';
 import { builtInAutomations } from '../home.ts';
 import { automationTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
+import { TemplateStart } from './TemplateSetup.tsx';
 import { EmptyState, PageHeader, Section } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 
@@ -33,7 +34,18 @@ export default function AutomationsPage() {
   }
   if (hash.startsWith(templateRoute)) {
     const t = templateOf(automationTemplates, decodeURIComponent(hash.slice(templateRoute.length)));
-    return <AutomationEditor key={`new/${t?.id ?? ''}`} initial={t?.yaml} />;
+    if (!t) {
+      return <AutomationEditor key="new" />;
+    }
+    return (
+      <TemplateStart
+        key={t.id}
+        template={t}
+        kind="automation"
+        back={{ href: '#/automations', label: 'Automations' }}
+        editor={(yaml) => <AutomationEditor initial={yaml} draftName={`new:${t.id}`} />}
+      />
+    );
   }
   if (hash.startsWith(editRoute)) {
     const id = decodeURIComponent(hash.slice(editRoute.length));

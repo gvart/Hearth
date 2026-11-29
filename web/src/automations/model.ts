@@ -49,11 +49,20 @@ export interface StepBlock {
   values: Partial<Record<string, FieldValue>>;
   /** Keys of this step the form cannot show. */
   extras: ReadOnlyYaml[];
+  /** Its lines in the file, counted from 1, and the line of each of its keys: where the hub's problems point. */
+  lines?: StepLines;
+}
+
+export interface StepLines {
+  start: number;
+  end: number;
+  keys: Record<string, number>;
 }
 
 export interface RawBlock extends ReadOnlyYaml {
   kind: 'raw';
   index: number;
+  lines?: StepLines;
 }
 
 export type Block = StepBlock | RawBlock;
@@ -69,6 +78,8 @@ export interface AutomationModel {
   rawSections: Partial<Record<Section, ReadOnlyYaml>>;
   /** Top-level keys the editor cannot show. */
   extras: ReadOnlyYaml[];
+  /** The line of each top-level key, counted from 1. */
+  keyLines?: Record<string, number>;
 }
 
 export interface YamlProblem {
@@ -254,7 +265,30 @@ function readField(spec: FieldSpec, node: unknown): FieldValue | undefined {
   }
 }
 
+/** A node's lines, and the line of each key when it is a mapping. */
+function linesOf(source: string, item: unknown): StepLines {
+  const range = (item as YamlNode | null)?.range;
+  const keys: Record<string, number> = {};
+  if (isMap(item)) {
+    for (const pair of item.items) {
+      const at = (pair.key as YamlNode | null)?.range?.[0];
+      const key = stringOf(pair.key);
+      if (key !== undefined && at !== undefined) {
+        keys[key] = lineOf(source, at);
+      }
+    }
+  }
+  const start = range ? lineOf(source, range[0]) : 0;
+  return { start, end: range ? lineOf(source, Math.max(range[0], range[1] - 1)) : start, keys };
+}
+
 function readBlock(source: string, section: Section, item: unknown, index: number): Block {
+  const block = readStep(source, section, item, index);
+  block.lines = linesOf(source, item);
+  return block;
+}
+
+function readStep(source: string, section: Section, item: unknown, index: number): Block {
   const raw = (reason: string): RawBlock => ({ kind: 'raw', index, yaml: nodeText(source, item), reason });
   if (!isMap(item)) {
     return raw('This step is not a mapping.');
@@ -326,6 +360,7 @@ export function readAutomation(source: string): ParseResult {
     blocks: { triggers: [], conditions: [], actions: [] },
     rawSections: {},
     extras: [],
+    keyLines: linesOf(source, root).keys,
   };
   for (const pair of root.items) {
     const key = stringOf(pair.key);

@@ -4,6 +4,7 @@ import type { AutomationDryRun, AutomationProblem, PolicyDecision } from '../api
 import { useAutomation, useDryRunAutomation, useSaveAutomation } from '../api/automations.ts';
 import { useDevices } from '../api/hooks.ts';
 import { ApiError } from '../api/client.ts';
+import { classHint, classLabel, classTone } from '../actionclass.ts';
 import type {
   AutomationModel,
   Block,
@@ -26,19 +27,35 @@ import {
   setLocal,
   stepSpecs,
 } from '../automations/model.ts';
-import { mayEdit, savedNotice } from '../automations/session.ts';
+import { readableParts, templatedFields, triggerFields, type TriggerField } from '../automations/placeholders.ts';
+import { placeProblems, stepKey, type Placement, type PlacedProblem } from '../automations/problems.ts';
+import { idFromName, mayEdit, savedNotice, savedQuietly } from '../automations/session.ts';
 import { listWords, missingFields, stepSummary } from '../automations/summary.ts';
+import { draftKey, dropDraft, keepDraft, readDraft } from '../editordraft.ts';
 import { AutomationDraftCard } from './AutomationDraft.tsx';
 import { AutomationRuns, DeleteAutomationButton } from './AutomationRuns.tsx';
-import { Modal } from './Modal.tsx';
+import { ChannelPicker } from './ChannelPicker.tsx';
 import { Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx';
+import { toast } from './ui/toasts.ts';
+import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 
 const listRoute = '#/automations';
 
-/** Opens an automation of the hub, or a new one without an id, from a starter template when given. */
-export function AutomationEditor({ id, initial }: { id?: string; initial?: string }) {
+/**
+ * Opens an automation of the hub, or a new one without an id, from a starter template when given.
+ * draftName names the unsaved text kept for it in this tab: the template it started from, or "new".
+ */
+export function AutomationEditor({
+  id,
+  initial,
+  draftName = 'new',
+}: {
+  id?: string;
+  initial?: string;
+  draftName?: string;
+}) {
   if (id === undefined) {
-    return <Editor initial={initial ?? newAutomationYaml('my-automation')} revision="" />;
+    return <Editor initial={initial ?? newAutomationYaml('my-automation')} revision="" draftName={draftName} />;
   }
   return <ExistingAutomation id={id} />;
 }
@@ -69,6 +86,7 @@ function ExistingAutomation({ id }: { id: string }) {
       initial={automation.data.yaml}
       revision={automation.data.revision}
       problems={automation.data.problems}
+      draftName={id}
     />
   );
 }
@@ -79,24 +97,31 @@ interface EditorProps {
   initial: string;
   revision: string;
   problems?: AutomationProblem[];
+  draftName: string;
 }
 
-function Editor({ id, file, initial, revision: initialRevision, problems = [] }: EditorProps) {
-  const [source, setSource] = useState(initial);
+function Editor({ id, file, initial, revision: initialRevision, problems = [], draftName }: EditorProps) {
+  const key = draftKey('automation', draftName);
+  // Unsaved text this tab kept from before a reload or a slip of the back button.
+  const [restored, setRestored] = useState(() => readDraft(key, initial));
+  const [source, setSource] = useState(restored?.yaml ?? initial);
   const [saved, setSaved] = useState(initial);
-  const [revision, setRevision] = useState(initialRevision);
+  // A restored draft saves against the revision it started from: a file changed since is refused, not overwritten.
+  const [revision, setRevision] = useState(restored && id !== undefined ? restored.revision : initialRevision);
   const [view, setView] = useState<'visual' | 'yaml'>('visual');
   const [editError, setEditError] = useState('');
   const [savedNote, setSavedNote] = useState('');
   const [loadProblems, setLoadProblems] = useState(problems);
   const [dryRunResult, setDryRunResult] = useState<AutomationDryRun | null>(null);
   const [draftProblems, setDraftProblems] = useState<AutomationProblem[]>([]);
-  const [leaving, setLeaving] = useState(false);
   const save = useSaveAutomation();
   const dryRun = useDryRunAutomation();
   const read = useMemo(() => readAutomation(source), [source]);
   const dirty = source !== saved;
   const editErrorBox = useRef<HTMLDivElement>(null);
+  const leaveGuard = useLeaveGuard(dirty, () => {
+    dropDraft(key);
+  });
 
   // The field that was refused may be far below this message.
   useEffect(() => {
@@ -105,18 +130,14 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
     }
   }, [editError]);
 
+  // Every change is kept for this tab until it is saved or discarded.
   useEffect(() => {
-    if (!dirty) {
-      return undefined;
+    if (dirty) {
+      keepDraft(key, { yaml: source, revision });
+    } else {
+      dropDraft(key);
     }
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-    };
-  }, [dirty]);
+  }, [key, dirty, source, revision]);
 
   /** Every change of the file goes here: what was checked no longer holds. */
   const change = (next: string) => {
@@ -141,7 +162,14 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
     }
   };
 
-  /** A draft from the model replaces the file, unsaved; a valid one gets its dry run at once. */
+  const discardRestored = () => {
+    setRestored(null);
+    setRevision(initialRevision);
+    change(initial);
+    dropDraft(key);
+  };
+
+  /** A draft from the model replaces the file, unsaved; a valid one is tested at once. */
   const applyDraft = (d: AutomationDraft) => {
     change(d.yaml);
     setDraftProblems(d.problems);
@@ -152,7 +180,7 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
   };
 
   const body = { id, yaml: source, revision };
-  const runDryRun = () => {
+  const runTest = () => {
     setSavedNote('');
     dryRun.mutate(body, { onSuccess: setDryRunResult });
   };
@@ -160,25 +188,31 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
     // Save stays enabled while the file is clean: a field being typed in
     // writes to the file only as this click takes the focus from it.
     if (!dirty && id !== undefined) {
-      setSavedNote('No changes to save.');
+      toast('No changes to save');
       return;
     }
     setSavedNote('');
     save.mutate(body, {
       onSuccess: (res) => {
         setSaved(source);
+        setRestored(null);
         setLoadProblems([]);
         setRevision(res.revision);
         setDryRunResult(null);
-        setSavedNote(savedNotice(res));
+        dropDraft(key);
+        toast('Automation saved');
+        // What still has to happen for it to run stays on the page.
+        if (!savedQuietly(res)) {
+          setSavedNote(savedNotice(res));
+        }
         if (id === undefined) {
           window.location.hash = `#/automations/edit/${encodeURIComponent(res.id)}`;
         }
       },
       onError: (err) => {
-        // The dry run lists each problem with its line.
+        // The test puts each problem where it is.
         if (err instanceof ApiError && err.code === 'invalid') {
-          runDryRun();
+          runTest();
         }
       },
     });
@@ -187,19 +221,14 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
   const busy = save.isPending || dryRun.isPending;
   const yamlOnly = !read.ok && read.yamlOnly === true ? read.problems[0]?.message : undefined;
   const shownView = yamlOnly === undefined ? view : 'yaml';
+  // The hub's problems with the file, put on the steps and fields in the visual view.
+  const hubProblems = [...(dryRunResult?.problems ?? []), ...draftProblems, ...(dirty ? [] : loadProblems)];
+  const placement = read.ok && shownView === 'visual' ? placeProblems(read.model, hubProblems) : null;
+  const invalidSave = save.error instanceof ApiError && save.error.code === 'invalid';
 
   return (
     <main className="content auto-editor">
-      <a
-        className="back-link"
-        href={listRoute}
-        onClick={(e) => {
-          if (dirty) {
-            e.preventDefault();
-            setLeaving(true);
-          }
-        }}
-      >
+      <a className="back-link" href={listRoute}>
         ← Automations
       </a>
       <PageHeader
@@ -228,8 +257,12 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
                 </button>
               ))}
             </div>
-            <Button disabled={busy} onClick={runDryRun}>
-              {dryRun.isPending ? 'Checking…' : 'Dry run'}
+            <Button
+              disabled={busy}
+              onClick={runTest}
+              title="Asks the hub whether it accepts this automation and what policy decides. Nothing is saved or run."
+            >
+              {dryRun.isPending ? 'Testing…' : 'Test'}
             </Button>
             <Button variant="primary" disabled={busy} onClick={runSave}>
               {save.isPending ? 'Saving…' : 'Save'}
@@ -238,12 +271,23 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
         }
       />
 
+      {restored ? (
+        <div className="notice restored-note" role="status">
+          <span>Restored your unsaved draft.</span>
+          <button type="button" className="btn btn-small btn-ghost" onClick={discardRestored}>
+            Discard it
+          </button>
+        </div>
+      ) : null}
       {id === undefined ? <AutomationDraftCard disabled={busy} onDraft={applyDraft} /> : null}
-      {draftProblems.length > 0 ? (
+      {placement === null && draftProblems.length > 0 ? (
         <Problems title="The hub does not accept this draft yet" problems={draftProblems} />
       ) : null}
-      {loadProblems.length > 0 && !dirty ? (
+      {placement === null && loadProblems.length > 0 && !dirty ? (
         <Problems title="The hub cannot load this file" problems={loadProblems} />
+      ) : null}
+      {placement && placement.general.length > 0 && !dryRunResult ? (
+        <PlacedSummary placement={placement} title="The hub does not accept this automation yet" />
       ) : null}
       {yamlOnly !== undefined ? (
         <div className="error-box" role="alert">
@@ -261,14 +305,14 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
           Saving. If policy holds this for approval, it finishes once someone approves it on the Approvals page.
         </p>
       ) : null}
-      {save.isError ? (
+      {save.isError && !(invalidSave && (dryRun.isPending || dryRunResult)) ? (
         <div className="error-box" role="alert">
           Not saved: {save.error.message}
         </div>
       ) : null}
       {dryRun.isError ? (
         <div className="error-box" role="alert">
-          The dry run failed: {dryRun.error.message}
+          The test failed: {dryRun.error.message}
         </div>
       ) : null}
       {savedNote ? (
@@ -276,13 +320,13 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
           {savedNote}
         </p>
       ) : null}
-      {dryRunResult ? <DryRunResult result={dryRunResult} /> : null}
+      {dryRunResult ? <TestResult result={dryRunResult} placement={placement} notSaved={invalidSave} /> : null}
 
       <fieldset className="auto-lock" disabled={!mayEdit(save.isPending)}>
         {shownView === 'yaml' ? (
           <YamlView source={source} problems={read.ok || read.yamlOnly ? [] : read.problems} onChange={change} />
         ) : read.ok ? (
-          <VisualView model={read.model} isNew={id === undefined} edit={edit} />
+          <VisualView model={read.model} isNew={id === undefined} edit={edit} placement={placement} />
         ) : (
           <>
             <Problems title="This YAML cannot be shown visually" problems={read.problems} />
@@ -306,36 +350,12 @@ function Editor({ id, file, initial, revision: initialRevision, problems = [] }:
           </DangerRow>
         </DangerZone>
       ) : null}
-      {leaving ? (
-        <Modal
-          className="dialog"
-          labelledBy="leave-title"
-          onClose={() => {
-            setLeaving(false);
-          }}
-        >
-          <h2 id="leave-title">Leave without saving?</h2>
-          <p>Your changes to {id ?? 'the new automation'} are not saved and will be lost.</p>
-          <div className="form-actions">
-            <button
-              className="btn btn-ghost"
-              type="button"
-              onClick={() => {
-                setLeaving(false);
-              }}
-            >
-              Keep editing
-            </button>
-            <a className="btn btn-danger" href={listRoute}>
-              Leave
-            </a>
-          </div>
-        </Modal>
-      ) : null}
+      {leaveGuard}
     </main>
   );
 }
 
+/** Problems with their lines: the YAML view's, where a line is how you find them. */
 function Problems({ title, problems }: { title: string; problems: AutomationProblem[] }) {
   return (
     <div className="error-box" role="alert">
@@ -348,6 +368,29 @@ function Problems({ title, problems }: { title: string; problems: AutomationProb
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** How many problems the visual view marks on its steps, and those it has nowhere to put. */
+function PlacedSummary({ placement, title }: { placement: Placement; title: string }) {
+  const onSteps =
+    Object.values(placement.steps).reduce((n, list) => n + list.length, 0) + placement.about.length;
+  return (
+    <div className="error-box" role="alert">
+      <strong>{title}</strong>
+      {placement.general.length > 0 ? (
+        <ul className="auto-problems">
+          {placement.general.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+      ) : null}
+      {onSteps > 0 ? (
+        <span>
+          {onSteps === 1 ? 'One problem is' : `${String(onSteps)} problems are`} marked on the form below.
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -385,6 +428,9 @@ function YamlView({
 
 type Edit = (fn: (current: string) => string) => void;
 
+/** What started a run, by trigger: what an action's text may include. */
+type Triggers = { type: string; batch?: boolean }[];
+
 const sectionInfo: Record<Section, { title: string; hint: string; noun: string; empty: string }> = {
   triggers: { title: 'When', hint: 'Any one of these starts it.', noun: 'trigger', empty: 'Nothing starts it yet.' },
   conditions: { title: 'Only if', hint: 'All of these must hold, or the run is skipped.', noun: 'condition', empty: '' },
@@ -399,15 +445,49 @@ const sectionInfo: Record<Section, { title: string; hint: string; noun: string; 
 /** The one step card that is open, if any. */
 type OpenStep = { section: Section; index: number } | null;
 
-function VisualView({ model, isNew, edit }: { model: AutomationModel; isNew: boolean; edit: Edit }) {
+function VisualView({
+  model,
+  isNew,
+  edit,
+  placement,
+}: {
+  model: AutomationModel;
+  isNew: boolean;
+  edit: Edit;
+  placement: Placement | null;
+}) {
   const [open, setOpen] = useState<OpenStep>(null);
+  const triggers: Triggers = model.blocks.triggers.flatMap((b) =>
+    b.kind === 'step' ? [{ type: b.type, batch: b.values.batch === true }] : [],
+  );
+
+  // A test that found problems opens the first step that has one.
+  const [shownPlacement, setShownPlacement] = useState(placement);
+  if (shownPlacement !== placement) {
+    setShownPlacement(placement);
+    const first = sections
+      .flatMap((section) => model.blocks[section].map((b) => ({ section, index: b.index })))
+      .find((s) => (placement?.steps[stepKey(s.section, s.index)]?.length ?? 0) > 0);
+    if (first) {
+      setOpen(first);
+    }
+  }
+
   return (
     <div className="auto-visual">
-      <AboutCard model={model} isNew={isNew} edit={edit} />
+      <AboutCard model={model} isNew={isNew} edit={edit} problems={placement?.about ?? []} />
       <ol className="auto-flow">
         {sections.map((section) => (
           <li key={section}>
-            <SectionView section={section} model={model} edit={edit} open={open} setOpen={setOpen} />
+            <SectionView
+              section={section}
+              model={model}
+              edit={edit}
+              open={open}
+              setOpen={setOpen}
+              placement={placement}
+              triggers={triggers}
+            />
           </li>
         ))}
       </ol>
@@ -415,29 +495,40 @@ function VisualView({ model, isNew, edit }: { model: AutomationModel; isNew: boo
   );
 }
 
-/** Its id and description up front; how runs overlap and where it runs behind More options. */
-function AboutCard({ model, isNew, edit }: { model: AutomationModel; isNew: boolean; edit: Edit }) {
-  const [more, setMore] = useState(model.local || model.mode !== '');
+/** Its name up front; its id, how runs overlap and where it runs behind More options. */
+function AboutCard({
+  model,
+  isNew,
+  edit,
+  problems,
+}: {
+  model: AutomationModel;
+  isNew: boolean;
+  edit: Edit;
+  problems: PlacedProblem[];
+}) {
+  const errorOf = (key: string) => problems.find((p) => p.field === key)?.message;
+  const idError = errorOf('id');
+  const [more, setMore] = useState(model.local || model.mode !== '' || idError !== undefined);
+  // A new automation's id follows its name until it is changed by hand.
+  const [idTouched, setIdTouched] = useState(false);
+  if (idError !== undefined && !more) {
+    setMore(true);
+  }
   return (
     <section className="auto-card" aria-label="About this automation">
-      <div className={isNew ? 'auto-about auto-about-new' : 'auto-about'}>
-        {isNew ? (
-          <TextField
-            label="Id"
-            value={model.id}
-            required
-            help="Lowercase letters, digits, - and _."
-            onCommit={(v) => {
-              edit((s) => setKey(s, null, 'id', v));
-            }}
-          />
-        ) : null}
+      <div className="auto-about">
         <TextField
-          label="Description"
+          label="Name"
           value={model.description}
-          help="What it is for, in a few words."
+          help="What it does, in a few words. The list of automations shows it."
+          error={errorOf('description')}
           onCommit={(v) => {
-            edit((s) => setKey(s, null, 'description', v));
+            const id = idFromName(v);
+            edit((s) => {
+              const named = setKey(s, null, 'description', v);
+              return isNew && !idTouched && id !== '' ? setKey(named, null, 'id', id) : named;
+            });
           }}
         />
       </div>
@@ -451,12 +542,27 @@ function AboutCard({ model, isNew, edit }: { model: AutomationModel; isNew: bool
         <summary>More options</summary>
         <div className="auto-more-body">
           <div className="auto-fields">
+            {isNew ? (
+              <TextField
+                label="Id"
+                value={model.id}
+                required
+                mono
+                help="Names its file and its runs. Made from the name until you change it: lowercase letters, digits, - and _."
+                error={idError}
+                onCommit={(v) => {
+                  setIdTouched(true);
+                  edit((s) => setKey(s, null, 'id', v));
+                }}
+              />
+            ) : null}
             <SelectField
               label="While a run is in progress"
               value={model.mode}
               options={['single', 'queued', 'restart']}
               emptyLabel="Default (single)"
               help="single skips a new start, queued runs it next, restart stops the run and starts again."
+              error={errorOf('mode')}
               onChange={(v) => {
                 edit((s) => setKey(s, null, 'mode', v));
               }}
@@ -518,12 +624,16 @@ function SectionView({
   edit,
   open,
   setOpen,
+  placement,
+  triggers,
 }: {
   section: Section;
   model: AutomationModel;
   edit: Edit;
   open: OpenStep;
   setOpen: (o: OpenStep) => void;
+  placement: Placement | null;
+  triggers: Triggers;
 }) {
   const info = sectionInfo[section];
   const types = Object.keys(stepSpecs[section]);
@@ -574,6 +684,8 @@ function SectionView({
                   focus.current = target;
                 }}
                 addId={addId}
+                problems={placement?.steps[stepKey(section, block.index)] ?? []}
+                triggers={triggers}
               />
             </li>
           ))}
@@ -664,6 +776,8 @@ function StepView({
   setExpanded,
   onFocus,
   addId,
+  problems,
+  triggers,
 }: {
   block: Block;
   section: Section;
@@ -673,6 +787,8 @@ function StepView({
   setExpanded: (on: boolean, index?: number) => void;
   onFocus: (id: string) => void;
   addId: string;
+  problems: PlacedProblem[];
+  triggers: Triggers;
 }) {
   const { index } = block;
   const position = `${sectionInfo[section].noun} ${String(index + 1)}`;
@@ -681,6 +797,9 @@ function StepView({
   const missing = block.kind === 'step' ? missingFields(block) : [];
   const buttonId = (dir: string, i: number) => `auto-${section}-${String(i)}-${dir}`;
   const bodyId = `auto-${section}-${String(index)}-body`;
+  // A problem about a field the form shows goes under that field; any other, at the top of the step.
+  const fieldKeys = block.kind === 'step' ? block.spec.fields.map((f) => f.key) : [];
+  const onStep = problems.filter((p) => p.field === undefined || !fieldKeys.includes(p.field));
   const move = (delta: -1 | 1, dir: string) => {
     edit((s) => moveStep(s, section, index, delta));
     const next = index + delta;
@@ -691,7 +810,10 @@ function StepView({
   };
 
   return (
-    <article className={expanded ? 'auto-step is-open' : 'auto-step'} aria-label={`${title}, ${position}`}>
+    <article
+      className={`auto-step${expanded ? ' is-open' : ''}${problems.length > 0 ? ' has-problem' : ''}`}
+      aria-label={`${title}, ${position}`}
+    >
       <button
         type="button"
         className="auto-step-head"
@@ -708,9 +830,13 @@ function StepView({
         ) : null}
         <span className="auto-step-main">
           <span className="auto-step-title">{title}</span>
-          <span className="auto-step-sum">{summary}</span>
+          <span className="auto-step-sum">
+            <Readable text={summary} triggers={triggers} />
+          </span>
         </span>
-        {missing.length > 0 ? (
+        {problems.length > 0 ? (
+          <Badge tone="danger">{problems.length === 1 ? '1 problem' : `${String(problems.length)} problems`}</Badge>
+        ) : missing.length > 0 ? (
           <Badge tone="warn">Missing {listWords(missing)}</Badge>
         ) : block.kind === 'raw' ? (
           <Badge>Read-only</Badge>
@@ -719,7 +845,18 @@ function StepView({
       </button>
       {expanded ? (
         <div id={bodyId} className="auto-step-body">
-          {block.kind === 'raw' ? <ReadOnly part={block} /> : <StepFields block={block} section={section} edit={edit} />}
+          {onStep.length > 0 ? (
+            <ul className="auto-step-problems error" role="alert">
+              {onStep.map((p) => (
+                <li key={p.message}>{p.message}</li>
+              ))}
+            </ul>
+          ) : null}
+          {block.kind === 'raw' ? (
+            <ReadOnly part={block} />
+          ) : (
+            <StepFields block={block} section={section} edit={edit} problems={problems} triggers={triggers} />
+          )}
           <div className="auto-step-tools">
             <button
               id={buttonId('up', index)}
@@ -764,9 +901,23 @@ function StepView({
   );
 }
 
-function StepFields({ block, section, edit }: { block: StepBlock; section: Section; edit: Edit }) {
+function StepFields({
+  block,
+  section,
+  edit,
+  problems,
+  triggers,
+}: {
+  block: StepBlock;
+  section: Section;
+  edit: Edit;
+  problems: PlacedProblem[];
+  triggers: Triggers;
+}) {
   const ref: StepRef = { section, index: block.index };
   const [more, setMore] = useState(block.id !== '' || block.description !== '');
+  const templated = section === 'actions' ? (templatedFields[block.type] ?? []) : [];
+  const insertable = templated.length > 0 ? triggerFields(triggers) : [];
   return (
     <>
       {block.spec.fields.length > 0 ? (
@@ -775,8 +926,12 @@ function StepFields({ block, section, edit }: { block: StepBlock; section: Secti
             <FieldInput
               key={field.key}
               field={field}
+              stepType={section === 'actions' ? block.type : ''}
               value={block.values[field.key]}
               shadowed={block.extras.some((e) => e.yaml.startsWith(`${field.key}:`))}
+              error={problems.find((p) => p.field === field.key)?.message}
+              insertable={templated.includes(field.key) ? insertable : []}
+              triggers={triggers}
               onChange={(v) => {
                 edit((s) => setField(s, ref, field, v));
               }}
@@ -801,6 +956,7 @@ function StepFields({ block, section, edit }: { block: StepBlock; section: Secti
           <TextField
             label="Step id"
             value={block.id}
+            mono
             help="Names the step in runs and the audit log. Optional."
             onCommit={(v) => {
               edit((s) => setKey(s, ref, 'id', v));
@@ -822,13 +978,21 @@ function StepFields({ block, section, edit }: { block: StepBlock; section: Secti
 
 function FieldInput({
   field,
+  stepType,
   value,
   shadowed,
+  error,
+  insertable,
+  triggers,
   onChange,
 }: {
   field: FieldSpec;
+  stepType: string;
   value: FieldValue | undefined;
   shadowed: boolean;
+  error?: string;
+  insertable: TriggerField[];
+  triggers: Triggers;
   onChange: (value: FieldValue | undefined) => void;
 }) {
   // Its value is shown read-only below: an input here would replace it.
@@ -836,6 +1000,17 @@ function FieldInput({
     return null;
   }
   const { label, required, help } = field;
+  if (stepType === 'notify' && field.key === 'channel') {
+    return (
+      <ChannelField
+        label={label}
+        value={typeof value === 'string' ? value : ''}
+        required={required}
+        error={error}
+        onChange={onChange}
+      />
+    );
+  }
   switch (field.kind) {
     case 'bool':
       return (
@@ -859,6 +1034,7 @@ function FieldInput({
           emptyLabel={required ? 'Choose…' : 'Not set'}
           required={required}
           help={help}
+          error={error}
           onChange={onChange}
         />
       );
@@ -868,6 +1044,7 @@ function FieldInput({
           label={label}
           required={required}
           help={help}
+          error={error}
           text={Array.isArray(value) ? (value as string[]).join('\n') : ''}
           parse={(text) => ({ value: text.split('\n').map((l) => l.trim()).filter((l) => l !== '') })}
           onCommit={onChange}
@@ -879,6 +1056,7 @@ function FieldInput({
           label={label}
           required={required}
           help={help}
+          error={error}
           text={Array.isArray(value) ? (value as [string, string][]).map(([k, v]) => `${k}: ${v}`).join('\n') : ''}
           parse={parseEntries}
           onCommit={onChange}
@@ -891,9 +1069,12 @@ function FieldInput({
           value={typeof value === 'string' ? value : ''}
           required={required}
           help={help}
+          error={error}
           multiline={field.kind === 'multiline'}
           inputMode={field.kind === 'number' ? 'decimal' : undefined}
           placeholder={field.kind === 'duration' ? 'e.g. 30s, 5m' : undefined}
+          insertable={insertable}
+          triggers={triggers}
           onCommit={onChange}
         />
       );
@@ -915,8 +1096,18 @@ function parseEntries(text: string): { value?: [string, string][]; error?: strin
   return { value: entries };
 }
 
-/** Help, and a required field's reminder, tied to their input. */
-function Hint({ id, help, missing }: { id: string; help?: string; missing: boolean }) {
+/**
+ * Help, a required field's reminder, or the hub's problem with it, tied to the input by
+ * aria-describedby: never inside its label, which is its name.
+ */
+function Hint({ id, help, missing, error }: { id: string; help?: string; missing: boolean; error?: string }) {
+  if (error) {
+    return (
+      <span id={id} className="error auto-hint">
+        {error}
+      </span>
+    );
+  }
   if (!help && !missing) {
     return null;
   }
@@ -928,58 +1119,193 @@ function Hint({ id, help, missing }: { id: string; help?: string; missing: boole
   );
 }
 
+/** Text with the fields of what started the run shown by their names, as chips. */
+function Readable({ text, triggers }: { text: string; triggers: Triggers }) {
+  return (
+    <>
+      {readableParts(text, triggers).map((p, i) =>
+        'field' in p ? (
+          <span key={i} className="auto-chip">
+            {p.field}
+          </span>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+/** One of the hub's notification channels, or a new one added in place. */
+function ChannelField({
+  label,
+  value,
+  required = false,
+  error,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  required?: boolean;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const missing = required && value === '';
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <ChannelPicker
+        id={id}
+        value={value}
+        required={required}
+        invalid={missing || error !== undefined}
+        describedBy={hintId}
+        onChange={onChange}
+      />
+      <Hint id={hintId} help="Where the notification goes. + New channel adds one here." missing={missing} error={error} />
+    </div>
+  );
+}
+
 /**
  * A text input that writes to the file when it loses focus: a value cleared
- * on the way to a new one must not remove the key and its comment.
+ * on the way to a new one must not remove the key and its comment. A field that
+ * takes templates offers the fields of what started the run, and shows them by name.
  */
 function TextField({
   label,
   value,
   required = false,
   help,
+  error,
   multiline = false,
+  mono = false,
   inputMode,
   placeholder,
+  insertable = [],
+  triggers = [],
   onCommit,
 }: {
   label: string;
   value: string;
   required?: boolean;
   help?: string;
+  error?: string;
   multiline?: boolean;
+  mono?: boolean;
   inputMode?: 'decimal';
   placeholder?: string;
+  insertable?: TriggerField[];
+  triggers?: Triggers;
   onCommit: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
   const [shown, setShown] = useState(value);
-  const hintId = useId();
+  const [menu, setMenu] = useState(false);
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const menuId = `${id}-fields`;
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  // Where the caret was when the field lost the focus to the menu.
+  const caret = useRef<[number, number] | null>(null);
   if (shown !== value) {
     setShown(value);
     setDraft(value);
   }
   const missing = required && draft.trim() === '';
   const props = {
+    id,
+    ref: input,
     value: draft,
     required,
     placeholder,
-    'aria-invalid': missing,
-    'aria-describedby': help || missing ? hintId : undefined,
+    className: mono ? 'mono' : undefined,
+    'aria-invalid': missing || error !== undefined,
+    'aria-describedby': help || missing || error ? hintId : undefined,
+    // Typed but not yet written to the file: leaving the page asks first.
+    'data-pending': draft !== value ? 'true' : undefined,
     onChange: (e: { target: { value: string } }) => {
       setDraft(e.target.value);
     },
     onBlur: () => {
+      const el = input.current;
+      caret.current = el ? [el.selectionStart, el.selectionEnd] : null;
       if (draft !== value) {
         onCommit(draft);
       }
     },
   };
+  const insert = (f: TriggerField) => {
+    const [from, to] = caret.current ?? [draft.length, draft.length];
+    const next = draft.slice(0, from) + f.template + draft.slice(to);
+    setDraft(next);
+    setMenu(false);
+    onCommit(next);
+    // Back to the field, the caret after what was inserted.
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(from + f.template.length, from + f.template.length);
+      }
+    });
+  };
+  const named = insertable.length > 0 && readableParts(draft, triggers).some((p) => 'field' in p);
   return (
-    <label className={multiline ? 'field auto-wide' : 'field'}>
-      {label}
+    <div className={multiline ? 'field auto-wide' : 'field'}>
+      <span className="auto-label-row">
+        <label htmlFor={id}>{label}</label>
+        {insertable.length > 0 ? (
+          <span
+            className="auto-insert"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && menu) {
+                e.stopPropagation();
+                setMenu(false);
+              }
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-small btn-ghost"
+              aria-expanded={menu}
+              aria-controls={menuId}
+              aria-label={`Insert a field into ${label}`}
+              onClick={() => {
+                setMenu(!menu);
+              }}
+            >
+              + Insert field
+            </button>
+            {menu ? (
+              <span id={menuId} className="auto-add-menu auto-insert-menu" role="group" aria-label="Fields of what started it">
+                {insertable.map((f) => (
+                  <button
+                    key={f.template}
+                    type="button"
+                    className="auto-add-option"
+                    onClick={() => {
+                      insert(f);
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+      </span>
       {multiline ? <textarea rows={3} {...props} /> : <input type="text" inputMode={inputMode} {...props} />}
-      <Hint id={hintId} help={help} missing={missing} />
-    </label>
+      {named ? (
+        <span className="auto-preview small" aria-hidden="true">
+          <Readable text={draft} triggers={triggers} />
+        </span>
+      ) : null}
+      <Hint id={hintId} help={help} missing={missing} error={error} />
+    </div>
   );
 }
 
@@ -990,6 +1316,7 @@ function SelectField({
   emptyLabel,
   required = false,
   help,
+  error,
   onChange,
 }: {
   label: string;
@@ -998,20 +1325,23 @@ function SelectField({
   emptyLabel: string;
   required?: boolean;
   help?: string;
+  error?: string;
   onChange: (value: string) => void;
 }) {
-  const hintId = useId();
+  const id = useId();
+  const hintId = `${id}-hint`;
   const missing = required && value === '';
   // A value the hub may reject is still the file's value: keep it selectable.
   const all = value === '' || options.includes(value) ? options : [value, ...options];
   return (
-    <label className="field">
-      {label}
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
       <select
+        id={id}
         value={value}
         required={required}
-        aria-invalid={missing}
-        aria-describedby={help || missing ? hintId : undefined}
+        aria-invalid={missing || error !== undefined}
+        aria-describedby={help || missing || error ? hintId : undefined}
         onChange={(e) => {
           onChange(e.target.value);
         }}
@@ -1023,8 +1353,8 @@ function SelectField({
           </option>
         ))}
       </select>
-      <Hint id={hintId} help={help} missing={missing} />
-    </label>
+      <Hint id={hintId} help={help} missing={missing} error={error} />
+    </div>
   );
 }
 
@@ -1033,6 +1363,7 @@ function LinesField({
   label,
   required = false,
   help,
+  error: hubError,
   text,
   parse,
   onCommit,
@@ -1040,6 +1371,7 @@ function LinesField({
   label: string;
   required?: boolean;
   help?: string;
+  error?: string;
   text: string;
   parse: (text: string) => { value?: FieldValue; error?: string };
   onCommit: (value: FieldValue | undefined) => void;
@@ -1047,7 +1379,8 @@ function LinesField({
   const [draft, setDraft] = useState(text);
   const [shown, setShown] = useState(text);
   const [error, setError] = useState('');
-  const hintId = useId();
+  const id = useId();
+  const hintId = `${id}-hint`;
   if (shown !== text) {
     setShown(text);
     setDraft(text);
@@ -1055,16 +1388,18 @@ function LinesField({
   }
   const missing = required && draft.trim() === '';
   return (
-    <label className="field auto-wide">
-      {label}
+    <div className="field auto-wide">
+      <label htmlFor={id}>{label}</label>
       <textarea
+        id={id}
         className="mono"
         rows={Math.max(2, draft.split('\n').length)}
         value={draft}
         spellCheck={false}
         required={required}
-        aria-invalid={missing || error !== ''}
+        aria-invalid={missing || error !== '' || hubError !== undefined}
         aria-describedby={hintId}
+        data-pending={draft !== text ? 'true' : undefined}
         onChange={(e) => {
           setDraft(e.target.value);
         }}
@@ -1085,9 +1420,9 @@ function LinesField({
           {error}
         </span>
       ) : (
-        <Hint id={hintId} help={help} missing={missing} />
+        <Hint id={hintId} help={help} missing={missing} error={hubError} />
       )}
-    </label>
+    </div>
   );
 }
 
@@ -1116,12 +1451,37 @@ function Decision({ decision }: { decision: PolicyDecision }) {
   return <span className={`badge auto-decision auto-decision-${decision}`}>{decisionLabel[decision]}</span>;
 }
 
-function DryRunResult({ result }: { result: AutomationDryRun }) {
+/** The risk of an action, in the words every page uses: View only, Safe, Risky. */
+function Risk({ policyClass }: { policyClass: string }) {
   return (
-    <section className="auto-card auto-result" aria-labelledby="auto-dry-run" role="status">
-      <h2 id="auto-dry-run">Dry run</h2>
+    <span className={`pill ${classTone(policyClass)}`} title={classHint(policyClass)}>
+      {classLabel(policyClass)}
+    </span>
+  );
+}
+
+/** What Test found: the hub's problems, and what policy decides for the save and each action. */
+function TestResult({
+  result,
+  placement,
+  notSaved,
+}: {
+  result: AutomationDryRun;
+  placement: Placement | null;
+  notSaved: boolean;
+}) {
+  const title = notSaved ? 'Not saved: the hub does not accept this automation yet' : 'The hub does not accept this automation yet';
+  return (
+    <section className="auto-card auto-result" aria-labelledby="auto-test" role="status">
+      <h2 id="auto-test">Test result</h2>
       <p className="muted small">Checked by the hub. Nothing was saved and nothing ran.</p>
-      {result.problems.length > 0 ? <Problems title="The hub would refuse this file" problems={result.problems} /> : null}
+      {result.problems.length > 0 ? (
+        placement ? (
+          <PlacedSummary placement={placement} title={title} />
+        ) : (
+          <Problems title={title} problems={result.problems} />
+        )
+      ) : null}
       {result.blocked ? (
         <div className="error-box">
           <strong>It could not be saved right now</strong>
@@ -1132,9 +1492,9 @@ function DryRunResult({ result }: { result: AutomationDryRun }) {
         <ul className="auto-decisions">
           <li>
             <div>
-              <strong>Save this file</strong>
-              <span className="mono muted small">
-                {result.save.action} · {result.save.class}
+              <strong>Save this automation</strong>
+              <span className="auto-decision-risk">
+                <Risk policyClass={result.save.class} />
               </span>
               {result.save.reason ? <span className="small">{result.save.reason}</span> : null}
             </div>
@@ -1143,10 +1503,10 @@ function DryRunResult({ result }: { result: AutomationDryRun }) {
           {result.actions.map((a) => (
             <li key={a.step}>
               <div>
-                <strong className="mono">{a.step}</strong>
-                <span className="mono muted small">
-                  {a.action} · {a.class}
-                  {a.target ? ` · ${a.target}` : ''}
+                <strong>{stepSpecs.actions[a.type]?.label ?? a.type}</strong>
+                <span className="auto-decision-risk">
+                  <Risk policyClass={a.class} />
+                  {a.target ? <span className="muted small">{a.target}</span> : null}
                 </span>
                 {a.reason ? <span className="small">{a.reason}</span> : null}
               </div>

@@ -1,3 +1,4 @@
+import { useNotifyChannels } from '../api/hooks.ts';
 import type { Template } from '../templates.ts';
 import './TemplatePicker.css';
 
@@ -11,6 +12,8 @@ export function TemplatePicker({
   hrefOf: (t: Template) => string;
   label: string;
 }) {
+  const channels = useNotifyChannels();
+  const noChannel = channels.isSuccess && channels.data.length === 0;
   return (
     <ul className="templates" aria-label={label}>
       {templates.map((t) => (
@@ -23,6 +26,11 @@ export function TemplatePicker({
               Use template →
             </span>
           </a>
+          {t.needsChannel && noChannel ? (
+            <p className="template-need small">
+              It notifies you: <a href="#/notifications">Set up a channel</a>, or add one as you use it.
+            </p>
+          ) : null}
         </li>
       ))}
     </ul>

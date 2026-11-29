@@ -4,7 +4,17 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { analyze } from '../src/runbookdoc.ts';
-import { fieldsOf, moveStep, removeStep, setField, setTopField, topFieldsOf } from '../src/runbookfields.ts';
+import {
+  fieldGroup,
+  fieldLabel,
+  fieldsOf,
+  isKindField,
+  moveStep,
+  removeStep,
+  setField,
+  setTopField,
+  topFieldsOf,
+} from '../src/runbookfields.ts';
 
 const file = `# Heals Pi-hole.
 id: heal-pihole
@@ -71,6 +81,37 @@ test('fieldsOf lists a step\'s values in file order, with where they are', () =>
   assert.equal(script.find((f) => f.path === 'action.command.2').value, 'set -eu\necho "hello"');
   assert.deepEqual(fieldsOf(file, 9), []);
   assert.deepEqual(fieldsOf('steps: [', 0), []);
+});
+
+test('the form names fields in words, unique within a step, and hides what says the kind of step', () => {
+  const restart = fieldsOf(file, 0);
+  const shown = restart.filter((f) => !isKindField(f));
+  assert.deepEqual(
+    shown.map((f) => [fieldGroup(f.group), fieldLabel(f)]),
+    [
+      ['', 'Step ID'],
+      ['', 'Device'],
+      ['', 'Service'],
+      ['', 'Timeout'],
+    ],
+  );
+  const check = fieldsOf(file, 1).filter((f) => !isKindField(f));
+  assert.deepEqual(
+    check.map((f) => fieldLabel(f)),
+    ['Step ID', 'URL', 'Status code', 'Keep trying for'],
+  );
+  const script = fieldsOf(file, 2).filter((f) => f.key === 'command').map((f) => fieldLabel(f));
+  assert.deepEqual(script, ['Command 1', 'Command 2', 'Command 3', 'Command 4']);
+  // A rollback's fields sit under their own heading, its kind with it.
+  const rb = `steps:\n  - id: a\n    type: action\n    action: {type: restart, device: pi, service: docker:x}\n    rollback: {type: restart, device: pi, service: docker:y}\n    headers: {X-Token: abc}\n`;
+  const fields = fieldsOf(rb, 0);
+  const names = fields.filter((f) => !isKindField(f)).map((f) => [fieldGroup(f.group), fieldLabel(f)].filter(Boolean).join(': '));
+  assert.equal(new Set(names).size, names.length, names.join(', '));
+  assert.ok(names.includes('Rollback: Device'));
+  assert.ok(names.includes('Headers: X-Token'));
+  assert.ok(fields.some((f) => f.path === 'rollback.type' && isKindField(f)));
+  const prompt = fieldsOf('steps:\n  - id: go\n    type: prompt\n    prompt: confirm\n    message: Go?\n', 0);
+  assert.deepEqual(prompt.filter((f) => !isKindField(f)).map((f) => fieldLabel(f)), ['Step ID', 'Message']);
 });
 
 test('setField changes one value and no other byte', () => {

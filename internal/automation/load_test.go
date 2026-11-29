@@ -250,3 +250,39 @@ func TestLoadDir(t *testing.T) {
 		t.Fatalf("missing dir = %v, %v; want no automations", set, err)
 	}
 }
+
+// A step that fails to build has its own error: the list it is in is not also
+// reported empty, which would send the reader looking for a step that is there.
+func TestParseBrokenStepIsNotAnEmptyList(t *testing.T) {
+	tests := []struct{ name, yaml, want, notWant string }{
+		{
+			name:    "action",
+			yaml:    "id: a\ntriggers: [{type: manual}]\nactions:\n  - type: reboot\n",
+			want:    `unknown action type "reboot"`,
+			notWant: "needs at least one action",
+		},
+		{
+			name:    "trigger",
+			yaml:    "id: a\ntriggers:\n  - type: sometimes\nactions: [{type: log, message: hi}]\n",
+			want:    `unknown trigger type "sometimes"`,
+			notWant: "needs at least one trigger",
+		},
+		{
+			name:    "empty list",
+			yaml:    "id: a\ntriggers: [{type: manual}]\nactions: []\n",
+			want:    "needs at least one action",
+			notWant: "unknown",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse("a.yaml", []byte(tt.yaml), builtinKinds())
+			if err == nil {
+				t.Fatal("Parse = nil, want an error")
+			}
+			if !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), tt.notWant) {
+				t.Errorf("error %q\nwant %q and not %q", err, tt.want, tt.notWant)
+			}
+		})
+	}
+}

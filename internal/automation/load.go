@@ -148,6 +148,9 @@ func Parse(name string, b []byte, kinds Kinds) (*Automation, error) {
 	var errs []error
 	checkDuplicateKeys(root, &errs)
 	idLine, modeLine, localLine := root.Line, root.Line, 0
+	// Steps written in the file, built or not: a step that fails to build has
+	// its own error, and does not also make the list "empty".
+	written := map[string]int{}
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		k, v := root.Content[i], root.Content[i+1]
 		switch k.Value {
@@ -163,10 +166,12 @@ func Parse(name string, b []byte, kinds Kinds) (*Automation, error) {
 				errs = append(errs, lineError(v.Line, "local must be true or false"))
 			}
 		case "triggers":
+			written[k.Value] = len(v.Content)
 			a.Triggers = buildSteps(v, "trigger", kinds.Triggers, &errs)
 		case "conditions":
 			a.Conditions = buildSteps(v, "condition", kinds.Conditions, &errs)
 		case "actions":
+			written[k.Value] = len(v.Content)
 			a.Actions = buildSteps(v, "action", kinds.Actions, &errs)
 		default:
 			errs = append(errs, lineError(k.Line, "unknown field %q", k.Value))
@@ -181,10 +186,10 @@ func Parse(name string, b []byte, kinds Kinds) (*Automation, error) {
 	default:
 		errs = append(errs, lineError(modeLine, "mode %q must be single, queued or restart", a.Mode))
 	}
-	if len(a.Triggers) == 0 {
+	if len(a.Triggers) == 0 && written["triggers"] == 0 {
 		errs = append(errs, lineError(root.Line, "an automation needs at least one trigger"))
 	}
-	if len(a.Actions) == 0 {
+	if len(a.Actions) == 0 && written["actions"] == 0 {
 		errs = append(errs, lineError(root.Line, "an automation needs at least one action"))
 	}
 	for _, s := range a.Actions {
