@@ -1,0 +1,55 @@
+internal/plugins/hostfuncs.go
+  s_18b57982fdff93::t_557d88aa151f73 98
+internal/notify/notify.go
+  s_18b57982fdff93::t_781d5eb54ebe01 3-8,17,36-44,46-49,56,66,80,84,89,98-100,122-124,126-129,131-133,138,143-147,149,154-177,184-187,213,231,236,238-239,251,256-258,261-262
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_b0ca6b497bd48d 44-45
+pkg/sdk/host.go
+  s_18b57982fdff93::t_b6f9f748fbdfdc 150-152
+plugins/ntfy/hearth-plugin.yaml
+  s_18b57982fdff93::t_3172798bd9c0de 39
+  s_18b57982fdff93::t_de3453b93740f0 32
+  s_18b57982fdff93::t_fcaafb36ecfcce 1-31,33-38
+internal/notify/plugin_test.go
+  s_18b57982fdff93::t_fad4923a9ab693 7-8,12-15,18-19,22-24,37,40,43-49
+internal/plugins/official_notify_test.go
+  s_18b57982fdff93::t_6913bf27463eed 205-229
+  s_18b57982fdff93::t_9b2b461b87db37 1-18,20-31,34-42,44,46-61,63-84,89,91-141,143-165,167,169-204,230-239,241-263
+  s_18b57982fdff93::t_622ea7cad5d28a 62,88,142,168,240
+  s_18b57982fdff93::t_d3dae2610106aa 19,166
+  s_18b57982fdff93::t_52f23313a4155c 32-33,43,45
+  s_18b57982fdff93::t_135147977e66b7 85-87,90
+internal/notify/notify_test.go
+  s_18b57982fdff93::t_4035217a136490 19,32,34-40,42-54,84,89
+plugins/telegram/main.go
+  s_18b57982fdff93::t_5c1db8b4dbb0e0 1-219
+plugins/ntfy/main.go
+  s_18b57982fdff93::t_c465bf067f81a7 1-208
+internal/hub/pluginhost.go
+  s_18b57982fdff93::t_cddbf94addb1ba 99-101
+plugins/telegram/hearth-plugin.yaml
+  s_18b57982fdff93::t_7d55a7733f519d 1-40
+plugins/ntfy/ntfy_test.go
+  s_18b57982fdff93::t_23aa3255045c75 1-233
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_786dd5b461cf8b 615-617
+  s_18b57982fdff93::t_c0584a517dbbbb 838-843
+plugins/telegram/telegram_test.go
+  s_18b57982fdff93::t_28c32bfb0699d1 1-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8189ae7cf1897d8b18025c40f7937669557848c4",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
