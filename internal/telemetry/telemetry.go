@@ -93,8 +93,8 @@ type Config struct {
 	Leader  Leader
 	Version string
 	// Integrations names the integrations the hub's flags turn on; Kubernetes,
-	// Proxmox and Beszel (its official plugin) are added when the store holds
-	// any.
+	// Proxmox, Pi-hole, NetAlertX and Beszel (their official plugins) are
+	// added when the store holds any.
 	Integrations []string
 	// Client sends the payload; nil uses a client with a short timeout.
 	Client *http.Client
@@ -197,6 +197,12 @@ func (s *Sender) payload(ctx context.Context, installID string) (Payload, error)
 	}
 	if c.ProxmoxServers > 0 {
 		names = append(names, Proxmox)
+	}
+	if c.PiholeInstances > 0 {
+		names = append(names, PiHole)
+	}
+	if c.NetAlertXInstances > 0 {
+		names = append(names, NetAlertX)
 	}
 	if c.BeszelInstances > 0 {
 		names = append(names, Beszel)

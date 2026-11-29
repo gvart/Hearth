@@ -1,0 +1,74 @@
+# The official Pi-hole plugin (docs/pihole.md): built by `task plugins:build`, bundled into the
+# hub and suggested under Platforms → Connect platform. It reaches only the Pi-hole whose URL an
+# admin types into an instance's settings, over Pi-hole v6's REST API.
+manifest: 2
+name: pihole
+version: 0.1.0
+runtime: wasm
+module: pihole.wasm
+memory: 32
+description: Your Pi-hole's hosts and names in network discovery, its stats, and ad blocking on or off.
+kinds: [integration, discovery-source]
+instances: many
+permissions:
+  # The Pi-hole URL an admin types in is the only host it may reach.
+  net:
+    - setting: url
+  inventory: write
+settings:
+  type: object
+  required: [url]
+  properties:
+    url:
+      type: string
+      format: url
+      title: Pi-hole URL
+      description: Its web server, such as http://pi.hole or http://192.168.1.2:8080. Pi-hole v6 only.
+    password:
+      type: string
+      secret: true
+      title: App password
+      description: Settings → Web interface / API → Configure app password. Leave it empty if your Pi-hole has none.
+commands:
+  - name: status
+    class: read
+    description: Blocking and today's queries
+  - name: enable_blocking
+    class: safe
+    description: Turn ad blocking on
+  - name: disable_blocking
+    class: dangerous
+    description: Turn ad blocking off, for some minutes or until turned on
+    args:
+      type: object
+      properties:
+        minutes: {type: integer, minimum: 0, maximum: 1440, title: Minutes, description: 0 or empty is until turned on}
+ui:
+  nav: {label: Pi-hole, icon: network}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Pi-hole
+          view: devices
+          columns:
+            - {field: name, title: Name, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: blocking, title: Blocking, format: status}
+            - {field: queries, title: Queries today, format: number}
+            - {field: blocked, title: Blocked today, format: number}
+            - {field: percent_blocked, title: Blocked, format: percent}
+          row_actions:
+            - {command: enable_blocking, label: Turn blocking on, when: {field: blocking, not: "on"}}
+            - {command: disable_blocking, label: Turn blocking off, when: {field: blocking, is: "on"}}
+  device_panels:
+    - match: {plugin_device: true}
+      title: Pi-hole
+      sections:
+        - type: card
+          view: device
+          actions:
+            - {command: enable_blocking, label: Turn blocking on, when: {field: blocking, not: "on"}}
+            - {command: disable_blocking, label: Turn blocking off, when: {field: blocking, is: "on"}}

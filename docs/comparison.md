@@ -105,7 +105,8 @@ node. NetAlertX's workflows act on its own inventory; besides the Wake-on-LAN pl
 change anything on the devices.
 
 **Together.** NetAlertX maps the whole network; Hearth manages the machines you own. Hearth
-[imports NetAlertX's devices](netalertx.md), with their names, into its hosts on your network.
+[imports NetAlertX's devices](netalertx.md), with their names, into its hosts on your network,
+through its official NetAlertX plugin.
 
 ## Homepage
 

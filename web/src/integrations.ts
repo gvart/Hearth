@@ -179,28 +179,12 @@ export function integrations(x: IntegrationInputs): Integration[] {
       docs: 'plugins.md',
     },
     {
-      id: 'pihole',
-      name: 'Pi-hole',
-      gives: 'Names and addresses of hosts on the network, from its clients and leases.',
-      ...learned(x.hosts, 'pihole', '--pihole-url'),
-      where: { label: 'Devices', hash: '#/devices' },
-      docs: 'pihole.md',
-    },
-    {
       id: 'dhcp',
       name: 'DHCP leases',
       gives: 'Hosts from a DHCP server’s lease files, on VLANs a scan cannot reach.',
       ...learned(x.hosts, 'dhcp', '--dhcp-leases'),
       where: { label: 'Devices', hash: '#/devices' },
       docs: 'pihole.md',
-    },
-    {
-      id: 'netalertx',
-      name: 'NetAlertX',
-      gives: 'Hosts NetAlertX has seen, with their names.',
-      ...learned(x.hosts, 'netalertx', '--netalertx-url'),
-      where: { label: 'Devices', hash: '#/devices' },
-      docs: 'netalertx.md',
     },
     {
       id: 'prometheus',

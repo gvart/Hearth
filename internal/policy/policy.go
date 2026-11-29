@@ -201,8 +201,9 @@ const (
 	// agentless device under a name, or unadopts it: it is listed with the
 	// devices, its presence from the scans, and fires no new-device alerts.
 	NetworkHostAdopt Action = "network.host.adopt"
-	// NetworkImport is one import of the hosts a Pi-hole, a NetAlertX and
-	// DHCP lease files know, by the hub.
+	// NetworkImport is one import of the hosts DHCP lease files and
+	// discovery-source plugins (such as Pi-hole and NetAlertX) know, by the
+	// hub.
 	NetworkImport Action = "network.import"
 	// TalosRead is one read by the hub of the Talos nodes of a talosconfig:
 	// versions, services, memory, load and boot time, through the Talos API;
@@ -643,8 +644,8 @@ var rules = map[Action]rule{
 	// Adopting a host only names it and lists it with the devices: no
 	// enrollment, no certificate, nothing runs on it.
 	NetworkHostAdopt: {class: Safe, actors: []string{ActorWeb}},
-	// An import reads Pi-hole's and NetAlertX's APIs and lease files; it
-	// changes nothing.
+	// An import reads lease files and what discovery-source plugins know;
+	// it changes nothing.
 	NetworkImport: {class: Read, actors: []string{ActorHub}},
 	// A Talos read calls only read methods of the Talos API; it changes
 	// nothing on any node. The hub reads on its own, and for a runbook's

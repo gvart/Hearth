@@ -53,6 +53,8 @@ export interface Plugin {
 /** An official plugin that comes with the hub and is not turned on yet: turning it on needs no download. */
 export interface SuggestedPlugin {
   name: string;
+  /** What its ui calls it, such as Pi-hole. */
+  label?: string;
   version: string;
   description?: string;
   tier: string;

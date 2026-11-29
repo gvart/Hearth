@@ -13,7 +13,10 @@ import (
 // turned on yet (plugin-ecosystem.md §5, first-run suggestions): turning it
 // on is an install from the index Index, which needs no network.
 type SuggestedPluginJSON struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// Label is what its ui calls it (nav.label), such as Pi-hole; empty if
+	// it names nothing.
+	Label       string `json:"label,omitempty"`
 	Version     string `json:"version"`
 	Description string `json:"description,omitempty"`
 	Tier        string `json:"tier"`
@@ -41,7 +44,7 @@ func (a *api) suggestedPlugins(ctx context.Context) []SuggestedPluginJSON {
 			continue
 		}
 		out = append(out, SuggestedPluginJSON{
-			Name: e.Name, Version: e.Version, Description: e.Description, Tier: plugins.TierOfficial, Index: plugins.BundledIndex,
+			Name: e.Name, Label: e.Label(), Version: e.Version, Description: e.Description, Tier: plugins.TierOfficial, Index: plugins.BundledIndex,
 		})
 	}
 	return out

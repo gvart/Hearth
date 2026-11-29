@@ -9,6 +9,7 @@ import { useUniFiControllers, type UniFiController } from '../api/unifi.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { connectPlatformHash, pluginsHash } from '../nav.ts';
+import { pluginLabel } from '../pluginregistry.ts';
 import {
   kindLabel,
   platformCards,
@@ -231,11 +232,11 @@ export function PlatformsPage() {
             {suggested.map((p) => (
               <a key={p.name} className="platform-kind" href={pluginsHash('browse')}>
                 <span className="platform-mark" aria-hidden="true">
-                  {markOf(p.name)}
+                  {markOf(pluginLabel(p))}
                 </span>
                 <span className="platform-kind-text">
                   <span className="name">
-                    {p.name} <TierBadge tier={p.tier} />
+                    {pluginLabel(p)} <TierBadge tier={p.tier} />
                   </span>
                   <span className="muted small">
                     {p.description ? `${p.description} ` : ''}Comes with this hub: turn it on in Plugins, no download needed.

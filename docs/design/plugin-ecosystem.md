@@ -826,7 +826,54 @@ done when:
   and `docs/plugins.md` are updated;
 - `task e2e` still shows a device in < 10 s.
 
-Beszel (`plugins/beszel`) settled these:
+The first, Pi-hole (`plugins/pihole`), settled these:
+- **The built-in was a discovery source only**: no tables, policy actions, routes or pages of its
+  own, so its PR removes `internal/integrations/pihole`, the `--pihole-*` flags and env, and the
+  hard-coded Integrations card; no migration is needed. The import (`network.import`) and the
+  `pihole` host source stay in core.
+- **The core asks `discovery-source` plugins.** The importer takes a dynamic list of sources, asked
+  at each import: one per instance of each running plugin of that kind, recorded under the plugin's
+  name and audited as `plugin:<name>/<instance>` in the one `network.import` entry. The `hosts`
+  answer gains `seen` (Unix seconds) and `lease`, additive in `pkg/sdk`, so the merge rules (a
+  lease's name wins, the network table's time moves *Last seen*) hold as before.
+- **Beyond parity, asked for the extraction:** it is also kind `integration`, so it has a Platforms
+  card, a page and a device per Pi-hole with its blocking state and today's queries, and the
+  commands `status` (read), `enable_blocking` (safe) and `disable_blocking` (dangerous: it is
+  reversible and changes no configuration, but it weakens filtering for the whole LAN, and deny by
+  default puts the weakening direction in the dangerous class, so an automation or MCP client needs a
+  grant to turn blocking off, never to turn it back on).
+- **Limits:** the network table is read up to 1,000 devices (was 10,000): an `http` call's answer is
+  at most 1 MiB, and a kind's answer 256 KiB. The plugin spaces its http calls 150 ms apart, across
+  instances, as the hub stops a WASM plugin making more than 10 host calls a second.
+- **Measured** (Go 1.26.6): the module is 5.55 MB, 1.57 MB gzipped; the bundle (hello and pihole)
+  is 3.06 MB gzipped, a fifth of the gate.
+- **Telemetry** still reports `pihole`, now when the store holds an instance of the plugin.
+- Home's **Connect what you already run** counts a hub plugin platform once it is set up.
+
+The second, NetAlertX (`plugins/netalertx`), settled these:
+- **Same shape as Pi-hole.** The built-in was a discovery source only: no tables, policy actions,
+  routes, pages, templates or AI drafts of its own, so its PR removes
+  `internal/integrations/netalertx`, the `--netalertx-*` flags and `HEARTH_NETALERTX_*` env, and
+  the hard-coded Integrations card; no migration is needed. The `netalertx` host source (badge,
+  `HostnameSource`) stays, now the plugin's name. It uses the core path Pi-hole added
+  (`hub.PluginHostSources`).
+- **Kinds `integration` and `discovery-source`,** `instances: many`, its URL a `net: setting:`
+  grant, its API token a required secret field; one command, `status` (read): the plugin only
+  reads, as the built-in did.
+- **Beyond parity, asked for the extraction:** one device per NetAlertX with `devices`, `online`,
+  `offline` and `new` (`devIsNew`) as entities, so a `plugin_state` trigger can act on new devices
+  or a NetAlertX going offline. Each host's presence is not a device of its own: up to thousands of
+  them would flood the inventory.
+- **Limits:** the built-in read up to 16 MiB; an `http` call's answer is at most 1 MiB, about 1,000
+  of NetAlertX's full device rows (about 900 bytes each), so a longer list now fails with an error.
+  The 4096-device cap stays, and the plugin refuses a hosts answer over 240 KiB itself (the hub
+  takes 256 KiB), about 2,000 hosts with names. Asking NetAlertX's GraphQL endpoint for only the
+  fields used would lift this; not done, as it is untested against a real NetAlertX.
+- **Measured** (Go 1.26.6): the module is 5.50 MB, 1.56 MB gzipped; the bundle (hello, pihole and
+  netalertx) is 4.62 MB gzipped, under a third of the gate.
+- **Telemetry** still reports `netalertx`, now when the store holds an instance of the plugin.
+
+The third, Beszel (`plugins/beszel`), settled these:
 - **No tables, no migration.** The built-in reader kept what it read in memory only; the plugin's
   devices live in the plugin runtime and its samples in the metrics store.
 - **Devices through discover, not `inventory.put`.** `inventory: write` gives the discover
@@ -850,7 +897,8 @@ Beszel (`plugins/beszel`) settled these:
   hosts; the audit has the hourly `plugin.host.net` roll-up instead of one `beszel.read` entry per
   read; and nothing in core draws a plugin device's samples yet (`chart` sections are not drawn, and
   a device's charts read Hearth devices only).
-- **Measured:** the module is 6.2 MB, 1.76 MB gzipped (Go 1.26.6).
+- **Measured:** the module is 6.27 MB, 1.76 MB gzipped (Go 1.26.6).
+- **Telemetry** still reports `beszel`, now when the store holds an instance of the plugin.
 
 ## Open questions for the owner
 
