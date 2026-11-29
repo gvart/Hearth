@@ -79,6 +79,8 @@ export interface AutomationStep {
 
 export interface AutomationRun {
   id: string;
+  /** Set in the list of every automation's runs. */
+  automation_id?: string;
   trigger_id: string;
   started_at: string;
   finished_at: string;
@@ -120,6 +122,7 @@ export const adminApi = {
   deleteRunbook: (file: string) => request<undefined>('DELETE', `/runbook-files/${e(file)}`),
   automationRuns: async (id: string) =>
     (await request<{ runs: AutomationRun[] }>('GET', `/automations/${e(id)}/runs`)).runs,
+  allAutomationRuns: async () => (await request<{ runs: AutomationRun[] }>('GET', '/automation-runs?limit=100')).runs,
   deleteAutomation: (id: string) => request<undefined>('DELETE', `/automations/${e(id)}`),
   /** The encrypted backup archive, as a file to save. */
   backup: async (passphrase: string): Promise<{ blob: Blob; name: string }> => {
@@ -145,6 +148,7 @@ const keys = {
   runbookFiles: ['runbooks', 'files'] as const,
   runbookFile: (file: string) => ['runbooks', 'file', file] as const,
   automationRuns: (id: string) => ['automations', 'runs', id] as const,
+  allAutomationRuns: ['automations', 'all-runs'] as const,
 };
 
 /** Revokes every certificate of a device: dangerous, with the password again. */
@@ -293,6 +297,21 @@ export function useDeleteRunbook() {
 
 export function useAutomationRuns(id: string) {
   return useQuery({ queryKey: keys.automationRuns(id), queryFn: () => adminApi.automationRuns(id), refetchInterval: 15_000 });
+}
+
+/**
+ * The newest runs of every automation, for Home. Each read is audited, so it is read when Home
+ * opens, not polled.
+ */
+export function useAllAutomationRuns(enabled = true) {
+  return useQuery({
+    queryKey: keys.allAutomationRuns,
+    queryFn: adminApi.allAutomationRuns,
+    enabled,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
 }
 
 export function useDeleteAutomation() {

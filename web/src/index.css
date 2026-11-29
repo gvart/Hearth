@@ -537,21 +537,6 @@ table {
   font-weight: var(--weight-bold);
 }
 
-.row-new td {
-  background: var(--accent-soft);
-  animation: flash var(--duration-flash) ease-out;
-}
-
-.row-new td:first-child {
-  box-shadow: inset var(--line-2) 0 0 var(--accent);
-}
-
-@keyframes flash {
-  0% {
-    background: var(--accent);
-  }
-}
-
 .badge {
   display: inline-flex;
   align-items: center;
@@ -767,20 +752,6 @@ dialog::backdrop {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-}
-
-.add-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 11rem;
-  gap: var(--space-5);
-  align-items: start;
-}
-
-.add-commands {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
 }
 
 .command {
@@ -1535,10 +1506,6 @@ dialog::backdrop {
 @media (max-width: 640px) {
   .content {
     padding-top: var(--space-5);
-  }
-
-  .add-grid {
-    grid-template-columns: 1fr;
   }
 
   .qr-wrap {
