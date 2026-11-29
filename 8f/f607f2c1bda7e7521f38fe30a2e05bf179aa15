@@ -1,0 +1,54 @@
+cmd/hearth/plugin_registry.go
+  s_18b57982fdff93::t_349fdeac3b3b70 594
+internal/store/plugininstances.go
+  s_18b57982fdff93::t_dda261a9c2a60b 49-53,74-80,100-105,150,161-184
+  s_18b57982fdff93::t_f15075d451aebb 185
+docs/plugins.md
+  s_18b57982fdff93::t_7303913a30059f 490-493,569-573,591-592,611-612
+cmd/hearth/carotation_plugin_test.go
+  s_18b57982fdff93::t_13fda4d607e4bf 35-39
+internal/plugins/device.go
+  s_18b57982fdff93::t_24e443aa5285b3 116-121
+internal/hub/pluginpermissions_test.go
+  s_18b57982fdff93::t_c327e60ea95567 132-170
+  s_18b57982fdff93::t_da63649fcfdbb9 6
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_349fdeac3b3b70 680
+internal/store/reads.go
+  s_18b57982fdff93::t_dda261a9c2a60b 134-136,144-150,164-170
+  s_18b57982fdff93::t_9f930ad369dfbc 130-132
+  s_18b57982fdff93::t_62de920c46be9f 171
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_7e11c157c52c02 536-539
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_7e11c157c52c02 97-100
+  s_18b57982fdff93::t_00e0431ee61159 176-187
+  s_18b57982fdff93::t_24e443aa5285b3 248-253
+internal/store/pluginsources.go
+  s_18b57982fdff93::t_dda261a9c2a60b 76-86,122-123,135-139
+internal/plugins/atoms.go
+  s_18b57982fdff93::t_6998dab0ca540b 174-175,214-230
+  s_18b57982fdff93::t_be4675b776dbe5 231-232
+internal/store/plugininstances_test.go
+  s_18b57982fdff93::t_4f4c29a293bb3d 1-81
+internal/store/command_test.go
+  s_18b57982fdff93::t_26d05a2ef87f32 486,497-509
+internal/plugins/registry_change.go
+  s_18b57982fdff93::t_27485b6e8c81ef 94-96,102-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8ff607f2c1bda7e7521f38fe30a2e05bf179aa15",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
