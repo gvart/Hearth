@@ -1,0 +1,24 @@
+internal/agent/metrics_test.go
+  s_18b57982fdff93::t_f5ecdc7f543b05 69-88
+internal/agent/run.go
+  s_18b57982fdff93::t_f5ecdc7f543b05 600-601
+internal/agent/metrics.go
+  s_18b57982fdff93::t_97ec33c0c677dc 64-65
+  s_18b57982fdff93::t_f5ecdc7f543b05 24-25,49-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "887ee879d8b5b1ffc0f5f11844088f57e6f081bb",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
