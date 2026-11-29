@@ -1,0 +1,84 @@
+internal/plugins/registry.go
+  s_18b57982fdff93::t_f218e69c280d03 92-102,104-132
+  s_18b57982fdff93::t_d16006098fb6d7 82-86
+  s_18b57982fdff93::t_a25d4044adc4a7 525,552-556,560-564,567,570-571
+  s_18b57982fdff93::t_35744f67f439a1 39-42
+  s_18b57982fdff93::t_cacf09557eac91 500-516,519-524
+  s_18b57982fdff93::t_bbbcf1dec8a74b 191-195
+  s_18b57982fdff93::t_f08192ad8fb873 415-416,420,423,428
+  s_18b57982fdff93::t_5195ec5984d155 400-406
+  s_18b57982fdff93::t_cf8738ca963ef0 257,261-275
+  s_18b57982fdff93::t_dae69822328bcb 151-154
+  s_18b57982fdff93::t_e46c47a186f3b2 526-528
+internal/plugins/registry_change.go
+  s_18b57982fdff93::t_6407e04166880a 70-80
+  s_18b57982fdff93::t_c042477b1e3a5a 6,8,10,12,17-19,27-29,31-32,35-36,39-43,47,49-54,63,66-69,81,89-107,109-133,135,138,140-161,165-167,169,172-183,185,187-209,212-215,219-227,230-233,237-238,240-268,270-290,294-346,348,350-362,364-371,375-377,387,392,396-399,401,411-413,425-426,454,459-462,465-467
+  s_18b57982fdff93::t_e4711a6f97e298 108,269,363,400
+  s_18b57982fdff93::t_dbead76efc3dae 7
+  s_18b57982fdff93::t_60ce2569fb889f 33-34
+internal/plugins/dropins.go
+  s_18b57982fdff93::t_c14c05b397f2ec 1-15,18-90,94-113,115-122,124-156,158-203,243-273
+  s_18b57982fdff93::t_ea4943f0a8bf62 16-17,91-93,114,123,157,204-242
+internal/plugins/keys.go
+  s_18b57982fdff93::t_d58bf9a285cfbc 1-15
+internal/plugins/revoke.go
+  s_18b57982fdff93::t_51a2e9a3abd167 1-148
+internal/plugins/registry_test.go
+  s_18b57982fdff93::t_e2490090d1eebc 6,24,52-77,80,96-106,117-187,191,202,227,252-274,284-290,296-319,347-348,366-368,422-460,462-464,466-469,472-474,477,480-481,483-484,487-492,495-496,498-500,502,505,508,511-514,521-522,535-537,540-546,557-558,563-600,602-603,605,607-608,610-612,614-616,628-630,633-635,638-639,648-654,657,659,663,666,669,676,681-753,758,761-766,774-775,778,786-788
+internal/plugins/registry_installed.go
+  s_18b57982fdff93::t_7bc5b28f88b851 6,20-21,24-31,33-34,36-37,39-40,43,45-46,48-65,72,75-77,80-96,99-102,104-119,121,127-128,139-142,144,148-162,164,166-177,179-187,189,192-195,198-209,211-241,243,245,248,250,255,258-259,262,264,266,269,271-278,280,282-291,293-298,300,303-318,344-345
+internal/policy/guardrails_test.go
+  s_18b57982fdff93::t_10360e6ded10b2 227-229
+internal/plugins/manifest.go
+  s_18b57982fdff93::t_e8b2ed6e66cc65 94-110
+internal/plugins/revoke_test.go
+  s_18b57982fdff93::t_e5ecc3730ef400 52,64
+  s_18b57982fdff93::t_44fbadc231c866 1-51,53-63,65-108,112-121,123-132
+  s_18b57982fdff93::t_18ee8e71eccc16 109-111,122
+internal/plugins/manager.go
+  s_18b57982fdff93::t_ca015092d27e8b 149
+internal/plugins/github_test.go
+  s_18b57982fdff93::t_c041043ab05028 1-189,192-194,198-228
+  s_18b57982fdff93::t_59d4fb2f608d13 190-191,195-197
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_0e17d01603c19b 257,260
+internal/plugins/dropins_test.go
+  s_18b57982fdff93::t_2d3730ebc82494 1-137
+internal/plugins/tiers.go
+  s_18b57982fdff93::t_957f5c19aa9606 1-68
+internal/plugins/sync.go
+  s_18b57982fdff93::t_920f035651d4d4 1-257
+internal/policy/policy.go
+  s_18b57982fdff93::t_603b8086f18581 321-328
+  s_18b57982fdff93::t_6d8880b5739594 739-747
+internal/plugins/github.go
+  s_18b57982fdff93::t_8d0d84dfc7c467 185
+  s_18b57982fdff93::t_3dd235d3a8ebcf 8-9
+  s_18b57982fdff93::t_1331cddfa99c9e 141-147
+  s_18b57982fdff93::t_e78f545ccae2cd 247-251
+  s_18b57982fdff93::t_1ab6103bbc4c88 1-7,10-140,148-184,186-246,252-278
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_b9e226ce53dc05 315
+internal/plugins/dropins_unix_test.go
+  s_18b57982fdff93::t_ef16c13f62a38a 1-67
+internal/plugins/sources.go
+  s_18b57982fdff93::t_1f2161a23eb897 1-183
+internal/plugins/registry_settings_change_test.go
+  s_18b57982fdff93::t_56d03a2ec60dac 1-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0d26a859cc33a603c110369fea509600f8513eb7",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
