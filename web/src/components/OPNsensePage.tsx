@@ -12,6 +12,7 @@ import { formatBytes } from '../format.ts';
 import { clientVia, firmwareLine, leaseLeft } from '../opnsense.ts';
 import { platformsHash } from '../platforms.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { DangerRow, DangerZone } from './ui/index.tsx';
 import './ProxmoxPage.css';
 
 const stateLabel: Record<OPNsenseState, string> = {
@@ -117,16 +118,6 @@ function FirewallView({ firewall }: { firewall: OPNsenseFirewall }) {
             }}
           >
             Restart Unbound
-          </button>
-          <button
-            className="btn btn-ghost btn-small"
-            type="button"
-            disabled={remove.isPending}
-            onClick={() => {
-              setRemoving(true);
-            }}
-          >
-            Remove
           </button>
         </div>
       </div>
@@ -264,6 +255,25 @@ function FirewallView({ firewall }: { firewall: OPNsenseFirewall }) {
           )}
         </>
       )}
+      <DangerZone>
+        <DangerRow
+          title="Remove this firewall"
+          action={
+            <button
+              className="btn btn-danger btn-small"
+              type="button"
+              disabled={remove.isPending}
+              onClick={() => {
+                setRemoving(true);
+              }}
+            >
+              Remove
+            </button>
+          }
+        >
+          Hearth stops reading it. Nothing on the firewall itself changes.
+        </DangerRow>
+      </DangerZone>
     </section>
   );
 }

@@ -12,6 +12,7 @@ import {
 import { platformsHash } from '../platforms.ts';
 import { clientLink, healthDetail } from '../unifi.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { DangerRow, DangerZone } from './ui/index.tsx';
 import './ProxmoxPage.css';
 
 const stateLabel: Record<UniFiState, string> = {
@@ -112,18 +113,6 @@ function ControllerView({ controller }: { controller: UniFiController }) {
               {controller.clients === 1 ? 'client' : 'clients'}
             </p>
           ) : null}
-        </div>
-        <div className="row-end">
-          <button
-            className="btn btn-ghost btn-small"
-            type="button"
-            disabled={remove.isPending}
-            onClick={() => {
-              setRemoving(true);
-            }}
-          >
-            Remove
-          </button>
         </div>
       </div>
       {removing ? (
@@ -296,6 +285,25 @@ function ControllerView({ controller }: { controller: UniFiController }) {
           )}
         </>
       )}
+      <DangerZone>
+        <DangerRow
+          title="Remove this controller"
+          action={
+            <button
+              className="btn btn-danger btn-small"
+              type="button"
+              disabled={remove.isPending}
+              onClick={() => {
+                setRemoving(true);
+              }}
+            >
+              Remove
+            </button>
+          }
+        >
+          Hearth stops reading it. Nothing on the controller itself changes.
+        </DangerRow>
+      </DangerZone>
     </section>
   );
 }

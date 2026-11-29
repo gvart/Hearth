@@ -12,6 +12,7 @@ import { formatBytes } from '../format.ts';
 import { clientVia, leaseLeft } from '../openwrt.ts';
 import { platformsHash } from '../platforms.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { DangerRow, DangerZone } from './ui/index.tsx';
 import './ProxmoxPage.css';
 
 const stateLabel: Record<OpenWrtState, string> = {
@@ -120,16 +121,6 @@ function RouterView({ router }: { router: OpenWrtRouter }) {
             }}
           >
             Restart dnsmasq
-          </button>
-          <button
-            className="btn btn-ghost btn-small"
-            type="button"
-            disabled={remove.isPending}
-            onClick={() => {
-              setRemoving(true);
-            }}
-          >
-            Remove
           </button>
         </div>
       </div>
@@ -259,6 +250,25 @@ function RouterView({ router }: { router: OpenWrtRouter }) {
           )}
         </>
       )}
+      <DangerZone>
+        <DangerRow
+          title="Remove this router"
+          action={
+            <button
+              className="btn btn-danger btn-small"
+              type="button"
+              disabled={remove.isPending}
+              onClick={() => {
+                setRemoving(true);
+              }}
+            >
+              Remove
+            </button>
+          }
+        >
+          Hearth stops reading it. Nothing on the router itself changes.
+        </DangerRow>
+      </DangerZone>
     </section>
   );
 }
