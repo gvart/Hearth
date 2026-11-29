@@ -39,6 +39,8 @@ import { toast } from './ui/toasts.ts';
 /** What every section of a plugin's page or panel is drawn for. */
 export interface SectionContext {
   view: PluginView;
+  /** What its ui calls the plugin (nav.label), such as Pi-hole: how a dialog names it; its name when absent. */
+  label?: string;
   /** The plugin as it runs on this hub: its state, devices and the decisions for commands. */
   runtime?: Plugin;
   decisions?: Record<'read' | 'safe' | 'dangerous', PolicyDecision>;
@@ -160,9 +162,21 @@ function StatsSection({ section, ctx }: { section: Extract<Section, { type: 'sta
             return (
               <div key={i} className="pv-stat">
                 <dt className="muted small">{f.label}</dt>
-                <dd className="pv-stat-value">
+                <dd className="pv-stat-value" title={shown.compact ? shown.text : undefined}>
                   {tone ? <span className={`dot ${toneDot[tone]}`} aria-hidden="true" /> : null}
-                  {s.pending ? '…' : shown.text}
+                  {s.pending ? (
+                    '…'
+                  ) : shown.compact ? (
+                    // A narrow screen shows the short form (152.8K); the full value stays in the title and for screen readers.
+                    <>
+                      <span className="pv-stat-full">{shown.text}</span>
+                      <span className="pv-stat-compact" aria-hidden="true">
+                        {shown.compact}
+                      </span>
+                    </>
+                  ) : (
+                    shown.text
+                  )}
                 </dd>
               </div>
             );
@@ -261,7 +275,7 @@ function TableSection({ section, ctx, runner }: { section: Extract<Section, { ty
         <p className="muted small">{inventory ? 'The plugin reports no devices yet.' : 'Nothing to show yet.'}</p>
       ) : (
         <>
-          <DataTable className="network pv-table" label={section.title ?? ctx.view.name}>
+          <DataTable className="network pv-table" label={section.title ?? ctx.label ?? ctx.view.name}>
             <thead>
               <tr>
                 {section.columns.map((c) => (
@@ -278,7 +292,7 @@ function TableSection({ section, ctx, runner }: { section: Extract<Section, { ty
               {rows.map((row, i) => (
                 <tr key={typeof row.id === 'string' ? row.id : i} className="static">
                   {section.columns.map((c) => (
-                    <td key={c.field} className={c.format === 'text' ? undefined : 'pv-cell-fmt'}>
+                    <td key={c.field} className={c.format === 'text' ? undefined : 'pv-cell-fmt'} data-label={c.title}>
                       <Value value={Object.hasOwn(row, c.field) ? row[c.field] : undefined} format={c.format} link={c.link} row={row} ctx={ctx} />
                     </td>
                   ))}
@@ -542,7 +556,7 @@ function ActionDialog({
             {p.target ? ` · ${p.target}` : ''}
           </h2>
           <p className="muted small">
-            {ctx.view.name} {ctx.view.version} <TierBadge tier={ctx.view.tier} />
+            {ctx.label ?? ctx.view.name} {ctx.view.version} <TierBadge tier={ctx.view.tier} />
           </p>
         </div>
         <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
