@@ -17,19 +17,20 @@ import { useOPNsenseFirewalls } from '../api/opnsense.ts';
 import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
-import { adoptedHosts, hostName } from '../adopt.ts';
+import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
 import { attentionItems, firstSteps, health, healthLine, type AttentionItem, type FirstStep } from '../home.ts';
 import { hostKinds } from '../hostkinds.ts';
-import { devicesHash } from '../nav.ts';
+import { navPage } from '../nav.ts';
 import { AddDeviceDialog } from './AddDeviceDialog.tsx';
 import { NetworkScanButton, NetworkScanResult } from './NetworkScan.tsx';
-import { AdoptForm } from './UnmanagedHosts.tsx';
+import { TelemetryPrompt } from './TelemetryPrompt.tsx';
+import { HostActions } from './UnmanagedHosts.tsx';
 import { buttonClass } from './ui/classes.ts';
 import { Icon } from './ui/Icon.tsx';
 import { Button, Card, PageHeader } from './ui/index.tsx';
 import './HomePage.css';
 
-/** How many hosts the tray shows; the rest are a link away, on Devices. */
+/** How many hosts the tray shows; the rest are a link away, on Network. */
 const trayMax = 5;
 /** How many inbox rows show before "Show all". */
 const inboxMax = 8;
@@ -166,6 +167,8 @@ export function HomePage() {
         }}
       />
 
+      <TelemetryPrompt />
+
       {adding ? (
         <AddDeviceDialog
           host={adding.host}
@@ -296,10 +299,12 @@ function Inbox({ items, loading }: { items: AttentionItem[]; loading: boolean })
   );
 }
 
-/** Hosts discovery found that Hearth does not manage yet, each one click from an agent or adoption. */
+/**
+ * Hosts discovery found that Hearth does not manage yet, each with the action that fits it
+ * (Install agent or Track) and the rest in a menu. The whole list is on Network.
+ */
 function HostTray({ hosts, onAdd }: { hosts: NetworkHost[] | undefined; onAdd: (h: NetworkHost) => void }) {
   const scan = useNetworkScan();
-  const [adopting, setAdopting] = useState<string | null>(null);
   if (!hosts) {
     return null;
   }
@@ -324,58 +329,31 @@ function HostTray({ hosts, onAdd }: { hosts: NetworkHost[] | undefined; onAdd: (
           <NetworkScanButton scan={scan} />
         </div>
       ) : (
-        <ul className="home-items">
-          {fresh.slice(0, trayMax).map((h) => (
-            <li key={h.mac} className="home-item">
-              <svg className="home-host-kind" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                <path d={hostKinds[h.kind].path} />
-              </svg>
-              <span className="home-item-text">
-                <span className="home-item-title">{hostName(h)}</span>
-                <span className="muted small home-item-detail">
-                  {hostKinds[h.kind].label} · <span className="mono">{h.ip}</span>
-                  {h.vendor ? ` · ${h.vendor}` : ''}
+        <>
+          <p className="muted small home-tray-legend">{hostActionsLegend}</p>
+          <ul className="home-items">
+            {fresh.slice(0, trayMax).map((h) => (
+              <li key={h.mac} className="home-item">
+                <svg className="home-host-kind" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d={hostKinds[h.kind].path} />
+                </svg>
+                <span className="home-item-text">
+                  <span className="home-item-title">{hostName(h)}</span>
+                  <span className="muted small home-item-detail">
+                    {hostKinds[h.kind].label} · <span className="mono">{h.ip}</span>
+                    {h.vendor ? ` · ${h.vendor}` : ''}
+                  </span>
                 </span>
-              </span>
-              {adopting === h.mac ? (
-                <AdoptForm
-                  host={h}
-                  onDone={() => {
-                    setAdopting(null);
-                  }}
-                />
-              ) : (
-                <span className="home-item-actions">
-                  <Button
-                    small
-                    variant="ghost"
-                    title="List it with your devices, without an agent"
-                    onClick={() => {
-                      setAdopting(h.mac);
-                    }}
-                  >
-                    Adopt
-                  </Button>
-                  {h.agent_capable ? (
-                    <Button
-                      small
-                      onClick={() => {
-                        onAdd(h);
-                      }}
-                    >
-                      Add device
-                    </Button>
-                  ) : null}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+                <HostActions host={h} onInstall={onAdd} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <NetworkScanResult scan={scan} />
-      {fresh.length > trayMax ? (
-        <a className="small" href={devicesHash}>
-          All {fresh.length} on Devices →
+      {fresh.length > 0 ? (
+        <a className="small" href={navPage('network').hash}>
+          {fresh.length > trayMax ? `All ${String(fresh.length)} on Network →` : 'Open Network →'}
         </a>
       ) : null}
     </Card>

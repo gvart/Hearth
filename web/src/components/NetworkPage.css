@@ -198,3 +198,16 @@
 .topo g {
   transition: opacity var(--duration-fast) ease;
 }
+
+/* The hosts on your network come first, then the map, as a section of its own. */
+.network-page .unmanaged {
+  margin-top: 0;
+}
+
+.network-map {
+  margin-top: var(--space-10);
+}
+
+.network-map-empty {
+  max-width: var(--measure);
+}

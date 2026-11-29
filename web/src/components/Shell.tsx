@@ -42,7 +42,7 @@ import { UniFiPage } from './UniFiPage.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { RunbooksPage } from './RunbooksPage.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
-import { TelemetryPrompt, TelemetryStatus } from './TelemetryPrompt.tsx';
+import { TelemetryStatus } from './TelemetryPrompt.tsx';
 import { Icon, type IconName } from './ui/Icon.tsx';
 import './Shell.css';
 
@@ -320,7 +320,6 @@ export function Shell() {
         <div className="shell-main">
           <ConfigDriftBanner />
           <UncomparedBanner />
-          <TelemetryPrompt />
           <div className="shell-pages">
             <SectionPages section={section} shown={shown} current={marked} />
           </div>

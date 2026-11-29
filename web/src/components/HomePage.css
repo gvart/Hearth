@@ -150,12 +150,6 @@
   white-space: nowrap;
 }
 
-.home-item-actions {
-  display: inline-flex;
-  flex: none;
-  gap: var(--space-1);
-}
-
 .home-host-kind {
   flex: none;
   fill: none;
@@ -190,22 +184,10 @@
   margin: 0;
 }
 
-.home-tray .adopt-form {
-  flex: none;
+.home-tray-legend {
+  margin: 0 0 var(--space-2);
 }
 
-/* On a phone a host's actions go under its name; an inbox row keeps its one link beside it. */
-@media (max-width: 640px) {
-  .home-tray .home-item {
-    flex-wrap: wrap;
-  }
-
-  .home-tray .home-item-text {
-    flex-basis: calc(100% - var(--space-8));
-  }
-
-  .home-tray .home-item-actions,
-  .home-tray .home-item > .adopt-form {
-    margin-left: var(--space-6);
-  }
+.home-tray .host-actions {
+  flex: none;
 }

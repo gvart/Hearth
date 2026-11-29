@@ -24,6 +24,46 @@ export function validAdoptName(name: string): boolean {
   return n.length > 0 && n.length <= maxAdoptName && !n.some((c) => /\p{Cc}/u.test(c));
 }
 
+/**
+ * What can be done with a discovered host. "Track" is the UI's word for what the API and the CLI
+ * call adopt: list it with your devices, online while scans find it, with no agent.
+ */
+export type HostAction = 'install' | 'track' | 'esphome' | 'known' | 'ignore' | 'unmark';
+
+export interface HostActionLabel {
+  label: string;
+  hint: string;
+}
+
+export const hostActionLabels: Record<HostAction, HostActionLabel> = {
+  install: { label: 'Install agent', hint: 'Run one command on it: Hearth can then see and control it' },
+  track: { label: 'Track', hint: 'List it with your devices and watch it answer scans; installs nothing' },
+  esphome: { label: 'Connect ESPHome', hint: 'Read its sensors and switches through the ESPHome API' },
+  known: { label: 'Mark as known', hint: 'It is yours: no more new-device alerts for it' },
+  ignore: { label: 'Ignore', hint: 'Not worth hearing about: no more new-device alerts for it' },
+  unmark: { label: 'Alert me about it again', hint: 'A new-device alert when it comes back after an hour away' },
+};
+
+/** The one line under a list of discovered hosts that says what its two main actions mean. */
+export const hostActionsLegend =
+  'Install agent puts Hearth on a computer, so you can see and control it. Track lists a printer, TV or router with your devices and watches it answer scans.';
+
+/**
+ * A discovered host's actions: the one shown on its row, and the rest, in its overflow menu.
+ * A host that looks able to run an agent offers Install agent first, an ESPHome device its own
+ * integration, anything else Track; the other of Install agent and Track is always in the menu
+ * (whether a host can run an agent is a guess).
+ */
+export function hostActions(
+  h: Pick<NetworkHost, 'agent_capable' | 'state'>,
+  esphome = false,
+): { primary: HostAction; more: HostAction[] } {
+  const primary: HostAction = esphome ? 'esphome' : h.agent_capable ? 'install' : 'track';
+  const more: HostAction[] = (['install', 'track'] as const).filter((a) => a !== primary);
+  more.push(...(h.state === '' ? (['known', 'ignore'] as const) : (['unmark'] as const)));
+  return { primary, more };
+}
+
 /** The adopted hosts, by name. */
 export function adoptedHosts(hosts: NetworkHost[]): NetworkHost[] {
   return hosts.filter((h) => h.state === 'adopted' && h.device_id === '').sort((a, b) => a.name.localeCompare(b.name));

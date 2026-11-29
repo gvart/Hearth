@@ -2,12 +2,24 @@ import { useState } from 'react';
 import type { NetworkHost, NetworkHostSource } from '../api/client.ts';
 import { useAdoptNetworkHost, useDevices, useMarkNetworkHost, useNetworkHosts } from '../api/hooks.ts';
 import { useESPHomeDevices } from '../api/esphome.ts';
-import { adoptPrefill, hostName, maxAdoptName, validAdoptName } from '../adopt.ts';
+import {
+  adoptPrefill,
+  hostActionLabels,
+  hostActions,
+  hostActionsLegend,
+  hostName,
+  maxAdoptName,
+  validAdoptName,
+} from '../adopt.ts';
 import { adoptedDevice, isESPHomeHost } from '../esphome.ts';
 import { relativeTime } from '../format.ts';
 import { hostKinds, hostKindTitle } from '../hostkinds.ts';
 import { platformHash } from '../platforms.ts';
 import { AddESPHomeDialog } from './AddESPHomeDialog.tsx';
+import { Modal } from './Modal.tsx';
+import { buttonClass } from './ui/classes.ts';
+import { Button, FormField } from './ui/index.tsx';
+import { Menu } from './ui/Menu.tsx';
 
 /** A MAC whose locally administered bit is set: a randomized ("private") address. */
 function isRandomized(mac: string) {
@@ -36,63 +48,158 @@ function byIP(a: NetworkHost, b: NetworkHost) {
   return n(a.ip) - n(b.ip);
 }
 
-/** The inline prompt for the name a host is adopted under, prefilled with its name. */
-export function AdoptForm({ host, onDone }: { host: NetworkHost; onDone: () => void }) {
+/**
+ * Asks for the name a host is tracked under (the API's adopt), prefilled with its name; with
+ * rename, the new name of a host tracked already.
+ */
+export function TrackDialog({ host, rename = false, onClose }: { host: NetworkHost; rename?: boolean; onClose: () => void }) {
   const adopt = useAdoptNetworkHost();
-  const [name, setName] = useState(() => adoptPrefill(host));
+  const [name, setName] = useState(() => (rename && host.name ? host.name : adoptPrefill(host)));
+  const shown = rename && host.name ? host.name : hostName(host);
   return (
-    <form
-      className="adopt-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        adopt.mutate({ mac: host.mac, name: name.trim() }, { onSuccess: onDone });
-      }}
-    >
-      <input
-        aria-label={`Name for ${hostName(host)}`}
-        value={name}
-        maxLength={maxAdoptName}
-        autoFocus
-        aria-invalid={adopt.isError || undefined}
-        onChange={(e) => {
-          setName(e.target.value);
+    <Modal className="dialog" labelledBy="track-title" onClose={onClose}>
+      <header className="dialog-head">
+        <h2 id="track-title">{rename ? `Rename ${shown}` : `Track ${shown}`}</h2>
+        <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
+          ✕
+        </button>
+      </header>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          adopt.mutate({ mac: host.mac, name: name.trim() }, { onSuccess: onClose });
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            onDone();
-          }
-        }}
-      />
-      <button className="btn btn-small" type="submit" disabled={adopt.isPending || !validAdoptName(name)}>
-        Adopt
-      </button>
-      <button className="btn btn-ghost btn-small" type="button" onClick={onDone}>
-        Cancel
-      </button>
-      {adopt.error ? (
-        <span className="error" role="alert">
-          {adopt.error.message}
-        </span>
-      ) : null}
-    </form>
+      >
+        {rename ? null : (
+          <p className="muted">
+            Hearth lists it with your devices and shows it online while network scans find it at{' '}
+            <span className="mono">{host.ip}</span>. Nothing is installed on it, and Hearth cannot control it.
+          </p>
+        )}
+        <FormField
+          label="Name"
+          hint="How it shows in your device list"
+          error={adopt.isError ? adopt.error.message : undefined}
+        >
+          <input
+            value={name}
+            maxLength={maxAdoptName}
+            autoFocus
+            aria-invalid={adopt.isError || undefined}
+            onChange={(e) => {
+              setName(e.target.value);
+            }}
+          />
+        </FormField>
+        <div className="form-actions">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" disabled={adopt.isPending || !validAdoptName(name)}>
+            {adopt.isPending ? (rename ? 'Renaming…' : 'Tracking…') : rename ? 'Rename' : 'Track'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
 /**
- * Hosts network discovery found that have no agent, each with a shortcut to
- * the "Add device" flow and to adopting it as a device without an agent.
- * Adopted hosts are listed under Network devices instead. Renders nothing
- * while discovery has found none.
+ * A discovered host's actions: the one that fits it best as a button, the rest in a menu. Track
+ * and Connect ESPHome open their own dialogs; Install agent calls onInstall.
+ */
+export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall: (h: NetworkHost) => void }) {
+  const mark = useMarkNetworkHost();
+  const esp = useESPHomeDevices();
+  const [dialog, setDialog] = useState<'track' | 'esphome' | null>(null);
+  const esphome = isESPHomeHost(host);
+  const espAdopted = esphome ? adoptedDevice(host, esp.data ?? [])?.id : undefined;
+  const { primary, more } = hostActions(host, esphome);
+  const name = hostName(host);
+
+  const run = (a: (typeof more)[number]) => {
+    switch (a) {
+      case 'install':
+        onInstall(host);
+        break;
+      case 'track':
+        setDialog('track');
+        break;
+      case 'esphome':
+        setDialog('esphome');
+        break;
+      case 'known':
+      case 'ignore':
+        mark.mutate({ mac: host.mac, state: a === 'known' ? 'known' : 'ignored' });
+        break;
+      case 'unmark':
+        mark.mutate({ mac: host.mac, state: '' });
+        break;
+    }
+  };
+
+  return (
+    <span className="host-actions">
+      {primary === 'esphome' && espAdopted ? (
+        <a className={buttonClass('secondary', true)} href={platformHash('esphome', espAdopted)} title="Its sensors and switches, live">
+          Open in ESPHome
+        </a>
+      ) : (
+        <Button
+          small
+          title={hostActionLabels[primary].hint}
+          aria-label={`${hostActionLabels[primary].label}: ${name}`}
+          onClick={() => {
+            run(primary);
+          }}
+        >
+          {hostActionLabels[primary].label}
+        </Button>
+      )}
+      <Menu
+        label={`More actions for ${name}`}
+        items={more.map((a) => ({
+          label: hostActionLabels[a].label,
+          hint: hostActionLabels[a].hint,
+          disabled: (a === 'known' || a === 'ignore' || a === 'unmark') && mark.isPending,
+          onSelect: () => {
+            run(a);
+          },
+        }))}
+      />
+      {dialog === 'track' ? (
+        <TrackDialog
+          host={host}
+          onClose={() => {
+            setDialog(null);
+          }}
+        />
+      ) : null}
+      {dialog === 'esphome' ? (
+        <AddESPHomeDialog
+          initial={{ name: adoptPrefill(host), address: host.ip }}
+          onClose={() => {
+            setDialog(null);
+          }}
+          onAdded={(d) => {
+            setDialog(null);
+            window.location.hash = platformHash('esphome', d.id);
+          }}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * Hosts network discovery found that have no agent, each with the action that fits it (Install
+ * agent, Track or Connect ESPHome) and the rest in a menu. Tracked hosts are listed under Tracked
+ * devices on the Devices page instead. Renders nothing while discovery has found none.
  */
 export function UnmanagedHosts({ now, onAdd }: { now: number; onAdd: (h: NetworkHost) => void }) {
   const hosts = useNetworkHosts();
   const devices = useDevices();
-  const mark = useMarkNetworkHost();
-  const esp = useESPHomeDevices();
-  /** The ESPHome device being adopted from its row. */
-  const [espHost, setESPHost] = useState<NetworkHost | null>(null);
-  /** The MAC of the host whose adopt prompt is open. */
-  const [adopting, setAdopting] = useState<string | null>(null);
   /** The name of the device a scan ran from: hosts on a subnet only that device is on. */
   const scannerName = (id: string) => devices.data?.find((d) => d.id === id)?.name ?? id;
   const list = (hosts.data ?? []).filter((h) => h.device_id === '' && h.state !== 'adopted').sort(byIP);
@@ -104,10 +211,10 @@ export function UnmanagedHosts({ now, onAdd }: { now: number; onAdd: (h: Network
       <div className="section-head">
         <h2 id="unmanaged-title">On your network</h2>
         <p className="muted">
-          {list.length === 1 ? '1 unmanaged host' : `${String(list.length)} unmanaged hosts`} found by network
-          discovery
+          {list.length === 1 ? '1 host' : `${String(list.length)} hosts`} without an agent, found by network discovery
         </p>
       </div>
+      <p className="muted small host-legend">{hostActionsLegend}</p>
       <div className="table-wrap">
         <table className="devices network">
           <thead>
@@ -168,122 +275,13 @@ export function UnmanagedHosts({ now, onAdd }: { now: number; onAdd: (h: Network
                   ) : null}
                 </td>
                 <td className="row-end">
-                  {adopting === h.mac ? (
-                    <AdoptForm
-                      host={h}
-                      onDone={() => {
-                        setAdopting(null);
-                      }}
-                    />
-                  ) : (
-                    <span className="host-actions">
-                      {isESPHomeHost(h) ? (
-                        <ESPHomeAction
-                          host={h}
-                          adopted={adoptedDevice(h, esp.data ?? [])?.id}
-                          onAdopt={() => {
-                            setESPHost(h);
-                          }}
-                        />
-                      ) : null}
-                      <button
-                        className="btn btn-ghost btn-small"
-                        type="button"
-                        title="List it with your devices, without an agent: online while scans find it"
-                        onClick={() => {
-                          setAdopting(h.mac);
-                        }}
-                      >
-                        Adopt
-                      </button>
-                      {h.state === '' ? (
-                        <>
-                          <button
-                            className="btn btn-ghost btn-small"
-                            type="button"
-                            disabled={mark.isPending}
-                            title="Yours: no more new-device alerts for it"
-                            onClick={() => {
-                              mark.mutate({ mac: h.mac, state: 'known' });
-                            }}
-                          >
-                            Known
-                          </button>
-                          <button
-                            className="btn btn-ghost btn-small"
-                            type="button"
-                            disabled={mark.isPending}
-                            title="Not worth hearing about: no more new-device alerts for it"
-                            onClick={() => {
-                              mark.mutate({ mac: h.mac, state: 'ignored' });
-                            }}
-                          >
-                            Ignore
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          className="btn btn-ghost btn-small"
-                          type="button"
-                          disabled={mark.isPending}
-                          title="Alert again when it comes back after an hour away"
-                          onClick={() => {
-                            mark.mutate({ mac: h.mac, state: '' });
-                          }}
-                        >
-                          Unmark
-                        </button>
-                      )}
-                      <button
-                        className="btn btn-ghost btn-small"
-                        type="button"
-                        onClick={() => {
-                          onAdd(h);
-                        }}
-                      >
-                        Add device
-                      </button>
-                    </span>
-                  )}
+                  <HostActions host={h} onInstall={onAdd} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {espHost ? (
-        <AddESPHomeDialog
-          initial={{ name: adoptPrefill(espHost), address: espHost.ip }}
-          onClose={() => {
-            setESPHost(null);
-          }}
-          onAdded={(d) => {
-            setESPHost(null);
-            window.location.hash = platformHash('esphome', d.id);
-          }}
-        />
-      ) : null}
     </section>
-  );
-}
-
-/** An ESPHome host's action: adopt it through its native API, or open it once adopted. */
-function ESPHomeAction({ host, adopted, onAdopt }: { host: NetworkHost; adopted?: string; onAdopt: () => void }) {
-  if (adopted) {
-    return (
-      <a className="btn btn-ghost btn-small" href={platformHash('esphome', adopted)} title="Its sensors and switches, live">
-        ESPHome ›
-      </a>
-    );
-  }
-  return (
-    <button
-      className="btn btn-ghost btn-small"
-      type="button"
-      title={`${hostName(host)} announces the ESPHome native API: read its sensors and switches with its encryption key`}
-      onClick={onAdopt}
-    >
-      Adopt ESPHome
-    </button>
   );
 }

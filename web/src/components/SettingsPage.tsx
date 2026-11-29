@@ -9,6 +9,7 @@ import { AISettingsCard } from './AISettings.tsx';
 import { McpTokens } from './McpTokens.tsx';
 import { PendingTokens } from './PendingTokens.tsx';
 import { PolicyPage } from './PolicyPage.tsx';
+import { TelemetryCard } from './TelemetryPrompt.tsx';
 import { Tip } from './Tip.tsx';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
@@ -18,7 +19,7 @@ import { PageHeader } from './ui/index.tsx';
 export type SettingsSection = 'settings' | 'access' | 'policy' | 'backup' | 'ai';
 
 const sections: Record<SettingsSection, { title: string; lead: string }> = {
-  settings: { title: 'General', lead: 'How this browser shows Hearth, and which hub it talks to.' },
+  settings: { title: 'General', lead: 'How this browser shows Hearth, which hub it talks to, and what the hub shares.' },
   access: {
     title: 'Access & tokens',
     lead: 'Who and what may sign in to the hub: the admin password, enrollment tokens not used yet and the tokens of MCP clients.',
@@ -50,6 +51,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             <AppearanceCard />
             <HubCard />
             <TailscaleCard />
+            <TelemetryCard />
           </>
         ) : section === 'access' ? (
           <>

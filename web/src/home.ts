@@ -10,9 +10,13 @@ import { deviceHash } from './nav.ts';
 /** attention: something went wrong or waits for you; update: something newer is ready. */
 export type ItemKind = 'attention' | 'update';
 
+/** What an item is about: the health line counts each with its own noun. */
+export type AttentionGroup = 'offline' | 'failed-run' | 'approval' | 'answer' | 'file' | 'plugin' | 'token' | 'update';
+
 export interface AttentionItem {
   key: string;
   kind: ItemKind;
+  group: AttentionGroup;
   /** danger: it went wrong; warn: it might; accent: it waits for you. */
   tone: 'danger' | 'warn' | 'accent';
   title: string;
@@ -89,6 +93,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
     out.push({
       key: `approval/${a.id}`,
       kind: 'attention',
+      group: 'approval',
       tone: 'accent',
       title: `${a.action} on ${a.target} waits for approval`,
       detail: `Asked by ${a.actor_kind}/${a.actor_id} ${ago(a.created_at, now)}`,
@@ -102,6 +107,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `offline/${d.id}`,
         kind: 'attention',
+        group: 'offline',
         tone: 'danger',
         title: `${name(d)} is offline`,
         detail: `Last seen ${ago(d.last_seen, now)}`,
@@ -115,6 +121,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `runbook-wait/${r.id}`,
         kind: 'attention',
+        group: 'answer',
         tone: 'accent',
         title: `Runbook ${r.runbook_id} waits for your answer`,
         detail: `Started ${ago(r.started_at, now)} by ${r.started_by}`,
@@ -133,6 +140,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `runbook/${r.id}`,
         kind: 'attention',
+        group: 'failed-run',
         tone: 'danger',
         title: `Runbook ${r.runbook_id} ${r.status === 'rollback_failed' ? 'failed to roll back' : 'failed'}`,
         detail: r.error ? `${ago(at, now)}: ${r.error}` : ago(at, now),
@@ -152,6 +160,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `automation/${r.id}`,
         kind: 'attention',
+        group: 'failed-run',
         tone: 'danger',
         title: `Automation ${id} ${r.status === 'denied' ? 'was denied' : 'failed'}`,
         detail: r.error ? `${ago(r.finished_at, now)}: ${r.error}` : ago(r.finished_at, now),
@@ -165,6 +174,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `automation-file/${a.file}`,
         kind: 'attention',
+        group: 'file',
         tone: 'warn',
         title: `Automation file ${a.file} cannot load`,
         detail: a.problems[0]?.message,
@@ -178,6 +188,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `plugin-error/${p.name}`,
         kind: 'attention',
+        group: 'plugin',
         tone: 'danger',
         title: `Plugin ${p.name} is not running`,
         detail: p.error,
@@ -191,6 +202,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `dashboard-token/${t.id}`,
         kind: 'attention',
+        group: 'token',
         tone: 'warn',
         title: `Dashboard token ${t.name} expires ${inDays(t.expires_at, now)}`,
         detail: 'The dashboard that reads with it stops updating then.',
@@ -204,6 +216,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `upgrade/${d.id}`,
         kind: 'update',
+        group: 'update',
         tone: 'warn',
         title: `${name(d)} runs an older agent`,
         detail: `${d.agent_version.agent}; the hub runs ${d.agent_version.hub}`,
@@ -217,6 +230,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       out.push({
         key: `plugin-update/${p.name}`,
         kind: 'update',
+        group: 'update',
         tone: 'warn',
         title: `Plugin ${p.name} ${p.update.version} is out`,
         detail: `This hub runs ${p.version}`,
@@ -234,37 +248,60 @@ export interface Health {
   /** Online devices. */
   healthy: number;
   devices: number;
+  /** The items of each group, for the health line's nouns. */
+  counts: Partial<Record<AttentionGroup, number>>;
 }
 
 /** The counts of the health line, from the same items the inbox lists. */
 export function health(items: AttentionItem[], devices: Device[]): Health {
+  const counts: Partial<Record<AttentionGroup, number>> = {};
+  for (const i of items) {
+    counts[i.group] = (counts[i.group] ?? 0) + 1;
+  }
   return {
     attention: items.filter((i) => i.kind === 'attention').length,
     updates: items.filter((i) => i.kind === 'update').length,
     healthy: devices.filter((d) => d.status === 'online').length,
     devices: devices.length,
+    counts,
   };
 }
 
-/** "3 need attention · 2 updates · 41 healthy", leaving out what is zero. */
+/** Each group's count in words, singular and plural, in the order the health line says them. */
+const groupWords: [AttentionGroup, string, string][] = [
+  ['offline', 'device offline', 'devices offline'],
+  ['failed-run', 'failed run', 'failed runs'],
+  ['approval', 'approval waiting', 'approvals waiting'],
+  ['answer', 'runbook waiting for you', 'runbooks waiting for you'],
+  ['file', 'automation file broken', 'automation files broken'],
+  ['plugin', 'plugin stopped', 'plugins stopped'],
+  ['token', 'token expiring', 'tokens expiring'],
+  ['update', 'update', 'updates'],
+];
+
+/**
+ * "1 device offline · 1 failed run · 1 device healthy": each kind of thing counted with its own
+ * noun, leaving out what is zero.
+ */
 export function healthLine(h: Health): string {
   if (h.devices === 0 && h.attention === 0 && h.updates === 0) {
     return 'No devices yet';
   }
   const parts: string[] = [];
-  if (h.attention > 0) {
-    parts.push(`${String(h.attention)} ${h.attention === 1 ? 'needs' : 'need'} attention`);
+  for (const [g, one, many] of groupWords) {
+    const n = h.counts[g] ?? 0;
+    if (n > 0) {
+      parts.push(`${String(n)} ${n === 1 ? one : many}`);
+    }
   }
-  if (h.updates > 0) {
-    parts.push(`${String(h.updates)} ${h.updates === 1 ? 'update' : 'updates'}`);
-  }
-  if (h.devices > 0) {
+  // "0 devices healthy" says nothing the offline count did not.
+  if (h.devices > 0 && (h.healthy > 0 || parts.length === 0)) {
     parts.push(
-      h.attention === 0 && h.updates === 0 && h.healthy === h.devices
+      parts.length === 0 && h.healthy === h.devices
         ? h.devices === 1
           ? '1 device, healthy'
           : `All ${String(h.devices)} devices healthy`
-        : `${String(h.healthy)} healthy`,
+        : `${String(h.healthy)} ${h.healthy === 1 ? 'device' : 'devices'} healthy`,
     );
   }
   return parts.join(' · ');
