@@ -68,6 +68,10 @@ func TestLogsOverStream(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckLogs = %v, want nil", err)
 	}
+	// The hub has the session from Hello, before the agent starts its
+	// session goroutines: a heartbeat means they run, so the goroutine count
+	// each round starts from is the settled agent's.
+	waitFor(t, 5*time.Second, "a heartbeat", func() bool { return strings.Contains(h.logs.String(), "msg=heartbeat device_id="+id) })
 	if err := h.agents.CheckLogs(t.Context(), id, &agentv1.LogSource{Manager: "docker", Name: "db"}); !errors.Is(err, policy.ErrBeyondCeiling) {
 		t.Errorf("CheckLogs beyond the ceiling = %v, want ErrBeyondCeiling", err)
 	}
