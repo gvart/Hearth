@@ -7,6 +7,7 @@ import { builtInAutomations } from '../home.ts';
 import { automationTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { TemplateStart } from './TemplateSetup.tsx';
+import { ResumeDrafts } from './ResumeDrafts.tsx';
 import { EmptyState, PageHeader, Section } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 
@@ -15,6 +16,14 @@ const newRoute = '#/automations/new';
 const templateRoute = '#/automations/new/';
 
 const templateHref = (t: Template) => templateRoute + encodeURIComponent(t.id);
+
+/** Where a kept draft opens again, by what its editor was opened with. */
+const draftHref = (name: string) =>
+  name === 'new'
+    ? newRoute
+    : name.startsWith('new:')
+      ? templateRoute + encodeURIComponent(name.slice(4))
+      : editRoute + encodeURIComponent(name);
 
 /** The automations list, or the editor the URL hash opens. */
 export default function AutomationsPage() {
@@ -43,7 +52,7 @@ export default function AutomationsPage() {
         template={t}
         kind="automation"
         back={{ href: '#/automations', label: 'Automations' }}
-        editor={(yaml) => <AutomationEditor initial={yaml} draftName={`new:${t.id}`} />}
+        editor={(yaml, pristine) => <AutomationEditor initial={yaml} pristine={pristine} draftName={`new:${t.id}`} />}
       />
     );
   }
@@ -82,6 +91,7 @@ function AutomationList() {
         }
       />
 
+      <ResumeDrafts kind="automation" templates={automationTemplates} hrefOf={draftHref} />
       {automations.isError ? (
         <div className="error-box" role="alert">
           Could not load automations: {automations.error.message}
@@ -101,14 +111,15 @@ function AutomationList() {
           {list.map((a) => (
             <li key={a.file} className="auto-list-item">
               <div className="auto-list-main">
+                {/* Called by its name; its id is the small print. */}
                 {a.id ? (
-                  <a className="name mono" href={`${editRoute}${encodeURIComponent(a.id)}`}>
-                    {a.id}
+                  <a className="name" href={`${editRoute}${encodeURIComponent(a.id)}`}>
+                    {a.description || a.id}
                   </a>
                 ) : (
-                  <span className="name mono">{a.file}</span>
+                  <span className="name">{a.description || a.file}</span>
                 )}
-                {a.description ? <span className="muted small">{a.description}</span> : null}
+                <span className="muted small mono">{a.id || a.file}</span>
                 {a.problems.map((p) => (
                   <span key={`${String(p.line)}:${p.message}`} className="error">
                     {p.line > 0 ? `Line ${String(p.line)}: ` : ''}

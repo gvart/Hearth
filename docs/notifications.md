@@ -77,7 +77,7 @@ actions:
   - type: notify
     channel: phone
     title: "{{ .Trigger.Name }} is {{ .Trigger.State }}"   # optional
-    message: "{{ .Trigger.Hostname }} stopped reporting at {{ .Trigger.At }}"
+    message: "{{ .Trigger.Name }} stopped reporting at {{ .Trigger.Time }}"
 ```
 
 `title` and `message` are templates over the trigger's event: see

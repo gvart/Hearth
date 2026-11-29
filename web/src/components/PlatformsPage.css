@@ -4,6 +4,11 @@
   text-decoration: none;
 }
 
+/* The action a plugin's card leads to while it is not set up */
+.platform-card .link-text {
+  color: var(--accent);
+}
+
 .platform-card:hover {
   background: var(--surface-2);
 }

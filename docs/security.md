@@ -346,6 +346,11 @@ does.
   instances' secrets when it starts, and the hub scrubs them from its stderr tail (a line cut short
   keeps no part of one), its error, its commands' output, data and errors, its devices' states, and
   what its host calls audit; a hub without the CA key does not start it.
+- A plugin's pages and panels are declared data (`ui`), drawn by Hearth's own components: no plugin
+  code runs in the browser. Everything it sends is rendered as text; only an `http`/`https` link
+  without a login becomes a link, never `javascript:` or `data:`. Its buttons are plugin commands,
+  decided by policy at their class and audited like any other; reading what the pages are made of is
+  `plugin.view` (read, web only).
 - A WASM plugin of protocol 2 reaches the network only through the hub: each `net.dial` or `tls.dial`
   is decided against its static hosts and those its instances' settings grant, and audited, as is
   the end of each connection with the bytes that went through. A static host's dial (and `http`

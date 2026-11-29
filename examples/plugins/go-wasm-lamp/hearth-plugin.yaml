@@ -1,0 +1,74 @@
+# The lamp example as a hub plugin of manifest 2 (pkg/sdk). See docs/plugins.md.
+# Build the module next to this file first: GOOS=wasip1 GOARCH=wasm go build -o lamp.wasm .
+# Its ui gives it a page under Platforms, a table of lamps with a button per row, and a panel
+# on each lamp's page, all drawn by Hearth: the plugin ships no web code.
+manifest: 2
+name: go-wasm-lamp
+version: 0.1.0
+runtime: wasm
+module: lamp.wasm
+memory: 32
+description: Lamps you turn on and off, through a relay's HTTP API or simulated.
+kinds: [integration]
+instances: one
+permissions:
+  # The relay URL an admin types in is the only host it may reach.
+  net:
+    - setting: relay
+  inventory: write
+settings:
+  type: object
+  required: [lamps]
+  properties:
+    lamps:
+      type: array
+      items: {type: string}
+      title: Lamps
+      description: One name per line.
+      default: [Desk, Hall, Porch]
+    relay:
+      type: string
+      format: url
+      title: Relay URL
+      description: Called with ?turn=on or ?turn=off. Leave it empty to simulate.
+    password:
+      type: string
+      secret: true
+      title: Relay password
+      description: Sent as a bearer token, and only to an https relay URL.
+commands:
+  - name: turn_on
+    class: safe
+    description: Turn the lamp on
+  - name: turn_off
+    class: safe
+    description: Turn the lamp off
+  - name: status
+    class: read
+    description: How many lamps are on
+ui:
+  nav: {label: Lamps, icon: bulb}
+  pages:
+    - id: lamps
+      title: Lamps
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Lamps
+          view: devices
+          columns:
+            - {field: name, title: Name, link: device}
+            - {field: "on", title: State, format: status}
+            - {field: changed, title: Switched, format: time}
+          row_actions:
+            - {command: turn_on, label: Turn on}
+            - {command: turn_off, label: Turn off}
+  device_panels:
+    - match: {plugin_device: true}
+      title: Lamp
+      sections:
+        - type: card
+          view: device
+          actions:
+            - {command: turn_on, label: Turn on}
+            - {command: turn_off, label: Turn off}

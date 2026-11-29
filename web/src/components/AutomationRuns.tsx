@@ -1,29 +1,18 @@
 import { useState } from 'react';
 import { useAutomationRuns, useDeleteAutomation } from '../api/admin.ts';
 import { formatDateTime } from '../format.ts';
+import { stepSpecs } from '../automations/model.ts';
+import { runStepLabels, type StepIn } from '../automations/runlabels.ts';
+import { pillOfTone, runStatus } from '../runstatus.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { leaveTo } from './ui/leave.ts';
 import './SettingsPage.css';
 
-function pillOf(status: string): string {
-  switch (status) {
-    case 'ok':
-    case 'succeeded':
-      return 'pill-ok';
-    case 'failed':
-    case 'denied':
-      return 'pill-bad';
-    case 'running':
-    case 'waiting':
-      return 'pill-warn';
-    default:
-      return 'pill-muted';
-  }
-}
-
-/** The recent runs of an automation, as `hearth automation runs` lists them. */
-export function AutomationRuns({ id }: { id: string }) {
+/** The recent runs of an automation, as `hearth automation runs` lists them: each step by what it did. */
+export function AutomationRuns({ id, written }: { id: string; written: { triggers: StepIn[]; actions: StepIn[] } }) {
   const runs = useAutomationRuns(id);
   const list = runs.data ?? [];
+  const typeLabel = (t: string) => stepSpecs.triggers[t]?.label ?? stepSpecs.actions[t]?.label ?? stepSpecs.conditions[t]?.label ?? t;
   return (
     <section className="auto-runs" aria-labelledby="auto-runs-title">
       <h2 id="auto-runs-title" className="section-title">
@@ -37,36 +26,44 @@ export function AutomationRuns({ id }: { id: string }) {
         <p className="muted small">{runs.isPending ? 'Loading…' : 'No runs yet.'}</p>
       ) : (
         <ol>
-          {list.map((r) => (
-            <li key={r.id} className="auto-run">
-              <div className="auto-run-head">
-                <span className="small">
-                  {formatDateTime(r.started_at)} <span className="muted">· trigger</span>{' '}
-                  <span className="mono">{r.trigger_id || '-'}</span>
-                </span>
-                <span className={`pill ${pillOf(r.status)}`}>{r.status}</span>
-              </div>
-              {r.steps[0]?.ran_on ? (
-                <span className="muted small">
-                  Ran on the device{r.steps[0].hub_unreachable ? ' while the hub was unreachable' : ''}
-                </span>
-              ) : null}
-              {r.error ? <span className="error small">{r.error}</span> : null}
-              {r.steps.length > 0 ? (
-                <div className="auto-run-steps">
-                  {r.steps.map((s, i) => (
-                    <span
-                      key={`${s.id}-${String(i)}`}
-                      className={`pill ${pillOf(s.status)}`}
-                      title={s.error ? `${s.type}: ${s.error}` : s.type}
-                    >
-                      {s.id || s.type}: {s.status}
-                    </span>
-                  ))}
+          {list.map((r) => {
+            const status = runStatus(r.status);
+            const steps = runStepLabels(r.steps, written, typeLabel);
+            return (
+              <li key={r.id} className="auto-run">
+                <div className="auto-run-head">
+                  <span className="small">{formatDateTime(r.started_at)}</span>
+                  <span className={`pill ${pillOfTone(status.tone)}`}>{status.label}</span>
                 </div>
-              ) : null}
-            </li>
-          ))}
+                {r.steps.length > 0 ? (
+                  <p className="auto-run-steps small">
+                    {steps.map((s, i) => (
+                      <span key={`${r.steps[i]?.id ?? ''}-${String(i)}`} className="auto-run-step">
+                        {i > 0 ? (
+                          <span className="muted" aria-label="then">
+                            {' → '}
+                          </span>
+                        ) : null}
+                        <span
+                          className={s.status ? `auto-run-step-${s.tone}` : undefined}
+                          title={r.steps[i]?.error}
+                        >
+                          {s.label}
+                          {s.status ? ` · ${s.status.label}` : ''}
+                        </span>
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+                {r.steps[0]?.ran_on ? (
+                  <span className="muted small">
+                    Ran on the device{r.steps[0].hub_unreachable ? ' while the hub was unreachable' : ''}
+                  </span>
+                ) : null}
+                {r.error ? <span className="error small">{r.error}</span> : null}
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
@@ -101,7 +98,7 @@ export function DeleteAutomationButton({ id, disabled }: { id: string; disabled?
           onConfirm={() => {
             del.mutate(id, {
               onSuccess: () => {
-                window.location.hash = '#/automations';
+                leaveTo('#/automations');
               },
             });
           }}

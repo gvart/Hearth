@@ -1,0 +1,402 @@
+// A hub plugin's own pages under Platforms (#/integrations/plugins/<name>[/<instance>[/<page>]]),
+// drawn from the ui its manifest declares, and its Settings tab: the instance form from its
+// settings schema. A device the plugin reports has a page of its own (#/devices/plugin/<name>/<id>)
+// with the plugin's device panels. No plugin code runs here: Hearth draws it all.
+
+import { useMemo, useState } from 'react';
+import { usePlugins, type Plugin } from '../api/plugins.ts';
+import { usePluginInstances, usePluginViews, useRemoveInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
+import { devicesHash } from '../nav.ts';
+import { parseUI, pluginPageHash, type PluginUI } from '../pluginui.ts';
+import { platformsHash } from '../platforms.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { TierBadge } from './PluginBits.tsx';
+import { PluginInstanceForm } from './PluginInstanceForm.tsx';
+import { PluginSections, type SectionContext } from './PluginSections.tsx';
+import './PluginPage.css';
+import { Button, Card, DangerRow, DangerZone, DataTable, EmptyState, PageHeader, Tabs } from './ui/index.tsx';
+
+const stateLabel: Record<Plugin['state'], string> = { running: 'Running', starting: 'Starting', restarting: 'Restarting', stopped: 'Stopped' };
+const stateDot: Record<Plugin['state'], string> = { running: 'dot-online', starting: 'dot-unknown', restarting: 'dot-unknown', stopped: 'dot-offline' };
+
+/** A plugin's view, its runtime, and its checked ui, by name. */
+function usePlugin(name: string) {
+  const views = usePluginViews();
+  const runtime = usePlugins();
+  const view = views.data?.plugins.find((p) => p.name === name);
+  const ui = useMemo(() => (view ? parseUI(view.ui, view.name, view.commands) : undefined), [view]);
+  return {
+    views,
+    view,
+    ui,
+    runtime: runtime.data?.plugins.find((p) => p.name === name),
+    decisions: runtime.data?.decisions,
+  };
+}
+
+/** The line under a plugin's title: its state, tier and version. */
+function PluginFacts({ view, runtime }: { view: PluginView; runtime?: Plugin }) {
+  return (
+    <span className="device-facts">
+      <span className="device-fact status-line">
+        {runtime ? (
+          <>
+            <span className={`dot ${stateDot[runtime.state]}`} aria-hidden="true" /> {stateLabel[runtime.state]}
+          </>
+        ) : view.revoked ? (
+          'Withdrawn: stopped'
+        ) : (
+          'Not running on this hub'
+        )}
+      </span>
+      <span className="device-fact">
+        <TierBadge tier={view.tier} />
+      </span>
+      <span className="device-fact mono small">
+        {view.name} {view.version}
+      </span>
+    </span>
+  );
+}
+
+function NotFound({ name, back, loading, error }: { name: string; back: { href: string; label: string }; loading: boolean; error?: string }) {
+  return (
+    <main className="content">
+      <PageHeader title={name} back={back} />
+      {error ? (
+        <div className="error-box" role="alert">
+          Could not load the plugin: {error}
+        </div>
+      ) : loading ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <EmptyState title="No such plugin">
+          No hub plugin called <span className="mono">{name}</span> is installed. It may have been removed.
+        </EmptyState>
+      )}
+    </main>
+  );
+}
+
+export function PluginPage({ name, instance, page }: { name: string; instance?: string; page?: string }) {
+  const { views, view, ui, runtime, decisions } = usePlugin(name);
+  const back = { href: platformsHash, label: 'Platforms' };
+  const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
+  if (!view || !ui) {
+    return <NotFound name={name} back={back} loading={views.isPending} error={views.error?.message} />;
+  }
+  const list = instances.data?.list ?? [];
+  const configured = list.length > 0;
+  const current = instance && list.some((i) => i.instance === instance) ? instance : list[0]?.instance;
+  const needsSetup = view.settings && instances.isSuccess && !configured;
+  // Until it is set up, its pages have nothing to show: only its settings.
+  const tabs = [...(needsSetup ? [] : ui.pages.map((p) => ({ id: p.id, label: p.title }))), ...(view.settings ? [{ id: 'settings', label: 'Settings' }] : [])];
+  const open = needsSetup ? 'settings' : tabs.some((t) => t.id === page) ? (page as string) : (tabs[0]?.id ?? 'settings');
+  const ctx: SectionContext = { view, runtime, decisions, instance: view.protocol >= 2 ? current : undefined };
+  const shownPage = ui.pages.find((p) => p.id === open);
+
+  return (
+    <main className="content pv-page">
+      <PageHeader
+        back={back}
+        title={ui.nav.label}
+        description={<PluginFacts view={view} runtime={runtime} />}
+        actions={
+          view.instances === 'many' && list.length > 1 && open !== 'settings' ? (
+            <label className="pv-instance-pick">
+              <span className="muted small">Connection</span>
+              <select
+                value={current}
+                onChange={(e) => {
+                  window.location.hash = pluginPageHash(name, e.target.value, open);
+                }}
+              >
+                {list.map((i) => (
+                  <option key={i.instance} value={i.instance}>
+                    {i.instance}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null
+        }
+      />
+      {tabs.length > 1 ? (
+        <Tabs label={ui.nav.label} items={tabs.map((t) => ({ href: pluginPageHash(name, current, t.id), label: t.label, current: t.id === open }))} />
+      ) : null}
+      {runtime?.state !== 'running' && runtime?.error ? (
+        <div className="error-box" role="alert">
+          The plugin is {runtime.state}: {runtime.error}
+        </div>
+      ) : null}
+      {view.revoked ? (
+        <div className="error-box" role="alert">
+          Withdrawn by its publisher: {view.revoked}
+        </div>
+      ) : null}
+
+      {open === 'settings' ? (
+        instances.isError ? (
+          <div className="error-box" role="alert">
+            Could not load its settings: {instances.error.message}
+          </div>
+        ) : instances.data ? (
+          <SettingsTab view={view} label={ui.nav.label} data={instances.data} needsSetup={needsSetup} current={current} />
+        ) : (
+          <p className="muted">Loading…</p>
+        )
+      ) : shownPage ? (
+        shownPage.sections.length > 0 ? (
+          <PluginSections sections={shownPage.sections} ctx={ctx} />
+        ) : (
+          <p className="muted">This page has nothing on it yet.</p>
+        )
+      ) : (
+        <EmptyState title="No pages">This plugin declares no pages. Its devices are on the Devices page.</EmptyState>
+      )}
+      <Problems ui={ui} />
+    </main>
+  );
+}
+
+/** What Hearth dropped from the plugin's ui, for whoever wrote it: never drawn, only listed. */
+function Problems({ ui }: { ui: PluginUI }) {
+  if (ui.problems.length === 0) {
+    return null;
+  }
+  return (
+    <details className="pv-problems muted small">
+      <summary>
+        {String(ui.problems.length)} {ui.problems.length === 1 ? 'part' : 'parts'} of this plugin's page could not be shown
+      </summary>
+      <ul>
+        {ui.problems.map((p, i) => (
+          <li key={i}>{p}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** The instance form, and for a plugin of many instances the list of them. */
+function SettingsTab({
+  view,
+  label,
+  data,
+  needsSetup,
+  current,
+}: {
+  view: PluginView;
+  label: string;
+  data: PluginInstances;
+  needsSetup: boolean;
+  current?: string;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string>();
+  const [removing, setRemoving] = useState<string>();
+  const remove = useRemoveInstance(view.name);
+  const go = (id: string) => {
+    window.location.hash = pluginPageHash(view.name, id);
+  };
+
+  if (data.instances === 'one' || data.list.length === 0 || adding) {
+    const inst = data.instances === 'one' ? data.list[0] : undefined;
+    return (
+      <Card title={needsSetup ? `Set up ${label}` : inst ? 'Settings' : 'Add a connection'}>
+        {needsSetup ? (
+          <p className="muted pv-lead">{view.description || `Tell ${label} what to connect to.`} You can change this later.</p>
+        ) : null}
+        <PluginInstanceForm
+          key={inst?.instance ?? 'new'}
+          view={view}
+          label={label}
+          data={data}
+          instance={inst}
+          onSaved={(id) => {
+            setAdding(false);
+            if (!inst) {
+              go(id);
+            }
+          }}
+          onCancel={adding ? () => {
+            setAdding(false);
+          } : undefined}
+        />
+        {inst ? <RemoveRow onRemove={() => { setRemoving(inst.instance); }} denied={data.decisions.remove === 'deny'} /> : null}
+        {removing ? <RemoveDialog name={view.name} id={removing} remove={remove} onClose={() => { setRemoving(undefined); }} /> : null}
+      </Card>
+    );
+  }
+
+  const edited = data.list.find((i) => i.instance === editing);
+  return (
+    <>
+      <Card
+        title="Connections"
+        actions={
+          <Button
+            variant="primary"
+            small
+            disabled={data.decisions.create === 'deny'}
+            onClick={() => {
+              setAdding(true);
+            }}
+          >
+            Add connection
+          </Button>
+        }
+      >
+        <DataTable className="network" label="Connections">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Reaches</th>
+              <th>Secrets</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.list.map((i) => (
+              <tr key={i.instance} className="static" aria-current={i.instance === current ? 'true' : undefined}>
+                <td className="mono">{i.instance}</td>
+                <td className="mono small">{i.hosts.length > 0 ? i.hosts.join(', ') : '—'}</td>
+                <td className="small">
+                  {Object.entries(i.secrets)
+                    .map(([k, v]) => `${data.settings_schema?.properties[k]?.title || k}: ${v === 'set' ? 'set' : 'not set'}`)
+                    .join(' · ') || '—'}
+                </td>
+                <td className="pv-row-actions">
+                  <Button variant="ghost" small onClick={() => { setEditing(i.instance); }}>
+                    Edit
+                  </Button>
+                  <Button variant="ghost" small disabled={data.decisions.remove === 'deny'} onClick={() => { setRemoving(i.instance); }}>
+                    Remove
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </DataTable>
+      </Card>
+      {edited ? (
+        <Card title={`Edit ${edited.instance}`}>
+          <PluginInstanceForm
+            key={edited.instance}
+            view={view}
+            label={label}
+            data={data}
+            instance={edited}
+            onSaved={() => { setEditing(undefined); }}
+            onCancel={() => { setEditing(undefined); }}
+          />
+        </Card>
+      ) : null}
+      {removing ? <RemoveDialog name={view.name} id={removing} remove={remove} onClose={() => { setRemoving(undefined); }} /> : null}
+    </>
+  );
+}
+
+function RemoveRow({ onRemove, denied }: { onRemove: () => void; denied: boolean }) {
+  return (
+    <DangerZone>
+      <DangerRow
+        title="Remove these settings"
+        action={
+          <Button variant="danger" small disabled={denied} onClick={onRemove}>
+            Remove…
+          </Button>
+        }
+      >
+        Deletes the settings and their secrets. The plugin stays installed, with nothing to connect to.
+      </DangerRow>
+    </DangerZone>
+  );
+}
+
+function RemoveDialog({ name, id, remove, onClose }: { name: string; id: string; remove: ReturnType<typeof useRemoveInstance>; onClose: () => void }) {
+  return (
+    <ConfirmDialog
+      title={`Remove ${id}`}
+      actionClass="safe"
+      confirmLabel="Remove"
+      pendingLabel="Removing…"
+      pending={remove.isPending}
+      error={remove.isError ? remove.error.message : undefined}
+      done={remove.isSuccess ? `Removed ${id}.` : undefined}
+      onConfirm={() => {
+        remove.mutate(id, {
+          onSuccess: () => {
+            window.location.hash = pluginPageHash(name);
+          },
+        });
+      }}
+      onClose={() => {
+        remove.reset();
+        onClose();
+      }}
+    >
+      <p>Deletes this connection's settings and secrets. The plugin restarts without it.</p>
+    </ConfirmDialog>
+  );
+}
+
+/** A device a hub plugin reports, with the plugin's device panels. */
+export function PluginDevicePage({ name, device: id }: { name: string; device: string }) {
+  const { views, view, ui, runtime, decisions } = usePlugin(name);
+  const plugins = usePlugins();
+  const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
+  const back = { href: devicesHash, label: 'Devices' };
+  const device = runtime?.devices.find((d) => d.id === id);
+  if (!view || !ui) {
+    return <NotFound name={name} back={back} loading={views.isPending} error={views.error?.message} />;
+  }
+  if (!device) {
+    return (
+      <main className="content">
+        <PageHeader title={id} back={back} description={<PluginFacts view={view} runtime={runtime} />} />
+        {plugins.isPending ? (
+          <p className="muted">Loading…</p>
+        ) : (
+          <EmptyState title="No such device">
+            {ui.nav.label} reports no device <span className="mono">{id}</span> now. It may be stopped, or the device was removed from its
+            settings.
+          </EmptyState>
+        )}
+      </main>
+    );
+  }
+  // The connection that reports this device: the only one of a plugin of one, or the device's own
+  // once the hub says. Never the first of many: that could be another connection's device "100".
+  const only = view.instances === 'one' ? instances.data?.list[0]?.instance : undefined;
+  const ctx: SectionContext = { view, runtime, decisions, device, instance: view.protocol >= 2 ? (device.instance ?? only) : undefined };
+  const panels = ui.panels.length > 0 ? ui.panels : [{ title: 'Entities', sections: [{ type: 'card' as const, source: { kind: 'inventory' as const, view: 'device' as const }, actions: [] }] }];
+  return (
+    <main className="content pv-page">
+      <PageHeader
+        back={back}
+        title={device.name || device.id}
+        description={
+          <span className="device-facts">
+            <span className="device-fact">
+              From <a href={pluginPageHash(name)}>{ui.nav.label}</a>
+            </span>
+            {device.kind ? <span className="device-fact">{device.kind}</span> : null}
+            <span className="device-fact">
+              <TierBadge tier={view.tier} />
+            </span>
+          </span>
+        }
+      />
+      {panels.map((p, i) => (
+        <section key={i} className="pv-panel" aria-label={p.title ?? ui.nav.label}>
+          {p.title && panels.length > 1 ? <h2 className="pv-panel-title">{p.title}</h2> : null}
+          <PluginSections sections={p.sections} ctx={ctx} />
+        </section>
+      ))}
+      <Problems ui={ui} />
+    </main>
+  );
+}

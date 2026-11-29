@@ -28,6 +28,8 @@ export interface PluginDevice {
   id: string;
   name: string;
   kind?: string;
+  /** The instance (connection) that reports it, once the hub says; absent until then. */
+  instance?: string;
   entities: PluginEntity[];
 }
 

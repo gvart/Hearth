@@ -201,6 +201,7 @@ func (a *api) routes() http.Handler {
 	a.pluginRoutes(mux)
 	a.pluginRegistryRoutes(mux)
 	a.pluginInstanceRoutes(mux)
+	a.pluginViewRoutes(mux)
 	a.notifyRoutes(mux)
 	a.automationRoutes(mux)
 	mux.Handle("GET /api/v1/cluster/config-drift", a.auth(a.configDrift))

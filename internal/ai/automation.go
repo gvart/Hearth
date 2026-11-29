@@ -203,7 +203,7 @@ Rules:
 - Name only devices, services, notification channels, clusters and plugins from the inventory, exactly as written there. If something the operator asks for is not in the inventory, use the closest match, or a clear placeholder name, and say so in the description.
 - "Fails N times in a row" is a check with every and for: N checks every E apart fail for (N-1) x E, so 3 failures every 10s is for: 20s.
 - A restart of a service is best followed by a check action that verifies it worked.
-- Templates are Go text/template over the event that started the run: {{ .Trigger.At }} for every trigger; {{ .Trigger.Device }}, {{ .Trigger.Name }}, {{ .Trigger.Hostname }} and {{ .Trigger.State }} for device; {{ .Trigger.Value }} for metric; {{ .Trigger.Target }} and {{ .Trigger.Error }} for http, dns and tcp; {{ .Trigger.IP }}, {{ .Trigger.MAC }}, {{ .Trigger.Vendor }} for network. A field the trigger does not have is an error: with a schedule or manual trigger, use none. Quote a value that holds a template.
+- Templates are Go text/template over the event that started the run: {{ .Trigger.At }} (RFC 3339, UTC) and {{ .Trigger.Time }} (readable, local) for every trigger; {{ .Trigger.Device }}, {{ .Trigger.Name }}, {{ .Trigger.Hostname }} and {{ .Trigger.State }} for device; {{ .Trigger.Value }} for metric; {{ .Trigger.Target }} and {{ .Trigger.Error }} for http, dns and tcp; {{ .Trigger.IP }}, {{ .Trigger.MAC }}, {{ .Trigger.Vendor }} for network. A field the trigger does not have is an error: with a schedule or manual trigger, use none. Quote a value that holds a template.
 - Values shown as [REDACTED] were removed before you saw them; never write one into the file.`
 
 // DraftSystem is the system prompt of a draft: what the model is for, the

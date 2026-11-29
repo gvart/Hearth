@@ -639,6 +639,7 @@ The webhook `url`, `command` and `service` are not templates.
 | `.Trigger.ID`          | all                        | the trigger's id                                   |
 | `.Trigger.Type`        | all                        | its type: `device`, `metric`, ...                  |
 | `.Trigger.At`          | all                        | when it fired, RFC 3339 in UTC                     |
+| `.Trigger.Time`        | all                        | when it fired, for people: `Sat 28 Nov 14:05 CET`, in the time zone of the hub (or, for a local automation, the device) |
 | `.Trigger.Device`      | device                     | the device's id                                    |
 | `.Trigger.Name`        | device                     | the device's name                                  |
 | `.Trigger.Hostname`    | device                     | the device's hostname                              |

@@ -159,6 +159,9 @@
 
 /* An editor that offers back the unsaved text this tab kept: the note, and Discard beside it */
 .restored-note {
+  /* Information, not a warning: nothing went wrong. */
+  border-color: var(--border);
+  background: var(--surface-2);
   flex-direction: row;
   align-items: center;
   justify-content: space-between;

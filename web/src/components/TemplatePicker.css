@@ -11,23 +11,28 @@
   text-align: left;
 }
 
+/* A card: what it does, what it needs, then Use template. The whole card is that link. */
 .template {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  flex: 1;
   padding: var(--space-4);
   border: var(--line-1) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
-  text-decoration: none;
   transition: border-color var(--duration-fast) ease-out;
 }
 
 .template:hover {
   border-color: var(--accent);
-  text-decoration: none;
+}
+
+.template:has(.template-use:focus-visible) {
+  border-color: var(--accent);
+  outline: var(--line-2) solid var(--accent);
+  outline-offset: var(--line-2);
 }
 
 .template-title {
@@ -38,18 +43,62 @@
   margin-top: auto;
   padding-top: var(--space-2);
   color: var(--accent);
+  text-decoration: none;
 }
 
-.templates > li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+.template-use::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.template-use:focus-visible {
+  outline: none;
 }
 
 .template-need {
-  margin: 0;
-  padding: 0 var(--space-1);
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
   color: var(--muted);
+}
+
+/* Above the card's own link */
+.template-need a {
+  position: relative;
+  z-index: 1;
+}
+
+/* Unsaved drafts this tab keeps, above a list */
+.drafts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.drafts-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: var(--type-13);
+}
+
+.drafts-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.drafts-actions {
+  display: flex;
+  gap: var(--space-2);
 }
 
 /* A template's questions, before its editor opens. */

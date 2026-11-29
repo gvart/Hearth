@@ -233,6 +233,7 @@ var expected = map[Action]struct {
 	PluginInstanceCreate:         {Dangerous, []string{ActorAdmin, ActorWeb}, false},
 	PluginInstanceUpdate:         {Dangerous, []string{ActorAdmin, ActorWeb}, false},
 	PluginInstanceRemove:         {Safe, []string{ActorAdmin, ActorWeb}, false},
+	PluginView:                   {Read, []string{ActorWeb}, false},
 	DevicePluginCommandRead:      {Read, []string{ActorWeb, ActorMCP}, false},
 	DevicePluginCommandSafe:      {Safe, []string{ActorWeb, ActorMCP}, false},
 	DevicePluginCommandDangerous: {Dangerous, []string{ActorWeb, ActorMCP}, false},
