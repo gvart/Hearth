@@ -5,6 +5,8 @@ package hub
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -197,7 +199,7 @@ func TestWebLockout(t *testing.T) {
 func withNotifier(t *testing.T, f *apiFixture, name string, ids ...string) {
 	t.Helper()
 	err := f.api.registryPlugins.Installs.Put(t.Context(), plugins.Installed{
-		Entry: plugins.IndexEntry{Name: name, Version: "0.1.0", SHA256: strings.Repeat("a", 64), Protocol: 2, Kinds: []string{plugins.PluginKindNotifier}},
+		Entry: plugins.IndexEntry{Name: name, Version: "0.1.0", SHA256: moduleSum(name), Protocol: 2, Kinds: []string{plugins.PluginKindNotifier}},
 		Tier:  plugins.TierCustom, Kind: plugins.KindDropIn, Source: "plugins.d/" + name, InstalledAt: time.Now(), InstalledBy: "test",
 	})
 	if err != nil {
@@ -210,6 +212,12 @@ func withNotifier(t *testing.T, f *apiFixture, name string, ids ...string) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// moduleSum is a module SHA-256 of its own for plugin name.
+func moduleSum(name string) string {
+	sum := sha256.Sum256([]byte(name))
+	return hex.EncodeToString(sum[:])
 }
 
 // A channel names an instance of an installed notifier plugin: the editor
@@ -231,6 +239,29 @@ func TestNotifyEditor(t *testing.T) {
 		Tier:  plugins.TierCustom, Kind: plugins.KindDropIn, Source: "plugins.d/lamps", InstalledAt: time.Now(), InstalledBy: "test",
 	}); err != nil {
 		t.Fatal(err)
+	}
+	// A revoked notifier, by its row or by what the hub learned since, is
+	// not one to send through.
+	withNotifier(t, f, "gotify", "home")
+	withNotifier(t, f, "pushover", "home")
+	if err := f.api.registryPlugins.Installs.Revoke(t.Context(), "gotify", moduleSum("gotify"), "leaks tokens"); err != nil {
+		t.Fatal(err)
+	}
+	pushover := strings.Repeat("c", 64)
+	if err := f.api.registryPlugins.Installs.Put(t.Context(), plugins.Installed{
+		Entry: plugins.IndexEntry{Name: "pushover", Version: "0.1.0", SHA256: pushover, Protocol: 2, Kinds: []string{plugins.PluginKindNotifier}},
+		Tier:  plugins.TierCustom, Kind: plugins.KindDropIn, Source: "plugins.d/pushover", InstalledAt: time.Now(), InstalledBy: "test",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if f.api.registryPlugins.Revoked == nil {
+		f.api.registryPlugins.Revoked = &plugins.RevokedSet{}
+	}
+	f.api.registryPlugins.Revoked.Add(pushover, "revoked by the index")
+	for _, revoked := range []string{"gotify", "pushover"} {
+		if resp := put(`{"plugin":"`+revoked+`","instance":"home"}`, c); resp.StatusCode != http.StatusBadRequest || errorCode(t, resp) != "bad_plugin" {
+			t.Errorf("a channel through revoked %s = %d %s, want 400 bad_plugin", revoked, resp.StatusCode, resp.body)
+		}
 	}
 	if resp := put(`{"plugin":"ntfy","instance":"phone"}`, staleSession(t, f)); errorCode(t, resp) != "reauth_required" {
 		t.Fatalf("save without re-auth = %d %s", resp.StatusCode, resp.body)
@@ -574,4 +605,56 @@ func TestBackupDownload(t *testing.T) {
 			t.Errorf("audit entry = %+v", e)
 		}
 	}
+}
+
+// A stored notify.yaml with channels of a type that moved to a plugin: the
+// editor lists them as moved, not as channels, and the first save keeps each
+// one's name and type only, dropping its credentials, so that what names it
+// still loads until it is added again.
+func TestNotifyEditorLegacy(t *testing.T) {
+	f := newConfigFixture(t, policy.Config{})
+	c := sessionCookie(t, f.login(t, testPassword))
+	withNotifier(t, f, "ntfy", "phone")
+	const legacy = "channels:\n  phone: {type: ntfy, url: \"https://n\", topic: SECRET-topic}\n" +
+		"  family: {type: telegram, bot_token: SECRET-bot, chat_id: SECRET-chat}\n"
+	sealed, err := testSealer{}.Seal(hubconfig.SealID(hubconfig.NotifyFile), []byte(legacy))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.ConfigDocs().Put(t.Context(), "test", []store.ConfigDoc{
+		{Kind: store.ConfigNotify, Name: hubconfig.NotifyFile, Content: sealed},
+		{Kind: store.ConfigAutomation, Name: "a.yaml", Content: []byte("id: a\ntriggers:\n  - type: manual\nactions:\n  - type: notify\n    channel: family\n    message: hi\n")},
+	}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got := decode[struct {
+		Channels []NotifyChannelJSON `json:"channels"`
+		Moved    []notify.Moved      `json:"moved"`
+	}](t, f.do(t, http.MethodGet, "/api/v1/notify/config", "", c))
+	if len(got.Channels) != 0 || len(got.Moved) != 2 || got.Moved[0] != (notify.Moved{Channel: "family", Type: "telegram", Plugin: "telegram"}) {
+		t.Fatalf("config = %+v, want no channels and family, phone moved", got)
+	}
+	if resp := f.do(t, http.MethodPut, "/api/v1/notify/channels/phone", `{"plugin":"ntfy","instance":"phone"}`, c); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("re-add phone = %d %s", resp.StatusCode, resp.body)
+	}
+	file := storedRaw(t, f)
+	if strings.Contains(file, "SECRET") {
+		t.Errorf("a credential of a moved channel was kept: %s", file)
+	}
+	stored, moved, err := notify.ParseStoredFile([]byte(file))
+	if err != nil || len(moved) != 1 || moved[0].Channel != "family" ||
+		stored.Channels["phone"] != (notify.FileChannel{Type: "plugin", Plugin: "ntfy", Instance: "phone"}) {
+		t.Errorf("stored %s: %+v %+v %v", file, stored, moved, err)
+	}
+}
+
+// storedRaw is the stored notify.yaml, opened.
+func storedRaw(t *testing.T, f *apiFixture) string {
+	t.Helper()
+	docs, err := hubconfig.Load(t.Context(), f.st.ConfigDocs(), testSealer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _ := docOf(docs, store.ConfigNotify, hubconfig.NotifyFile)
+	return string(doc.Content)
 }

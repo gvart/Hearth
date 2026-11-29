@@ -279,38 +279,65 @@ func TestConfigNotifySealedAndExport(t *testing.T) {
 	}
 }
 
-// A stored notify.yaml with a channel of a type that moved to a plugin is
-// refused, naming the plugin; an offline import of the channel rewritten as a
-// plugin channel replaces it, as notifications.md says.
-func TestConfigLegacyNotifyRecovers(t *testing.T) {
+// A stored notify.yaml with channels of a type that moved to a plugin (a
+// hub upgraded with one) is applied without them, with a warning naming them
+// and the plugin, never their credentials: the hub starts, its other channels
+// send, and what names a moved channel (approvals, automations) still loads.
+// Importing such a channel with its settings is refused; the channel
+// rewritten as a plugin channel replaces it.
+func TestConfigLegacyNotifySkipped(t *testing.T) {
 	h := startConfigHub(t, map[string]string{"notify.yaml": phoneChannel})
 	sealer, err := cliNotifySealer(h.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy, err := sealer.Seal(hubconfig.SealID("notify.yaml"), []byte("channels:\n  phone:\n    type: ntfy\n    url: https://ntfy.example\n    topic: legacy-topic\n"))
+	const legacyDoc = "channels:\n  phone:\n    type: ntfy\n    url: https://ntfy.example\n    topic: legacy-topic\n" +
+		"  home:\n    type: plugin\n    plugin: gotify\n"
+	legacy, err := sealer.Seal(hubconfig.SealID("notify.yaml"), []byte(legacyDoc))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.st.ConfigDocs().Put(t.Context(), "test", []store.ConfigDoc{{
-		Kind: store.ConfigNotify, Name: "notify.yaml", Content: legacy,
-	}}, time.Now()); err != nil {
+	if err := h.st.ConfigDocs().Put(t.Context(), "test", []store.ConfigDoc{
+		{Kind: store.ConfigNotify, Name: "notify.yaml", Content: legacy},
+		{Kind: store.ConfigPolicy, Name: policy.ConfigFile, Content: []byte("approval_notify:\n  channel: phone\n")},
+		{Kind: store.ConfigAutomation, Name: "a.yaml", Content: []byte("id: a\ntriggers:\n  - type: manual\nactions:\n  - type: notify\n    channel: phone\n    message: hi\n")},
+	}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	_, err = h.w.Sync(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "moved to the official ntfy plugin") {
-		t.Fatalf("sync of the legacy document = %v, want it refused naming the plugin", err)
+	if _, err := h.w.Sync(t.Context()); err != nil {
+		t.Fatalf("sync of the legacy document: %v, want it applied", err)
 	}
-	if strings.Contains(err.Error(), "legacy-topic") {
-		t.Errorf("the refusal quotes the topic: %v", err)
+	if got := h.n.Channels(); len(got) != 1 || got[0].Name != "home" {
+		t.Errorf("channels %+v, want home", got)
+	}
+	if m := h.n.Moved(); len(m) != 1 || m[0] != (notify.Moved{Channel: "phone", Type: "ntfy", Plugin: "ntfy"}) {
+		t.Errorf("moved %+v, want phone", m)
+	}
+	if h.pol.Config().ApprovalNotify.Channel != "phone" {
+		t.Error("the policy naming the moved channel was not applied")
+	}
+	logs := h.logs.String()
+	if !strings.Contains(logs, "notification channel skipped") || !strings.Contains(logs, "channel=phone") || !strings.Contains(logs, "plugin=ntfy") {
+		t.Errorf("no warning naming the channel and the plugin: %s", logs)
+	}
+	if strings.Contains(logs, "legacy-topic") {
+		t.Error("the logs quote the topic")
 	}
 
+	// Another import (a policy) still validates over it.
+	if _, err := importPath(t, h, map[string]string{policy.ConfigFile: "approval_notify:\n  channel: phone\n# kept\n"}); err != nil {
+		t.Fatalf("import beside the legacy document: %v", err)
+	}
+	_, err = importPath(t, h, map[string]string{"notify.yaml": legacyDoc})
+	if err == nil || !strings.Contains(err.Error(), "moved to the official ntfy plugin") || strings.Contains(err.Error(), "legacy-topic") {
+		t.Fatalf("import of a moved channel with its settings = %v, want refused", err)
+	}
 	if _, err := importPath(t, h, map[string]string{"notify.yaml": phoneChannel}); err != nil {
-		t.Fatalf("offline import over the legacy document: %v", err)
+		t.Fatalf("import of the channel as a plugin channel: %v", err)
 	}
 	h.sync(t)
-	if got := h.n.ChannelType("phone"); got != "plugin" {
-		t.Errorf("phone after the import = %q, want a plugin channel", got)
+	if got := h.n.Channels(); len(got) != 1 || got[0].Name != "phone" || got[0].Plugin != "ntfy" || len(h.n.Moved()) != 0 {
+		t.Errorf("after the import: %+v, moved %+v", got, h.n.Moved())
 	}
 }
 

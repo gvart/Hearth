@@ -14,15 +14,20 @@ a webhook names its site.)
 
 > **Moved from the built-in channels.** Before this release ntfy and Telegram were built into the
 > hub, and their URL, topic and tokens sat in `notify.yaml`. They are plugins now, with no migration
-> (Hearth is before 1.0): re-add each channel once. A stored `notify.yaml` with a channel of
-> `type: ntfy` or `type: telegram` is refused, naming the channel and the plugin, and a hub with one
-> does not start until it is replaced. To keep the names your automations and `approval_notify` use:
+> (Hearth is before 1.0): re-add each channel once. A hub whose stored `notify.yaml` still has a
+> channel of `type: ntfy` or `type: telegram` starts as usual, with its other channels: it skips
+> those, logs a warning naming each and its plugin, and the **Notifications** page lists them to add
+> again. Until then they send nothing (a send fails, saying so), but their names stay known, so the
+> automations and `approval_notify` that name them still load. To re-add one:
 >
-> 1. Rewrite each such channel as `type: plugin`, `plugin: ntfy` (or `telegram`) and `instance:` a
->    name of your choice (below), and import the file: `hearth config import notify.yaml` (the hub
->    may be stopped).
-> 2. Start the hub, and set up an instance of that name on the plugin's page (below), with the
->    server, topic or chat and tokens the old file had.
+> 1. Set up an instance of the plugin (below), with the server, topic or chat and tokens the old
+>    file had.
+> 2. **Notifications → New channel** with the same name, sending through that instance.
+>
+> The first channel saved this way rewrites the file: each channel still to add again keeps its name
+> and type there, its old settings (credentials) are dropped. An import of a channel of those types
+> with its settings is refused; `hearth config import` of the file rewritten with `type: plugin`
+> channels works as well.
 
 ## Set up ntfy or Telegram
 
@@ -35,7 +40,7 @@ a webhook names its site.)
 
 | Setting | |
 | --- | --- |
-| Server URL | the ntfy server only, such as `https://ntfy.sh` (the default) or `http://ntfy.lan`: the only host the plugin may reach |
+| Server URL | the ntfy server only, such as `https://ntfy.sh` (the default) or `http://ntfy.lan`: the only host the plugin may reach. Over `http://` the topic and token cross the network unencrypted: use it on a network you trust only |
 | Topic | secret. On ntfy.sh a topic without an access token is readable by anyone who guesses its name: pick a long random topic, or run your own ntfy server |
 | Access token | secret, optional: an ntfy access token (`ntfy token add`) |
 
@@ -45,9 +50,11 @@ a webhook names its site.)
 | --- | --- |
 | Bot token | secret: create a bot with [@BotFather](https://t.me/BotFather) |
 | Chat id | secret: send the bot a message (or add it to a group), and read the chat id from `https://api.telegram.org/bot<TOKEN>/getUpdates`; or `@channelname` |
-| Bot API server | optional: leave it empty for `api.telegram.org`, the plugin's one fixed host; a self-hosted [Bot API server](https://github.com/tdlib/telegram-bot-api)'s URL otherwise |
+| Bot API URL | optional: leave it empty for `api.telegram.org`, the plugin's one fixed host; a self-hosted [Bot API server](https://github.com/tdlib/telegram-bot-api)'s URL otherwise. Over `http://` the bot token crosses the network unencrypted. Set to `api.telegram.org` itself, it is still the fixed host, its connections checked as the fixed host's are |
 
-Saving an instance shows what it will reach, then asks for the admin password again; it is audited
+The install dialog says both: the plugin may reach `api.telegram.org:443`, and the address set as Bot
+API URL. Saving an instance shows what it will reach, and marks a URL setting of plain `http://`,
+then asks for the admin password again; it is audited
 as `plugin.instance.create` or `.update`, never with a secret's value. Both plugins run in the hub's
 WASM sandbox and reach only those hosts.
 
@@ -120,9 +127,14 @@ host calls a second.
 ntfy gets the title and message as they are. Telegram gets the title, a newline and the message, as
 plain text.
 
-A plugin's own notifications (`notify.send`, the `notify: send` permission) never go out through a
-plugin: every channel now does, so a plugin cannot send notifications at the moment. This keeps a
-notifier from waiting on itself, or two plugins from sending to each other.
+A plugin's own notifications (`notify.send`, the `notify: send` permission, such as an integration's
+alert) go to a channel by name, as an automation's do, with the title `[plugin <name>]` so they cannot
+pass for Hearth's own, its secrets scrubbed, and never an approval link. Each is audited as
+`plugin.host.call`; a plugin sends at most 3 at once, then 6 a minute, and a refusal past that is
+audited once a minute. A notifier plugin (kind `notifier`) cannot send one, and a notification is
+never sent while one is being delivered or back to the plugin that sent it: no notifier waits on
+itself, nor two on each other. That rule is checked on the master running the plugin, which is also
+where it calls `notify.send`.
 
 ## Approvals
 

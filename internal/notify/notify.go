@@ -49,12 +49,33 @@ type ChannelInfo struct {
 	Instance string `json:"instance,omitempty"`
 }
 
+// Moved is a channel of a stored notify document whose type moved to an
+// official plugin: skipped, to be added again through the plugin.
+type Moved struct {
+	Channel string `json:"channel"`
+	Type    string `json:"type"`
+	Plugin  string `json:"plugin"`
+}
+
 // Notifier sends to the configured channels. The zero value has none.
 type Notifier struct {
 	mu       sync.RWMutex
 	channels map[string]channel
+	// moved are the stored document's channels skipped (ParseStored).
+	moved []Moved
 	// plugins send the notifications; Replace keeps them.
 	plugins PluginNotifier
+}
+
+// Moved lists the channels of the stored document that were skipped
+// because their type moved to an official plugin, by name.
+func (n *Notifier) Moved() []Moved {
+	if n == nil {
+		return []Moved{}
+	}
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return append([]Moved{}, n.moved...)
 }
 
 // PluginNotifier sends a notification through a hub plugin of kind notifier
@@ -75,13 +96,14 @@ func (n *Notifier) SetPlugins(p PluginNotifier) {
 // A send under way finishes on the channel it started with.
 func (n *Notifier) Replace(other *Notifier) {
 	var channels map[string]channel
+	var moved []Moved
 	if other != nil {
 		other.mu.RLock()
-		channels = other.channels
+		channels, moved = other.channels, other.moved
 		other.mu.RUnlock()
 	}
 	n.mu.Lock()
-	n.channels = channels
+	n.channels, n.moved = channels, moved
 	n.mu.Unlock()
 }
 
@@ -151,6 +173,102 @@ func Parse(b []byte) (*Notifier, error) {
 	return n, nil
 }
 
+// ParseStored reads a stored channels file as Parse does, except that a
+// channel of a type that moved to an official plugin is skipped, not an
+// error: a hub upgraded with one still starts, with its other channels, and
+// says which to add again (Moved). Has still reports a skipped channel, so
+// that what names it (automations, approvals, flags) still loads; a send to
+// it fails, saying to add it again.
+func ParseStored(b []byte) (*Notifier, error) {
+	kept, moved, err := dropMoved(b)
+	if err != nil {
+		return nil, err
+	}
+	n, err := Parse(kept)
+	if err != nil {
+		return nil, err
+	}
+	n.moved = moved
+	return n, nil
+}
+
+// CheckWritten checks a channels file being written (an import, a save):
+// as ParseStored reads it, and with no channel of a moved type that holds
+// anything but its type. Such a channel's name may stay, its settings
+// (credentials) may not: they belong to a plugin instance now.
+func CheckWritten(b []byte) error {
+	var loose struct {
+		Channels map[string]map[string]any `yaml:"channels"`
+	}
+	if yaml.Unmarshal(b, &loose) == nil {
+		for _, name := range slices.Sorted(maps.Keys(loose.Channels)) {
+			c := loose.Channels[name]
+			typ, _ := c["type"].(string)
+			if _, ok := movedTypes[typ]; ok && len(c) > 1 {
+				return movedError(name, typ)
+			}
+		}
+	}
+	_, err := ParseStored(b)
+	return err
+}
+
+// ParseStoredFile is ParseFile of a stored channels file whose channels
+// of a moved type keep their name and type only: a save writes them back
+// so, without their credentials, until each is added again.
+func ParseStoredFile(b []byte) (File, []Moved, error) {
+	kept, moved, err := dropMoved(b)
+	if err != nil {
+		return File{}, nil, err
+	}
+	f, err := ParseFile(kept)
+	if err != nil {
+		return File{}, nil, err
+	}
+	for _, m := range moved {
+		if f.Channels == nil {
+			f.Channels = map[string]FileChannel{}
+		}
+		f.Channels[m.Channel] = FileChannel{Type: m.Type}
+	}
+	return f, moved, nil
+}
+
+// dropMoved is b without its channels of a moved type, and those channels,
+// by name. Their fields (credentials) are never read.
+func dropMoved(b []byte) ([]byte, []Moved, error) {
+	var raw struct {
+		Channels map[string]yaml.Node `yaml:"channels"`
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
+		return nil, nil, fmt.Errorf("parse: %w", err)
+	}
+	var moved []Moved
+	for _, name := range slices.Sorted(maps.Keys(raw.Channels)) {
+		node := raw.Channels[name]
+		var c struct {
+			Type string `yaml:"type"`
+		}
+		if node.Decode(&c) != nil {
+			continue // Parse says why
+		}
+		if p, ok := movedTypes[c.Type]; ok {
+			moved = append(moved, Moved{Channel: name, Type: c.Type, Plugin: p})
+			delete(raw.Channels, name)
+		}
+	}
+	if len(moved) == 0 {
+		return b, []Moved{}, nil
+	}
+	kept, err := yaml.Marshal(raw)
+	if err != nil {
+		return nil, nil, fmt.Errorf("parse: %w", err)
+	}
+	return kept, moved, nil
+}
+
 // checkMoved refuses a channel of a type that was built in before it moved
 // to an official plugin, naming the channel and the plugin only: its other
 // fields were credentials.
@@ -165,13 +283,19 @@ func checkMoved(b []byte) error {
 	}
 	for _, name := range slices.Sorted(maps.Keys(loose.Channels)) {
 		typ := loose.Channels[name].Type
-		if p, ok := movedTypes[typ]; ok {
-			return fmt.Errorf("channel %s: type %s moved to the official %s plugin: set up an instance of it "+
-				"(Settings, Plugins), then make the channel type: plugin, plugin: %s, instance: <the instance> "+
-				"(see Notifications in the docs)", name, typ, p, p)
+		if _, ok := movedTypes[typ]; ok {
+			return movedError(name, typ)
 		}
 	}
 	return nil
+}
+
+// movedError says that channel name's type typ moved, and what to do.
+func movedError(name, typ string) error {
+	p := movedTypes[typ]
+	return fmt.Errorf("channel %s: type %s moved to the official %s plugin: set up an instance of it "+
+		"(Settings, Plugins), then make the channel type: plugin, plugin: %s, instance: <the instance> "+
+		"(see Notifications in the docs)", name, typ, p, p)
 }
 
 // File is a channels file as written.
@@ -216,7 +340,8 @@ func (n *Notifier) Channels() []ChannelInfo {
 	return out
 }
 
-// Has says whether channel is configured.
+// Has says whether channel is configured: one that sends, or one skipped
+// because its type moved to a plugin (Moved), whose sends fail.
 func (n *Notifier) Has(channel string) bool {
 	if n == nil {
 		return false
@@ -224,21 +349,13 @@ func (n *Notifier) Has(channel string) bool {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
 	_, ok := n.channels[channel]
-	return ok
+	return ok || slices.ContainsFunc(n.moved, func(m Moved) bool { return m.Channel == channel })
 }
 
 // Send sends a notification to channel. title may be empty. Errors name the
 // channel and its plugin, and the plugin's reason with its secrets scrubbed.
 func (n *Notifier) Send(ctx context.Context, channel, title, message string) error {
 	return n.SendMessage(ctx, channel, Message{Title: title, Body: message})
-}
-
-// ChannelType is the type of channel name, plugin; "" if there is none.
-func (n *Notifier) ChannelType(name string) string {
-	if n.Has(name) {
-		return "plugin"
-	}
-	return ""
 }
 
 // SendMessage sends m to channel, as Send does.
@@ -249,7 +366,15 @@ func (n *Notifier) SendMessage(ctx context.Context, channel string, m Message) e
 	n.mu.RLock()
 	c, ok := n.channels[channel]
 	plugins := n.plugins
+	moved := slices.IndexFunc(n.moved, func(m Moved) bool { return m.Channel == channel })
+	var m0 Moved
+	if moved >= 0 {
+		m0 = n.moved[moved]
+	}
 	n.mu.RUnlock()
+	if !ok && moved >= 0 {
+		return fmt.Errorf("notify %s: not sent: %w", channel, movedError(m0.Channel, m0.Type))
+	}
 	if !ok {
 		return fmt.Errorf("%w %q", ErrNoChannel, channel)
 	}

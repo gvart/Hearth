@@ -16,7 +16,7 @@ func TestSendUnknownChannel(t *testing.T) {
 		if err := n.Send(context.Background(), "phone", "", "m"); !errors.Is(err, ErrNoChannel) {
 			t.Errorf("err = %v, want ErrNoChannel", err)
 		}
-		if n.Has("phone") || len(n.Channels()) != 0 || n.ChannelType("phone") != "" {
+		if n.Has("phone") || len(n.Channels()) != 0 {
 			t.Error("an empty notifier has channels")
 		}
 	}

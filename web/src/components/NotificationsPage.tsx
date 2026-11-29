@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { useNotifyConfig, type NotifyChannelConfig } from '../api/admin.ts';
+import { useNotifyConfig, type MovedChannel, type NotifyChannelConfig } from '../api/admin.ts';
 import type { NotifyChannel } from '../api/client.ts';
 import { useNotifyChannels, useTestNotifyChannel } from '../api/hooks.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { channelTarget } from '../nav.ts';
 import { pluginLabel } from '../pluginui.ts';
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog.tsx';
-import { Button, PageHeader } from './ui/index.tsx';
+import { Banner, Button, PageHeader } from './ui/index.tsx';
 
 
 /** The hub's notification channels, each with a test-send button, and their editor. */
@@ -44,6 +44,8 @@ export function NotificationsPage() {
           ) : undefined
         }
       />
+
+      {config.data && config.data.moved.length > 0 ? <MovedBanner moved={config.data.moved} /> : null}
 
       {channels.isError ? (
         <div className="error-box" role="alert">
@@ -173,5 +175,33 @@ function ChannelRow({
         </div>
       </td>
     </tr>
+  );
+}
+
+/**
+ * The stored channels skipped because their type moved to an official plugin
+ * (ntfy, Telegram were built in): they send nothing until added again, under
+ * the same name, through an instance of that plugin.
+ */
+function MovedBanner({ moved }: { moved: MovedChannel[] }) {
+  const views = usePluginViews().data?.plugins ?? [];
+  const label = (plugin: string) => pluginLabel(views, plugin);
+  const plugins = [...new Set(moved.map((m) => m.plugin))];
+  return (
+    <div className="device-banner">
+      <Banner label="Channels to add again" tone="warn">
+        {moved.length === 1 ? 'Channel ' : 'Channels '}
+        {moved.map((m, i) => (
+          <span key={m.channel}>
+            {i > 0 ? ', ' : ''}
+            <strong>{m.channel}</strong> ({label(m.plugin)})
+          </span>
+        ))}{' '}
+        send nothing: {moved.length === 1 ? 'its type is' : 'their types are'} now the official{' '}
+        {plugins.map(label).join(' and ')} plugin{plugins.length === 1 ? '' : 's'}. Set up an
+        instance of it (Settings → Plugins), then <strong>New channel</strong> with the same name. Their old
+        settings were not kept.
+      </Banner>
+    </div>
   );
 }

@@ -94,6 +94,9 @@ func (a *api) prepare(current []hubconfig.Doc, w configWrite) ([]store.ConfigDoc
 	if err := hubconfig.CheckWebLockout(incoming); err != nil {
 		return nil, configInvalid{err}
 	}
+	if err := hubconfig.CheckIncoming(incoming); err != nil {
+		return nil, configInvalid{err}
+	}
 	after := hubconfig.Overlay(current, incoming)
 	if w.deleteKind != "" {
 		after = slices.DeleteFunc(after, func(d hubconfig.Doc) bool { return d.Kind == w.deleteKind && d.Name == w.deleteName })
@@ -336,17 +339,20 @@ type NotifierJSON struct {
 	Instances []string `json:"instances"`
 }
 
-// notifyFile is the stored notify.yaml, parsed; empty without one.
-func notifyFile(current []hubconfig.Doc) (notify.File, error) {
+// notifyFile is the stored notify.yaml, parsed; empty without one. Its
+// channels of a type that moved to an official plugin keep their name and
+// type only, and are listed: the next save writes them back so, dropping
+// their sealed credentials, until each is added again as a plugin channel.
+func notifyFile(current []hubconfig.Doc) (notify.File, []notify.Moved, error) {
 	doc, _ := docOf(current, store.ConfigNotify, hubconfig.NotifyFile)
-	f, err := notify.ParseFile(doc.Content)
+	f, moved, err := notify.ParseStoredFile(doc.Content)
 	if err != nil {
-		return notify.File{}, configInvalid{errors.New(hubconfig.NotifyFile + ": the stored file does not parse: fix it with `hearth config import`")}
+		return notify.File{}, nil, configInvalid{errors.New(hubconfig.NotifyFile + ": the stored file does not parse: fix it with `hearth config import`")}
 	}
 	if f.Channels == nil {
 		f.Channels = map[string]notify.FileChannel{}
 	}
-	return f, nil
+	return f, moved, nil
 }
 
 // notifiers are the installed plugins of kind notifier and their instances,
@@ -362,7 +368,7 @@ func (a *api) notifiers(ctx context.Context) ([]NotifierJSON, error) {
 	}
 	for _, in := range list {
 		e := in.Effective()
-		if !slices.Contains(e.Kinds, plugins.PluginKindNotifier) {
+		if !slices.Contains(e.Kinds, plugins.PluginKindNotifier) || a.notifierRevoked(in) {
 			continue
 		}
 		insts, err := a.store.PluginInstances().List(ctx, e.Name)
@@ -380,13 +386,23 @@ func (a *api) notifiers(ctx context.Context) ([]NotifierJSON, error) {
 	return out, nil
 }
 
+// notifierRevoked reports whether an index revoked in, by its row or by
+// what this hub learned since: it never runs again, so no channel picks it.
+func (a *api) notifierRevoked(in plugins.Installed) bool {
+	if in.Revoked != "" {
+		return true
+	}
+	_, revoked := a.registryPlugins.Revoked.Reason(in.Entry.SHA256)
+	return revoked
+}
+
 func (a *api) getNotifyConfig(w http.ResponseWriter, r *http.Request) {
 	current, err := a.loadConfig(r.Context())
 	if err != nil {
 		a.writeActionError(w, r, "read the notification channels", err)
 		return
 	}
-	f, err := notifyFile(current)
+	f, moved, err := notifyFile(current)
 	if err != nil {
 		a.writeConfigError(w, r, "read the notification channels", err)
 		return
@@ -398,13 +414,19 @@ func (a *api) getNotifyConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]NotifyChannelJSON, 0, len(f.Channels))
 	for name, c := range f.Channels {
+		if c.Type != "plugin" {
+			continue // moved: listed as such
+		}
 		out = append(out, NotifyChannelJSON{Name: name, Type: c.Type, Plugin: c.Plugin, Instance: c.Instance})
 	}
 	slices.SortFunc(out, func(x, y NotifyChannelJSON) int { return strings.Compare(x.Name, y.Name) })
 	writeJSON(w, http.StatusOK, struct {
 		Channels  []NotifyChannelJSON `json:"channels"`
 		Notifiers []NotifierJSON      `json:"notifiers"`
-	}{Channels: out, Notifiers: notifiers})
+		// Moved are the stored channels skipped because their type moved
+		// to an official plugin: to add again.
+		Moved []notify.Moved `json:"moved"`
+	}{Channels: out, Notifiers: notifiers, Moved: moved})
 }
 
 // notifyChannelBody is a channel as saved: the notifier plugin instance it
@@ -440,7 +462,7 @@ func (a *api) putNotifyChannel(w http.ResponseWriter, r *http.Request) {
 	id := store.ConfigDocID(store.ConfigNotify, hubconfig.NotifyFile)
 	err = a.writeConfig(r, configWrite{
 		build: func(current []hubconfig.Doc) ([]hubconfig.Doc, error) {
-			f, err := notifyFile(current)
+			f, _, err := notifyFile(current)
 			if err != nil {
 				return nil, err
 			}
@@ -474,7 +496,7 @@ func (a *api) deleteNotifyChannel(w http.ResponseWriter, r *http.Request) {
 	id := store.ConfigDocID(store.ConfigNotify, hubconfig.NotifyFile)
 	err := a.writeConfig(r, configWrite{
 		build: func(current []hubconfig.Doc) ([]hubconfig.Doc, error) {
-			f, err := notifyFile(current)
+			f, _, err := notifyFile(current)
 			if err != nil {
 				return nil, err
 			}

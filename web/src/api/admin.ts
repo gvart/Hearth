@@ -58,9 +58,17 @@ export interface Notifier {
   instances: string[];
 }
 
+/** A stored channel skipped because its type moved to an official plugin: to add again. */
+export interface MovedChannel {
+  channel: string;
+  type: string;
+  plugin: string;
+}
+
 export interface NotifyConfig {
   channels: NotifyChannelConfig[];
   notifiers: Notifier[];
+  moved: MovedChannel[];
 }
 
 export interface NotifyChannelEdit {

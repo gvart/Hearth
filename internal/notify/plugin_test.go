@@ -40,9 +40,6 @@ func TestPluginChannel(t *testing.T) {
 	if len(p.got) != 1 || p.got[0] != "gotify/lan home: t b https://hub/#/approve/x Review" {
 		t.Errorf("sent %q", p.got)
 	}
-	if live.ChannelType("home") != "plugin" {
-		t.Errorf("type %q", live.ChannelType("home"))
-	}
 	p.err = errors.New("answered 403 Forbidden: forbidden")
 	if err := live.Send(t.Context(), "home", "t", "b"); err == nil || !strings.HasPrefix(err.Error(), "notify home (plugin gotify): answered 403") {
 		t.Errorf("err = %v", err)

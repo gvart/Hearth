@@ -854,14 +854,22 @@ The notifiers, ntfy and Telegram (`plugins/ntfy`, `plugins/telegram`), settled t
 - **Core keeps the routing, the providers move.** Channels, the `notify` action, `approval_notify`,
   `notify.test`, the Notifications page and the 10 s send timeout stay in core; `internal/notify`
   keeps only `type: plugin` channels, each naming a notifier plugin instance. The built-in
-  `type: ntfy` and `type: telegram` and their fields are gone, with no migration: a document with one
-  is refused naming the channel and its plugin (a hub with one stored does not start until it is
-  re-imported), and docs say to re-add each channel once. The web editor picks an instance of an
+  `type: ntfy` and `type: telegram` and their fields are gone, with no migration: a document written
+  with one and its settings is refused naming the channel and its plugin; a stored one is skipped
+  (see Upgrade below), and docs say to re-add each channel once. The web editor picks an instance of an
   installed notifier plugin; the provider forms are the plugins' settings forms.
 - **Approval links stay safe.** Only the channel `approval_notify` picks is sent a link, so only the
   instance it sends through sees one; a link can only deny. `notify` requests gain `link_label`
-  (additive in `pkg/sdk`), so ntfy keeps its **Review** button. A plugin's `notify.send` still never
-  goes through a plugin; as every channel is a plugin's now, it has nowhere to send for now.
+  (additive in `pkg/sdk`), so ntfy keeps its **Review** button. `notify.send` stays usable: what
+  stops a loop is that a notifier plugin may not call it (by its running manifest's kinds), and that
+  `Manager.Notify` refuses a notification whose context says a notifier sent it, or that would go
+  back to its sender. That mark does not cross the master link (`Forwarded` has no field for it):
+  every master enforces the kind rule on its own plugins. `notify.send` is capped at 3 at once, then
+  6 a minute per plugin.
+- **Upgrade.** A stored `notify.yaml` with built-in channels does not stop the hub: those channels
+  are skipped with a warning and listed on the Notifications page, their names still known; the first
+  save from the web UI keeps each one's name and type only, dropping its credentials. A static host a
+  setting also names (`api_url` set to `https://api.telegram.org`) stays static, its dial checked.
 - **Secrets.** The ntfy topic and token, the Telegram bot token and chat id are secret settings. The
   ntfy plugin reaches only its `url` setting's host; Telegram has a fixed `api.telegram.org:443` grant
   and an optional `api_url` setting for a self-hosted Bot API server (which is also how its tests reach
