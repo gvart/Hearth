@@ -1145,7 +1145,9 @@ function PluginCommandFields({
             <option value="" disabled>
               {loading ? 'Loading plugins…' : list.length === 0 ? 'No plugins on this hub' : 'Choose a plugin…'}
             </option>
-            {plugin !== '' && !current ? <option value={plugin}>{plugin} (not installed)</option> : null}
+            {plugin !== '' && !current ? (
+              <option value={plugin}>{loading ? plugin : `${plugin} (not installed)`}</option>
+            ) : null}
             {list.map((p) => (
               <option key={p.name} value={p.name}>
                 {pluginLabel(p.name, title(p.name))}
@@ -1177,7 +1179,9 @@ function PluginCommandFields({
             <option value="" disabled>
               {plugin === '' ? 'Choose a plugin first' : 'Choose a command…'}
             </option>
-            {command !== '' && !cmd ? <option value={command}>{command} (not declared)</option> : null}
+            {command !== '' && !cmd ? (
+              <option value={command}>{loading ? command : `${command} (not declared)`}</option>
+            ) : null}
             {commands.map((c) => (
               <option key={c.name} value={c.name} disabled={!automationMayRun(c) && c.name !== command}>
                 {commandLabel(c)} · {classLabel(c.class)}
@@ -1224,7 +1228,9 @@ function PluginCommandFields({
             }}
           >
             <option value="">{(current?.devices.length ?? 0) === 0 ? 'No device' : 'No device: the plugin itself'}</option>
-            {device !== '' && !deviceKnown ? <option value={device}>{device} (not found)</option> : null}
+            {device !== '' && !deviceKnown ? (
+              <option value={device}>{loading ? device : `${device} (not found)`}</option>
+            ) : null}
             {groups.map((g) =>
               g.instance === '' ? (
                 g.devices.map((d) => (

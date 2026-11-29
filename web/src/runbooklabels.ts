@@ -75,11 +75,18 @@ export interface DescribedStep {
   prompt?: { kind: string; message: string };
 }
 
-/** What a step is called: the workbench's name for its kind, a question by its words. */
-export function stepTitle(s: DescribedStep): string {
+/**
+ * What a step is called: the workbench's name for its kind, a question by its words. The run page
+ * asks for the whole question (max Infinity); a card cuts it.
+ */
+export function stepTitle(s: DescribedStep, max = 48): string {
   if (s.type === 'prompt') {
     const message = s.prompt?.message ?? s.what;
-    return message ? `Ask: ${short(message, 48)}` : stepTitles[s.prompt?.kind === 'confirm' ? 'confirm' : 'input'];
+    return message ? `Ask: ${short(message, max)}` : stepTitles[s.prompt?.kind === 'confirm' ? 'confirm' : 'input'];
+  }
+  // A command run through /bin/sh -c is a script, as the workbench calls it.
+  if (s.kind === 'exec' && isScriptArgv(argvOf(s.what))) {
+    return stepTitles.script;
   }
   if (s.type === 'wait') {
     return stepTitles.wait;
@@ -139,17 +146,13 @@ export function actionDetail(kind: string, what: string): string {
   if ((kind === 'restart' || kind === '') && restart?.[1]) {
     return `restarts ${plainService(restart[1])}${restart[2] ?? ''}`;
   }
-  const run = /^run (\[.*\])$/.exec(what);
-  if (run?.[1]) {
-    try {
-      const argv = JSON.parse(run[1]) as unknown;
-      if (Array.isArray(argv) && argv.every((a) => typeof a === 'string')) {
-        const [program = '', ...args] = argv;
-        return `runs ${short(`${program.split('/').pop() ?? ''} ${args.join(' ')}`.trim(), 40)}`;
-      }
-    } catch {
-      // Not the list the hub writes: said as written.
+  const argv = argvOf(what);
+  if (argv) {
+    if (isScriptArgv(argv)) {
+      return 'runs a script';
     }
+    const [program = '', ...args] = argv;
+    return `runs ${short(`${program.split('/').pop() ?? ''} ${args.join(' ')}`.trim(), 40)}`;
   }
   const notify = /^notify (\S+?):/.exec(what);
   if (notify?.[1]) {
@@ -164,6 +167,30 @@ export function actionDetail(kind: string, what: string): string {
   }
   return what;
 }
+
+/**
+ * The program and arguments of a command step, from the hub's description of it: Go writes the list
+ * as run ["/usr/bin/apt-get" "update"], each a quoted string. Undefined for anything else.
+ */
+export function argvOf(what: string): string[] | undefined {
+  const list = /^run \[(.*)\]$/.exec(what)?.[1];
+  if (list === undefined) {
+    return undefined;
+  }
+  const argv: string[] = [];
+  const rest = list.replace(/"((?:[^"\\]|\\.)*)"/g, (whole: string) => {
+    try {
+      argv.push(JSON.parse(whole) as string);
+    } catch {
+      argv.push(whole.slice(1, -1));
+    }
+    return '';
+  });
+  return rest.trim() === '' && argv.length > 0 ? argv : undefined;
+}
+
+/** A command that runs a shell script written in the file: /bin/sh -c. */
+const isScriptArgv = (argv: string[] | undefined) => argv?.[0] === '/bin/sh' && argv[1] === '-c';
 
 /** An error as a person reads it: a plain sentence first, when it is one we know, and the hub's words. */
 export interface ExplainedError {

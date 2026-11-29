@@ -17,7 +17,7 @@ import { ProblemList } from './SettingsPage.tsx';
 import { toast } from './ui/toasts.ts';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { leaveTo } from './ui/leave.ts';
-import { sentence } from '../runstatus.ts';
+import { sentence, stepDetail, stepTitle } from '../runbooklabels.ts';
 import { useStartRunbook } from '../api/hooks.ts';
 import { runbookTemplates } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
@@ -79,7 +79,7 @@ export function RunbookEditor({
       <main className="content">
         <div className="error-box" role="alert">
           Could not load {file}: {doc.error.message}
-          <a href={listRoute}>Back to runbooks</a>
+          <a href={listRoute}>← Runbooks</a>
         </div>
       </main>
     );
@@ -444,8 +444,8 @@ function PlanLine({ step }: { step: RunbookPlanStep }) {
   return (
     <>
       <div className="rb-plan-row">
-        <span>
-          <strong>{sentence(step.what)}</strong> <span className="muted small mono">{step.id}</span>
+        <span className="rb-plan-name">
+          <strong>{stepTitle(step)}</strong> <span className="muted small">{sentence(stepDetail(step))}</span>
         </span>
         {step.decision ? <Badge tone={decision[step.decision].tone}>{decision[step.decision].label}</Badge> : null}
       </div>

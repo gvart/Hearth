@@ -42,6 +42,12 @@ test('the run page names a step as the workbench does', () => {
     'Ask: Restart it?',
   );
   assert.equal(stepTitle({ type: 'wait', what: 'wait 30s' }), 'Wait');
+  assert.equal(stepTitle({ type: 'action', kind: 'exec', what: 'run ["/bin/sh" "-c" "x" "sh"]' }), 'Run a script');
+  assert.equal(stepTitle({ type: 'action', kind: 'exec', what: 'run ["/usr/bin/df"]' }), 'Run a command');
+  // A card cuts a long question; the run page asks for all of it.
+  const long = { type: 'prompt', what: 'q', prompt: { kind: 'confirm', message: 'x'.repeat(60) } };
+  assert.equal(stepTitle(long).length, 'Ask: '.length + 48);
+  assert.equal(stepTitle(long, Infinity), `Ask: ${'x'.repeat(60)}`);
   // A hub that names no kind (a run from before), and a kind the workbench has no name for.
   assert.equal(stepTitle({ type: 'check', what: 'check TCP connect to a:1' }), 'Check');
   assert.equal(stepTitle({ type: 'action', kind: 'kube_restart', what: 'x' }), 'Kube restart');
@@ -52,7 +58,10 @@ test('a step says what it does in plain words, with no Go in it', () => {
   const cases = [
     [{ type: 'action', kind: 'restart', what: 'restart systemd:pihole-FTL.service' }, 'restarts pihole-FTL (systemd)'],
     [{ type: 'action', what: 'restart docker:web' }, 'restarts web (Docker)'],
-    [{ type: 'action', kind: 'exec', what: 'run ["/usr/bin/apt-get","update"]' }, 'runs apt-get update'],
+    // Go writes a []string with %q as ["a" "b"].
+    [{ type: 'action', kind: 'exec', what: 'run ["/usr/bin/apt-get" "update" "-y"]' }, 'runs apt-get update -y'],
+    [{ type: 'action', kind: 'exec', what: 'run ["/usr/bin/df"]' }, 'runs df'],
+    [{ type: 'action', kind: 'exec', what: 'run ["/bin/sh" "-c" "echo \\"hi\\"" "sh"]' }, 'runs a script'],
     [{ type: 'action', kind: 'notify', what: 'notify phone: "done"' }, 'notifies phone'],
     [{ type: 'action', kind: 'webhook', what: 'send POST hooks.example/…' }, 'calls hooks.example/…'],
     [{ type: 'action', kind: 'log', what: 'log "x"' }, 'writes a log line'],

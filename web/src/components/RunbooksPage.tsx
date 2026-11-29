@@ -447,7 +447,7 @@ function Step({ step, no }: { step: RunbookStep; no: number }) {
             {no}
           </span>
           <span className="runbook-name">
-            <strong>{stepTitle(step)}</strong>
+            <strong>{stepTitle(step, Infinity)}</strong>
             <span className="muted small">{sentence(stepDetail(step))}</span>
             {step.description ? <span className="muted small">{step.description}</span> : null}
           </span>
@@ -493,6 +493,7 @@ function Stopped({ run, file }: { run: RunbookRun; file?: string }) {
             : undoable
               ? 'Retry the step, or undo the completed steps through their rollback steps.'
               : 'Fix what made it fail, then retry the step.'}
+        {file && !inRollback && run.status !== 'unknown' ? ' A change to the runbook applies to the next run.' : ''}
       </p>
       {failure ? (
         <p className="error" role="alert">
@@ -535,7 +536,11 @@ function Stopped({ run, file }: { run: RunbookRun; file?: string }) {
         ) : null}
         {file ? (
           // The fix may be in the runbook itself; a run goes on with the file it started from.
-          <a className="btn btn-ghost" href={editHash + encodeURIComponent(file)}>
+          <a
+            className="btn btn-ghost"
+            href={editHash + encodeURIComponent(file)}
+            title="Changes apply to the next run: this one keeps the steps it started with."
+          >
             Edit runbook
           </a>
         ) : null}
