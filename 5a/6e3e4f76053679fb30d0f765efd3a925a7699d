@@ -1,0 +1,44 @@
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_c47d8325572125 56-57
+internal/discovery/import.go
+  s_18b57982fdff93::t_c47d8325572125 29-30,47-48,50,74-77,130-134
+internal/hub/pluginsuggest.go
+  s_18b57982fdff93::t_c47d8325572125 7,9,18-21,48-53,55
+web/src/components/HomePage.tsx
+  s_18b57982fdff93::t_c47d8325572125 18-20,24,87-89,110-113
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_c47d8325572125 234,238
+web/test/home.test.mjs
+  s_18b57982fdff93::t_c47d8325572125 5-6,172-189
+  s_18b57982fdff93::t_1d657d1f3e7756 190
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_c47d8325572125 61-65
+internal/hub/pluginhosts_test.go
+  s_18b57982fdff93::t_c47d8325572125 1-86
+web/src/home.ts
+  s_18b57982fdff93::t_c47d8325572125 313-324,362
+pkg/sdk/host.go
+  s_18b57982fdff93::t_c47d8325572125 168-173
+internal/hub/pluginbundle_test.go
+  s_18b57982fdff93::t_c47d8325572125 202,214
+internal/hub/pluginhosts.go
+  s_18b57982fdff93::t_c47d8325572125 1-64
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_88df48435f4c92 751-753
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5a6e3e4f76053679fb30d0f765efd3a925a7699d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
