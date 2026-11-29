@@ -154,14 +154,16 @@ func TestBundledPluginNoNetwork(t *testing.T) {
 	if len(a) != 2 || a[0].Decision != policy.Allow || !bytes.Contains(a[0].Detail, []byte(`"tier":"official"`)) {
 		t.Fatalf("install audit %+v", a)
 	}
-	waitFor(t, "hello running", func() bool {
-		for _, s := range f.api.plugins.Plugins() {
-			if s.Name == "hello" && s.State == plugins.StateRunning {
-				return true
-			}
+	// A first start compiles the 5 MB module: slow under -race.
+	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
+		s := f.api.plugins.Plugins()
+		if len(s) == 1 && s[0].Name == "hello" && s[0].State == plugins.StateRunning {
+			break
 		}
-		return false
-	})
+		if time.Now().After(deadline) {
+			t.Fatalf("hello not running: %+v, errors %v", s, f.api.registryPlugins.Errors())
+		}
+	}
 	if got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie)); len(got.Suggested) != 0 {
 		t.Fatalf("an installed plugin suggested: %+v", got.Suggested)
 	}
