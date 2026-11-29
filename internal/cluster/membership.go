@@ -137,6 +137,8 @@ type Membership struct {
 	// updateMu serializes UpdateNode: memberlist reads this member's own
 	// node outside its lock there, so two calls at once race.
 	updateMu sync.Mutex
+	// announce asks Run to say the metadata on the gossip now (SetLocal).
+	announce chan struct{}
 
 	// mu guards live and gone, the members memberlist reported alive and
 	// those it reported dead or left. They are copies made in memberlist's
@@ -193,6 +195,7 @@ func NewMembership(cfg MembershipConfig) (*Membership, error) {
 	m := &Membership{
 		cfg: cfg, log: cfg.Log.With("component", "gossip"),
 		live: map[string]liveMember{}, gone: map[string]MemberInfo{}, removed: map[string]bool{},
+		announce: make(chan struct{}, 1),
 	}
 	m.local.Store(&LocalState{Roles: cfg.Roles})
 	m.broadcasts = &memberlist.TransmitLimitedQueue{
@@ -387,6 +390,10 @@ func (m *Membership) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			m.leave()
 			return nil
+		case <-m.announce:
+			if err := m.updateNode(ml, m.cfg.RefreshEvery); err != nil {
+				m.log.DebugContext(ctx, "announce member metadata", "err", err)
+			}
 		case <-t.C:
 			if err := m.setMeta(ctx, false); err != nil {
 				m.log.WarnContext(ctx, "refresh member metadata", "err", err)
@@ -624,7 +631,7 @@ func (m *Membership) Members() []MemberInfo {
 func (m *Membership) Local() LocalState { return m.localState() }
 
 // SetLocal changes what this member says of its roles, at once in Members
-// and on the gossip within a round. The roles must lie within the host's
+// and on the gossip within a few rounds. The roles must lie within the host's
 // allowed roles and include storage or master.
 func (m *Membership) SetLocal(ls LocalState) error {
 	if err := CheckCeiling(ls.Roles, m.cfg.Allowed); err != nil {
@@ -637,11 +644,7 @@ func (m *Membership) SetLocal(ls LocalState) error {
 	if err := m.setMeta(context.Background(), false); err != nil {
 		return err
 	}
-	if ml := m.ml.Load(); ml != nil {
-		if err := m.updateNode(ml, m.cfg.RefreshEvery); err != nil {
-			m.log.Debug("announce member metadata", "err", err)
-		}
-	}
+	m.announceSoon()
 	m.notifyChange()
 	return nil
 }
@@ -663,6 +666,18 @@ func (m *Membership) SetCA(c CAMeta) {
 		}
 	}
 	m.notifyChange()
+}
+
+// announceSoon has Run say the metadata on the gossip, without waiting:
+// memberlist's UpdateNode waits for its broadcast, up to its whole timeout
+// when the broadcast is dropped (a refute took a newer incarnation first),
+// and a role change runs in a master's request (#454). A broadcast dropped
+// so is said again by the next refresh.
+func (m *Membership) announceSoon() {
+	select {
+	case m.announce <- struct{}{}:
+	default:
+	}
 }
 
 // PeerCerts returns the certificates member id presented on the open
