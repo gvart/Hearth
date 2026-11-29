@@ -1,0 +1,21 @@
+internal/automation/runbook_engine.go
+  s_18b57982fdff93::t_69df3adea49c20 583-588,767-769,771
+internal/automation/runbook_review_test.go
+  s_18b57982fdff93::t_38aa14c77f0650 14,962-1018
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f88dac41d5b21c0f5abf0bb32b13fe9ef0433417",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
