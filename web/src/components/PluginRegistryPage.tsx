@@ -101,6 +101,7 @@ function Dialogs({
         <PluginChangeDialog
           mode="install"
           name={dialog.entry.name}
+          label={dialog.entry.label}
           source={{ index: dialog.entry.index }}
           versions={dialog.entry.versions ?? [dialog.entry.version]}
           version={dialog.entry.version}

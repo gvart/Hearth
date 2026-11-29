@@ -476,3 +476,12 @@ test('plugins with a page are listed under Platforms by their ui label, with whe
   assert.equal(names.device('go-wasm-lamp', 'desk'), 'Desk');
   assert.equal(names.device('go-wasm-lamp', 'nope'), undefined);
 });
+
+test('a large number has a short form for a narrow tile; the full value stays the text', () => {
+  assert.deepEqual(show(152834, 'number'), { text: (152834).toLocaleString(), compact: '152.8K' });
+  assert.deepEqual(show(18342, 'number'), { text: (18342).toLocaleString(), compact: '18.3K' });
+  assert.equal(show(9999, 'number').compact, undefined);
+  assert.equal(show(-2500000, 'number').compact, '-2.5M');
+  // Only numbers: a text value is never shortened.
+  assert.equal(show('152834', 'number').compact, undefined);
+});

@@ -12,7 +12,7 @@ import (
 
 func TestLeaseSources(t *testing.T) {
 	dir := t.TempDir()
-	secret := filepath.Join(dir, "pihole.pass")
+	secret := filepath.Join(dir, "netalertx.token")
 	open := filepath.Join(dir, "open.pass")
 	leases := filepath.Join(dir, "dnsmasq.leases")
 	for p, mode := range map[string]os.FileMode{secret: 0o600, open: 0o644, leases: 0o644} {
@@ -30,18 +30,13 @@ func TestLeaseSources(t *testing.T) {
 		wantErr string
 	}{
 		{"none", hubOptions{}, 0, ""},
-		{"pihole env password", hubOptions{piholeURL: "http://pi.hole", piholePassword: "x"}, 1, ""},
-		{"pihole password file", hubOptions{piholeURL: "http://pi.hole", piholePasswordFile: secret}, 1, ""},
 		{"lease files", hubOptions{dhcpLeases: []string{leases, leases}}, 2, ""},
-		{"both passwords", hubOptions{piholeURL: "http://pi.hole", piholePassword: "x", piholePasswordFile: secret}, 0, "not both"},
-		{"password file without url", hubOptions{piholePasswordFile: secret}, 0, "needs --pihole-url"},
-		{"bad url", hubOptions{piholeURL: "pi.hole"}, 0, "--pihole-url"},
 		{"netalertx env token", hubOptions{netalertxURL: "http://nax:20212", netalertxToken: "t"}, 1, ""},
 		{"netalertx token file", hubOptions{netalertxURL: "http://nax:20212", netalertxTokenFile: secret}, 1, ""},
 		{"netalertx without token", hubOptions{netalertxURL: "http://nax:20212"}, 0, "set HEARTH_NETALERTX_TOKEN or --netalertx-token-file"},
 		{"netalertx both tokens", hubOptions{netalertxURL: "http://nax:20212", netalertxToken: "t", netalertxTokenFile: secret}, 0, "not both"},
 		{"netalertx token file without url", hubOptions{netalertxTokenFile: secret}, 0, "needs --netalertx-url"},
-		{"all three", hubOptions{piholeURL: "http://pi.hole", netalertxURL: "http://nax", netalertxToken: "t", dhcpLeases: []string{leases}}, 3, ""},
+		{"both kinds", hubOptions{netalertxURL: "http://nax", netalertxToken: "t", dhcpLeases: []string{leases}}, 2, ""},
 		{"missing lease file", hubOptions{dhcpLeases: []string{filepath.Join(dir, "nope")}}, 0, "--dhcp-leases"},
 	}
 	if runtime.GOOS != "windows" {
@@ -50,7 +45,7 @@ func TestLeaseSources(t *testing.T) {
 			opts    hubOptions
 			sources int
 			wantErr string
-		}{"world-readable password file", hubOptions{piholeURL: "http://pi.hole", piholePasswordFile: open}, 0, "chmod 600"})
+		}{"world-readable token file", hubOptions{netalertxURL: "http://nax", netalertxTokenFile: open}, 0, "chmod 600"})
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

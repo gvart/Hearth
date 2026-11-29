@@ -199,6 +199,7 @@ func TestSuggestedPlugins(t *testing.T) {
 		}
 	}
 	plain, example := entry("zz-plain", false), entry("zz-example", true)
+	plain.UI = json.RawMessage(`{"nav":{"label":"ZZ Plain"}}`)
 	idx, err := json.Marshal(plugins.Index{
 		Format: plugins.IndexFormat, Serial: 1, Tier: plugins.TierOfficial, Plugins: []plugins.IndexEntry{plain, example},
 		IssuedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Expires: time.Date(2126, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -210,7 +211,7 @@ func TestSuggestedPlugins(t *testing.T) {
 	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withBundle(b, &noNetwork{}, t.TempDir()))
 	cookie := registrySession(t, f)
 	got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie))
-	if len(got.Suggested) != 1 || got.Suggested[0].Name != plain.Name || got.Suggested[0].Tier != plugins.TierOfficial ||
+	if len(got.Suggested) != 1 || got.Suggested[0].Name != plain.Name || got.Suggested[0].Label != "ZZ Plain" || got.Suggested[0].Tier != plugins.TierOfficial ||
 		got.Suggested[0].Index != plugins.BundledIndex {
 		t.Fatalf("suggested %+v", got.Suggested)
 	}

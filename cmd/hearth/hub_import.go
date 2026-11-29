@@ -13,34 +13,13 @@ import (
 	"github.com/gvart/hearth/internal/hub"
 	"github.com/gvart/hearth/internal/integrations/beszel"
 	"github.com/gvart/hearth/internal/integrations/netalertx"
-	"github.com/gvart/hearth/internal/integrations/pihole"
 	"github.com/gvart/hearth/internal/integrations/talos"
 )
 
-// leaseSources returns the Pi-hole, NetAlertX and lease files the hub
-// imports hosts from; none if none of --pihole-url, --netalertx-url and
-// --dhcp-leases is set.
+// leaseSources returns the NetAlertX and lease files the hub imports hosts
+// from; none if neither --netalertx-url nor --dhcp-leases is set.
 func leaseSources(opts hubOptions) ([]discovery.Source, error) {
 	var out []discovery.Source
-	if opts.piholeURL != "" {
-		password := opts.piholePassword
-		if opts.piholePasswordFile != "" {
-			if password != "" {
-				return nil, errors.New("set HEARTH_PIHOLE_PASSWORD or --pihole-password-file, not both")
-			}
-			var err error
-			if password, err = readSecretFile(opts.piholePasswordFile); err != nil {
-				return nil, fmt.Errorf("--pihole-password-file: %w", err)
-			}
-		}
-		c, err := pihole.New(opts.piholeURL, password, nil)
-		if err != nil {
-			return nil, fmt.Errorf("--pihole-url: %w", err)
-		}
-		out = append(out, c)
-	} else if opts.piholePasswordFile != "" {
-		return nil, errors.New("--pihole-password-file needs --pihole-url")
-	}
 	if opts.netalertxURL != "" {
 		token, err := secretFrom(opts.netalertxToken, opts.netalertxTokenFile,
 			"HEARTH_NETALERTX_TOKEN", "--netalertx-token-file")

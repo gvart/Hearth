@@ -445,7 +445,7 @@ answer, and goes to the master running the instance it names, as a command does.
 | --- | --- | --- | --- |
 | `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…","link_label":"Review"}}`: `link` is an approval link only on the channel `approval_notify` picks | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
 | `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}` | the series, as the plugin has it | not yet by core |
-| `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor"}]}` | not yet by core |
+| `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor","seen","lease"}]}`: `seen` is when the source last saw the host (Unix seconds, left out if it does not say), `lease` marks a DHCP lease, whose name wins over a network table's | the network import: every instance set up is one of its sources (see [How hosts are merged](pihole.md#how-hosts-are-merged)) |
 | `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…}`, credentials redacted first | `{"text":"…"}` | not yet by core |
 
 In the SDK: `HandleNotify`, `HandleMetricsQuery`, `HandleHosts` and `HandleComplete`.
@@ -1083,6 +1083,9 @@ repository, one directory each: a Go `main` package that imports only `pkg/sdk` 
 library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
 The built-in integrations move there one by one. Today there are:
 
+- [`pihole`](pihole.md): a Pi-hole v6's network table and DHCP leases feed network discovery, and
+  each Pi-hole is a device with its blocking state and today's queries, with commands to turn
+  blocking on and off. It replaced the hub's `--pihole-*` flags.
 - [`ntfy`](notifications.md) and [`telegram`](notifications.md): kind `notifier`, an instance per
   ntfy topic or Telegram chat; a notification channel sends through one. They replaced the hub's
   built-in ntfy and Telegram channels.
@@ -1098,8 +1101,8 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, ntfy and telegram, tier official, from bundled
-hearth plugin install ntfy           # no download
+hearth plugin search                 # hello, ntfy, pihole and telegram, tier official, from bundled
+hearth plugin install pihole         # no download
 ```
 
 Each master takes a bundled module from its own binary first, then from the master that installed
@@ -1243,8 +1246,8 @@ commands only.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
 - WASM plugins on a Windows hub, which are not tested yet.
-- The `metrics-source`, `discovery-source` and `llm` kinds are spoken, but nothing in core asks them
-  yet: the metrics charts, network discovery and the AI providers read their own sources.
+- The `metrics-source` and `llm` kinds are spoken, but nothing in core asks them yet: the metrics
+  charts and the AI providers read their own sources.
 - Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.

@@ -472,7 +472,11 @@ export function parseUI(raw: unknown, pluginName: string, commands: PluginComman
 export interface Shown {
   text: string;
   tone?: StatusTone;
+  /** A large number in a few characters (152.8K), for a narrow tile; text stays the full value. */
+  compact?: string;
 }
+
+const compactFormat = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 const statusWords: Record<StatusTone, string> = { ok: 'OK', warn: 'Warning', error: 'Error', off: 'Off', unknown: 'Unknown' };
 
@@ -549,7 +553,7 @@ export function show(v: unknown, format: Format = 'text'): Shown {
       break;
     case 'number':
       if (n !== undefined) {
-        return { text: n.toLocaleString() };
+        return Math.abs(n) >= 10000 ? { text: n.toLocaleString(), compact: compactFormat.format(n) } : { text: n.toLocaleString() };
       }
       break;
     case 'time': {

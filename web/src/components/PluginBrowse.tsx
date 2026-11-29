@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { PluginRegistry } from '../api/pluginregistry.ts';
 import { docsURL } from '../docs.ts';
 import { pluginsHash } from '../nav.ts';
-import { accessSummary, browseState, entryInstallable, indexLabel, indexState, matches } from '../pluginregistry.ts';
+import { accessSummary, browseState, entryInstallable, indexLabel, indexState, matches, pluginLabel } from '../pluginregistry.ts';
 import { classPill } from '../plugincommands.ts';
 import { RiskLine, TierBadge } from './PluginBits.tsx';
 import type { OpenDialog } from './pluginDialog.ts';
@@ -81,7 +81,10 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
                 <li key={`${e.index ?? ''}/${e.name}`} className="registry-item">
                   <div className="registry-item-head">
                     <div>
-                      <span className="name">{e.name}</span> <span className="muted small mono">{e.version}</span>{' '}
+                      <span className="name" title={e.label ? e.name : undefined}>
+                        {pluginLabel(e)}
+                      </span>{' '}
+                      <span className="muted small mono">{e.version}</span>{' '}
                       <TierBadge tier={e.tier} />
                       {e.example ? (
                         <>

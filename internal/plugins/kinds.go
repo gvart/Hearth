@@ -60,6 +60,11 @@ type DiscoveredHost struct {
 	IP     string `json:"ip,omitempty"`
 	Name   string `json:"name,omitempty"`
 	Vendor string `json:"vendor,omitempty"`
+	// Seen is when the plugin's source last saw it, in Unix seconds; zero
+	// if it does not say.
+	Seen int64 `json:"seen,omitempty"`
+	// Lease marks a DHCP lease, whose name wins over a network table's.
+	Lease bool `json:"lease,omitempty"`
 }
 
 // ChatMessage is one message of an llm plugin's completion.

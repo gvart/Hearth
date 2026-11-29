@@ -39,7 +39,10 @@ const registryFetchTimeout = time.Minute
 
 // RegistryEntryJSON is a plugin as a source offers it, or as installed.
 type RegistryEntryJSON struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// Label is what its ui calls it, such as Pi-hole: the web UI names it
+	// by Label, by Name when Label is empty.
+	Label       string `json:"label,omitempty"`
 	Version     string `json:"version"`
 	Description string `json:"description,omitempty"`
 	Author      string `json:"author,omitempty"`
@@ -98,7 +101,7 @@ func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
 		caps = []string{}
 	}
 	return RegistryEntryJSON{
-		Name: e.Name, Version: e.Version, Description: e.Description, Author: e.Author, Homepage: e.Homepage,
+		Name: e.Name, Label: e.Label(), Version: e.Version, Description: e.Description, Author: e.Author, Homepage: e.Homepage,
 		License: e.License, Runtime: e.Runtime, SHA256: e.SHA256, Digest: e.Digest(), Memory: e.MemoryMiB(),
 		Capabilities: caps, Commands: commands, HTTPAllow: plugins.HTTPAllow(e.Host), Args: nonNilArgs(e.Args),
 		Repo: e.Repo, RepoID: e.RepoID, Permissions: plugins.AtomTexts(e.Atoms()), Risk: e.Risk(),
