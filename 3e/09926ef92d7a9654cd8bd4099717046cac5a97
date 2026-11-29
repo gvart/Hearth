@@ -1,0 +1,31 @@
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_bc909e2759d766 594-596,852-866
+  s_18b57982fdff93::t_67a2c23fd81ee0 867-869
+pkg/sdk/plugin.go
+  s_18b57982fdff93::t_bc909e2759d766 37-40
+internal/plugins/protocol.go
+  s_18b57982fdff93::t_bc909e2759d766 129-133
+internal/plugins/hostfuncs_test.go
+  s_18b57982fdff93::t_e6c7f4647935eb 282,319-344
+  s_18b57982fdff93::t_bc909e2759d766 264,267-281
+internal/plugins/hostfuncs.go
+  s_18b57982fdff93::t_bc909e2759d766 384-387,390-396
+docs/plugins.md
+  s_18b57982fdff93::t_e4fd18204a4270 227,393
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3e09926ef92d7a9654cd8bd4099717046cac5a97",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
