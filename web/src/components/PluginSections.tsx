@@ -27,6 +27,7 @@ import {
   type Row,
   type Section,
   type ViewSource,
+  viewBlocked,
 } from '../pluginui.ts';
 import { Modal } from './Modal.tsx';
 import { TierBadge } from './PluginBits.tsx';
@@ -102,7 +103,9 @@ function useData(source: ViewSource | undefined, ctx: SectionContext, poll?: num
     instance: ctx.instance,
     device: ctx.device?.id,
     poll,
-    enabled: source?.kind === 'command' && ctx.runtime?.state === 'running',
+    // A view is a read command: one policy does not allow outright is not run on its own, or every
+    // poll would ask for an approval (or be refused) again.
+    enabled: source?.kind === 'command' && ctx.runtime?.state === 'running' && ctx.decisions?.read === 'allow',
   });
   if (!source) {
     return { pending: false };
@@ -116,6 +119,10 @@ function useData(source: ViewSource | undefined, ctx: SectionContext, poll?: num
   }
   if (ctx.runtime?.state !== 'running') {
     return { pending: false, error: `Not shown while the plugin is ${ctx.runtime?.state ?? 'not running'}.` };
+  }
+  const blocked = viewBlocked(ctx.decisions?.read);
+  if (blocked) {
+    return { pending: false, error: blocked };
   }
   if (q.isError) {
     return { pending: false, error: `The plugin did not answer: ${q.error.message}` };

@@ -256,7 +256,8 @@ drop-ins, policy, restarts with backoff, the stderr tail, the API), except as be
 
 ```sh
 cd examples/plugins/go-wasm-lamp && GOOS=wasip1 GOARCH=wasm go build -o lamp.wasm .
-# copy lamp.wasm, and plugin.yaml as hearth-plugin.yaml, to <data-dir>/plugins.d/go-wasm-lamp/
+# copy lamp.wasm and hearth-plugin.yaml (manifest 2, with its pages) to <data-dir>/plugins.d/go-wasm-lamp/;
+# plugin.yaml, renamed hearth-plugin.yaml, runs it as protocol 1, shown below
 hearth plugin enable go-wasm-lamp
 ```
 
@@ -698,7 +699,7 @@ ui:
             - {field: "on", title: State, format: status}
             - {field: changed, title: Switched, format: time}
           row_actions:
-            - {command: turn_on, label: Turn on, args: {id: "{{row.id}}"}}
+            - {command: turn_on, label: Turn on}   # on the row's device; args: {vmid: "{{row.vmid}}"} fills one
   device_panels:                        # on the page of each device it reports
     - match: {plugin_device: true}
       title: Lamp
@@ -712,8 +713,10 @@ ui:
   and listed under the page's Problems.
 - **Views:** `devices` (a row per device it reports, each entity by its id), `device` (that device's
   entities, on a panel), or the name of one of its `read` commands, whose `data` is the view. A view
-  runs as that command through `POST /api/v1/plugins/{name}/commands`: decided by policy, audited,
-  and forwarded to the master running the plugin. `poll` refreshes it, every 30 s at the fastest.
+  runs as that command through `POST /api/v1/plugins/{name}/commands`: decided by policy, audited
+  (one `plugin.command.read` entry per run), and forwarded to the master running the plugin. `poll`
+  refreshes it, every 30 s at the fastest. Views are fetched only while policy allows the web UI's
+  reads outright: one it holds for approval or denies shows a note instead.
 - **Formats:** `text`, `number`, `bytes`, `percent`, `duration`, `time`, `status` (a dot: ok, warn,
   error or unknown, with its word).
 - **Actions:** each names a command the manifest declares; `args` and `device` fill only an exact

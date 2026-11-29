@@ -642,6 +642,20 @@ export function entityValue(e: PluginEntity): string {
   return e.unit ? `${text} ${plain(e.unit, 16)}` : text;
 }
 
+/**
+ * Why a view backed by a read command is not shown, from what policy decides for the web UI's
+ * reads; undefined when it is allowed. Pending decisions show as loading, not as a refusal.
+ */
+export function viewBlocked(read: 'allow' | 'confirm' | 'deny' | undefined): string | undefined {
+  if (read === 'deny') {
+    return 'Policy does not allow the web UI to read from plugins, so this is not shown.';
+  }
+  if (read === 'confirm') {
+    return 'Policy holds reads from plugins for approval, so this is not fetched on its own.';
+  }
+  return undefined;
+}
+
 /** The devices view: a row per device, id, name and kind, and each entity's state by its id. */
 export function deviceRows(devices: PluginDevice[]): Row[] {
   return devices.slice(0, limits.rows).map((d) => {

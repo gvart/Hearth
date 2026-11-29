@@ -73,6 +73,7 @@
 }
 
 .pv-row-actions .pv-buttons {
+  flex-wrap: nowrap;
   justify-content: flex-end;
 }
 
@@ -178,8 +179,14 @@
     grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   }
 
-  .pv-row-actions {
+  /* On a phone a row's figures wrap and its buttons stack, so the row fits the screen */
+  .pv-table .pv-cell-fmt {
     white-space: normal;
+  }
+
+  .pv-row-actions .pv-buttons {
+    flex-direction: column;
+    align-items: flex-end;
   }
 
   .pv-secret-actions {

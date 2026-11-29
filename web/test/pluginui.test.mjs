@@ -9,6 +9,7 @@ import { parse as parseYAML } from 'yaml';
 import {
   actionRequest,
   deviceFields,
+  viewBlocked,
   deviceRows,
   fill,
   limits,
@@ -320,4 +321,11 @@ test('the go-wasm-lamp example draws a page, a table with row actions and a devi
   assert.deepEqual(table.source, { kind: 'inventory', view: 'devices' });
   assert.ok(table.rowActions.length > 0);
   assert.equal(ui.panels.length, 1);
+});
+
+test('a view backed by a read command runs only when policy allows reads outright', () => {
+  assert.equal(viewBlocked('allow'), undefined);
+  assert.equal(viewBlocked(undefined), undefined, 'not known yet: loading, not refused');
+  assert.match(viewBlocked('deny') ?? '', /does not allow/);
+  assert.match(viewBlocked('confirm') ?? '', /approval/);
 });
