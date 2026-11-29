@@ -1,0 +1,209 @@
+/* Settings, Policy: the rules as rows, the approval settings and the test helper. */
+.policy-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--content-max);
+}
+
+.policy-page > .page-head {
+  margin-bottom: 0;
+}
+
+.policy-state {
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.policy-page .ui-section + .ui-section {
+  margin-top: var(--space-6);
+}
+
+/* The rules: one bordered list, a row per rule, like a branch-protection list */
+.policy-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.policy-rules > li + li {
+  border-top: var(--line-1) solid var(--border);
+}
+
+.policy-rule {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--control-lg);
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.policy-rule:hover {
+  background: var(--surface-2);
+}
+
+.policy-rule:focus-visible {
+  outline: var(--line-2) solid var(--accent);
+  outline-offset: calc(var(--line-2) * -1);
+}
+
+.policy-rule-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.policy-who {
+  font-weight: var(--weight-medium);
+}
+
+.policy-arrow,
+.policy-chevron {
+  color: var(--muted);
+}
+
+.policy-chevron {
+  font-size: var(--type-16);
+}
+
+.policy-rule-default .policy-who,
+.policy-rule-default .policy-what {
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .policy-rule-text {
+    flex-direction: column;
+    gap: var(--space-05);
+  }
+
+  .policy-arrow {
+    display: none;
+  }
+}
+
+.policy-rule-rest {
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+}
+
+/* The rule sheet: radio choices with a line of help each */
+.policy-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.policy-choice legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--type-13);
+  font-weight: var(--weight-medium);
+}
+
+.policy-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.policy-option:has(input:checked) {
+  border-color: var(--text);
+  background: var(--selected);
+}
+
+.policy-option input {
+  margin-top: var(--space-1);
+  accent-color: var(--text);
+}
+
+.policy-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-05);
+}
+
+.policy-option-title {
+  font-weight: var(--weight-medium);
+}
+
+.policy-remove {
+  color: var(--danger);
+}
+
+/* Trusted automations */
+.policy-none {
+  margin-bottom: var(--space-2);
+}
+
+.policy-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.policy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+}
+
+.policy-inline {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: var(--measure);
+}
+
+.policy-inline .field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Approvals and the test: fields side by side, stacked on a phone */
+.policy-settings,
+.policy-test {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-4);
+}
+
+.policy-verdict {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
