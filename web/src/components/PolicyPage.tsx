@@ -124,6 +124,12 @@ function PolicyEditor({
   };
 
   const startSave = () => {
+    // Save stays enabled while the file is clean: a field being typed in
+    // writes to the file only as this click takes the focus from it.
+    if (!dirty) {
+      setNote('No changes to save.');
+      return;
+    }
     setNote('');
     validate.mutate(source, {
       onSuccess: (v) => {
@@ -148,7 +154,7 @@ function PolicyEditor({
           >
             {shown === 'yaml' ? 'Edit as rules' : 'Edit as YAML'}
           </Button>
-          <Button variant="primary" disabled={!dirty || validate.isPending || save.isPending} onClick={startSave}>
+          <Button variant="primary" disabled={validate.isPending || save.isPending} onClick={startSave}>
             {validate.isPending ? 'Checking…' : 'Save'}
           </Button>
         </>,
@@ -158,8 +164,8 @@ function PolicyEditor({
         {dirty ? 'Unsaved changes. Save checks them first and asks for your password.' : 'policy.yaml, as saved.'}
       </p>
 
-      {yamlOnly ? (
-        <div className="warn-box" role="status">
+      {yamlOnly && view === 'form' ? (
+        <div className="notice" role="status">
           <strong>This policy opens as YAML only.</strong> {yamlOnly} Everything in it is kept; fix it here or edit it
           as YAML.
         </div>
