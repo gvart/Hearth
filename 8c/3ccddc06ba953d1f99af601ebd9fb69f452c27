@@ -1,0 +1,30 @@
+web/src/pluginui.ts
+  s_18b57982fdff93::t_02c7dd3f2eeb9d 645-658
+web/test/pluginui.test.mjs
+  s_18b57982fdff93::t_8ecbd4d1843a8f 12,325-330
+  s_18b57982fdff93::t_ab9daf0eea10d4 331
+web/src/components/PluginSections.tsx
+  s_18b57982fdff93::t_02c7dd3f2eeb9d 30,106-108,123-125
+  s_18b57982fdff93::t_883f58c079813f 126
+docs/plugins.md
+  s_18b57982fdff93::t_5a6b92dccd2406 259-260,702,716-719
+web/src/components/PluginPage.css
+  s_18b57982fdff93::t_2debc973cd90ae 76,182-183,187-189
+  s_18b57982fdff93::t_aeeed5d340e2ca 190-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8c3ccddc06ba953d1f99af601ebd9fb69f452c27",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
