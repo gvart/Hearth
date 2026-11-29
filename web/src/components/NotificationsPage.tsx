@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useNotifyConfig, type NotifyChannelConfig } from '../api/admin.ts';
 import type { NotifyChannel } from '../api/client.ts';
 import { useNotifyChannels, useTestNotifyChannel } from '../api/hooks.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import { channelTarget } from '../nav.ts';
+import { pluginLabel } from '../pluginui.ts';
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog.tsx';
 import { Button, PageHeader } from './ui/index.tsx';
 
-const typeLabel: Record<NotifyChannel['type'], string> = { ntfy: 'ntfy', telegram: 'Telegram' };
 
 /** The hub's notification channels, each with a test-send button, and their editor. */
 export function NotificationsPage() {
@@ -53,9 +55,10 @@ export function NotificationsPage() {
         <div className="empty">
           <h2>Set up a channel</h2>
           <p className="muted">
-            Channels are an ntfy topic or a Telegram chat, with their credentials, in the hub&apos;s{' '}
-            <code>notify.yaml</code>: add one here, or import the file with <code>hearth config import</code>.
-            Automations send to them by name with a <code>notify</code> action.
+            A channel sends through a notifier plugin&apos;s instance: an ntfy topic or a Telegram chat, set up on
+            the plugin&apos;s page with its server and tokens. Add one here, or import <code>notify.yaml</code> with{' '}
+            <code>hearth config import</code>. Automations send to channels by name with a <code>notify</code>{' '}
+            action.
           </p>
         </div>
       ) : (
@@ -64,13 +67,13 @@ export function NotificationsPage() {
             <thead>
               <tr>
                 <th>Channel</th>
-                <th>Type</th>
+                <th>Sends through</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
               {list.map((c) => {
-                const cfg = config.data?.find((x) => x.name === c.name);
+                const cfg = config.data?.channels.find((x) => x.name === c.name);
                 return (
                   <ChannelRow
                     key={c.name}
@@ -126,13 +129,15 @@ function ChannelRow({
   onDelete?: () => void;
 }) {
   const test = useTestNotifyChannel();
+  const views = usePluginViews().data?.plugins ?? [];
+  const target = channel.plugin ? channelTarget(pluginLabel(views, channel.plugin), channel.instance) : channel.type;
 
   return (
     <tr className="static">
       <td>
         <span className="name mono">{channel.name}</span>
       </td>
-      <td className="muted">{typeLabel[channel.type]}</td>
+      <td className="muted">{target}</td>
       <td>
         <div className="notify-test">
           {test.isSuccess ? (

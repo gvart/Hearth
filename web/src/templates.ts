@@ -42,7 +42,7 @@ const channel: Question = {
   key: 'channel',
   label: 'Which channel should it notify?',
   kind: 'channel',
-  hint: 'Where the notification goes: your phone through ntfy, or Telegram.',
+  hint: 'Where the notification goes: a channel sends through the ntfy or Telegram plugin.',
 };
 
 export const automationTemplates: Template[] = [

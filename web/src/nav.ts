@@ -312,7 +312,7 @@ export interface CommandSources {
   /** Automations, by id. */
   automations?: { id: string; description: string }[];
   /** Notification channels, by name. */
-  channels?: { name: string; type: string }[];
+  channels?: { name: string; type: string; plugin?: string; instance?: string }[];
   /** Whether this hub is a cluster member: the Cluster page is offered on one only. */
   cluster: boolean;
   /** The theme in use: the other one is offered. */
@@ -401,15 +401,16 @@ export function findCommands(query: string, src: CommandSources): Command[] {
         hash: `#/automations/edit/${encodeURIComponent(a.id)}`,
       })),
     (src.channels ?? [])
-      .filter((c) => matches(`${c.name} ${c.type} channel notification`))
-      .map((c) => ({ kind: 'Channel', label: c.name, hint: `${channelType(c.type)} channel`, hash: '#/notifications' })),
+      .filter((c) => matches(`${c.name} ${c.plugin ?? c.type} channel notification`))
+      .map((c) => ({ kind: 'Channel', label: c.name, hint: `${channelTarget(c.plugin ?? c.type, c.instance)} channel`, hash: '#/notifications' })),
     runCommands(src).filter((r) => matches(r.label)),
   ];
   return groups.flatMap((g) => g.slice(0, maxPerKind)).slice(0, maxResults);
 }
 
-function channelType(t: string): string {
-  return t === 'ntfy' ? 'ntfy' : t === 'telegram' ? 'Telegram' : t;
+/** What a channel sends through: its notifier plugin (by label or name) and instance, as "ntfy · phone". */
+export function channelTarget(plugin: string, instance?: string): string {
+  return instance ? `${plugin} · ${instance}` : plugin;
 }
 
 /** What the bar offers before anything is typed: the places opened last, else what the UI can run. */

@@ -2,46 +2,28 @@ import { useState } from 'react';
 import {
   problemsOf,
   useDeleteNotifyChannel,
+  useNotifyConfig,
   useSaveNotifyChannel,
   type NotifyChannelConfig,
-  type NotifyChannelEdit,
-  type NotifyType,
 } from '../api/admin.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import { pluginsHash } from '../nav.ts';
+import { pluginLabel, pluginPageHash } from '../pluginui.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
 import { ProblemList } from './SettingsPage.tsx';
 import { toast } from './ui/toasts.ts';
 import './SettingsPage.css';
 
-interface FieldSpec {
-  key: 'url' | 'topic' | 'token' | 'bot_token' | 'chat_id';
-  label: string;
-  hint: string;
-  optional?: boolean;
-  /** Typed like a password: hidden as it is typed. */
-  secret?: boolean;
-}
-
-const fields: Record<NotifyType, FieldSpec[]> = {
-  ntfy: [
-    { key: 'url', label: 'Server URL', hint: 'The ntfy server only, as https://ntfy.sh' },
-    { key: 'topic', label: 'Topic', hint: 'On ntfy.sh, pick a long random one or use a token', secret: true },
-    { key: 'token', label: 'Access token', hint: 'Optional: an ntfy access token (ntfy token add)', optional: true, secret: true },
-  ],
-  telegram: [
-    { key: 'bot_token', label: 'Bot token', hint: 'From @BotFather', secret: true },
-    { key: 'chat_id', label: 'Chat id', hint: 'The chat id, or @channelname', secret: true },
-  ],
-};
-
-/** What a new channel's fields start as: the public ntfy server, which most people use. */
-const prefill = (type: NotifyType): Record<string, string> => (type === 'ntfy' ? { url: 'https://ntfy.sh' } : {});
+/** A channel's target, as the select holds it. */
+const targetOf = (plugin: string, instance?: string) => `${plugin}/${instance ?? ''}`;
 
 /**
- * Adds or edits a notification channel. Every field is write-only: the hub
- * says only whether it is set, and an empty field keeps the stored value.
- * Opened from an editor (onSaved), it closes as soon as the channel is saved
- * and hands back its name, for the editor to pick.
+ * Adds or edits a notification channel: a name, and the notifier plugin instance it sends through
+ * (ntfy, Telegram, or any plugin of kind notifier). The server, topic and tokens are that
+ * instance's settings, on the plugin's page: none of them is typed here. Opened from an editor
+ * (onSaved), it closes as soon as the channel is saved and hands back its name, for the editor to
+ * pick.
  */
 export function ChannelDialog({
   channel,
@@ -53,25 +35,25 @@ export function ChannelDialog({
   onSaved?: (name: string) => void;
 }) {
   const isNew = channel === undefined;
+  const config = useNotifyConfig();
+  const views = usePluginViews().data?.plugins ?? [];
+  const notifiers = config.data?.notifiers ?? [];
+  const targets = notifiers.flatMap((n) =>
+    n.instances.map((i) => ({ value: targetOf(n.plugin, i), plugin: n.plugin, instance: i, label: `${pluginLabel(views, n.plugin)} · ${i}` })),
+  );
   const [name, setName] = useState(channel?.name ?? '');
-  const [type, setType] = useState<NotifyType>(channel?.type ?? 'ntfy');
-  const [values, setValues] = useState<Record<string, string>>(() => (isNew ? prefill('ntfy') : {}));
-  const [clear, setClear] = useState<string[]>([]);
+  const [target, setTarget] = useState(() => (channel ? targetOf(channel.plugin, channel.instance) : ''));
   const save = useSaveNotifyChannel();
   const problems = problemsOf(save.error);
-  // A type change carries nothing over: every field must be typed again.
-  const keeps = !isNew && channel.type === type;
+  const picked = targets.find((t) => t.value === target) ?? (isNew || target === '' ? targets[0] : undefined);
+  const gone = !isNew && config.isSuccess && !targets.some((t) => t.value === target);
 
   const submit = () => {
-    const edit: NotifyChannelEdit = { type, clear: clear.length > 0 ? clear : undefined };
-    for (const f of fields[type]) {
-      const v = values[f.key]?.trim() ?? '';
-      if (v !== '') {
-        edit[f.key] = v;
-      }
+    if (!picked) {
+      return;
     }
     save.mutate(
-      { name, edit },
+      { name, edit: { plugin: picked.plugin, instance: picked.instance } },
       {
         onSuccess: () => {
           toast(`Channel ${name} saved. Every hub has it within seconds.`);
@@ -124,68 +106,43 @@ export function ChannelDialog({
             </span>
           </div>
         ) : null}
-        <label className="field">
-          Type
-          <select
-            value={type}
-            onChange={(e) => {
-              setType(e.target.value as NotifyType);
-              setValues(isNew ? prefill(e.target.value as NotifyType) : {});
-              setClear([]);
-            }}
-          >
-            <option value="ntfy">ntfy</option>
-            <option value="telegram">Telegram</option>
-          </select>
-        </label>
-        <p className="muted small">
-          Addresses and credentials are write-only: the hub never shows them again, here or anywhere else.{' '}
-          {keeps ? 'Leave a field empty to keep what is stored.' : ''}
-        </p>
-        {fields[type].map((f) => {
-          const isSet = keeps && channel.set[f.key] === true && !clear.includes(f.key);
-          return (
-            <div key={f.key} className="field secret-field">
-              <label htmlFor={`channel-${f.key}`}>
-                {f.label}
-                {keeps ? (
-                  <>
-                    {' '}
-                    <span className={`pill secret-state ${isSet ? 'pill-ok' : 'pill-muted'}`}>{isSet ? 'set' : 'not set'}</span>
-                  </>
-                ) : null}
-              </label>
-              <input
-                id={`channel-${f.key}`}
-                aria-describedby={`channel-${f.key}-hint`}
-                type={f.secret ? 'password' : 'text'}
-                autoComplete="off"
-                spellCheck={false}
-                value={values[f.key] ?? ''}
-                required={!f.optional && !isSet}
-                placeholder={isSet ? 'Stored: leave empty to keep it' : f.optional ? 'Optional' : ''}
-                onChange={(e) => {
-                  setValues({ ...values, [f.key]: e.target.value });
-                }}
-              />
-              <span id={`channel-${f.key}-hint`} className="muted small">
-                {f.hint}
-              </span>
-              {f.optional && keeps && channel.set[f.key] === true ? (
-                <label className="small check-row">
-                  <input
-                    type="checkbox"
-                    checked={clear.includes(f.key)}
-                    onChange={(e) => {
-                      setClear(e.target.checked ? [...clear, f.key] : clear.filter((k) => k !== f.key));
-                    }}
-                  />{' '}
-                  Remove the stored {f.label.toLowerCase()}
-                </label>
+        {config.isPending ? (
+          <p className="muted small">Loading the notifier plugins…</p>
+        ) : config.isError ? (
+          <div className="error-box" role="alert">
+            Could not load the notifier plugins: {config.error.message}
+          </div>
+        ) : targets.length === 0 ? (
+          <NoNotifier installed={notifiers.map((n) => ({ name: n.plugin, label: pluginLabel(views, n.plugin) }))} />
+        ) : (
+          <div className="field">
+            <label htmlFor="channel-target">Sends through</label>
+            <select
+              id="channel-target"
+              aria-describedby="channel-target-hint"
+              value={picked?.value ?? target}
+              onChange={(e) => {
+                setTarget(e.target.value);
+              }}
+            >
+              {gone ? (
+                <option value={target} disabled>
+                  {channel.plugin} · {channel.instance ?? 'its only instance'} (not set up)
+                </option>
               ) : null}
-            </div>
-          );
-        })}
+              {targets.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+            <span id="channel-target-hint" className="muted small">
+              A notifier plugin&apos;s instance: its server, topic or chat and tokens are set on the plugin&apos;s page,{' '}
+              never here.{' '}
+              {picked ? <a href={pluginPageHash(picked.plugin, picked.instance)}>Open its settings</a> : null}
+            </span>
+          </div>
+        )}
         <p className="muted small">
           Saving asks for the admin password, unless you entered it in the last few minutes. Policy decides and
           the audit log records it.
@@ -209,12 +166,43 @@ export function ChannelDialog({
           <button className="btn btn-ghost" type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn btn-primary" type="submit" disabled={save.isPending}>
+          <button className="btn btn-primary" type="submit" disabled={save.isPending || !picked}>
             {save.isPending ? 'Saving…' : 'Save channel'}
           </button>
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** What to do when no notifier plugin has an instance yet: set one up first. */
+function NoNotifier({ installed }: { installed: { name: string; label: string }[] }) {
+  return (
+    <div className="empty" role="status">
+      <h3>Set up ntfy or Telegram first</h3>
+      <p className="muted">
+        A channel sends through a notifier plugin&apos;s instance, which holds the server, the topic or chat and
+        their tokens.{' '}
+        {installed.length > 0 ? (
+          <>
+            Set one up:{' '}
+            {installed.map((p, i) => (
+              <span key={p.name}>
+                {i > 0 ? ', ' : null}
+                <a href={pluginPageHash(p.name)}>{p.label}</a>
+              </span>
+            ))}
+            , then come back.
+          </>
+        ) : (
+          <>
+            Turn on the official <strong>ntfy</strong> or <strong>Telegram</strong> plugin in{' '}
+            <a href={pluginsHash('browse')}>Settings → Plugins → Browse</a> (it comes with Hearth, no download), set
+            up an instance, then come back.
+          </>
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -238,8 +226,9 @@ export function DeleteChannelDialog({ name, onClose }: { name: string; onClose: 
       onClose={onClose}
     >
       <p>
-        The channel <strong className="mono">{name}</strong> and its credentials are removed from{' '}
-        <code>notify.yaml</code>. A channel an automation or approval notifications still use cannot be deleted.
+        The channel <strong className="mono">{name}</strong> is removed from <code>notify.yaml</code>; the plugin
+        instance it sends through stays. A channel an automation or approval notifications still use cannot be
+        deleted.
       </p>
     </ConfirmDialog>
   );
