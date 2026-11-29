@@ -94,12 +94,6 @@ type hubOptions struct {
 	piholeURL          string
 	piholePassword     string
 	piholePasswordFile string
-	// netalertxURL is a NetAlertX API server whose devices are imported;
-	// empty means none. Its API token is HEARTH_NETALERTX_TOKEN
-	// (netalertxToken) or the file netalertxTokenFile.
-	netalertxURL       string
-	netalertxToken     string
-	netalertxTokenFile string
 	// beszelURL is a Beszel hub whose systems the hub reads; empty means
 	// none. It logs in as beszelEmail with HEARTH_BESZEL_PASSWORD
 	// (beszelPassword) or the file beszelPasswordFile.
@@ -156,7 +150,7 @@ func newHubCmd() *cobra.Command {
 			"agent instead, within its --allow-scan. --new-device-alerts CHANNEL then sends a\n" +
 			"notification for every new host (see docs/discovery.md). --pihole-url and --dhcp-leases add\n" +
 			"the hosts a Pi-hole or a DHCP server knows, with their names, on every VLAN (see docs/pihole.md);\n" +
-			"--netalertx-url adds the devices a NetAlertX knows (see docs/netalertx.md).\n\n" +
+			"the official NetAlertX plugin adds the devices a NetAlertX knows (see docs/netalertx.md).\n\n" +
 			"--beszel-url reads the systems a Beszel hub monitors, with their status and usage (see docs/beszel.md).\n\n" +
 			"--talosconfig reads Talos nodes through the Talos API: versions, services, memory and load (see docs/talos.md).\n\n" +
 			"Hub plugins install from the plugin indexes or a GitHub release (`hearth plugin install`), or run from\n" +
@@ -171,7 +165,6 @@ func newHubCmd() *cobra.Command {
 			opts.adminPassword = os.Getenv("HEARTH_ADMIN_PASSWORD")
 			opts.joinTokenEnv = os.Getenv("HEARTH_JOIN_TOKEN")
 			opts.piholePassword = os.Getenv("HEARTH_PIHOLE_PASSWORD")
-			opts.netalertxToken = os.Getenv("HEARTH_NETALERTX_TOKEN")
 			opts.beszelPassword = os.Getenv("HEARTH_BESZEL_PASSWORD")
 			opts.version = cmd.Root().Version
 			opts.lanName = !noLANName
@@ -220,7 +213,7 @@ func newHubCmd() *cobra.Command {
 			"or CIDR@device to sweep it from that device's agent (within its Network scan capability); "+
 			"repeatable (env HEARTH_DISCOVER_SUBNETS, comma-separated; default: off; see docs/discovery.md)")
 	cmd.Flags().DurationVar(&opts.discoverInterval, "discover-interval", discovery.DefaultInterval,
-		"time between network discovery scans, Pi-hole/DHCP lease/NetAlertX imports and Beszel and Talos reads (env HEARTH_DISCOVER_INTERVAL)")
+		"time between network discovery scans, Pi-hole/DHCP lease/plugin host imports and Beszel and Talos reads (env HEARTH_DISCOVER_INTERVAL)")
 	cmd.Flags().StringVar(&opts.newDeviceAlerts, "new-device-alerts", os.Getenv("HEARTH_NEW_DEVICE_ALERTS"),
 		"notification channel to tell about every new host network discovery finds (env HEARTH_NEW_DEVICE_ALERTS; "+
 			"default: off; see docs/discovery.md)")
@@ -229,11 +222,6 @@ func newHubCmd() *cobra.Command {
 			"password from env HEARTH_PIHOLE_PASSWORD or --pihole-password-file; see docs/pihole.md)")
 	cmd.Flags().StringVar(&opts.piholePasswordFile, "pihole-password-file", os.Getenv("HEARTH_PIHOLE_PASSWORD_FILE"),
 		"file holding the Pi-hole app password, mode 0600 (env HEARTH_PIHOLE_PASSWORD_FILE)")
-	cmd.Flags().StringVar(&opts.netalertxURL, "netalertx-url", os.Getenv("HEARTH_NETALERTX_URL"),
-		"NetAlertX API server to import devices from, e.g. http://netalertx.lan:20212 (env HEARTH_NETALERTX_URL; "+
-			"API token from env HEARTH_NETALERTX_TOKEN or --netalertx-token-file; see docs/netalertx.md)")
-	cmd.Flags().StringVar(&opts.netalertxTokenFile, "netalertx-token-file", os.Getenv("HEARTH_NETALERTX_TOKEN_FILE"),
-		"file holding the NetAlertX API token, mode 0600 (env HEARTH_NETALERTX_TOKEN_FILE)")
 	cmd.Flags().StringVar(&opts.beszelURL, "beszel-url", os.Getenv("HEARTH_BESZEL_URL"),
 		"Beszel hub to read systems from, e.g. http://beszel.lan:8090 (env HEARTH_BESZEL_URL; needs --beszel-email "+
 			"and a password from env HEARTH_BESZEL_PASSWORD or --beszel-password-file; see docs/beszel.md)")
@@ -703,7 +691,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		"hosts", hosts, "data_dir", opts.dataDir, "ca_fingerprint", hex.EncodeToString(fp[:]),
 	}
 	logAttrs = append(logAttrs, "node_id", node.ID())
-	logAttrs = append(logAttrs, "prometheus", prom != nil, "pihole", opts.piholeURL != "", "netalertx", opts.netalertxURL != "",
+	logAttrs = append(logAttrs, "prometheus", prom != nil, "pihole", opts.piholeURL != "",
 		"beszel", opts.beszelURL != "", "talos", opts.talosconfig != "", "dhcp_lease_files", len(opts.dhcpLeases))
 	log.InfoContext(ctx, "hub listening", logAttrs...)
 

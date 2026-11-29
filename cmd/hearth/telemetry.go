@@ -64,7 +64,6 @@ func telemetryIntegrations(opts hubOptions) []string {
 	for name, on := range map[string]bool{
 		telemetry.Prometheus: opts.prometheusURL != "",
 		telemetry.PiHole:     opts.piholeURL != "",
-		telemetry.NetAlertX:  opts.netalertxURL != "",
 		telemetry.Beszel:     opts.beszelURL != "",
 		telemetry.DHCP:       len(opts.dhcpLeases) > 0,
 		telemetry.Discovery:  len(opts.discoverSubnets) > 0,

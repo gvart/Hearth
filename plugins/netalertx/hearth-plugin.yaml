@@ -1,0 +1,56 @@
+# The official NetAlertX plugin (docs/netalertx.md): built by `task plugins:build`, bundled into
+# the hub and suggested under Platforms → Connect platform. It reaches only the NetAlertX API
+# server whose URL an admin types into an instance's settings, and only reads.
+manifest: 2
+name: netalertx
+version: 0.1.0
+runtime: wasm
+module: netalertx.wasm
+memory: 32
+description: The devices your NetAlertX tracks, with their names, in network discovery, and how many are online or new.
+kinds: [integration, discovery-source]
+instances: many
+permissions:
+  # The NetAlertX URL an admin types in is the only host it may reach.
+  net:
+    - setting: url
+  inventory: write
+settings:
+  type: object
+  required: [url, token]
+  properties:
+    url:
+      type: string
+      format: url
+      title: NetAlertX API URL
+      description: Its API server (the GRAPHQL_PORT setting, 20212 by default), such as http://netalertx.lan:20212.
+    token:
+      type: string
+      secret: true
+      title: API token
+      description: NetAlertX's API_TOKEN setting (Settings → Core → API token).
+commands:
+  - name: status
+    class: read
+    description: How many devices NetAlertX knows, and how many are online and new
+ui:
+  nav: {label: NetAlertX, icon: network}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: NetAlertX
+          view: devices
+          columns:
+            - {field: name, title: Name, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: devices, title: Devices, format: number}
+            - {field: online, title: Online, format: number}
+            - {field: new, title: New, format: number}
+  device_panels:
+    - match: {plugin_device: true}
+      title: NetAlertX
+      sections:
+        - {type: card, view: device}

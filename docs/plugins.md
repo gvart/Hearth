@@ -444,7 +444,7 @@ answer, and goes to the master running the instance it names, as a command does.
 | --- | --- | --- | --- |
 | `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…"}}` | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
 | `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}` | the series, as the plugin has it | not yet by core |
-| `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor"}]}` | not yet by core |
+| `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor","seen","lease"}]}`: `seen` is when the source last saw the host (Unix seconds, left out if it does not say), `lease` marks a DHCP lease, whose name wins over a network table's | the network import: every instance set up is one of its sources (see [How hosts are merged](pihole.md#how-hosts-are-merged)) |
 | `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…}`, credentials redacted first | `{"text":"…"}` | not yet by core |
 
 In the SDK: `HandleNotify`, `HandleMetricsQuery`, `HandleHosts` and `HandleComplete`.
@@ -1080,9 +1080,13 @@ Paid plugins and license keys are not part of the registry: a business decision 
 The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
 library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
-For now there is one, `hello`, a placeholder that reports one device saying hello; the integrations
-move there one by one. Its manifest says `example: true`: a plugin marked so is listed and
-installable, labelled **Example**, but never suggested.
+The built-in integrations move there one by one. Today there are:
+
+- [`netalertx`](netalertx.md): the devices a NetAlertX knows feed network discovery, and each
+  NetAlertX is a device with how many devices it knows, how many are online and how many are new.
+  It replaced the hub's `--netalertx-*` flags.
+- `hello`, a placeholder that reports one device saying hello. Its manifest says `example: true`: a
+  plugin marked so is listed and installable, labelled **Example**, but never suggested.
 
 **Bundled.** Every hub binary carries the official plugins of its release, each module gzipped
 inside the binary. They show in **Settings → Plugins → Browse** as **Official**, from the index
@@ -1093,8 +1097,8 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, tier official, from bundled
-hearth plugin install hello          # no download
+hearth plugin search                 # hello and netalertx, tier official, from bundled
+hearth plugin install netalertx      # no download
 ```
 
 Each master takes a bundled module from its own binary first, then from the master that installed
@@ -1238,8 +1242,8 @@ commands only.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
 - WASM plugins on a Windows hub, which are not tested yet.
-- The `metrics-source`, `discovery-source` and `llm` kinds are spoken, but nothing in core asks them
-  yet: the metrics charts, network discovery and the AI providers read their own sources.
+- The `metrics-source` and `llm` kinds are spoken, but nothing in core asks them yet: the metrics
+  charts and the AI providers read their own sources.
 - Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.

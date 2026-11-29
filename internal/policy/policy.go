@@ -201,8 +201,8 @@ const (
 	// agentless device under a name, or unadopts it: it is listed with the
 	// devices, its presence from the scans, and fires no new-device alerts.
 	NetworkHostAdopt Action = "network.host.adopt"
-	// NetworkImport is one import of the hosts a Pi-hole, a NetAlertX and
-	// DHCP lease files know, by the hub.
+	// NetworkImport is one import of the hosts a Pi-hole, DHCP lease files
+	// and discovery-source plugins (such as NetAlertX) know, by the hub.
 	NetworkImport Action = "network.import"
 	// BeszelRead is one read by the hub of the systems a Beszel hub
 	// monitors.
@@ -646,8 +646,8 @@ var rules = map[Action]rule{
 	// Adopting a host only names it and lists it with the devices: no
 	// enrollment, no certificate, nothing runs on it.
 	NetworkHostAdopt: {class: Safe, actors: []string{ActorWeb}},
-	// An import reads Pi-hole's and NetAlertX's APIs and lease files; it
-	// changes nothing.
+	// An import reads Pi-hole's API, lease files and what discovery-source
+	// plugins know; it changes nothing.
 	NetworkImport: {class: Read, actors: []string{ActorHub}},
 	// A Beszel read lists the systems Beszel monitors; it changes nothing.
 	BeszelRead: {class: Read, actors: []string{ActorHub}},

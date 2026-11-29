@@ -23,7 +23,6 @@ test('with nothing set up, every integration is off or only known on the hub', (
       'plugins:off',
       'pihole:host',
       'dhcp:host',
-      'netalertx:host',
       'prometheus:host',
       'mqtt:host',
     ],
@@ -50,8 +49,6 @@ test('what is connected is on, with counts', () => {
   assert.deepEqual([i.beszel.state, i.beszel.detail], ['on', 'Reading…']);
   assert.deepEqual([i.plugins.state, i.plugins.detail], ['on', '2 plugins, 1 running']);
   assert.deepEqual([i.pihole.state, i.pihole.detail], ['on', '2 hosts learned from it']);
-  // No host learned from a source does not mean it is off: the API does not say.
-  assert.equal(i.netalertx.state, 'host');
 });
 
 test('what is set up but cannot be read is failing, with the reason', () => {

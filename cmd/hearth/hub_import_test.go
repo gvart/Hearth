@@ -36,12 +36,7 @@ func TestLeaseSources(t *testing.T) {
 		{"both passwords", hubOptions{piholeURL: "http://pi.hole", piholePassword: "x", piholePasswordFile: secret}, 0, "not both"},
 		{"password file without url", hubOptions{piholePasswordFile: secret}, 0, "needs --pihole-url"},
 		{"bad url", hubOptions{piholeURL: "pi.hole"}, 0, "--pihole-url"},
-		{"netalertx env token", hubOptions{netalertxURL: "http://nax:20212", netalertxToken: "t"}, 1, ""},
-		{"netalertx token file", hubOptions{netalertxURL: "http://nax:20212", netalertxTokenFile: secret}, 1, ""},
-		{"netalertx without token", hubOptions{netalertxURL: "http://nax:20212"}, 0, "set HEARTH_NETALERTX_TOKEN or --netalertx-token-file"},
-		{"netalertx both tokens", hubOptions{netalertxURL: "http://nax:20212", netalertxToken: "t", netalertxTokenFile: secret}, 0, "not both"},
-		{"netalertx token file without url", hubOptions{netalertxTokenFile: secret}, 0, "needs --netalertx-url"},
-		{"all three", hubOptions{piholeURL: "http://pi.hole", netalertxURL: "http://nax", netalertxToken: "t", dhcpLeases: []string{leases}}, 3, ""},
+		{"both kinds", hubOptions{piholeURL: "http://pi.hole", dhcpLeases: []string{leases}}, 2, ""},
 		{"missing lease file", hubOptions{dhcpLeases: []string{filepath.Join(dir, "nope")}}, 0, "--dhcp-leases"},
 	}
 	if runtime.GOOS != "windows" {
