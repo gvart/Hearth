@@ -1,0 +1,28 @@
+web/src/api/pluginviews.ts
+  s_18b57982fdff93::t_26c40f36a2e84c 80-81
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_26c40f36a2e84c 168-172
+internal/hub/pluginviews.go
+  s_18b57982fdff93::t_97b35932e40d49 54-56,76-79
+  s_18b57982fdff93::t_ace360d284c461 80
+internal/hub/pluginviews_test.go
+  s_18b57982fdff93::t_173c4b12f28a54 69-95
+  s_18b57982fdff93::t_236cb2f67e45e2 12
+  s_18b57982fdff93::t_98e4a517a680de 96-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7f677085e0108dff30287599a0b1c6188a2ebf3d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
