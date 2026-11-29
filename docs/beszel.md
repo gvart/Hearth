@@ -57,7 +57,7 @@ an error. Redirects are not followed: they could carry the password to another h
 
 A hub takes at most 256 devices from a plugin, so the plugin keeps the first 256 systems by name
 (of all its instances together) and counts the rest of a Beszel hub under **Not shown** on its page.
-A system two instances read is shown once.
+A system two instances read is one device.
 
 A read that fails (a wrong password, Beszel down) keeps the systems of the last good read and says
 why under **Reads** on the plugin's page. Beszel keeps the history and the graphs: open Beszel for
@@ -102,7 +102,7 @@ The read command `status` answers how an instance's reads go, `{"state": "ok", "
 check:
   type: plugin_check
   plugin: beszel
-  instance: default
+  instance: home   # its name, as set up
   command: status
   field: state
   equals: ok

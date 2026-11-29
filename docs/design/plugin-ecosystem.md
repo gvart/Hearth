@@ -836,8 +836,9 @@ Beszel (`plugins/beszel`) settled these:
   its instance (`instances: many`, as Pi-hole: one Beszel hub each).
 - **Within the hub's limits:** at most 256 systems of all instances (the hub's device cap; the rest
   of a Beszel hub are counted under "Not shown"), names cut to 128 bytes of valid UTF-8, a read a
-  minute (three samples a system stay under 1,000 a minute), and 150 ms between any two requests,
-  across instances (10 host calls a second stop a module).
+  minute (three samples a system stay under 1,000 a minute), and 150 ms between any two host calls
+  of its reads (requests, devices and samples), across instances (10 host calls a second stop a
+  module; a test reads six Beszel hubs at once).
 - **Its page reads its own commands.** The built-in `devices` view gives entity states as text, with
   units, so a table's `percent` and `duration` formats do not apply to it; the page's table and a
   system's card read the `systems` and `system` commands (class `read`) instead, from the last read.

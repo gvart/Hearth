@@ -47,8 +47,12 @@ func (m *memMetrics) count() int {
 // with one instance reading mock: its URL granted, its password a secret.
 func startBeszel(t *testing.T, mock *beszelmock.Server, o Options) (*Manager, *memAudit, *memMetrics) {
 	t.Helper()
-	srv := httptest.NewServer(mock)
-	t.Cleanup(srv.Close)
+	return startBeszels(t, map[string]*beszelmock.Server{"lab": mock}, o)
+}
+
+// startBeszels runs it with one instance for each mock, by ID.
+func startBeszels(t *testing.T, mocks map[string]*beszelmock.Server, o Options) (*Manager, *memAudit, *memMetrics) {
+	t.Helper()
 	dir := tempDir(t)
 	b, err := os.ReadFile(filepath.Join("..", "..", "plugins", "beszel", RepoManifestAsset))
 	if err != nil {
@@ -62,9 +66,13 @@ func startBeszel(t *testing.T, mock *beszelmock.Server, o Options) (*Manager, *m
 		t.Fatal(err)
 	}
 	man := mv2.Entry().RuntimeManifest(dir, mv2.Module)
-	settings, _ := json.Marshal(map[string]string{"url": srv.URL, "email": beszelmock.Email})
-	addr := strings.TrimPrefix(srv.URL, "http://")
-	man.Instances = []RunInstance{{ID: "lab", Settings: settings, Hosts: []string{addr}, Secrets: []string{"password"}, SecretsDigest: "1"}}
+	for id, mock := range mocks {
+		srv := httptest.NewServer(mock)
+		t.Cleanup(srv.Close)
+		settings, _ := json.Marshal(map[string]string{"url": srv.URL, "email": beszelmock.Email})
+		addr := strings.TrimPrefix(srv.URL, "http://")
+		man.Instances = append(man.Instances, RunInstance{ID: id, Settings: settings, Hosts: []string{addr}, Secrets: []string{"password"}, SecretsDigest: "1"})
+	}
 	audit, metrics := &memAudit{}, &memMetrics{}
 	m, err := New(Config{
 		Policy: policy.NewWithConfig(audit, nil, policy.Config{}), Options: o,
@@ -154,6 +162,38 @@ func TestOfficialBeszelPluginManySystems(t *testing.T) {
 	}
 	if !strings.Contains(string(res.Data), `"total":300`) || !strings.Contains(string(res.Data), `"Not shown"`) {
 		t.Errorf("status = %s", res.Data)
+	}
+	if s := status(m, "beszel"); s.Restarts != 0 || s.State != StateRunning {
+		t.Errorf("state %s, restarts %d, error %q", s.State, s.Restarts, s.Error)
+	}
+}
+
+// Several Beszel hubs, one instance each, read together at start and each
+// minute: each one's systems are devices of its instance, a command goes to
+// the instance it names, and the plugin stays within the hub's host call
+// rate, so it is never restarted.
+func TestOfficialBeszelPluginInstances(t *testing.T) {
+	mocks := map[string]*beszelmock.Server{}
+	for i := range 6 {
+		mock := beszelmock.New(beszelmock.Email, beszelmock.Password)
+		var systems []map[string]any
+		for _, s := range beszelmock.Systems() {
+			s["id"] = fmt.Sprintf("i%d%s", i, s["id"])
+			systems = append(systems, s)
+		}
+		mock.SetSystems(systems)
+		mocks[fmt.Sprintf("hub%d", i)] = mock
+	}
+	m, _, _ := startBeszels(t, mocks, beszelOptions())
+	waitFor(t, "the systems", func() bool { return len(status(m, "beszel").Devices) == 18 })
+	for _, d := range status(m, "beszel").Devices {
+		if want := "hub" + d.ID[1:2]; d.Instance != want {
+			t.Errorf("device %s of instance %q, want %q", d.ID, d.Instance, want)
+		}
+	}
+	res, err := m.Command(t.Context(), policy.ActorWeb, "x", "beszel", CommandRequest{Command: "systems", Instance: "hub3"})
+	if err != nil || !strings.Contains(string(res.Data), `"i3a1b2c3d4e5f6g7h"`) || strings.Contains(string(res.Data), `"i2a1b2c3d4e5f6g7h"`) {
+		t.Errorf("systems of hub3 = %s, %v", res.Data, err)
 	}
 	if s := status(m, "beszel"); s.Restarts != 0 || s.State != StateRunning {
 		t.Errorf("state %s, restarts %d, error %q", s.State, s.Restarts, s.Error)

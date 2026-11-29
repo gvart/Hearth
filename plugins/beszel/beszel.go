@@ -159,10 +159,15 @@ func (b *beszel) read(ctx context.Context, inst *instance, c *Client) {
 	inst.state, inst.err, inst.readAt, inst.listing = stateOK, "", time.Now().UTC(), l
 	devs := b.devicesLocked()
 	b.mu.Unlock()
+	// Pushes are host calls too: paced with the requests, so that several
+	// instances read together stay under the hub's rate.
+	if b.pace.wait(ctx) != nil {
+		return
+	}
 	if err := b.report(devs); err != nil {
 		b.logf("beszel: report devices: %v", err)
 	}
-	if s := samplesOf(reported(devs, inst.id), l.Systems); len(s) > 0 {
+	if s := samplesOf(reported(devs, inst.id), l.Systems); len(s) > 0 && b.pace.wait(ctx) == nil {
 		if err := b.metrics(ctx, inst.id, s); err != nil {
 			b.logf("beszel %s: push metrics: %v", inst.id, err)
 		}
@@ -193,12 +198,26 @@ func (b *beszel) devicesLocked() []sdk.Device {
 	return devs
 }
 
-// reported are the IDs of the devices of instance id among devs.
+// reported are the IDs of the devices of instance id among devs, or of
+// every device with id empty.
 func reported(devs []sdk.Device, id string) map[string]bool {
 	out := map[string]bool{}
 	for _, d := range devs {
-		if d.Instance == id {
+		if id == "" || d.Instance == id {
 			out[d.ID] = true
+		}
+	}
+	return out
+}
+
+// shownLocked are in's systems that are devices of the plugin: by in, or by
+// another instance that reads the same system. b.mu is held.
+func (b *beszel) shownLocked(in *instance) []System {
+	devs := reported(b.devicesLocked(), "")
+	var out []System
+	for _, s := range in.listing.Systems {
+		if devs[s.ID] {
+			out = append(out, s)
 		}
 	}
 	return out
@@ -249,10 +268,11 @@ func (b *beszel) handle(_ context.Context, c sdk.Command) (sdk.Result, error) {
 	}
 	switch c.Name {
 	case "status":
-		return in.status(), nil
+		return in.status(b.shownLocked(in)), nil
 	case "systems":
-		rows := make([]map[string]any, 0, len(in.listing.Systems))
-		for _, s := range in.listing.Systems {
+		shown := b.shownLocked(in)
+		rows := make([]map[string]any, 0, len(shown))
+		for _, s := range shown {
 			rows = append(rows, row(s))
 		}
 		return sdk.Result{Output: fmt.Sprintf("%d systems", len(rows)), Data: map[string]any{"rows": rows, "total": in.listing.Total}}, nil
@@ -283,10 +303,11 @@ func row(s System) map[string]any {
 	}
 }
 
-// status is how in's reads go; the plugin's lock is held.
-func (in *instance) status() sdk.Result {
+// status is how in's reads go, with shown its systems that are devices; the
+// plugin's lock is held.
+func (in *instance) status(shown []System) sdk.Result {
 	up, down := 0, 0
-	for _, s := range in.listing.Systems {
+	for _, s := range shown {
 		switch s.Status {
 		case StatusUp:
 			up++
@@ -295,7 +316,7 @@ func (in *instance) status() sdk.Result {
 		}
 	}
 	data := map[string]any{
-		"state": in.state, "url": in.url, "systems": len(in.listing.Systems), "total": in.listing.Total,
+		"state": in.state, "url": in.url, "systems": len(shown), "total": in.listing.Total,
 		"up": up, "down": down,
 	}
 	if in.err != "" {
@@ -306,18 +327,18 @@ func (in *instance) status() sdk.Result {
 	}
 	stats := []map[string]any{
 		{"label": "Reads", "value": in.state, "format": "status"},
-		{"label": "Systems", "value": len(in.listing.Systems), "format": "number"},
+		{"label": "Systems", "value": len(shown), "format": "number"},
 		{"label": "Up", "value": up, "format": "number"},
 		{"label": "Down", "value": down, "format": "number", "status": map[bool]string{true: "error", false: "ok"}[down > 0]},
 	}
 	if !in.readAt.IsZero() {
 		stats = append(stats, map[string]any{"label": "Last read", "value": in.readAt.Format(time.RFC3339), "format": "time"})
 	}
-	if n := in.listing.Total - len(in.listing.Systems); n > 0 {
+	if n := in.listing.Total - len(shown); n > 0 {
 		stats = append(stats, map[string]any{"label": "Not shown", "value": n, "format": "number", "status": "warn"})
 	}
 	data["stats"] = stats
-	out := fmt.Sprintf("%d systems, %d up, %d down", len(in.listing.Systems), up, down)
+	out := fmt.Sprintf("%d systems, %d up, %d down", len(shown), up, down)
 	switch in.state {
 	case stateConnecting:
 		out = "reading Beszel for the first time"
