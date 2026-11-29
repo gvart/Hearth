@@ -9,8 +9,10 @@ import {
   decisionText,
   entryActionLabel,
   entryActorLabel,
+  entryRun,
   isIdLike,
   outcomeOf,
+  runLabel,
   targetLabel,
   type OutcomeTone,
 } from '../audit.ts';
@@ -188,7 +190,7 @@ export function AuditPage() {
         }}
       />
       <Chip
-        label="Decision"
+        label="Policy"
         value={filters.decision}
         any="Any"
         options={[
@@ -424,7 +426,7 @@ function Row({
         {entryActionLabel(e.action, e.actor_kind, e.actor_id)}
       </td>
       <td className="wrap" title={e.target || undefined}>
-        {target ? target === e.target && isIdLike(target) ? <span className="mono">{target}</span> : target : <span className="muted">—</span>}
+        <Target entry={e} label={target} />
       </td>
       <td>
         {e.class ? (
@@ -452,6 +454,36 @@ function Row({
       </td>
     </tr>
   );
+}
+
+/**
+ * What an entry acted on: a device's name, the target itself, or a link to the runbook run it
+ * answered, retried or started. The link keeps its click and keys from the row, which opens on them.
+ */
+function Target({ entry: e, label }: { entry: AuditEntry; label: string }) {
+  const run = entryRun(e);
+  if (run) {
+    const text = e.action === 'runbook.start' ? label : runLabel(run);
+    return (
+      <a
+        className="link"
+        href={`#/runbooks/run/${encodeURIComponent(run)}`}
+        title={`Open run ${run}`}
+        onClick={(ev) => {
+          ev.stopPropagation();
+        }}
+        onKeyDown={(ev) => {
+          ev.stopPropagation();
+        }}
+      >
+        {text}
+      </a>
+    );
+  }
+  if (!label) {
+    return <span className="muted">—</span>;
+  }
+  return label === e.target && isIdLike(label) ? <span className="mono">{label}</span> : <>{label}</>;
 }
 
 /** An entry in full: who and from where, how policy decided, the raw fields and the detail. */

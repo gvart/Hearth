@@ -14,6 +14,7 @@ import {
 } from '../adopt.ts';
 import { adoptedDevice, isESPHomeHost } from '../esphome.ts';
 import { relativeTime } from '../format.ts';
+import { sameSources } from '../networkscan.ts';
 import { hostKinds, hostKindTitle } from '../hostkinds.ts';
 import { platformHash } from '../platforms.ts';
 import { AddESPHomeDialog } from './AddESPHomeDialog.tsx';
@@ -223,9 +224,12 @@ export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall:
 /**
  * Hosts network discovery found that have no agent, each with the action that fits it (Install
  * agent, Track or Connect ESPHome) and the rest in a menu. Tracked hosts are listed under Tracked
- * devices on the Devices page instead. Renders nothing while discovery has found none.
+ * devices on the Devices page instead. Renders nothing while discovery has found none. note is
+ * how the scan started here is going, beside the count ("scanning…", "last scan: 3 new"). The
+ * Source column shows only when hosts were found in different ways, or some by another device's
+ * scan; when all were found the same way, the count says how, once.
  */
-export function UnmanagedHosts({ now, onAdd }: { now: number; onAdd: (h: NetworkHost) => void }) {
+export function UnmanagedHosts({ now, onAdd, note }: { now: number; onAdd: (h: NetworkHost) => void; note?: string }) {
   const hosts = useNetworkHosts();
   const devices = useDevices();
   /** The name of the device a scan ran from: hosts on a subnet only that device is on. */
@@ -234,12 +238,18 @@ export function UnmanagedHosts({ now, onAdd }: { now: number; onAdd: (h: Network
   if (list.length === 0) {
     return null;
   }
+  const uniform = sameSources(list);
+  const source = list.some((h) => h.scanned_by) || !uniform;
+  const only = uniform && list[0]?.sources.length === 1 ? list[0].sources[0] : undefined;
+  const how = only ? sourceLabels[only].title : '';
   return (
     <section className="unmanaged" aria-labelledby="unmanaged-title">
       <div className="section-head">
         <h2 id="unmanaged-title">On your network</h2>
         <p className="muted">
-          {list.length === 1 ? '1 host' : `${String(list.length)} hosts`} without an agent, found by network discovery
+          {list.length === 1 ? '1 host' : `${String(list.length)} hosts`} without an agent,{' '}
+          {how ? how.charAt(0).toLowerCase() + how.slice(1) : 'found by network discovery'}
+          <span role="status">{note ? ` · ${note}` : ''}</span>
         </p>
       </div>
       <p className="muted small host-legend">{hostActionsLegend}</p>
@@ -252,7 +262,7 @@ export function UnmanagedHosts({ now, onAdd }: { now: number; onAdd: (h: Network
               <th>IP</th>
               <th>Last seen</th>
               <th>MAC</th>
-              <th>Source</th>
+              {source ? <th>Source</th> : null}
               <th>
                 <span className="sr-only">Actions</span>
               </th>
@@ -284,25 +294,29 @@ export function UnmanagedHosts({ now, onAdd }: { now: number; onAdd: (h: Network
                   {vendorLabel(h)}
                 </td>
                 <td className="mono">{h.ip}</td>
-                <td className="muted">{relativeTime(h.last_seen, now)}</td>
+                <td className="muted">{relativeTime(h.last_seen, Math.max(now, Date.parse(h.last_seen)))}</td>
                 <td className="mono muted">{h.mac}</td>
-                <td>
-                  <span className="chips">
-                    {h.sources.map((s) => (
-                      <span className="pill pill-muted" key={s} title={sourceLabels[s].title}>
-                        {sourceLabels[s].label}
+                {source ? (
+                  <td>
+                    {uniform ? null : (
+                      <span className="chips">
+                        {h.sources.map((s) => (
+                          <span className="pill pill-muted" key={s} title={sourceLabels[s].title}>
+                            {sourceLabels[s].label}
+                          </span>
+                        ))}
                       </span>
-                    ))}
-                  </span>
-                  {h.scanned_by ? (
-                    <span
-                      className="scanned-by muted"
-                      title={`Found by the ARP sweep from ${scannerName(h.scanned_by)}'s agent`}
-                    >
-                      Scanned by {scannerName(h.scanned_by)}
-                    </span>
-                  ) : null}
-                </td>
+                    )}
+                    {h.scanned_by ? (
+                      <span
+                        className="scanned-by muted"
+                        title={`Found by the ARP sweep from ${scannerName(h.scanned_by)}'s agent`}
+                      >
+                        Scanned by {scannerName(h.scanned_by)}
+                      </span>
+                    ) : null}
+                  </td>
+                ) : null}
                 <td className="row-end">
                   <HostActions host={h} onInstall={onAdd} />
                 </td>
