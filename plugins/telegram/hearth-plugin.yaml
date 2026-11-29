@@ -34,7 +34,7 @@ settings:
     api_url:
       type: string
       format: url
-      title: Bot API server
-      description: Optional. Leave it empty for api.telegram.org; a self-hosted Bot API server's URL otherwise.
+      title: Bot API URL
+      description: "Optional. Leave it empty for api.telegram.org; a self-hosted Bot API server's URL otherwise. Over http:// the bot token crosses the network unencrypted: use it on a network you trust only."
 ui:
   nav: {label: Telegram}

@@ -24,7 +24,7 @@ settings:
       format: url
       title: Server URL
       default: https://ntfy.sh
-      description: The ntfy server only, such as https://ntfy.sh or http://ntfy.lan.
+      description: "The ntfy server only, such as https://ntfy.sh or http://ntfy.lan. Over http:// the topic and token cross the network unencrypted: use it on a network you trust only."
     topic:
       type: string
       secret: true
