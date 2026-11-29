@@ -1,0 +1,114 @@
+web/src/components/TemplatePicker.css
+  s_18b57982fdff93::t_38fc58541c07b2 14,16,30-35,46,49-57,61-64,68-102
+  s_18b57982fdff93::t_9828d78239040d 103
+web/test/automation-placeholders.test.mjs
+  s_18b57982fdff93::t_de856a27a45dd8 6,17,22,26-28,30-43
+web/src/components/AutomationsPage.css
+  s_18b57982fdff93::t_1193eb2eb54c75 37-48
+  s_18b57982fdff93::t_d40021ae5b0bdf 614-665
+web/src/components/ui/combobox.css
+  s_18b57982fdff93::t_d935168306aeed 1-65
+web/src/components/RunbookWorkbench.css
+  s_18b57982fdff93::t_a722d15ec90cff 36,38-39,47-68
+web/src/components/AutomationEditor.tsx
+  s_18b57982fdff93::t_a7e7426d64ae67 41,1471-1473,1475-1483,1497,1501-1504,1545-1567
+  s_18b57982fdff93::t_d540d03051ca75 387-388
+  s_18b57982fdff93::t_254a3d4ba844f2 111
+  s_18b57982fdff93::t_29b191a5ad942c 199-200
+  s_18b57982fdff93::t_64011fa193fccc 1754-1763
+  s_18b57982fdff93::t_feb8b41989f36d 45,56,61-62,66-67,105,116-118,178-179,209,221,241-243,245-250,255,258-260,288-293
+  s_18b57982fdff93::t_4b9c13cc0b9e48 6-8,390,964-965,1015-1037,1041-1042,1052-1053,1077-1104,1230-1368
+  s_18b57982fdff93::t_0bd2d781967823 371,384-386,389
+  s_18b57982fdff93::t_5470bf45a612e5 391,1369
+web/src/editordraft.ts
+  s_18b57982fdff93::t_39f2c6013243ef 3-4,7-10,14,17,22-23,37-40,42-43,53-57,64-65,72-76,79,85-101,110-140
+web/src/components/TemplatePicker.tsx
+  s_18b57982fdff93::t_c7f132395f1cf6 5-8,23-26,28,30,32-35
+web/src/components/RunbookWorkbench.tsx
+  s_18b57982fdff93::t_69211db6ab99c1 255
+  s_18b57982fdff93::t_1a37337385d1f7 267-270,274-327,330-336
+  s_18b57982fdff93::t_67c903909eaf2d 371-372
+  s_18b57982fdff93::t_f1797376023f4f 34-35,678-705
+  s_18b57982fdff93::t_764fb2adc2ec8d 365,368-370,373
+web/src/components/ui/Combobox.tsx
+  s_18b57982fdff93::t_5aa365cda350c8 1-115
+web/src/automations/runlabels.ts
+  s_18b57982fdff93::t_d78fdec01395ab 15-16,31-35,37,40-42,45-48,53,55,66,93,96-98,104
+  s_18b57982fdff93::t_47c96e9643462c 1-14,17-30,36,38-39,43-44,49-52,54,56-65,67-92,94-95,99-103,105,107-108
+  s_18b57982fdff93::t_9447d0c9a592bb 106
+web/src/runbookdoc.ts
+  s_18b57982fdff93::t_70ccaaf02f2e52 277
+  s_18b57982fdff93::t_b498e7383fd891 42-43
+  s_18b57982fdff93::t_780d4c20ee2430 509-510
+web/src/components/RunbooksPage.tsx
+  s_18b57982fdff93::t_279120e6bfe48f 21-22,78-80,83-86,89-96,136,156,209-212,239-243,257,294,299,303,321-325,332,334,370,375,377,418-419
+  s_18b57982fdff93::t_7a43272d89156b 115
+web/src/components/ResumeDrafts.tsx
+  s_18b57982fdff93::t_c0bc70be73bf00 1-58
+web/src/components/ui/useLeaveGuard.tsx
+  s_18b57982fdff93::t_c5f0aac4de1656 37
+  s_18b57982fdff93::t_5e39cdcc2961ed 1-4,22-24,26,68-69,71,89-96,99-104,110,115-127
+  s_18b57982fdff93::t_d64f84afde1f6c 5-6,10
+  s_18b57982fdff93::t_bebad4e17e2c05 61-67,70,74,78
+  s_18b57982fdff93::t_397d3b394dd992 38
+  s_18b57982fdff93::t_faba5bb1000120 72,128
+web/src/automations/placeholders.ts
+  s_18b57982fdff93::t_e5addab4a8ac37 15,62-66,77-80,85-87,91,93,96-103,110,119-124
+web/src/components/RunbooksPage.css
+  s_18b57982fdff93::t_0aad81342e932c 45-53
+web/src/components/AutomationsPage.tsx
+  s_18b57982fdff93::t_7a43272d89156b 55
+  s_18b57982fdff93::t_6cae6a521388c9 10,20-27,94,114,116-117,120,122
+web/test/runbookdoc.test.mjs
+  s_18b57982fdff93::t_b3007f601d1821 75-79
+web/src/components/TemplateText.tsx
+  s_18b57982fdff93::t_230793494f7501 2-5,8-127,144-193,200-204
+  s_18b57982fdff93::t_235cae340f2dfa 1,128-133,135-139,141-143,194-199
+  s_18b57982fdff93::t_fe44b0cbbdaccf 6-7,134,140
+web/test/editordraft.test.mjs
+  s_18b57982fdff93::t_94298d33f1621f 5
+  s_18b57982fdff93::t_787a0f3a8216e8 37-81
+  s_18b57982fdff93::t_e952908703b2b9 82
+web/test/runstatus.test.mjs
+  s_18b57982fdff93::t_07cbe864d15c5c 1-43,45-61,63-73,75,98
+  s_18b57982fdff93::t_4dc1e71b90a964 44,62,74,76-97
+web/src/components/ui/ui.css
+  s_18b57982fdff93::t_6ee69fe9e5e91e 162-164
+web/src/components/ui/leave.ts
+  s_18b57982fdff93::t_18b96477404ba2 1-21
+web/src/components/RunbookEditor.tsx
+  s_18b57982fdff93::t_3319dabb4f8d97 106
+  s_18b57982fdff93::t_5b0171a11ee559 20,443
+  s_18b57982fdff93::t_cdc6a36ab74639 19,21,42-53,66,93-97,100,104-105,112,119,128,137,203,216,228,231-233,260-280,300-304,413
+  s_18b57982fdff93::t_92e99f5469ebdc 107-108
+web/src/components/AutomationRuns.tsx
+  s_18b57982fdff93::t_fbf62b0038c84d 8
+  s_18b57982fdff93::t_b6ee792ac32d8b 101
+  s_18b57982fdff93::t_6dd7c1a5b43158 4,6,11,15,29-30,32-36,38-66
+  s_18b57982fdff93::t_bf1cee1bb3c32a 5,12,31
+web/src/components/TemplateSetup.tsx
+  s_18b57982fdff93::t_66c7be22cf12b3 1,5-7,18-19,30,32-33,35,38,40,51,56-57,62,65-77,129,190-199
+  s_18b57982fdff93::t_7a43272d89156b 176-188
+web/src/runstatus.ts
+  s_18b57982fdff93::t_5b0171a11ee559 41-45
+  s_18b57982fdff93::t_bc7d6c675a2e29 1-40
+web/src/templates.ts
+  s_18b57982fdff93::t_95d797d7b125ed 55,89,108,137,176,202
+  s_18b57982fdff93::t_e5ecfd5fc10961 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2d9acd136378568a38379e27475ec4529283f654",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
