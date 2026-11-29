@@ -3,14 +3,14 @@ title: Web terminal
 description: A shell on any device from the browser, behind policy, the agent's ceiling and the audit log.
 ---
 
-The **Terminal** button on a device's page opens a shell on the device in a new browser tab
+The **Open terminal** button at the top of a device's page opens a shell on the device in a new browser tab
 (`#/terminal/<device id>`), on a real pseudo-terminal, through the device's agent. Linux and macOS
 agents support it; Windows agents refuse it.
 
 ## Turning it on
 
 A terminal is off by default, on every device. Turn **Terminal** on in the device's
-**Capabilities** card (it asks for your password again), or from a hub host:
+**Capabilities** card, on its **Settings** tab (it asks for your password again), or from a hub host:
 
 ```sh
 hearth device capabilities <device-id> --set shell=on
@@ -43,10 +43,10 @@ page (its `Origin` host is the host the browser asked for) and one of these hold
   connection comes from the loopback interface.
 
 Anything else is refused and recorded in the audit log as a denial, a browser on
-`http://192.168.x.x:7080` included. On such a page the **Terminal** button is disabled and links to
+`http://192.168.x.x:7080` included. On such a page the **Open terminal** button is disabled and links to
 [HTTPS setup](https.md).
 
-Opening a link to a terminal does not start a shell by itself: only the **Terminal** button does, or
+Opening a link to a terminal does not start a shell by itself: only the **Open terminal** button does, or
 the **Connect** button on the page the link opens.
 
 ## What the shell can reach

@@ -26,9 +26,9 @@ export const whoInfo: Record<Who, { label: string; hint: string }> = {
 };
 
 export const classInfo: Record<PolicyClass, { label: string; hint: string }> = {
-  read: { label: 'Look', hint: 'See state: devices, logs, metrics, the audit log.' },
-  safe: { label: 'Routine changes', hint: 'Restart a container or workload, send a notification, start a runbook.' },
-  dangerous: { label: 'Risky changes', hint: 'Run commands, change the configuration, delete, back up the CA.' },
+  read: { label: 'View only', hint: 'See state: devices, logs, metrics, the audit log.' },
+  safe: { label: 'Safe', hint: 'Restart a container or workload, send a notification, start a runbook.' },
+  dangerous: { label: 'Risky', hint: 'Run commands, change the configuration, delete, back up the CA.' },
 };
 
 export const modeInfo: Record<Mode, { label: string; hint: string }> = {

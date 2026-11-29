@@ -1,3 +1,4 @@
+import { classHint, classLabel } from '../actionclass.ts';
 import { useState } from 'react';
 import { usePluginCommand, type Plugin, type PluginCommandSpec, type PluginDevice, type PolicyDecision } from '../api/plugins.ts';
 import { parseArgs } from '../plugincommands.ts';
@@ -60,8 +61,8 @@ export function PluginCommandDialog({
         <section className="plan" aria-label="What this does">
           <div className="plan-head">
             <span className="muted small">What this does</span>
-            <span className={`pill ${pillOf[command.class]}`} title="The class the plugin's manifest declares">
-              {command.class}
+            <span className={`pill ${pillOf[command.class]}`} title={classHint(command.class)}>
+              {classLabel(command.class)}
             </span>
           </div>
           <p>{command.description || `Sends ${command.name} to the plugin ${plugin.name}.`}</p>

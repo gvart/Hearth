@@ -46,8 +46,8 @@ The most specific setting wins: a grant in `dangerous_automations` (or `hearth h
 the defaults. Unknown keys, classes, modes or actor kinds are errors: the hub refuses to start.
 
 The web UI's **Settings → Policy** page shows the file as rules, one row each: who (Everyone, Web UI,
-CLI on the hub host, Automations, AI assistants (MCP), Panel share links, Dashboards), what (Look =
-`read`, Routine changes = `safe`, Risky changes = `dangerous`) and the decision (Allow, Needs approval,
+CLI on the hub host, Automations, AI assistants (MCP), Panel share links, Dashboards), what (View only =
+`read`, Safe = `safe`, Risky = `dangerous`) and the decision (Allow, Needs approval,
 Deny). The built-in defaults are listed under them. **Add rule**, or a row, opens a side panel to set or
 remove one; **Trusted automations** is `dangerous_automations`, **Approvals** holds `approval_timeout`
 and `approval_notify`, and **Test a request** says what the rules as edited decide for a client and

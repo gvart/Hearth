@@ -5,6 +5,8 @@ import { formatBytes } from '../format.ts';
 import { CapabilitiesLink } from './DeviceCapabilities.tsx';
 import { DockerActionDialog } from './DockerActionDialog.tsx';
 import { DockerLogsDialog } from './DockerLogsDialog.tsx';
+import { dockerProblem } from '../devicepage.ts';
+import { ProblemLine } from './ProblemLine.tsx';
 import './DeviceContainers.css';
 
 /** The device's Docker or Podman stacks, containers and images, as its agent reads them now. */
@@ -12,8 +14,9 @@ export function DeviceContainers({ device }: { device: Device }) {
   if (!device.facts.ceiling?.docker && !device.facts.ceiling?.docker_read) {
     return (
       <p className="muted small">
-        Off. Turn Containers on in <CapabilitiesLink>Capabilities</CapabilitiesLink> to list, start, stop and restart
-        its Docker or Podman containers here.
+        The hub may not see this device&apos;s containers. Turn Containers on in{' '}
+        <CapabilitiesLink>Settings</CapabilitiesLink> to list, start, stop and restart its Docker or Podman containers
+        here.
       </p>
     );
   }
@@ -49,7 +52,7 @@ function ContainerTables({ deviceId, control }: { deviceId: string; control: boo
   if (q.isError) {
     return (
       <div className="containers-head">
-        <p className="muted small">Cannot read the containers: {q.error.message}</p>
+        <ProblemLine problem={dockerProblem(q.error.message)} />
         {refresh}
       </div>
     );

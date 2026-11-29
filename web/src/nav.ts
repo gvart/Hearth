@@ -163,21 +163,39 @@ export function pagesOf(section: Section, opts: { cluster: boolean; current: Pag
 
 const devicePrefix = '#/devices/';
 
-/** The link that opens a device on the Devices page. */
-export function deviceHash(id: string): string {
-  return devicePrefix + encodeURIComponent(id);
+/** The tabs of a device's page; Overview is the bare device link. */
+export const deviceTabs = ['overview', 'metrics', 'containers', 'logs', 'plugins', 'settings'] as const;
+export type DeviceTab = (typeof deviceTabs)[number];
+
+/** The link that opens a device on the Devices page, at one of its tabs. */
+export function deviceHash(id: string, tab: DeviceTab = 'overview'): string {
+  return devicePrefix + encodeURIComponent(id) + (tab === 'overview' ? '' : `/${tab}`);
 }
 
-/** The device a hash opens, if it is a device link. */
+/** The device a hash opens, if it is a device link: #/devices/<id> or #/devices/<id>/<tab>. */
 export function deviceOfHash(hash: string): string | undefined {
-  if (!hash.startsWith(devicePrefix) || hash.length === devicePrefix.length) {
+  if (!hash.startsWith(devicePrefix)) {
+    return undefined;
+  }
+  // An id is encoded, so its own slashes are %2F: the first raw slash ends it.
+  const raw = hash.slice(devicePrefix.length).split('/')[0] ?? '';
+  if (raw === '') {
     return undefined;
   }
   try {
-    return decodeURIComponent(hash.slice(devicePrefix.length));
+    return decodeURIComponent(raw);
   } catch {
     return undefined;
   }
+}
+
+/** The tab of a device link; Overview when it names none, or one there is not. */
+export function deviceTabOfHash(hash: string): DeviceTab {
+  if (deviceOfHash(hash) === undefined) {
+    return 'overview';
+  }
+  const tab = hash.slice(devicePrefix.length).split('/')[1] ?? '';
+  return (deviceTabs as readonly string[]).includes(tab) ? (tab as DeviceTab) : 'overview';
 }
 
 const planPrefix = '#/runbooks/plan/';

@@ -3,6 +3,7 @@ import { useNotifyConfig, type NotifyChannelConfig } from '../api/admin.ts';
 import type { NotifyChannel } from '../api/client.ts';
 import { useNotifyChannels, useTestNotifyChannel } from '../api/hooks.ts';
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog.tsx';
+import { Button, PageHeader } from './ui/index.tsx';
 
 const typeLabel: Record<NotifyChannel['type'], string> = { ntfy: 'ntfy', telegram: 'Telegram' };
 
@@ -19,27 +20,28 @@ export function NotificationsPage() {
 
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>Notifications</h1>
-          {channels.data ? (
-            <p className="muted">
-              {list.length === 0 ? 'No channels yet' : `${String(list.length)} channel${list.length === 1 ? '' : 's'}`}
-            </p>
-          ) : null}
-        </div>
-        {editable ? (
-          <button
-            className="btn btn-primary"
-            type="button"
-            onClick={() => {
-              setEditing('new');
-            }}
-          >
-            New channel
-          </button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Notifications"
+        description={
+          channels.data
+            ? list.length === 0
+              ? 'Where Hearth tells you what happened: no channels yet'
+              : `${String(list.length)} channel${list.length === 1 ? '' : 's'}`
+            : undefined
+        }
+        actions={
+          editable ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setEditing('new');
+              }}
+            >
+              New channel
+            </Button>
+          ) : undefined
+        }
+      />
 
       {channels.isError ? (
         <div className="error-box" role="alert">

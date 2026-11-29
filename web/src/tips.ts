@@ -97,24 +97,24 @@ export const tips: Record<TipId, TipText> = {
   audit: {
     about: "the audit log",
     lines: [
-      "Every action is written here with who asked for it and what policy decided.",
-      "Each entry is sealed by the master that wrote it: the Seal column says whether it checks, and a banner names missing entries. hearth audit verify reports the same.",
+      "Everything anyone asks Hearth to do is written here: who asked, what it was, and whether it was allowed.",
+      "Each entry is sealed when it is written. Seal verified means no entry was changed or removed since; if one was, a red banner says which. hearth audit verify checks the same.",
     ],
     docs: "security.md",
   },
   policy: {
     about: "policy",
     lines: [
-      "Every action is a look (read), a routine change (safe) or a risky change (dangerous). Each rule says, for one kind of client, whether that is allowed, needs approval or is denied.",
-      "It is checked for every action, whoever asks. Edit as YAML shows the policy.yaml file itself.",
+      "Every action is View only, Safe or Risky (in policy files: read, safe, dangerous). Each rule says, for one kind of client, whether that is allowed, needs approval or is denied.",
+      "It is checked for every action: the web UI, the CLI, automations and AI assistants alike. Edit as YAML shows the policy.yaml file itself.",
     ],
     docs: "guardrails.md",
   },
   cluster: {
     about: "cluster roles",
     lines: [
-      "Every hub is a member of a cluster with no leader. A storage member holds a replica of a share of the rows; a master serves the UI, the API and the agents and holds the hub CA key.",
-      'A Linux device added with "may become a hub" ticked becomes one: a master up to 3, then storage only up to 5. Promote and demote by hand.',
+      "One hub is enough to run Hearth. Add more and they share the work with no leader: each stores a share of the records, and a master also serves this page and the agents.",
+      'A Linux device added with "may become a hub" ticked becomes one: a master up to 3, then storage only up to 5.',
       'Started on a laptop? Add two such devices, then stop it once its "safe to stop" line is green.',
     ],
     docs: "cluster.md",
@@ -122,7 +122,7 @@ export const tips: Record<TipId, TipText> = {
   devicehub: {
     about: "this device as a hub",
     lines: [
-      "A device can run a hub next to its agent: it keeps a copy of the data and, as a master, serves this UI, so the cluster carries on when another hub stops.",
+      "A device can run a hub next to its agent: it keeps a copy of the data and, as a master, serves this page, so Hearth carries on when another hub stops.",
       "Make this device a hub gives a command to run on it; a Mac becomes a hub only this way. Make agent-only removes it from the cluster and gives the command that stops its hub service.",
     ],
     docs: "cluster.md",
@@ -138,8 +138,8 @@ export const tips: Record<TipId, TipText> = {
   capabilities: {
     about: "capabilities",
     lines: [
-      "What the hub may do on this device. Its agent applies a change at once and checks every request against it itself.",
-      "Turning on a terminal, programs, restarts or container control asks for your password again. What a flag on the device grants shows as set there; the hub cannot take it away.",
+      "What the hub may do on this device. View only ones just look; the ones that can change the device ask for your password again when you turn them on.",
+      "The agent applies a change at once and checks every request itself. What a flag on the device grants shows as set there; the hub cannot take it away.",
       "A device installed with --local-ceiling ignores what is set here.",
     ],
     docs: "security.md",

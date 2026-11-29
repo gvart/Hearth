@@ -546,7 +546,7 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
           ))}
         </ul>
       ) : (
-        <p className="muted small policy-none">None. Risky changes of automations follow the rules above.</p>
+        <p className="muted small policy-none">None. Risky actions of automations follow the rules above.</p>
       )}
       <form
         className="policy-inline"
