@@ -199,6 +199,7 @@ func TestPluginCommandOutcome(t *testing.T) {
 	}{
 		{plugins.ErrBusy, false},
 		{plugins.ErrCommandFailed, false},
+		{plugins.ErrNotStarted, false},
 		{plugins.ErrUnavailable, true},
 		{context.DeadlineExceeded, true},
 	} {

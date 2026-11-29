@@ -112,7 +112,11 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 	errs := map[string]error{}
 	var manifests []Manifest
 	reconcile := true
-	if r.Master == nil || r.Master() {
+	if r.Master != nil && !r.Master() {
+		// It runs none, but its classes follow the store all the same: a
+		// plugin removed or revoked is undeclared here too.
+		_ = r.Declare(ctx)
+	} else {
 		list, err := r.Installs.List(ctx)
 		if err != nil {
 			errs[""] = err

@@ -604,7 +604,7 @@ actions:
   dangerous actions, or a mode that lets them run unasked, needs a person to approve the save.
 - A `device` template that renders empty fails the action; the command is not sent. In a runbook,
   prompt answers cannot fill `device`: they are data, never a target.
-- A command the hub's plugins do not declare, or a plugin the hub does not run, still loads (a
+- A command the hub's plugins do not declare, or a plugin not installed on the hub, still loads (a
   hub of a cluster may run other plugins), as a dangerous command: when it runs it is denied, and
   audited as a denied `plugin.command.dangerous`. The plugin never sees it.
 - `plugin` and `command` may not be templates: the class follows from them alone. It is looked up
