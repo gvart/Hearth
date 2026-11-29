@@ -1,0 +1,47 @@
+web/src/components/AddDeviceDialog.css
+  s_18b57982fdff93::t_f01b7e97909dd5 99-114
+web/src/api/hooks.ts
+  s_18b57982fdff93::t_9e9209f429c0dd 485-486
+  s_18b57982fdff93::t_fae015417916d9 41,264-266
+  s_18b57982fdff93::t_e9900d3b0c1151 267-268
+web/src/api/client.ts
+  s_18b57982fdff93::t_fae015417916d9 216-222,871-872
+web/src/nav.ts
+  s_18b57982fdff93::t_ed059197be2371 237,253-254,270-273,282-307,310-312,320,328,332-377,379-386,388-391,393-406
+web/src/api/automations.ts
+  s_18b57982fdff93::t_9e9209f429c0dd 93-94
+web/test/installhost.test.mjs
+  s_18b57982fdff93::t_bbec0318879ada 1-31
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_10c3fe700c28be 166,187,216
+  s_18b57982fdff93::t_5732205530755d 13,15-17
+  s_18b57982fdff93::t_9aa468c3b59827 231-296
+web/src/components/CommandBar.tsx
+  s_18b57982fdff93::t_187ec615884d51 3-4,10,15-24,26-30,48-49,62-64,66-90,92,117,121-123,127-135,155,160-166,182,187,195-225,227
+web/src/components/AddDeviceDialog.tsx
+  s_18b57982fdff93::t_f01b7e97909dd5 358
+  s_18b57982fdff93::t_9891f365150b59 3,6,70-76,128,238-239,255,279,322-323,338-357,359-395
+  s_18b57982fdff93::t_bdabac94b450f1 396-398
+web/src/installhost.ts
+  s_18b57982fdff93::t_389330d5c3b826 1-45
+web/src/components/Shell.css
+  s_18b57982fdff93::t_4ffd6e1354caf8 191-206,214,221,224,228,232-233,237-238
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_d2342d517281a0 170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "65379a9236d5c4803934fd8e52505683b3ecc295",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
