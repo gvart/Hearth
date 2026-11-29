@@ -231,6 +231,19 @@ describe('editing keeps everything else', () => {
     assert.match(written, /# percent/);
   });
 
+  test('a plugin state value keeps its JSON type', () => {
+    const source = 'id: a\ntriggers:\n  - type: plugin_state\n    plugin: p\n    device: d\n    entity: "on"\n    to: true\nactions: []\n';
+    const read = readAutomation(source);
+    assert.ok(read.ok);
+    assert.equal(read.model.blocks.triggers[0].values.to, 'true');
+    const to = stepSpecs.triggers.plugin_state.fields.find((f) => f.key === 'to');
+    const at = { section: 'triggers', index: 0 };
+    assert.equal(valueOf(setField(source, at, to, '"on"')).triggers[0].to, 'on');
+    assert.equal(valueOf(setField(source, at, to, 'false')).triggers[0].to, false);
+    assert.equal(valueOf(setField(source, at, to, '3')).triggers[0].to, 3);
+    assert.equal(valueOf(setField(source, at, to, 'idle')).triggers[0].to, 'idle');
+  });
+
   test('a key the form cannot show survives and is shown read-only', () => {
     const read = readAutomation(commented);
     assert.ok(read.ok);
