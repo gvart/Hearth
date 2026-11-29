@@ -24,6 +24,7 @@ import { plotPosition } from '../metrics.ts';
 import { displayName, formatDateTime, relativeTime, statusLabel } from '../format.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { StatusDot } from './StatusDot.tsx';
+import { PageHeader } from './ui/index.tsx';
 import { devicesHash } from '../nav.ts';
 import './ProtocolDevicePage.css';
 
@@ -43,19 +44,17 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
   const about = [facts.manufacturer, facts.model].filter(Boolean).join(' ');
   return (
     <main className="content device-page">
-      <a className="back-link" href={devicesHash}>
-        ‹ Devices
-      </a>
-      <div className="page-head">
-        <div>
-          <h1>{displayName(device)}</h1>
-          <p className="muted status-line">
+      <PageHeader
+        back={{ href: devicesHash, label: 'Devices' }}
+        title={displayName(device)}
+        description={
+          <span className="status-line">
             <StatusDot status={device.status} /> {statusLabel(device.status)}
             <span> · Device Protocol</span>
             {about ? <span> · {about}</span> : null}
-          </p>
-        </div>
-      </div>
+          </span>
+        }
+      />
 
       <div className="device-grid">
         <Section title={`Entities (${String(facts.entities.length)})`} wide>

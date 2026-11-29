@@ -4,6 +4,7 @@ import { ApiError, type Ceiling, type Device, type PluginGrant } from '../api/cl
 import { useDevicePluginRegistry } from '../api/deviceplugins.ts';
 import {
   applied,
+  capGroups,
   capStates,
   cardMode,
   emptyCeiling,
@@ -23,6 +24,9 @@ import {
   type PluginRelease,
 } from '../capabilities.ts';
 import { formatDateTime } from '../format.ts';
+import { deviceHash, deviceOfHash } from '../nav.ts';
+import { classHint, classLabel } from '../actionclass.ts';
+import { actorLabel } from '../audit.ts';
 import { AgentVersionLink } from './DeviceUpgrade.tsx';
 import { Tip } from './Tip.tsx';
 import './DeviceCapabilities.css';
@@ -30,19 +34,10 @@ import './DeviceCapabilities.css';
 /** The card's anchor: the hints elsewhere on the page link here. */
 export const capabilitiesAnchor = 'capabilities';
 
-/** Scrolls to the Capabilities card of the device page, for a hint that something is off there. */
+/** Opens the Settings tab of the device page, where the capabilities are, for a hint that something is off. */
 export function CapabilitiesLink({ children }: { children: string }) {
-  return (
-    <button
-      type="button"
-      className="link"
-      onClick={() => {
-        document.getElementById(capabilitiesAnchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }}
-    >
-      {children}
-    </button>
-  );
+  const id = deviceOfHash(window.location.hash);
+  return <a href={id === undefined ? '#' : deviceHash(id, 'settings')}>{children}</a>;
 }
 
 /**
@@ -58,7 +53,7 @@ export function DeviceCapabilities({ device }: { device: Device }) {
   return (
     <section className="panel-card card-wide caps-card" id={capabilitiesAnchor} aria-label="Capabilities">
       <div className="panel-card-head">
-        <h2 className="card-label">
+        <h2>
           Capabilities <Tip id="capabilities" />
         </h2>
         {caps ? <ModePill caps={caps} /> : null}
@@ -120,26 +115,34 @@ function CapsBody({ device, caps, applying }: { device: Device; caps: Capabiliti
           {device.agent_version?.upgrade_available ? <AgentVersionLink>Upgrade agent</AgentVersionLink> : null}
         </div>
       ) : null}
-      <ul className="caps-list">
-        {states.map((s) => (
-          <CapRow
-            key={s.info.key}
-            s={s}
-            hub={hub}
-            readOnly={readOnly}
-            effective={caps.effective}
-            busy={set.isPending}
-            editing={editing === s.info.key}
-            onEdit={(on) => {
-              setEditing(on ? s.info.key : undefined);
-            }}
-            onChange={(to) => {
-              setEditing(undefined);
-              change(to);
-            }}
-          />
-        ))}
-      </ul>
+      {capGroups(states).map((g) => (
+        <div key={g.id} className={`caps-group caps-group-${g.id}`} role="group" aria-labelledby={`caps-group-${g.id}`}>
+          <div className="caps-group-head">
+            <h3 id={`caps-group-${g.id}`}>{g.title}</h3>
+            <span className="muted small">{g.note}</span>
+          </div>
+          <ul className="caps-list">
+            {g.states.map((s) => (
+              <CapRow
+                key={s.info.key}
+                s={s}
+                hub={hub}
+                readOnly={readOnly}
+                effective={caps.effective}
+                busy={set.isPending}
+                editing={editing === s.info.key}
+                onEdit={(on) => {
+                  setEditing(on ? s.info.key : undefined);
+                }}
+                onChange={(to) => {
+                  setEditing(undefined);
+                  change(to);
+                }}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
       <PluginsSection
         grants={hub.plugins ?? []}
         local={caps.local?.plugins ?? []}
@@ -179,7 +182,7 @@ function CapsBody({ device, caps, applying }: { device: Device; caps: Capabiliti
           <>
             {' '}
             Last changed {formatDateTime(caps.updated_at)}
-            {caps.updated_by ? <> by {caps.updated_by}</> : null}.
+            {caps.updated_by ? <> by {updatedBy(caps.updated_by)}</> : null}.
           </>
         ) : null}
       </p>
@@ -204,14 +207,7 @@ function CapRow({ s, hub, readOnly, effective, busy, editing, onEdit, onChange }
   return (
     <li className="caps-row">
       <div className="caps-what">
-        <span className="caps-name">
-          {info.label}
-          {info.risky ? (
-            <span className="caps-risk small" title="Turning it on asks for your password again">
-              dangerous
-            </span>
-          ) : null}
-        </span>
+        <span className="caps-name">{info.label}</span>
         <span className="muted small">{info.what}</span>
         {s.local ? (
           <span className="caps-local small">
@@ -379,7 +375,7 @@ function Switch({
 
 const levels: { level: DockerLevel; label: string }[] = [
   { level: 'off', label: 'Off' },
-  { level: 'read', label: 'Read' },
+  { level: 'read', label: 'View' },
   { level: 'control', label: 'Control' },
 ];
 
@@ -477,14 +473,14 @@ function ClassLevels({
           aria-checked={value === c}
           className={value === c ? 'is-on' : ''}
           disabled={disabled}
-          title={c === 'read' ? undefined : `Up to ${c} commands: raising it asks for your password`}
+          title={c === 'read' ? classHint(c) : `${classHint(c)} Raising it asks for your password.`}
           onClick={() => {
             if (c !== value) {
               onChange(c);
             }
           }}
         >
-          {c.charAt(0).toUpperCase() + c.slice(1)}
+          {classLabel(c)}
         </button>
       ))}
     </div>
@@ -536,14 +532,12 @@ function PluginsSection({
         <span className="caps-name">
           Plugins
           <span className="caps-risk small" title={classNote}>
-            dangerous
+            risky
           </span>
         </span>
         <span className="muted small">
-          Run the commands of device plugins, up to the class set for each.
-        </span>
-        <span className="muted small">
-          Any plugin runs code you upload as the agent&apos;s user, whatever its class. Each grant pins one release.
+          Run the commands of device plugins, up to the level set for each. A plugin runs code you upload, as the
+          agent&apos;s user; each grant pins one release.
         </span>
         {!manageable ? <span className="muted small">Plugins need an agent upgrade</span> : null}
         {windows ? <span className="muted small">Device plugins are not supported on Windows yet</span> : null}
@@ -662,4 +656,10 @@ function PluginsSection({
       )}
     </div>
   );
+}
+
+/** Who last changed the capabilities, "web/192.168.1.5", as the audit log names them. */
+function updatedBy(who: string): string {
+  const i = who.indexOf('/');
+  return i < 0 ? who : actorLabel(who.slice(0, i), who.slice(i + 1));
 }

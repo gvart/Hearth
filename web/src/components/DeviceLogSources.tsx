@@ -18,7 +18,8 @@ export function DeviceLogSources({ device }: { device: Device }) {
   if (entries.length === 0) {
     return (
       <p className="muted small">
-        Off. Turn Logs on in <CapabilitiesLink>Capabilities</CapabilitiesLink> to stream them here.
+        The hub may not read this device&apos;s logs. Turn Logs on in <CapabilitiesLink>Settings</CapabilitiesLink> to
+        stream them here.
       </p>
     );
   }

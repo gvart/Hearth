@@ -14,6 +14,7 @@ import {
   memberState,
   refusalMessage,
   roleSlots,
+  runsAlone,
   safeToStopLine,
   waitingFor,
 } from '../src/cluster.ts';
@@ -171,9 +172,9 @@ test('roleSlots: held roles can be demoted, allowed ones promoted, forbidden one
 
 test('roleSlots says what a storage member is doing while it syncs or drains', () => {
   const storage = (over) => roleSlots(member(over)).find((s) => s.role === 'storage').text;
-  assert.equal(storage({}), 'Keeps a share of the store.');
-  assert.equal(storage({ syncing: true }), 'Copying its share of the store.');
-  assert.equal(storage({ draining: true, progress: 40 }), 'Handing its rows to the other members.');
+  assert.equal(storage({}), 'Keeps a share of the records.');
+  assert.equal(storage({ syncing: true }), 'Copying its share of the records.');
+  assert.equal(storage({ draining: true, progress: 40 }), 'Handing its records to the other hubs.');
 });
 
 test('masterCount counts the members that serve the UI', () => {
@@ -193,9 +194,25 @@ test('safeToStopLine: green when safe, the reasons when not, nothing from an old
       reasons: [
         { kind: 'no_other_master', message: 'no other master is live' },
         { kind: 'replica_behind', member: 'b', buckets: 3, message: 'replica b is down' },
+        { kind: 'only_copy', buckets: 21, message: 'this hub holds the only copy' },
+        { kind: 'something_new', message: 'a reason this UI does not know yet' },
       ],
     },
   });
   assert.equal(no.ok, false);
-  assert.deepEqual(no.reasons, ['no other master is live', 'replica b is down']);
+  assert.deepEqual(no.reasons, [
+    'No other hub serves this page and the agents. Add a hub, or promote one to master.',
+    'Hub b is down or behind, so this hub holds the only up-to-date copy of some records.',
+    'Some records are stored only on this hub (21 groups). Add a hub that stores data.',
+    'a reason this UI does not know yet',
+  ]);
+});
+
+test('runsAlone: one hub with nothing under way gets the calm card', () => {
+  assert.equal(runsAlone([member({})], false), true);
+  assert.equal(runsAlone([], false), false);
+  assert.equal(runsAlone([member({}), member({ id: 'hub-c' })], false), false);
+  assert.equal(runsAlone([member({})], true), false, 'a CA rotation stays in view');
+  assert.equal(runsAlone([member({ draining: true, progress: 10 })], false), false);
+  assert.equal(runsAlone([member({ syncing: true })], false), false);
 });

@@ -1,3 +1,4 @@
+import { classHint, classLabel } from '../actionclass.ts';
 import type { ReactNode } from 'react';
 import { Modal } from './Modal.tsx';
 
@@ -66,7 +67,9 @@ export function ConfirmDialog({
           <section className="plan" aria-label="What this does">
             <div className="plan-head">
               <span className="muted small">What this does</span>
-              <span className={`pill ${actionClass === 'dangerous' ? 'pill-bad' : 'pill-ok'}`}>{actionClass}</span>
+              <span className={`pill ${actionClass === 'dangerous' ? 'pill-bad' : 'pill-ok'}`} title={classHint(actionClass)}>
+                {classLabel(actionClass)}
+              </span>
             </div>
             {children}
           </section>

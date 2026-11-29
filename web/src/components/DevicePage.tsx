@@ -1,10 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { diskUse, latest, notAllowed } from '../devices.ts';
+import { mainDisks, mainInterfaces } from '../devicepage.ts';
 import { Meter } from './Meter.tsx';
 import './DevicesPage.css';
 import './PanelsPage.css';
+import './DevicePage.css';
 import { useRevokeDevice } from '../api/admin.ts';
-import type { Device } from '../api/client.ts';
+import type { Device, Disk, NetInterface } from '../api/client.ts';
+import { useAIConfig } from '../api/ai.ts';
+import { useDevicePlugins } from '../api/deviceplugins.ts';
 import { useDevices, useMetricsSparklines } from '../api/hooks.ts';
 import { markTerminalLaunch, terminalHttpsDocs, terminalTransportAllowed } from '../api/terminal.ts';
 import {
@@ -28,8 +32,9 @@ import { DeviceUpgrade } from './DeviceUpgrade.tsx';
 import { DeviceExplain } from './DeviceExplain.tsx';
 import { DeviceRecordings, RecordTerminalButton } from './RecordingRunbook.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { DangerRow, DangerZone } from './ui/index.tsx';
-import { devicesHash } from '../nav.ts';
+import { Banner, Button, DangerRow, DangerZone, PageHeader, Tabs } from './ui/index.tsx';
+import { buttonClass } from './ui/classes.ts';
+import { deviceHash, devicesHash, type DeviceTab } from '../nav.ts';
 import { StatusDot } from './StatusDot.tsx';
 import { protocolFacts } from '../deviceprotocol.ts';
 import { ProtocolDevicePage } from './ProtocolDevicePage.tsx';
@@ -48,23 +53,30 @@ function useNow(intervalMs: number) {
   return now;
 }
 
+const tabLabels: Record<DeviceTab, string> = {
+  overview: 'Overview',
+  metrics: 'Metrics',
+  containers: 'Containers',
+  logs: 'Logs',
+  plugins: 'Plugins',
+  settings: 'Settings',
+};
+
 /**
- * One device on a page of its own (#/devices/<id>): what it is doing now, what
- * it is, and what its agent lets the hub do. A part the agent does not allow is
- * not given a card; the Capabilities card turns each on.
+ * One device on a page of its own (#/devices/<id>[/<tab>]): a header with what matters at a
+ * glance and the terminal, then tabs. Overview is what it is doing now and what it is; the long
+ * lists stay behind Show all. What the hub may do there, and the actions that cannot be undone,
+ * are under Settings. Only the open tab is drawn, so only its data is fetched.
  */
-export function DevicePage({ id }: { id: string }) {
+export function DevicePage({ id, tab = 'overview' }: { id: string; tab?: DeviceTab }) {
   const devices = useDevices();
-  const sparklines = useMetricsSparklines();
   const now = useNow(1_000);
   const device = devices.data?.find((d) => d.id === id);
 
   if (!device) {
     return (
       <main className="content">
-        <a className="back-link" href={devicesHash}>
-          ‹ Devices
-        </a>
+        <PageHeader title="Device" back={{ href: devicesHash, label: 'Devices' }} />
         {devices.isError ? (
           <div className="error-box" role="alert">
             Could not load devices: {devices.error.message}
@@ -88,193 +100,308 @@ export function DevicePage({ id }: { id: string }) {
   if (protocol) {
     return <ProtocolDevicePage device={device} facts={protocol} now={now} />;
   }
+  return <AgentDevicePage device={device} tab={tab} now={now} />;
+}
 
-  const f = device.facts;
-  const labels = Object.entries(device.labels);
-  const disks = f.disks ?? [];
-  const ifaces = f.interfaces ?? [];
-  const caps = f.capabilities ?? [];
-  const charts = sparklines.data?.devices[device.id];
+function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab; now: number }) {
+  const plugins = useDevicePlugins(device.id);
+  const hasPlugins = (plugins.data?.plugins.length ?? 0) > 0 || plugins.data?.supported === false;
+  const shown: DeviceTab[] = ['overview', 'metrics', 'containers', 'logs', ...(hasPlugins ? (['plugins'] as const) : []), 'settings'];
+  // A link to a tab this device does not have opens Overview.
+  const open: DeviceTab = shown.includes(tab) || (tab === 'plugins' && plugins.isPending) ? tab : 'overview';
   const on = device.status === 'online';
-  const off = notAllowed(device);
+  const ip = primaryIP(device);
 
   return (
     <main className="content device-page">
-      <a className="back-link" href={devicesHash}>
-        ‹ Devices
-      </a>
-      <div className="page-head">
-        <div>
-          <h1>{displayName(device)}</h1>
-          <p className="muted status-line">
-            <StatusDot status={device.status} /> {statusLabel(device.status)}
-            {primaryIP(device) ? <span className="mono"> · {primaryIP(device)}</span> : null}
-          </p>
+      <PageHeader
+        back={{ href: devicesHash, label: 'Devices' }}
+        title={displayName(device)}
+        description={
+          <span className="device-facts">
+            <span className="device-fact">
+              <StatusDot status={device.status} /> {statusLabel(device.status)}
+            </span>
+            {ip ? <span className="device-fact mono">{ip}</span> : null}
+            {osArch(device) ? <span className="device-fact">{osArch(device)}</span> : null}
+            {on && device.boot_time ? <span className="device-fact">Up {formatUptime(device, now)}</span> : null}
+            {!on && device.status !== 'unknown' ? (
+              <span className="device-fact">Last seen {relativeTime(device.last_seen, now)}</span>
+            ) : null}
+          </span>
+        }
+        actions={
+          <>
+            <RecordTerminalButton device={device} />
+            <TerminalButton device={device} />
+          </>
+        }
+      />
+      <Tabs
+        label="Device"
+        items={shown.map((t) => ({ href: deviceHash(device.id, t), label: tabLabels[t], current: t === open }))}
+      />
+      {open === 'overview' ? (
+        <Overview device={device} now={now} />
+      ) : open === 'metrics' ? (
+        <div className="panel-card">
+          <DeviceCharts deviceId={device.id} />
         </div>
-        <div className="device-terminal-actions">
-          <RecordTerminalButton device={device} />
-          <TerminalButton device={device} />
+      ) : open === 'containers' ? (
+        <div className="panel-card">
+          <DeviceContainers device={device} />
         </div>
-      </div>
+      ) : open === 'logs' ? (
+        <div className="panel-card">
+          <DeviceLogSources device={device} />
+        </div>
+      ) : open === 'plugins' ? (
+        <DevicePlugins device={device} />
+      ) : (
+        <DeviceSettings device={device} />
+      )}
+    </main>
+  );
+}
+
+/** What the device is doing now and what it is: the first thing anyone looks for. */
+function Overview({ device, now }: { device: Device; now: number }) {
+  const sparklines = useMetricsSparklines();
+  const ai = useAIConfig();
+  const f = device.facts;
+  const charts = sparklines.data?.devices[device.id];
+  const on = device.status === 'online';
+  const v = device.agent_version;
+  return (
+    <>
+      {v?.upgrade_available || v?.rolled_back_from ? (
+        <div className="device-banner">
+          <Banner
+            label="Agent version"
+            tone="warn"
+            actions={
+              <a className={buttonClass('secondary', true)} href={deviceHash(device.id, 'settings')}>
+                {v.rolled_back_from ? 'See why' : 'Upgrade'}
+              </a>
+            }
+          >
+            {v.rolled_back_from
+              ? `The upgrade to ${v.rolled_back_from} was rolled back.`
+              : `A newer agent is available (${v.hub}).`}
+          </Banner>
+        </div>
+      ) : null}
       {device.facts.ceiling?.shell && !terminalTransportAllowed() ? (
-        <p className="small muted">
-          Terminals need HTTPS, or a browser on the hub itself.{' '}
+        <p className="small muted device-note">
+          The terminal needs HTTPS, or a browser on the hub itself.{' '}
           <a href={terminalHttpsDocs} target="_blank" rel="noreferrer">
             Set up HTTPS
           </a>
         </p>
       ) : null}
-
       <div className="device-grid">
-        <DeviceUpgrade device={device} />
         <Section title="Right now">
           <Meter label="CPU" percent={on ? latest(charts, 'cpu') : undefined} plain />
-          <Meter label="Mem" percent={on ? latest(charts, 'memory') : undefined} />
+          <Meter label="Memory" percent={on ? latest(charts, 'memory') : undefined} />
           <Meter label="Disk" percent={on ? latest(charts, 'disk') : undefined} />
           <Row k="Uptime" v={on ? formatUptime(device, now) : undefined} />
-          <Row k="Last seen" v={on ? 'now' : device.status === 'unknown' ? undefined : relativeTime(device.last_seen, now)} />
+          <Row k="Last seen" v={on ? 'Now' : device.status === 'unknown' ? undefined : relativeTime(device.last_seen, now)} />
         </Section>
 
-        <Section title="Device">
-          <Row k="ID" v={<span className="mono">{device.id}</span>} />
+        <Section title="About">
+          <Row k="Address" v={primaryIP(device) ? <span className="mono">{primaryIP(device)}</span> : undefined} />
           <Row k="Hostname" v={f.hostname || device.hostname} />
-          <Row k="OS / arch" v={osArch(device)} />
-          <Row k="Kernel" v={f.kernel} />
-          <Row k="Agent" v={f.agent_version} />
-          <Row k="First seen" v={formatDateTime(device.first_seen)} />
-          <Row k="Booted" v={formatDateTime(device.boot_time)} />
+          <Row k="System" v={osArch(device)} />
           <Row
-            k="Labels"
-            v={
-              labels.length ? (
-                <span className="chips">
-                  {labels.map(([k, v]) => (
-                    <span className="chip" key={k}>
-                      {k}={v}
-                    </span>
-                  ))}
-                </span>
-              ) : undefined
-            }
+            k="Hardware"
+            v={[f.cpu_model, f.cpu_cores ? `${String(f.cpu_cores)} cores` : '', f.mem_total_bytes ? `${formatBytes(f.mem_total_bytes)} memory` : '']
+              .filter(Boolean)
+              .join(' · ') || undefined}
           />
+          <Row k="Agent" v={f.agent_version} />
         </Section>
 
-        <Section title="Hardware">
-          <Row k="CPU" v={f.cpu_model} />
-          <Row k="Cores" v={f.cpu_cores ? String(f.cpu_cores) : undefined} />
-          <Row k="Memory" v={f.mem_total_bytes ? formatBytes(f.mem_total_bytes) : undefined} />
-          <h3 className="card-label">Capabilities</h3>
-          {caps.length ? (
-            <span className="chips">
-              {caps.map((c) => (
-                <span className="chip" key={c}>
-                  {c}
-                </span>
-              ))}
-            </span>
-          ) : (
-            <p className="muted small">None reported.</p>
-          )}
-        </Section>
+        <Disks disks={f.disks ?? []} />
+        <Interfaces ifaces={f.interfaces ?? []} />
 
-        <Section title={`Disks (${String(disks.length)})`}>
-          {disks.length ? (
-            <table className="mini">
-              <thead>
-                <tr>
-                  <th>Mount</th>
-                  <th>FS</th>
-                  <th className="num">Size</th>
-                  <th className="disk-use">Used</th>
-                </tr>
-              </thead>
-              <tbody>
-                {disks.map((d) => (
-                  <tr key={d.mountpoint + d.device}>
-                    <td className="mono">
-                      {d.mountpoint}
-                      <span className="disk-sub">{d.device}</span>
-                    </td>
-                    <td>{d.fstype}</td>
-                    <td className="num">{formatBytes(d.total_bytes)}</td>
-                    <td className="disk-use">
-                      <Meter label={`${d.mountpoint} used`} percent={diskUse(d)} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted small">Not reported yet.</p>
-          )}
-        </Section>
-
-        <Section title={`Network (${String(ifaces.length)})`}>
-          {ifaces.length ? (
-            <table className="mini">
-              <thead>
-                <tr>
-                  <th>Interface</th>
-                  <th>MAC</th>
-                  <th>Addresses</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ifaces.map((i) => (
-                  <tr key={i.name}>
-                    <td className="mono">{i.name}</td>
-                    <td className="mono">{i.mac || '—'}</td>
-                    <td className="mono">
-                      {i.ips.length
-                        ? i.ips.map((ip) => (
-                            <div key={ip}>{ip}</div>
-                          ))
-                        : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted small">Not reported yet.</p>
-          )}
-        </Section>
-
-        <Section title="Metrics" wide>
-          <DeviceCharts deviceId={device.id} />
-        </Section>
-
-        {off.logs ? null : (
-          <Section title="Logs">
-            <DeviceLogSources device={device} />
-          </Section>
-        )}
-
-        {off.docker ? null : (
-          <Section title="Containers" wide>
-            <DeviceContainers device={device} />
-          </Section>
-        )}
-
-        {off.netEdges ? null : (
+        {notAllowed(device).netEdges ? null : (
           <Section title="Neighbors and connections" wide>
             <DeviceNetEdges device={device} />
           </Section>
         )}
-
-        <DeviceExplain device={device} />
+        {ai.data?.enabled ? <DeviceExplain device={device} /> : null}
         <DeviceRecordings device={device.id} />
-
-        <DevicePlugins device={device} />
-
-        <DeviceCapabilities device={device} />
-
-        <DeviceHubSection device={device} />
       </div>
+    </>
+  );
+}
+
+/** The disks that matter, the system's own volumes behind Show all. */
+function Disks({ disks }: { disks: Disk[] }) {
+  const [all, setAll] = useState(false);
+  const { shown, hidden } = mainDisks(disks);
+  const list = all ? disks : shown;
+  return (
+    <Section title="Storage">
+      {disks.length ? (
+        <>
+          <table className="mini">
+            <thead>
+              <tr>
+                <th>Mount</th>
+                <th className="num">Size</th>
+                <th className="disk-use">Used</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((d) => (
+                <tr key={d.mountpoint + d.device}>
+                  <td className="mono">
+                    {d.mountpoint}
+                    {all ? (
+                      <span className="disk-sub">
+                        {d.device} · {d.fstype}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="num">{formatBytes(d.total_bytes)}</td>
+                  <td className="disk-use">
+                    <Meter label={`${d.mountpoint} used`} percent={diskUse(d)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ShowAll all={all} hidden={hidden} total={disks.length} what="volumes" onToggle={setAll} />
+        </>
+      ) : (
+        <p className="muted small">Not reported yet.</p>
+      )}
+    </Section>
+  );
+}
+
+/** The interfaces with a reachable address, the rest behind Show all. */
+function Interfaces({ ifaces }: { ifaces: NetInterface[] }) {
+  const [all, setAll] = useState(false);
+  const { shown, hidden } = mainInterfaces(ifaces);
+  const list = all ? ifaces : shown;
+  return (
+    <Section title="Network">
+      {ifaces.length ? (
+        <>
+          {list.length ? (
+            <table className="mini">
+              <thead>
+                <tr>
+                  <th>Interface</th>
+                  <th>Addresses</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((i) => (
+                  <tr key={i.name}>
+                    <td className="mono">
+                      {i.name}
+                      {all && i.mac ? <span className="disk-sub">{i.mac}</span> : null}
+                    </td>
+                    <td className="mono">{i.ips.length ? i.ips.map((ip) => <div key={ip}>{ip}</div>) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="muted small">No interface has an address on the network.</p>
+          )}
+          <ShowAll all={all} hidden={hidden} total={ifaces.length} what="interfaces" onToggle={setAll} />
+        </>
+      ) : (
+        <p className="muted small">Not reported yet.</p>
+      )}
+    </Section>
+  );
+}
+
+function ShowAll({
+  all,
+  hidden,
+  total,
+  what,
+  onToggle,
+}: {
+  all: boolean;
+  hidden: number;
+  total: number;
+  what: string;
+  onToggle: (all: boolean) => void;
+}) {
+  if (hidden === 0) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      className="link small show-all"
+      aria-expanded={all}
+      onClick={() => {
+        onToggle(!all);
+      }}
+    >
+      {all ? 'Show fewer' : `Show all ${String(total)} ${what}`}
+    </button>
+  );
+}
+
+/** What the hub may do on the device, its agent, its hub role and the actions that cannot be undone. */
+function DeviceSettings({ device }: { device: Device }) {
+  const f = device.facts;
+  const labels = Object.entries(device.labels);
+  const caps = f.capabilities ?? [];
+  return (
+    <div className="device-settings">
+      <DeviceCapabilities device={device} />
+      <DeviceUpgrade device={device} />
+      <details className="panel-card device-details">
+        <summary>Device details</summary>
+        <Row k="Device ID" v={<span className="mono">{device.id}</span>} />
+        <Row k="Kernel" v={f.kernel} />
+        <Row k="Added" v={formatDateTime(device.first_seen)} />
+        <Row k="Started" v={formatDateTime(device.boot_time)} />
+        <Row
+          k="Labels"
+          v={
+            labels.length ? (
+              <span className="chips">
+                {labels.map(([k, v]) => (
+                  <span className="chip" key={k}>
+                    {k}={v}
+                  </span>
+                ))}
+              </span>
+            ) : undefined
+          }
+        />
+        <Row
+          k="Reports"
+          v={
+            caps.length ? (
+              <span className="chips">
+                {caps.map((c) => (
+                  <span className="chip" key={c}>
+                    {c}
+                  </span>
+                ))}
+              </span>
+            ) : undefined
+          }
+        />
+      </details>
+      <DeviceHubSection device={device} place="card" />
       <DangerZone>
+        <DeviceHubSection device={device} place="danger" />
         <RevokeDevice device={device} />
       </DangerZone>
-    </main>
+    </div>
   );
 }
 
@@ -287,20 +414,19 @@ function RevokeDevice({ device }: { device: Device }) {
       <DangerRow
         title="Revoke this device"
         action={
-          <button
-            className="btn btn-danger btn-small"
-            type="button"
+          <Button
+            variant="danger"
+            small
             onClick={() => {
               revoke.reset();
               setOpen(true);
             }}
           >
             Revoke device
-          </button>
+          </Button>
         }
       >
-        Revoking cuts the device off: its agent is disconnected within 10 seconds and cannot connect again until it is
-        enrolled anew.
+        Cuts the device off within 10 seconds. To bring it back, add it again.
       </DangerRow>
       {open ? (
         <ConfirmDialog
@@ -343,21 +469,20 @@ function TerminalButton({ device }: { device: Device }) {
     device.status !== 'online'
       ? 'The device is not online'
       : !device.facts.ceiling?.shell
-        ? 'The terminal is off: turn it on in Capabilities below'
+        ? 'The terminal is off: turn it on in Settings'
         : !terminalTransportAllowed()
-          ? 'Terminals need HTTPS, or a browser on the hub itself'
+          ? 'The terminal needs HTTPS, or a browser on the hub itself'
           : '';
   if (why) {
     return (
-      <button className="btn" type="button" disabled title={why}>
-        Terminal
-      </button>
+      <Button variant="primary" disabled title={why}>
+        Open terminal
+      </Button>
     );
   }
   return (
     <a
-      className="btn"
-      style={{ textDecoration: 'none' }}
+      className={buttonClass('primary')}
       href={`#/terminal/${encodeURIComponent(device.id)}`}
       target="_blank"
       rel="noopener"
@@ -365,7 +490,7 @@ function TerminalButton({ device }: { device: Device }) {
         markTerminalLaunch(device.id);
       }}
     >
-      Terminal
+      Open terminal
     </a>
   );
 }
