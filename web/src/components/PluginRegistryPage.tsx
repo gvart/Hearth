@@ -31,6 +31,8 @@ import { Tip } from './Tip.tsx';
 import './PanelsPage.css';
 import './SettingsPage.css';
 import './DevicePluginsPage.css';
+import { PluginTabs } from './PluginTabs.tsx';
+import { PageHeader } from './ui/index.tsx';
 
 /** What a change's errors say, beyond the hub's own message. */
 function changeError(err: Error): string | undefined {
@@ -76,14 +78,15 @@ export function PluginRegistryPage() {
   const [dialog, setDialog] = useState<Dialog>();
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
+      <PageHeader
+        title={
+          <>
             Plugins <Tip id="plugins" />
-          </h1>
-          <p className="muted">WASM plugins from a signed plugin index, run in the hub’s sandbox.</p>
-        </div>
-      </div>
+          </>
+        }
+        description="WASM plugins from a signed plugin index, run in the hub’s sandbox."
+      />
+      <PluginTabs current="plugins" />
       <div className="settings">
         {q.isError ? (
           <div className="error-box" role="alert">

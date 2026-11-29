@@ -9,6 +9,7 @@ import { docsURL } from '../docs.ts';
 import { integrationSummary, integrations, stateWord, type Integration, type IntegrationState } from '../integrations.ts';
 import './PanelsPage.css';
 import './IntegrationsPage.css';
+import { PageHeader } from './ui/index.tsx';
 
 const pill: Record<IntegrationState, string> = {
   on: 'pill-ok',
@@ -50,12 +51,10 @@ export function IntegrationsPage() {
 
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>Integrations</h1>
-          <p className="muted">{loading ? 'Reading what the hub is connected to…' : integrationSummary(list)}</p>
-        </div>
-      </div>
+      <PageHeader
+        title="All integrations"
+        description={loading ? 'Reading what the hub is connected to…' : integrationSummary(list)}
+      />
       <p className="muted small integrations-lead">
         Hearth adopts what you already run. Kubernetes and Proxmox are connected here in the UI; the others are turned on
         where the hub is started, with a flag or an environment variable.
