@@ -81,6 +81,19 @@ func TestTelemetryCounts(t *testing.T) {
 	if want := (TelemetryCounts{Devices: 3, KubeClusters: 1}); err != nil || got != want {
 		t.Errorf("Counts = %+v, %v; want %+v", got, err, want)
 	}
+	// An instance of the official NetAlertX plugin counts it.
+	if err := s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "netalertx", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "ab",
+		Entry: []byte(`{}`), InstalledAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PluginInstances().Set(ctx, PluginInstance{Plugin: "netalertx", Instance: "lan", Settings: []byte(`{}`), UpdatedAt: time.Now()}, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Telemetry().Counts(ctx); err != nil || got.NetAlertXInstances != 1 {
+		t.Errorf("Counts = %+v, %v; want 1 NetAlertX instance", got, err)
+	}
 }
 
 // Before the schema that added the table the admin has not answered, and no

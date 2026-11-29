@@ -37,8 +37,8 @@ type NetworkHostJSON struct {
 	// Online is whether a scan or an import saw the host within twice the
 	// discover interval.
 	Online bool `json:"online"`
-	// Sources are where the host was learned: "scan", "pihole", "dhcp",
-	// "netalertx".
+	// Sources are where the host was learned: "scan", "pihole", "dhcp", or
+	// a discovery-source plugin's name, such as "netalertx".
 	Sources []string `json:"sources"`
 	// HostnameSource is the source that gave Hostname; "" if none did.
 	HostnameSource string `json:"hostname_source"`

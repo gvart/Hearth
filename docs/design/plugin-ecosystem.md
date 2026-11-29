@@ -850,6 +850,29 @@ The first, Pi-hole (`plugins/pihole`), settled these:
 - **Telemetry** still reports `pihole`, now when the store holds an instance of the plugin.
 - Home's **Connect what you already run** counts a hub plugin platform once it is set up.
 
+The second, NetAlertX (`plugins/netalertx`), settled these:
+- **Same shape as Pi-hole.** The built-in was a discovery source only: no tables, policy actions,
+  routes, pages, templates or AI drafts of its own, so its PR removes
+  `internal/integrations/netalertx`, the `--netalertx-*` flags and `HEARTH_NETALERTX_*` env, and
+  the hard-coded Integrations card; no migration is needed. The `netalertx` host source (badge,
+  `HostnameSource`) stays, now the plugin's name. It uses the core path Pi-hole added
+  (`hub.PluginHostSources`).
+- **Kinds `integration` and `discovery-source`,** `instances: many`, its URL a `net: setting:`
+  grant, its API token a required secret field; one command, `status` (read): the plugin only
+  reads, as the built-in did.
+- **Beyond parity, asked for the extraction:** one device per NetAlertX with `devices`, `online`,
+  `offline` and `new` (`devIsNew`) as entities, so a `plugin_state` trigger can act on new devices
+  or a NetAlertX going offline. Each host's presence is not a device of its own: up to thousands of
+  them would flood the inventory.
+- **Limits:** the built-in read up to 16 MiB; an `http` call's answer is at most 1 MiB, about 1,000
+  of NetAlertX's full device rows (about 900 bytes each), so a longer list now fails with an error.
+  The 4096-device cap stays, and the plugin refuses a hosts answer over 240 KiB itself (the hub
+  takes 256 KiB), about 2,000 hosts with names. Asking NetAlertX's GraphQL endpoint for only the
+  fields used would lift this; not done, as it is untested against a real NetAlertX.
+- **Measured** (Go 1.26.6): the module is 5.50 MB, 1.56 MB gzipped; the bundle (hello, pihole and
+  netalertx) is 4.62 MB gzipped, under a third of the gate.
+- **Telemetry** still reports `netalertx`, now when the store holds an instance of the plugin.
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note
