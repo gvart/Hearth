@@ -794,8 +794,10 @@ P4 settled these details:
 - **Suggestions** are the bundled plugins not installed, as `suggested` in `GET /api/v1/plugins`,
   shown in Platforms → Connect platform. Matching them to discovered hosts (Proxmox on 8006 and so
   on) waits for P5: no integration is a plugin yet.
-- **Measured** (linux/amd64 archive, `hello` only): see the P4 pull request. The gate counts the
-  gzipped modules, which is what the binary and so the archive grow by.
+- **Measured** (`hello` only, Go 1.26.6): its module is 5.2 MB, 1.49 MB gzipped. The linux/amd64
+  binary grows by 1.49 MB and its archive by 1.43 MB, a tenth of the gate (the gate counts the
+  gzipped modules, which is what the binary and so the archive grow by). `TestAgentIdleRSS` in a
+  Linux container: idle VmRSS 10.9 MB with the bundle, 12.1 MB without (noise; peak 33 MB both).
 - **Left for later:** a scheduled re-sign of the official index before its 30 days run out (as the
   community index has), the separate archive and `hearth plugin bundle import` (only if the gate
   fails), bundled plugins moving to the new version on a hub upgrade without an Update, and running
