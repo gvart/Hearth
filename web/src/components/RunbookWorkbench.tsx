@@ -18,6 +18,7 @@ import {
 import { fieldsOf, moveStep, removeStep, setField, setTopField, topFieldsOf, type StepField } from '../runbookfields.ts';
 import { Sheet } from './ui/Sheet.tsx';
 import './RunbookWorkbench.css';
+import { classHint, classLabel, classTone } from '../actionclass.ts';
 
 const toneWord: Record<StepTone, string> = {
   act: 'Acts',
@@ -518,7 +519,10 @@ function StepSettings({
         </p>
         {entry.policy ? (
           <p className="small">
-            Policy class: <span className={`pill ${entry.policy === 'dangerous' ? 'pill-bad' : 'pill-ok'}`}>{entry.policy}</span>
+            Risk:{' '}
+            <span className={`pill ${classTone(entry.policy)}`} title={classHint(entry.policy)}>
+              {classLabel(entry.policy)}
+            </span>
           </p>
         ) : null}
         {entry.notes.map((n) => (
