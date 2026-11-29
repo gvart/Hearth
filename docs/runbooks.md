@@ -17,10 +17,15 @@ on its first start a hub imports its `<data-dir>/runbooks` directory (or `--runb
 planned or started, so an import needs no restart.
 
 The web UI's **Runbooks** page also creates, edits and deletes them: **New runbook**, or **Edit** on a
-runbook, opens the file as YAML. **Check and plan** validates it and shows its plan (each step, and the
-policy decision for those that act) without running anything; **Save…** checks it again and asks before
-saving. A new runbook is saved as `<id>.yaml`. Saving and deleting are `config.import` by `web`,
-decided by policy and audited, like an import.
+runbook, opens it in the **Steps** view: its description (and id, for a new one), then a card per step with one line
+on what it does and any problem marked. Pick a card to change its values in the panel beside the
+steps (a sheet on a phone); **Add step** adds one after the selected step. A value the step does not
+have yet, such as a rollback or a timeout, is added in the **YAML** view, the file itself, checked as
+you type. Both views change the same text and leave the rest of it, comments included, as it was.
+**Check and plan** validates it and shows its plan (each step, and the policy decision for those that
+act: allowed, needs approval or denied) without running anything; **Save** checks it again and asks
+before saving. A new runbook is saved as `<id>.yaml`. Saving and deleting (**Delete**, at the end of
+the page) are `config.import` by `web`, decided by policy and audited, like an import.
 
 A new runbook can also start from a terminal session: do the procedure once in a device's terminal
 opened with **Record for a runbook**, then **Make a runbook**, and the configured model drafts it into

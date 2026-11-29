@@ -81,7 +81,7 @@ export function DeleteAutomationButton({ id, disabled }: { id: string; disabled?
     <>
       <button
         type="button"
-        className="btn btn-ghost"
+        className="btn btn-danger"
         disabled={disabled}
         onClick={() => {
           del.reset();

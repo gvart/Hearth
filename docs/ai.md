@@ -227,7 +227,7 @@ ask for it, for that session:
    for a runbook**, offer **Make a runbook**, with an optional note on what you did, **Preview what is
    sent** and **Discard**.
 4. The draft opens in the runbook editor, unsaved, checked and planned. Review every step, then
-   **Save…**, which is `config.import`, decided by policy and audited as any edit. Nothing is saved,
+   **Save**, which is `config.import`, decided by policy and audited as any edit. Nothing is saved,
    started or run until you do.
 
 What is recorded:

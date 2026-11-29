@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { analyze } from '../src/runbookdoc.ts';
-import { fieldsOf, moveStep, removeStep, setField } from '../src/runbookfields.ts';
+import { fieldsOf, moveStep, removeStep, setField, setTopField, topFieldsOf } from '../src/runbookfields.ts';
 
 const file = `# Heals Pi-hole.
 id: heal-pihole
@@ -157,4 +157,13 @@ test('every field of every recipe can be set to itself and to another value', ()
       }
     });
   }
+});
+
+test('the runbook id and description change in place', () => {
+  const src = 'id: my-runbook   # its name\ndescription: What this does.\nsteps: []\n';
+  assert.deepEqual(topFieldsOf(src), { id: 'my-runbook', description: 'What this does.' });
+  assert.equal(setTopField(src, 'id', 'heal-pi'), src.replace('my-runbook', 'heal-pi'));
+  assert.equal(setTopField(src, 'description', 'Heals: the Pi'), src.replace('What this does.', '"Heals: the Pi"'));
+  assert.equal(setTopField(src, 'id', 'my-runbook'), src);
+  assert.equal(setTopField('steps: []\n', 'id', 'x'), undefined);
 });

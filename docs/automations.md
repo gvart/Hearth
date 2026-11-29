@@ -197,7 +197,8 @@ actions:
     from: pi4
 ```
 
-In the web editor this is **Run on the device (works when the hub is down)** in the General card.
+In the web editor this is **Run on the device (works when the hub is down)**, under **More options**
+below the description.
 
 - **Only a narrow subset qualifies**, checked when the file loads, so a save or an import of anything
   else is refused with the line of the problem: triggers that are `http`, `tcp` or `dns` checks, all
@@ -249,9 +250,17 @@ reported with their line, as `file:line: message`.
 
 ## The visual editor
 
-The web UI's **Automations** page lists the automation files of the store, and edits them as
-trigger, condition and action blocks or as YAML. Both views change the same file: switch between them
-at any time. Export the files with `hearth config export` to keep them in git.
+The web UI's **Automations** page lists the automation files of the store, and edits them in the
+**Visual** view or as **YAML**. Both views change the same file: switch between them at any time.
+Export the files with `hearth config export` to keep them in git.
+
+The Visual view reads top to bottom: **When** (the triggers, any one of which starts it), **Only if**
+(the conditions) and **Then do** (the actions, in order). Each step is a card with one line that says
+what it does; open it to edit its fields, move it or remove it. A card with a required field left
+empty says **Missing** and the field's name, also while it is closed. **Add trigger** and **Add
+action** list the kinds of step to pick from. A step's id and note, and the automation's run mode and
+**Run on the device**, are under **More options**. **Save** is the one main button; **Delete** is at
+the end of the page.
 
 - **Write it with AI.** With AI set up, a new automation can start from a description: the model
   drafts the file, the hub validates it, and the draft opens here unsaved, with its dry run. See
@@ -302,7 +311,7 @@ still denies it. The person who made the save may approve it, with the admin pas
 always asks for it again, so a session alone cannot approve its own save.
 
 An automation's id cannot be changed in the editor: create a new one and delete the old one with
-**Delete** in its editor (`config.import` by `web`, like `hearth config delete automation`). Files
+**Delete** at the end of its editor (`config.import` by `web`, like `hearth config delete automation`). Files
 that are symbolic links are not opened or saved here, and nothing of what they point to is shown. The
 built-in [new-device alerts](discovery.md#new-device-alerts) automation has no file, so it is not
 listed. In a cluster, a save is in the store, so every hub has it within seconds; the master that owns it runs it.
