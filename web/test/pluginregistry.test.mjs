@@ -90,8 +90,8 @@ test('a host granted by a setting is disclosed everywhere, never as no network',
   assert.equal(accessLines(lamp)[0], 'Make HTTP requests to the address you set as Relay URL, once you set it up');
   assert.ok(!accessLines(lamp).some((l) => /no network/i.test(l)));
   assert.equal(accessSummary(lamp), 'Network: the address set as Relay URL');
-  assert.equal(mayReach(lamp), 'the address you set as Relay URL, none set yet');
-  assert.equal(mayReach(lamp, ['127.0.0.1:18090']), 'the address you set as Relay URL (now 127.0.0.1:18090)');
+  assert.equal(mayReach(lamp), 'The address you set as Relay URL, none set yet');
+  assert.equal(mayReach(lamp, ['127.0.0.1:18090']), 'The address you set as Relay URL (now 127.0.0.1:18090)');
   assert.match(riskOf(lamp).words, /May reach the address you set as Relay URL/);
   assert.doesNotMatch(riskOf(lamp).words, /No network/);
   // A field without a title is named by its key.

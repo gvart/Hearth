@@ -91,7 +91,7 @@ test('hub plugins that provide an integration are cards like the built-in ones',
   assert.equal(setUp.state, 'on');
   assert.equal(setUp.detail, '3 devices, from the go-wasm-lamp plugin');
   assert.deepEqual(setUp.where, { label: 'Lamps', hash: '#/integrations/plugins/go-wasm-lamp' });
-  assert.equal(setUp.setUpHash, undefined);
+  assert.equal(setUp.setUpHash, '#/integrations/plugins/go-wasm-lamp/-/settings');
   assert.equal(waiting.state, 'off');
   assert.equal(waiting.setUpHash, '#/integrations/plugins/go-wasm-lamp/-/settings');
   assert.equal(down.state, 'trouble');

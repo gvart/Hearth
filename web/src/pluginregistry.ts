@@ -97,7 +97,8 @@ export function mayReach(e: ReachEntry, configured: string[] = []): string {
     const set = configured.filter((h) => !e.http_allow.includes(h));
     parts.push(`${settingWords(fields)}${set.length > 0 ? ` (now ${set.join(', ')})` : ', none set yet'}`);
   }
-  return parts.length > 0 ? parts.join('; ') : 'Nothing outside its sandbox';
+  const s = parts.join('; ');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Nothing outside its sandbox';
 }
 
 /** Compares two semantic versions, as the hub does: -1, 0 or 1. */

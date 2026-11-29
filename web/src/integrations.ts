@@ -47,7 +47,8 @@ export function pluginIntegrations(
     detail: c.state === 'unreachable' ? `Not running: ${c.error || 'unknown why'}` : !c.setUp ? 'Installed as a plugin. Fill in its settings to connect it.' : `${c.line}, from the ${c.name} plugin`,
     where: { label: c.label, hash: c.hash },
     docs: 'plugins.md',
-    ...(c.setUp ? {} : { setUpHash: c.settingsHash }),
+    // Its own settings, not the docs: that is where it is set up and changed.
+    setUpHash: c.settingsHash,
   }));
 }
 

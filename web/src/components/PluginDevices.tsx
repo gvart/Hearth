@@ -163,9 +163,10 @@ export function PluginDevices() {
                   )
                 : [];
               const row = device ? deviceRows([device])[0] : undefined;
+              // A plugin whose ui names its actions shows those only: a read command behind a view is not a button.
               const shownCommands = plugin.commands.filter((c) => {
                 const a = actions.find((x) => x.command === c.name);
-                return !a || actionApplies(a, row);
+                return a ? actionApplies(a, row) : actions.length === 0;
               });
               return (
                 <tr
