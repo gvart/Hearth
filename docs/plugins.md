@@ -217,7 +217,8 @@ matches; a key that matches two devices links none. A plugin cannot set `linked_
 link key holding a secret of its instances is dropped.
 
 The keys are the plugin's word: one that knows a Hearth device's MAC can link its own device to it.
-`linked_device` is for display only: no policy decision, ceiling, automation or command goes by it,
+`linked_device` is for display, and for one read: the device's metrics (below, the `metrics-source`
+kind) come from the plugin whose device links to it. No policy decision, ceiling, automation or command goes by it,
 and a command on a plugin device always goes to the plugin, never to the Hearth device it is
 linked to.
 
@@ -443,7 +444,7 @@ answer, and goes to the master running the instance it names, as a command does.
 | Kind | Request | Answer (`data`) | Used by |
 | --- | --- | --- | --- |
 | `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…"}}` | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
-| `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}` | the series, as the plugin has it | not yet by core |
+| `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}`: `device` is one of the plugin's devices, `metric` `cpu`, `memory` or `disk` (empty: every chart it has), `step` a Go duration (empty: the value at `to`); or `{"query"}`, a query in the source's own language (PromQL) instead | `{"target":"…","series":[{"metric","name","unit","points":[[ms,value]]}]}`; for a `query`, `{"series":[{"labels":{},"points":[[ms,value]]}]}` | a Hearth device's charts, metric triggers and MCP `device_metrics`, when a device of the plugin links to it ([link keys](#link-keys)); a metric trigger's `query`, when one instance is set up. A plugin that does not declare the kind is never asked, whatever its devices link to |
 | `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor","seen","lease"}]}`: `seen` is when the source last saw the host (Unix seconds, left out if it does not say), `lease` marks a DHCP lease, whose name wins over a network table's | the network import: every instance set up is one of its sources (see [How hosts are merged](pihole.md#how-hosts-are-merged)) |
 | `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…}`, credentials redacted first | `{"text":"…"}` | not yet by core |
 
@@ -1080,7 +1081,7 @@ Paid plugins and license keys are not part of the registry: a business decision 
 The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
 library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
-The built-in integrations move there one by one. Today there are three:
+The built-in integrations move there one by one. Today there are four:
 
 - [`pihole`](pihole.md): a Pi-hole v6's network table and DHCP leases feed network discovery, and
   each Pi-hole is a device with its blocking state and today's queries, with commands to turn
@@ -1088,6 +1089,9 @@ The built-in integrations move there one by one. Today there are three:
 - [`netalertx`](netalertx.md): the devices a NetAlertX knows feed network discovery, and each
   NetAlertX is a device with how many devices it knows, how many are online and how many are new.
   It replaced the hub's `--netalertx-*` flags.
+- [`prometheus`](prometheus.md): each node-exporter target of a Prometheus is a device linked to the
+  Hearth device it is, and that device's charts, metric triggers and MCP `device_metrics` read
+  Prometheus through it (kind `metrics-source`). It replaced the hub's `--prometheus-url` flag.
 - `hello`, a placeholder that reports one device saying hello. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.
 
@@ -1100,7 +1104,7 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, pihole and netalertx, tier official, from bundled
+hearth plugin search                 # hello, pihole, netalertx and prometheus, tier official, from bundled
 hearth plugin install pihole         # no download
 ```
 
@@ -1245,8 +1249,7 @@ commands only.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
 - WASM plugins on a Windows hub, which are not tested yet.
-- The `metrics-source` and `llm` kinds are spoken, but nothing in core asks them yet: the metrics
-  charts and the AI providers read their own sources.
+- The `llm` kind is spoken, but nothing in core asks it yet: the AI providers read their own sources.
 - Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.

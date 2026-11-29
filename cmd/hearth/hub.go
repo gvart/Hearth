@@ -133,6 +133,8 @@ func newHubCmd() *cobra.Command {
 			"admin password. Otherwise use `hearth admin set-password`.\n\n" +
 			"A hub is a cluster of one; --join adds it to the cluster of another hub, with which it\n" +
 			"shares its store over --cluster-listen (see docs/cluster.md).\n\n" +
+			"The official Prometheus plugin charts devices from an existing Prometheus, and feeds metric\n" +
+			"triggers from it (see docs/prometheus.md).\n\n" +
 			"--discover-subnet turns on network discovery: hosts without an agent show up as\n" +
 			"unmanaged devices (see docs/discovery.md); CIDR@device sweeps a subnet from that device's\n" +
 			"agent instead, within its --allow-scan. --new-device-alerts CHANNEL then sends a\n" +

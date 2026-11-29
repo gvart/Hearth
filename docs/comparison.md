@@ -160,7 +160,7 @@ On `main`, Hearth has:
 - one deny-by-default policy for every action, a policy file to allow, confirm or deny each class,
   approvals, dry runs, a per-device capability ceiling the agent enforces, and an audit log with its
   own page in the UI ([Guardrails](guardrails.md), [Security model](security.md));
-- device charts and metric triggers from an existing Prometheus, read-only ([Prometheus](prometheus.md));
+- device charts and metric triggers from an existing Prometheus, read-only, through its official plugin ([Prometheus](prometheus.md));
 - Kubernetes adopted through a kubeconfig, with nothing installed in the cluster: nodes, workloads,
   pods, events, pod logs, and day-two actions ([Kubernetes](kubernetes.md)); Proxmox VE guests
   ([Proxmox](proxmox.md)); and, as a first slice tested only against fakes, ESPHome devices,

@@ -104,12 +104,12 @@ triggers:
     for: 1m
 ```
 
-With `hearth hub --prometheus-url` (see [Prometheus](prometheus.md)), metrics come from Prometheus,
-and devices map to node-exporter targets as for charts. Without it, a `device` metric is the newest
+With the official [Prometheus plugin](prometheus.md) set up, a device that one of its node-exporter
+targets links to reads its metric from Prometheus, as its charts do. Otherwise, a `device` metric is the newest
 of the [built-in metrics](prometheus.md#built-in-metrics) the device's agent sent, if it is under a
 minute old. In a cluster each master keeps the metrics of the agents streaming to it, so the master
 that owns the automation reads the value from the master holding the device's stream; while that
-master is down, there is no value. A `query` needs Prometheus, and its trigger stops with an error in the hub log. A value that cannot be
+master is down, there is no value. A `query` goes to the Prometheus plugin, which needs exactly one instance set up; without one its trigger logs an error and does not fire. A value that cannot be
 read does not count as past the threshold, and starts the `for` duration over. A metric trigger
 fires once per spell past the threshold: again only after the value has come back.
 

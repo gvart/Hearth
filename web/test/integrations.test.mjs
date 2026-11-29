@@ -22,7 +22,6 @@ test('with nothing set up, every integration is off or only known on the hub', (
       'beszel:off',
       'plugins:off',
       'dhcp:host',
-      'prometheus:host',
       'mqtt:host',
     ],
   );

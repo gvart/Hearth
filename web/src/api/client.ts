@@ -221,7 +221,7 @@ export interface HubAddress {
 }
 
 /** Why device metrics have no charts; `ok` means they do. */
-export type MetricsStatus = 'ok' | 'not_configured' | 'unreachable' | 'no_target' | 'no_data';
+export type MetricsStatus = 'ok' | 'not_configured' | 'unreachable' | 'no_data';
 
 export interface MetricChart {
   key: string;
@@ -231,13 +231,20 @@ export interface MetricChart {
   points: [number, number][];
 }
 
-/** A device's chart series, from the hub's own metrics or Prometheus; see GET /api/v1/devices/{id}/metrics. */
+/**
+ * A device's chart series, from the hub's own metrics or the metrics-source plugin (such as Prometheus) whose
+ * device links to it; see GET /api/v1/devices/{id}/metrics.
+ */
 export interface DeviceMetrics {
-  source: 'builtin' | 'prometheus';
+  source: 'builtin' | 'plugin';
   status: MetricsStatus;
   message?: string;
-  /** The Prometheus `instance` label the device mapped to. */
-  instance?: string;
+  /** The plugin, and its device, the series are of; set when source is plugin. */
+  plugin?: string;
+  plugin_instance?: string;
+  plugin_device?: string;
+  /** What the plugin read them of, in its own words: a Prometheus `instance` label. */
+  target?: string;
   /** The charted range in unix milliseconds; set when status is ok. */
   start?: number;
   end?: number;
