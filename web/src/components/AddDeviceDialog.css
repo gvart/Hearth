@@ -1,4 +1,8 @@
-/* The Add device dialog: pick how the device gets Hearth, then the command and the wait. */
+.enroll-options > :not(summary) {
+  margin-top: var(--space-3);
+}
+
+/*The Add device dialog: pick how the device gets Hearth, then the command and the wait. */
 
 .add-step {
   display: flex;
