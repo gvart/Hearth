@@ -1,0 +1,50 @@
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_d0c767e827e969 135-136,138-139,583
+  s_18b57982fdff93::t_a598093e96d1d1 588-589
+internal/plugins/registry_test.go
+  s_18b57982fdff93::t_d0c767e827e969 148
+internal/plugins/instances.go
+  s_18b57982fdff93::t_6718ef33fc7890 301-309
+internal/plugins/testdata/wasmv2/main.go
+  s_18b57982fdff93::t_54cb7f87034911 115-120
+docs/plugins.md
+  s_18b57982fdff93::t_a598093e96d1d1 703,716-718
+  s_18b57982fdff93::t_771613b2782384 666-668
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_6718ef33fc7890 507-511
+internal/plugins/sync.go
+  s_18b57982fdff93::t_83944f97588523 13
+  s_18b57982fdff93::t_2380f981ba37e9 119,127-135,222,229-230
+  s_18b57982fdff93::t_3edfb2f5b09778 231
+pkg/sdk/conn.go
+  s_18b57982fdff93::t_a598093e96d1d1 242-245
+  s_18b57982fdff93::t_492f5b17bcc380 128-130,132,142-146,220-227,235,238-239,241
+internal/plugins/plugins_test.go
+  s_18b57982fdff93::t_aaa904b5d88dcc 297
+internal/plugins/protocol2_test.go
+  s_18b57982fdff93::t_54cb7f87034911 105,279-281,283,302-305,309-310,338-339
+  s_18b57982fdff93::t_5b7b2097d1f146 23,31,43-44,70,491-600
+  s_18b57982fdff93::t_b3191c6124e8d4 306-308
+  s_18b57982fdff93::t_a028677d25a299 45
+  s_18b57982fdff93::t_10c1388eb784e2 601
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_17f05cc3832c42 80
+internal/plugins/conns.go
+  s_18b57982fdff93::t_a598093e96d1d1 50,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "070107459a472886fffd3c32b9627bec63a17320",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
