@@ -151,6 +151,16 @@ func TestSettingFieldCheck(t *testing.T) {
 	}
 }
 
+func TestRiskSaysSettingHosts(t *testing.T) {
+	e := IndexEntry{Runtime: RuntimeWasm, Permissions: &Permissions{Net: []NetGrant{{Setting: "relay"}, {Setting: "relay"}}}}
+	if r := e.Risk(); r.Level != RiskLow || !slices.Equal(r.Reasons, []string{"reaches the host you set in relay"}) {
+		t.Fatalf("risk = %+v", r)
+	}
+	if r := (IndexEntry{Runtime: RuntimeWasm}).Risk(); len(r.Reasons) != 0 {
+		t.Fatalf("no network: reasons %v", r.Reasons)
+	}
+}
+
 func TestRisk(t *testing.T) {
 	lan := HostGrants{HTTP: &HTTPGrant{Allow: []string{"10.0.0.5:80"}}}
 	internet := HostGrants{HTTP: &HTTPGrant{Allow: []string{"api.example.com:443"}}}
