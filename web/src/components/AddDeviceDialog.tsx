@@ -284,7 +284,7 @@ export function AddDeviceDialog({ host, onClose }: Props) {
                 <span className="dot dot-online" aria-hidden="true" />
                 <span className="waiting-text">
                   <strong>{displayName(joined)}</strong>
-                  <span className="muted small">joined this hub and reports in.</span>
+                  <span className="muted small">joined and reports to this hub.</span>
                 </span>
                 <Button
                   variant="primary"

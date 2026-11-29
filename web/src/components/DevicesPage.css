@@ -6,6 +6,10 @@
   gap: var(--space-2);
 }
 
+.empty .devices-tools {
+  justify-content: center;
+}
+
 .devices-tools .range-picker {
   margin: 0;
 }

@@ -106,34 +106,34 @@ export function DevicesPage() {
             <h1>
               Devices <Tip id="devices" />
             </h1>
-            {devices.data ? (
-              <p className="muted">{devicesSummary(list, adopted)}</p>
-            ) : null}
+            {devices.data ? <p className="muted">{devicesSummary(list, adopted)}</p> : null}
             {devices.isSuccess && empty ? null : <NetworkScanResult scan={scan} />}
           </div>
-          <div className="devices-tools">
-            <div className="range-picker" role="group" aria-label="View">
-              {(['blocks', 'table'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="range-option"
-                  aria-pressed={view === v}
-                  onClick={() => {
-                    rememberView(v);
-                    setView(v);
-                  }}
-                >
-                  {v === 'blocks' ? 'Blocks' : 'Table'}
-                </button>
-              ))}
+          {/* The empty state below has its own actions: one primary action on the page. */}
+          {devices.isSuccess && empty ? null : (
+            <div className="devices-tools">
+              <div className="range-picker" role="group" aria-label="View">
+                {(['blocks', 'table'] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className="range-option"
+                    aria-pressed={view === v}
+                    onClick={() => {
+                      rememberView(v);
+                      setView(v);
+                    }}
+                  >
+                    {v === 'blocks' ? 'Blocks' : 'Table'}
+                  </button>
+                ))}
+              </div>
+              <NetworkScanButton scan={scan} />
+              <button className="btn btn-primary" type="button" onClick={openAdd}>
+                <span aria-hidden="true">＋</span> Add device
+              </button>
             </div>
-            {/* The empty state below has its own. */}
-            {devices.isSuccess && empty ? null : <NetworkScanButton scan={scan} />}
-            <button className="btn btn-primary" type="button" onClick={openAdd}>
-              <span aria-hidden="true">＋</span> Add device
-            </button>
-          </div>
+          )}
         </div>
 
         {devices.isError ? (
@@ -232,7 +232,7 @@ export function DevicesPage() {
                       <span className="name-cell">
                         <StatusDot status={d.status} />
                         <span className="name">{displayName(d)}</span>
-                            <OutOfDate device={d} />
+                        <OutOfDate device={d} />
                       </span>
                     </td>
                     <td>{osArch(d)}</td>
@@ -261,9 +261,7 @@ export function DevicesPage() {
         <PluginDevices />
       </main>
 
-      {adding ? (
-        <AddDeviceDialog host={prefill} onClose={closeAdd} />
-      ) : null}
+      {adding ? <AddDeviceDialog host={prefill} onClose={closeAdd} /> : null}
     </>
   );
 }
