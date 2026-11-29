@@ -1,0 +1,28 @@
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_da638f182bc0fe 839-841
+plugins/beszel/beszel.go
+  s_18b57982fdff93::t_93f250f5c01f4a 162-166,170,201-202,206,213-225,271,273-275,306-308,310,319,330,337,341
+internal/telemetry/telemetry_test.go
+  s_18b57982fdff93::t_e46f6dde0cc339 238-249,277
+internal/plugins/official_beszel_test.go
+  s_18b57982fdff93::t_170d2154bfe404 50-55,69-75,171-197,200-201
+  s_18b57982fdff93::t_4568606499bcab 198-199,202
+docs/beszel.md
+  s_18b57982fdff93::t_93f250f5c01f4a 60,105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3c35cfaddda79cd8eb55e98c892724d9a4e13492",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
