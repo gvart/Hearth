@@ -591,7 +591,8 @@ export interface AuditFilter {
   /** Part of the actor id. */
   actor?: string;
   action?: string;
-  class?: ActionClass;
+  /** One class, or several separated by commas ("safe,dangerous"). */
+  class?: string;
   decision?: Decision;
   /** A device id: entries targeting its id, name or hostname. */
   device?: string;

@@ -53,6 +53,7 @@ const actionNames: Record<string, string> = {
   'hub.backup': 'Downloaded a backup',
   'hub.restore': 'Restored a backup',
   'hub.scheduled_backup': 'Made a scheduled backup',
+  'hub.addresses.read': "Read the hub's network addresses",
   'config.import': 'Changed the configuration',
   'config.import.first': 'Loaded the first configuration',
   'config.export': 'Exported the configuration',
@@ -92,7 +93,26 @@ export function actionLabel(action: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Who acted, in plain words: "admin/env:HEARTH_ADMIN_PASSWORD" reads "admin (password from environment)". */
+/** Runbook steps act as automations do; the row says which one acted. */
+const runbookActions: Record<string, string> = {
+  'automation.restart': 'Runbook restarted a service',
+  'automation.exec': 'Runbook ran a program',
+};
+
+/**
+ * What one entry did: actionLabel, except that a runbook's step reads as the runbook's, not as an
+ * automation's ("Runbook restarted a service").
+ */
+export function entryActionLabel(action: string, actorKind: string, actorId: string): string {
+  const runbook = actorKind === 'automation' && actorId.startsWith('runbook/') ? runbookActions[action] : undefined;
+  return runbook ?? actionLabel(action);
+}
+
+/**
+ * Who acted, in plain words: "admin/env:HEARTH_ADMIN_PASSWORD" reads "admin (password from environment)".
+ * The web UI has one user, admin, signed in: "web/192.168.1.5" reads "admin" (actorSource has the
+ * address).
+ */
 export function actorLabel(kind: string, id: string): string {
   switch (kind) {
     case 'admin':
@@ -104,7 +124,7 @@ export function actorLabel(kind: string, id: string): string {
       }
       return id ? `admin on the hub (${id})` : 'admin on the hub';
     case 'web':
-      return id ? `Web UI from ${id}` : 'Web UI';
+      return 'admin';
     case 'automation':
       return id.startsWith('runbook/') ? `Runbook ${id.slice('runbook/'.length)}` : `Automation ${id}`;
     case 'hub':
@@ -142,4 +162,99 @@ export const actorKinds: { id: string; label: string }[] = [
 /** A target as people know it: a device's name for its id, else the target itself. */
 export function targetLabel(target: string, names: Map<string, string>): string {
   return names.get(target) ?? target;
+}
+
+/** Where an actor acted from, for an entry's detail: "Web UI from 192.168.1.5"; '' when its label says it all. */
+export function actorSource(kind: string, id: string): string {
+  if (kind === 'web') {
+    return id ? `Web UI from ${id}` : 'Web UI';
+  }
+  return '';
+}
+
+/**
+ * Who acted, for a row of the log. A sign-in is asked before anyone is signed in, so a sign-in,
+ * even with a wrong password, reads as where it came from, not as admin.
+ */
+export function entryActorLabel(kind: string, id: string, action: string): string {
+  return kind === 'web' && action === 'admin.login' ? actorSource(kind, id) : actorLabel(kind, id);
+}
+
+/** Who started a runbook run, as the run names them ("web/127.0.0.1"), in plain words. */
+export function startedByLabel(startedBy: string): string {
+  const i = startedBy.indexOf('/');
+  return i < 0 ? startedBy : actorLabel(startedBy.slice(0, i), startedBy.slice(i + 1));
+}
+
+export type OutcomeTone = 'ok' | 'warn' | 'danger' | 'neutral';
+
+/** What became of an entry's action, as one chip. */
+export interface Outcome {
+  label: string;
+  tone: OutcomeTone;
+  /** Why, in a sentence, for a tooltip. */
+  title: string;
+}
+
+/**
+ * One outcome for an entry, from its decision and result: Done, Failed, Denied, Waiting for
+ * approval (a hold still pending; pending holds the ids of the approvals that wait), Held for
+ * approval (a hold since decided or expired: a later entry says how), Dry run or No outcome
+ * recorded.
+ */
+export function outcomeOf(e: { decision: string; result: string }, pending: ReadonlySet<string> = new Set()): Outcome {
+  if (e.decision === 'deny') {
+    return { label: 'Denied', tone: 'danger', title: 'Policy refused it: nothing ran.' };
+  }
+  if (e.decision === 'confirm') {
+    const id = e.result.startsWith('pending approval ') ? e.result.slice('pending approval '.length).trim() : '';
+    return pending.has(id)
+      ? { label: 'Waiting for approval', tone: 'warn', title: 'Held until someone approves or denies it on the Approvals page.' }
+      : { label: 'Held for approval', tone: 'neutral', title: 'It was held for approval; a later entry says how it was decided.' };
+  }
+  if (e.result.startsWith('error:')) {
+    return { label: 'Failed', tone: 'danger', title: 'Policy allowed it, and it failed while it ran.' };
+  }
+  if (e.result.startsWith('dry-run')) {
+    return { label: 'Dry run', tone: 'neutral', title: 'Policy allowed it; it was only previewed, nothing ran.' };
+  }
+  if (e.result === 'started') {
+    return {
+      label: 'No outcome recorded',
+      tone: 'warn',
+      title:
+        'The action is still running, the hub stopped before it could report the result, or a cluster lost its leader while writing this entry and the action was refused. It may also have run with its result unrecorded.',
+    };
+  }
+  return { label: 'Done', tone: 'ok', title: 'Policy allowed it, and it ran.' };
+}
+
+/** How policy decided an entry, for its detail. */
+export function decisionText(decision: string): string {
+  switch (decision) {
+    case 'allow':
+      return 'Allowed by policy';
+    case 'confirm':
+      return 'Held for approval by policy';
+    case 'deny':
+      return 'Denied by policy';
+  }
+  return decision;
+}
+
+/**
+ * Whether a target is something typed or copied (an address, an id, a hash, a path or a file),
+ * set in monospace, rather than a name (admin, offline-alert, pihole-pi), which is not.
+ */
+export function isIdLike(text: string): boolean {
+  // IPv4 and IPv6 addresses and networks, lists of them, MAC addresses.
+  if (/^[\d.:/,a-f]+$/i.test(text) && /\d/.test(text) && /[.:]/.test(text)) {
+    return true;
+  }
+  // A path or a file.
+  if (/\/|\.(ya?ml|json|sh)$/.test(text)) {
+    return true;
+  }
+  // A generated id or hash: one long word of letters and digits.
+  return /^[A-Za-z0-9_]{8,}$/.test(text) && /\d/.test(text) && /[A-Za-z]/.test(text);
 }

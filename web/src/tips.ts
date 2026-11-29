@@ -97,8 +97,8 @@ export const tips: Record<TipId, TipText> = {
   audit: {
     about: "the audit log",
     lines: [
-      "Everything anyone asks Hearth to do is written here: who asked, what it was, and whether it was allowed.",
-      "Each entry is sealed when it is written. Seal verified means no entry was changed or removed since; if one was, a red banner says which. hearth audit verify checks the same.",
+      "Everything anyone asks Hearth to do is written here: who asked, what it was, and how it went. Views change nothing, so they are hidden until you turn on Show views; they are recorded all the same.",
+      "Each entry is sealed when it is written. Seals verified means no entry was changed or removed since; if one was, a red banner says which and its row says Seal altered. hearth audit verify checks the same.",
     ],
     docs: "security.md",
   },

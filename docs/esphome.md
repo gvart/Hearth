@@ -19,7 +19,7 @@ ESPHome devices with the native API announce `_esphomelib._tcp` over mDNS. A net
 [Network discovery](discovery.md)) lists them under **On your network** as smart-home devices, with an
 **Connect ESPHome** action that opens the dialog below with the device's name and IP filled in.
 
-You can also adopt a device by hand: **Integrations → Platforms → Connect platform → ESPHome device**.
+You can also adopt a device by hand: **Platforms → Connect platform → ESPHome device**.
 
 ## Adopt it
 
@@ -53,7 +53,7 @@ that moves shows as unavailable until you adopt it again at its new address.
 
 ## What Hearth shows
 
-The device's page (**Integrations → Platforms → the device**) lists every entity the device does not disable by
+The device's page (**Platforms → the device**) lists every entity the device does not disable by
 default, with its state:
 
 | Entity        | State                                                   |

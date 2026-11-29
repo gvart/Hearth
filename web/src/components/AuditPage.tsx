@@ -1,11 +1,23 @@
-import { Fragment, useDeferredValue, useEffect, useState } from 'react';
-import type { ActionClass, AuditEntry, AuditFilter, AuditReport, AuditVerification, Decision } from '../api/client.ts';
-import { useAudit, useAuditVerify, useDevices } from '../api/hooks.ts';
+import { Fragment, useDeferredValue, useEffect, useState, type ReactNode } from 'react';
+import type { AuditEntry, AuditFilter, AuditReport, AuditVerification, Decision } from '../api/client.ts';
+import { useApprovals, useAudit, useAuditVerify, useDevices } from '../api/hooks.ts';
 import { classHint, classLabel, classTone } from '../actionclass.ts';
-import { actionLabel, actorKinds, actorLabel, targetLabel } from '../audit.ts';
+import {
+  actionLabel,
+  actorKinds,
+  actorSource,
+  decisionText,
+  entryActionLabel,
+  entryActorLabel,
+  isIdLike,
+  outcomeOf,
+  targetLabel,
+  type OutcomeTone,
+} from '../audit.ts';
 import { displayName, relativeTime } from '../format.ts';
 import { Tip } from './Tip.tsx';
-import { PageHeader } from './ui/index.tsx';
+import { Button, PageHeader } from './ui/index.tsx';
+import { Sheet } from './ui/Sheet.tsx';
 import './AuditPage.css';
 
 const ranges: { id: string; label: string; ms?: number }[] = [
@@ -16,17 +28,17 @@ const ranges: { id: string; label: string; ms?: number }[] = [
   { id: 'all', label: 'All time' },
 ];
 
-const decisionLabel: Record<Decision, string> = { allow: 'Allowed', confirm: 'Held', deny: 'Denied' };
-const decisionTone: Record<Decision, string> = { allow: 'pill-ok', confirm: 'pill-warn', deny: 'pill-bad' };
-const verification: Record<AuditVerification, { label: string; tone: string; title: string }> = {
-  verified: { label: 'Intact', tone: 'pill-ok', title: 'Sealed when it was written, and unchanged since.' },
+const outcomeTone: Record<OutcomeTone, string> = { ok: 'pill-ok', warn: 'pill-warn', danger: 'pill-bad', neutral: 'pill-muted' };
+
+/** An entry's seal, for its detail. Only an altered seal shows on its row. */
+const verification: Record<AuditVerification, { label: string; title: string }> = {
+  verified: { label: 'Intact', title: 'Sealed when it was written, and unchanged since.' },
   unverified: {
     label: 'Altered',
-    tone: 'pill-bad',
     title: 'The seal does not match: the entry was forged or changed, or sealed with a key this hub does not know.',
   },
-  legacy: { label: 'Not sealed', tone: 'pill-muted', title: 'Written before entries were sealed: nothing to check.' },
-  unchecked: { label: 'Not checked', tone: 'pill-muted', title: 'This hub does not hold the key that checks seals.' },
+  legacy: { label: 'Not sealed', title: 'Written before entries were sealed: nothing to check.' },
+  unchecked: { label: 'Not checked', title: 'This hub does not hold the key that checks seals.' },
 };
 
 interface Filters {
@@ -39,13 +51,27 @@ interface Filters {
   class: string;
   decision: string;
   device: string;
+  /** Whether views (reads) are listed: they are most of the log, and change nothing. */
+  views: boolean;
 }
 
-const initial: Filters = { range: '24h', actor_kind: '', actor: '', action: '', class: '', decision: '', device: '' };
+const initial: Filters = { range: '24h', actor_kind: '', actor: '', action: '', class: '', decision: '', device: '', views: false };
 
 function sinceFor(range: string): string | undefined {
   const ms = ranges.find((r) => r.id === range)?.ms;
   return ms === undefined ? undefined : new Date(Date.now() - ms).toISOString();
+}
+
+/**
+ * The classes the log is asked for: the Risk filter's, or, while views are hidden and no action
+ * is picked, every class but read. Hiding views narrows what is listed only: every read is still
+ * audited.
+ */
+function classesFor(f: Filters): string | undefined {
+  if (f.class) {
+    return f.class;
+  }
+  return f.views || f.action ? undefined : 'safe,dangerous';
 }
 
 /** The current time, ticking every intervalMs, for relative times. */
@@ -100,15 +126,17 @@ function Chip(props: {
 export function AuditPage() {
   const [filters, setFilters] = useState<Filters>(() => ({ ...initial, since: sinceFor(initial.range) }));
   const [open, setOpen] = useState<number>();
+  const [sheet, setSheet] = useState(false);
   const actor = useDeferredValue(filters.actor.trim());
   const devices = useDevices();
   const names = new Map((devices.data ?? []).map((d) => [d.id, displayName(d)]));
+  const pending = new Set((useApprovals('pending').data ?? []).map((a) => a.id));
 
   const query: AuditFilter = {
     actor_kind: filters.actor_kind || undefined,
     actor: actor || undefined,
     action: filters.action || undefined,
-    class: (filters.class || undefined) as ActionClass | undefined,
+    class: classesFor(filters),
     decision: (filters.decision || undefined) as Decision | undefined,
     device: filters.device || undefined,
     since: filters.since,
@@ -122,7 +150,89 @@ export function AuditPage() {
   const set = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
   };
-  const filtered = Object.entries(filters).some(([k, v]) => k !== 'since' && v !== initial[k as keyof Filters]);
+  const narrowing = (['range', 'actor_kind', 'action', 'class', 'decision', 'device'] as const).filter(
+    (k) => filters[k] !== initial[k],
+  ).length;
+  const filtered = narrowing > 0 || filters.actor !== '' || filters.views !== initial.views;
+  const clear = () => {
+    setFilters({ ...initial, since: sinceFor(initial.range) });
+  };
+
+  const chips: ReactNode = (
+    <>
+      <Chip
+        label="When"
+        value={filters.range}
+        neutral={initial.range}
+        options={ranges}
+        onChange={(v) => {
+          set({ range: v, since: sinceFor(v) });
+        }}
+      />
+      <Chip
+        label="Who"
+        value={filters.actor_kind}
+        any="Anyone"
+        options={actorKinds}
+        onChange={(v) => {
+          set({ actor_kind: v });
+        }}
+      />
+      <Chip
+        label="What"
+        value={filters.action}
+        any="Anything"
+        options={actions.map((a) => ({ id: a, label: actionLabel(a) })).sort((x, y) => x.label.localeCompare(y.label))}
+        onChange={(v) => {
+          set({ action: v });
+        }}
+      />
+      <Chip
+        label="Decision"
+        value={filters.decision}
+        any="Any"
+        options={[
+          { id: 'allow', label: 'Allowed' },
+          { id: 'confirm', label: 'Held for approval' },
+          { id: 'deny', label: 'Denied' },
+        ]}
+        onChange={(v) => {
+          set({ decision: v });
+        }}
+      />
+      <Chip
+        label="Risk"
+        value={filters.class}
+        any="Any"
+        options={(['read', 'safe', 'dangerous'] as const).map((c) => ({ id: c, label: classLabel(c) }))}
+        onChange={(v) => {
+          set({ class: v });
+        }}
+      />
+      <Chip
+        label="Device"
+        value={filters.device}
+        any="Any"
+        options={(devices.data ?? []).map((d) => ({ id: d.id, label: displayName(d) }))}
+        onChange={(v) => {
+          set({ device: v });
+        }}
+      />
+      <label
+        className={`chip-filter chip-toggle${filters.views ? ' is-active' : ''}`}
+        title="Views (devices, logs, metrics, this log) change nothing and are most of the log. They are always recorded."
+      >
+        <input
+          type="checkbox"
+          checked={filters.views}
+          onChange={(e) => {
+            set({ views: e.target.checked });
+          }}
+        />
+        Show views
+      </label>
+    </>
+  );
 
   return (
     <main className="content">
@@ -132,78 +242,20 @@ export function AuditPage() {
             Audit log <Tip id="audit" />
           </>
         }
-        description="Everything anyone asked Hearth to do, and whether it was allowed."
+        description="Everything anyone asked Hearth to do, and how it went."
       />
 
       {verify.data && !verify.data.ok ? <VerifyBanner report={verify.data} /> : null}
-      {verify.data?.ok && verify.data.can_verify ? (
-        <p className="audit-sealed small" role="status">
-          <span className="pill pill-ok">Seal verified</span>
-          <span className="muted">No entry has been changed or removed since it was written.</span>
+      {verify.data?.ok ? (
+        <p className="audit-sealed small muted" role="status">
+          {verify.data.can_verify
+            ? 'Seals verified: no entry has been changed or removed since it was written.'
+            : 'This hub does not hold the key that checks seals: a master of the cluster can check them.'}
         </p>
       ) : null}
 
       <div className="chip-filters" role="search" aria-label="Audit log filters">
-        <Chip
-          label="When"
-          value={filters.range}
-          neutral={initial.range}
-          options={ranges}
-          onChange={(v) => {
-            set({ range: v, since: sinceFor(v) });
-          }}
-        />
-        <Chip
-          label="Who"
-          value={filters.actor_kind}
-          any="Anyone"
-          options={actorKinds}
-          onChange={(v) => {
-            set({ actor_kind: v });
-          }}
-        />
-        <Chip
-          label="What"
-          value={filters.action}
-          any="Anything"
-          options={actions
-            .map((a) => ({ id: a, label: actionLabel(a) }))
-            .sort((x, y) => x.label.localeCompare(y.label))}
-          onChange={(v) => {
-            set({ action: v });
-          }}
-        />
-        <Chip
-          label="Result"
-          value={filters.decision}
-          any="Any"
-          options={[
-            { id: 'allow', label: 'Allowed' },
-            { id: 'confirm', label: 'Held for approval' },
-            { id: 'deny', label: 'Denied' },
-          ]}
-          onChange={(v) => {
-            set({ decision: v });
-          }}
-        />
-        <Chip
-          label="Risk"
-          value={filters.class}
-          any="Any"
-          options={(['read', 'safe', 'dangerous'] as const).map((c) => ({ id: c, label: classLabel(c) }))}
-          onChange={(v) => {
-            set({ class: v });
-          }}
-        />
-        <Chip
-          label="Device"
-          value={filters.device}
-          any="Any"
-          options={(devices.data ?? []).map((d) => ({ id: d.id, label: displayName(d) }))}
-          onChange={(v) => {
-            set({ device: v });
-          }}
-        />
+        <div className="chip-filters-wide">{chips}</div>
         <label className="chip-search">
           <span className="sr-only">Search who</span>
           <input
@@ -215,18 +267,50 @@ export function AuditPage() {
             }}
           />
         </label>
+        <button
+          type="button"
+          className={`chip-filter chip-filters-open${narrowing > 0 || filters.views ? ' is-active' : ''}`}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setSheet(true);
+          }}
+        >
+          Filters{narrowing + (filters.views ? 1 : 0) > 0 ? ` · ${String(narrowing + (filters.views ? 1 : 0))}` : ''}
+        </button>
         {filtered ? (
-          <button
-            className="btn btn-ghost btn-small"
-            type="button"
-            onClick={() => {
-              setFilters({ ...initial, since: sinceFor(initial.range) });
-            }}
-          >
+          <button className="btn btn-ghost btn-small chip-filters-clear" type="button" onClick={clear}>
             Clear filters
           </button>
         ) : null}
       </div>
+      {sheet ? (
+        <Sheet
+          title="Filters"
+          description="Narrow the audit log."
+          onClose={() => {
+            setSheet(false);
+          }}
+          footer={
+            <>
+              <Button variant="ghost" disabled={!filtered} onClick={clear}>
+                Clear filters
+              </Button>
+              <span className="sheet-foot-end">
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setSheet(false);
+                  }}
+                >
+                  Done
+                </Button>
+              </span>
+            </>
+          }
+        >
+          <div className="chip-filters-sheet">{chips}</div>
+        </Sheet>
+      ) : null}
 
       {audit.isError ? (
         <div className="error-box" role="alert">
@@ -237,7 +321,10 @@ export function AuditPage() {
       ) : entries.length === 0 ? (
         <div className="empty">
           <h2>Nothing here</h2>
-          <p className="muted">No entries match these filters.</p>
+          <p className="muted">
+            No entries match these filters.
+            {!filters.views && !filters.class && !filters.action ? ' Views are hidden: turn on Show views to list them.' : ''}
+          </p>
         </div>
       ) : (
         <>
@@ -250,8 +337,7 @@ export function AuditPage() {
                   <th>What</th>
                   <th>On</th>
                   <th>Risk</th>
-                  <th>Result</th>
-                  <th>Seal</th>
+                  <th>Outcome</th>
                 </tr>
               </thead>
               <tbody>
@@ -261,6 +347,7 @@ export function AuditPage() {
                       entry={e}
                       now={now}
                       names={names}
+                      pending={pending}
                       open={open === e.id}
                       onToggle={() => {
                         setOpen(open === e.id ? undefined : e.id);
@@ -268,28 +355,8 @@ export function AuditPage() {
                     />
                     {open === e.id ? (
                       <tr className="audit-detail">
-                        <td colSpan={7}>
-                          <dl className="audit-raw small">
-                            <dt>Who</dt>
-                            <dd className="mono">
-                              {e.actor_kind}/{e.actor_id}
-                            </dd>
-                            <dt>Action</dt>
-                            <dd className="mono">{e.action}</dd>
-                            {e.target ? (
-                              <>
-                                <dt>On</dt>
-                                <dd className="mono">{e.target}</dd>
-                              </>
-                            ) : null}
-                            {e.class ? (
-                              <>
-                                <dt>Policy class</dt>
-                                <dd className="mono">{e.class}</dd>
-                              </>
-                            ) : null}
-                          </dl>
-                          <pre className="mono">{JSON.stringify(e.detail, null, 2)}</pre>
+                        <td colSpan={6}>
+                          <Detail entry={e} />
                         </td>
                       </tr>
                     ) : null}
@@ -322,16 +389,19 @@ function Row({
   entry: e,
   now,
   names,
+  pending,
   open,
   onToggle,
 }: {
   entry: AuditEntry;
   now: number;
   names: Map<string, string>;
+  pending: ReadonlySet<string>;
   open: boolean;
   onToggle: () => void;
 }) {
   const target = e.target ? targetLabel(e.target, names) : '';
+  const outcome = outcomeOf(e, pending);
   return (
     <tr
       tabIndex={0}
@@ -347,22 +417,14 @@ function Row({
       <td className="muted" title={new Date(e.ts).toLocaleString()}>
         {relativeTime(e.ts, now)}
       </td>
-      <td className="wrap" title={`${e.actor_kind}/${e.actor_id}`}>
-        {actorLabel(e.actor_kind, e.actor_id)}
+      <td className="wrap" title={actorSource(e.actor_kind, e.actor_id) || `${e.actor_kind}/${e.actor_id}`}>
+        {entryActorLabel(e.actor_kind, e.actor_id, e.action)}
       </td>
       <td className="wrap" title={e.action}>
-        {actionLabel(e.action)}
+        {entryActionLabel(e.action, e.actor_kind, e.actor_id)}
       </td>
       <td className="wrap" title={e.target || undefined}>
-        {target ? (
-          target === e.target ? (
-            <span className="mono">{target}</span>
-          ) : (
-            target
-          )
-        ) : (
-          <span className="muted">—</span>
-        )}
+        {target ? target === e.target && isIdLike(target) ? <span className="mono">{target}</span> : target : <span className="muted">—</span>}
       </td>
       <td>
         {e.class ? (
@@ -376,39 +438,76 @@ function Row({
       <td className="wrap audit-result">
         <span className="audit-outcome">
           <span className="decision-cell">
-            <span className={`pill ${decisionTone[e.decision]}`}>{decisionLabel[e.decision]}</span>
-            {e.result.startsWith('dry-run') ? <span className="pill pill-muted">dry run</span> : null}
-            {e.result.startsWith('error:') ? <span className="pill pill-bad">Failed</span> : null}
+            <span className={`pill ${outcomeTone[outcome.tone]}`} title={outcome.title}>
+              {outcome.label}
+            </span>
+            {e.verification === 'unverified' ? (
+              <span className="pill pill-bad" title={verification.unverified.title}>
+                Seal altered
+              </span>
+            ) : null}
           </span>
           <Result result={e.result} />
-        </span>
-      </td>
-      <td>
-        <span className={`pill ${verification[e.verification].tone}`} title={verification[e.verification].title}>
-          {verification[e.verification].label}
         </span>
       </td>
     </tr>
   );
 }
 
-/** What became of an action, beyond the decision. The hub records a started action before it runs. */
+/** An entry in full: who and from where, how policy decided, the raw fields and the detail. */
+function Detail({ entry: e }: { entry: AuditEntry }) {
+  const source = actorSource(e.actor_kind, e.actor_id);
+  const seal = verification[e.verification];
+  return (
+    <>
+      <dl className="audit-raw small">
+        <dt>Who</dt>
+        <dd>
+          {entryActorLabel(e.actor_kind, e.actor_id, e.action)}
+          {source && e.action !== 'admin.login' ? <span className="muted"> · {source}</span> : null}{' '}
+          <span className="mono muted">
+            ({e.actor_kind}/{e.actor_id})
+          </span>
+        </dd>
+        <dt>Policy</dt>
+        <dd>
+          {decisionText(e.decision)}
+          {e.class ? <span className="muted"> · {classLabel(e.class).toLowerCase()}</span> : null}
+        </dd>
+        <dt>Action</dt>
+        <dd className="mono">{e.action}</dd>
+        {e.target ? (
+          <>
+            <dt>On</dt>
+            <dd className="mono">{e.target}</dd>
+          </>
+        ) : null}
+        {e.result ? (
+          <>
+            <dt>Result</dt>
+            <dd className="mono">{e.result}</dd>
+          </>
+        ) : null}
+        <dt>Seal</dt>
+        <dd title={seal.title}>{seal.label}</dd>
+      </dl>
+      <pre className="mono">{JSON.stringify(e.detail, null, 2)}</pre>
+    </>
+  );
+}
+
+/** Why an action failed or was refused, under its outcome; nothing when the outcome says it all. */
 function Result({ result }: { result: string }) {
-  if (result === 'started') {
-    return (
-      <span
-        className="pill pill-warn"
-        title="The action is still running, the hub stopped before it could report the result, or a cluster lost its leader while writing this entry and the action was refused. It may also have run with its result unrecorded."
-      >
-        No outcome recorded
-      </span>
-    );
-  }
-  // A read is recorded before it runs: "read allowed" adds nothing to Allowed.
-  if (result === 'read allowed' || result === 'ok' || result === '') {
+  if (
+    result === 'started' ||
+    result === 'read allowed' ||
+    result === 'ok' ||
+    result === '' ||
+    result.startsWith('dry-run') ||
+    result.startsWith('pending approval ')
+  ) {
     return null;
   }
-  // Allowed, then failed while it ran: the row says Failed, this says why.
   const text = result.startsWith('error:') ? result.slice('error:'.length).trim() : result;
   return (
     <span className="muted audit-outcome-text" title={result}>
