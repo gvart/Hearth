@@ -1,0 +1,104 @@
+internal/plugins/protocol.go
+  s_18b57982fdff93::t_3303da0e261d72 35-60,91-104,107-108
+  s_18b57982fdff93::t_de066c4053807d 109
+pkg/sdk/conn_other.go
+  s_18b57982fdff93::t_ea3c8265a009ad 22,41,43-44,47
+  s_18b57982fdff93::t_3e04cf3880b362 42
+  s_18b57982fdff93::t_d8bc6c191acf10 1-21,23-40,45-46,48-61
+internal/plugins/manifest.go
+  s_18b57982fdff93::t_3303da0e261d72 32-33,36-39,62-63,110-129,226-230
+  s_18b57982fdff93::t_8a469c119d8e61 355-363,389-391
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_9c9be621e7d2e1 324-339
+  s_18b57982fdff93::t_bebad9fa269fcc 61-63,84
+  s_18b57982fdff93::t_8ef5f42639c11d 107-112,122-124,168,171,174,187-221,239-242,268-271,316,318-319,464-466,468,472-476,515-516,612-613,616-619,623-624,629-633
+pkg/sdk/protocol2_test.go
+  s_18b57982fdff93::t_3e04cf3880b362 77,90,112,114-117
+  s_18b57982fdff93::t_dd130e035799f7 1-76,78-89,91-111,113,118-122
+internal/plugins/registry.go
+  s_18b57982fdff93::t_3303da0e261d72 169-179,198-200
+internal/plugins/protocol2_test.go
+  s_18b57982fdff93::t_395207a98d06b0 21,360-399
+  s_18b57982fdff93::t_aad4b42242cd0c 15-16,411,437-439
+  s_18b57982fdff93::t_2070fa62a0cd13 1-8,12,14,17-18,22-29,31-99,101-136,138,140-152,157-232,234-327,359,441
+  s_18b57982fdff93::t_ea3c8265a009ad 139
+  s_18b57982fdff93::t_33b49426346d12 442-474
+  s_18b57982fdff93::t_e63fe702fa6a4b 9-11,19-20,100,400-410,412-436,440
+  s_18b57982fdff93::t_d669a14ff3dcff 137,153-156
+  s_18b57982fdff93::t_bb30f3a6d5cfc5 13,328-358
+  s_18b57982fdff93::t_70c02aebec29da 30,233
+internal/plugins/conns.go
+  s_18b57982fdff93::t_bebad9fa269fcc 583-596
+  s_18b57982fdff93::t_3e04cf3880b362 110
+  s_18b57982fdff93::t_ea3c8265a009ad 109,111-112,115,150,161-168,172-176
+  s_18b57982fdff93::t_54ac515a4ae506 1-108,113-114,116-149,151-160,177-210,212-280,282-325,327-363,366,368-445,447-468,470-582
+  s_18b57982fdff93::t_59ac1469961ad3 169-171,211,281,326,364-365,367,446,469
+internal/plugins/wasm_test.go
+  s_18b57982fdff93::t_bb30f3a6d5cfc5 257-259
+docs/security.md
+  s_18b57982fdff93::t_2c2fca39cfb468 345-353
+pkg/sdk/conn_wasip1.go
+  s_18b57982fdff93::t_164b9b5a4fecbf 1-62
+  s_18b57982fdff93::t_ea3c8265a009ad 63-92
+internal/plugins/registry_installed.go
+  s_18b57982fdff93::t_3303da0e261d72 214
+examples/plugins/go-wasm-stream/hearth-plugin.yaml
+  s_18b57982fdff93::t_bbfcfc44a42422 1-14,17-30
+  s_18b57982fdff93::t_fb11207c6087b2 15-16
+pkg/sdk/plugin.go
+  s_18b57982fdff93::t_e9895184c703af 16-19,54-92,114-121,126-132,151-160,169-174,177,179-188,191-195,246-248,251-252,255-281,292-312,317-318,320
+internal/plugins/sync.go
+  s_18b57982fdff93::t_be39e31f56762d 7-8,208-214,218-242
+  s_18b57982fdff93::t_6c7e9d6ed6668c 243-244
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_bebad9fa269fcc 74-75,135-140,253,255,260,263-276,282,295-300,328,360-375,410,441,451-474,550-551,553-555,567-607,633-639
+  s_18b57982fdff93::t_ea3c8265a009ad 254
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_05d895a05edffe 722-743
+internal/plugins/device.go
+  s_18b57982fdff93::t_f8b4fa0bb3fab3 116-118
+  s_18b57982fdff93::t_7fd9ab52d0a373 233
+internal/plugins/testdata/wasmv2/main.go
+  s_18b57982fdff93::t_92f9abf8ece43f 1-51,54-80,83-94,110-139
+  s_18b57982fdff93::t_b07b964391ea0e 52-53
+  s_18b57982fdff93::t_e808c34475118c 81-82,95-109
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_007f4be20f17d5 419-426
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_2e96b5aa9b7d24 59-71,78
+internal/plugins/manager.go
+  s_18b57982fdff93::t_ec929928a771f4 467-475
+  s_18b57982fdff93::t_528a50b4159990 40-44,52-54,59-62,94,105,200,288-293,299-302,322-327,420-422,426-441,448-450,491-493,502-504,506-524,526
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_3303da0e261d72 311
+examples/plugins/go-wasm-stream/main.go
+  s_18b57982fdff93::t_c09963164de879 1-4,6-102,104-162
+  s_18b57982fdff93::t_c4c0e7fb463716 5,103
+internal/plugins/github.go
+  s_18b57982fdff93::t_8a469c119d8e61 277-279
+docs/plugins.md
+  s_18b57982fdff93::t_b7ee2068ef9d08 30-32,931-932
+  s_18b57982fdff93::t_e98511938ed7b4 317,321-322,348-369,661-718
+pkg/sdk/conn.go
+  s_18b57982fdff93::t_9982873f25a57b 1-9,11-223,225-327
+  s_18b57982fdff93::t_89a9828095d2d6 10,224
+internal/plugins/instances.go
+  s_18b57982fdff93::t_528a50b4159990 136-139,285-288,296-297,301,320-326
+  s_18b57982fdff93::t_9bc2b9a1ab378d 327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0fbf545a146e5d14a33065e0ac3dfff3800b4d89",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
