@@ -245,9 +245,23 @@ func (p *plugin) runOnce(ctx context.Context) error {
 		}
 		cancel(fmt.Errorf("plugin process: %w", err))
 	})
-	wg.Go(func() { cancel(p.readLoop(pctx, pr, r.stdout, hello)) })
+	// A plugin that exits closes its pipes as it does, and the loops may see
+	// that before the hub sees its exit: a pipe's failure waits a moment for
+	// the exit to be why it stopped. A protocol violation is why at once.
+	afterExit := func(err error) error {
+		if err != nil && !errors.Is(err, errViolation) {
+			t := time.NewTimer(exitGrace)
+			defer t.Stop()
+			select {
+			case <-pctx.Done():
+			case <-t.C:
+			}
+		}
+		return err
+	}
+	wg.Go(func() { cancel(afterExit(p.readLoop(pctx, pr, r.stdout, hello))) })
 	wg.Go(func() { p.stderrLoop(r.stderr) })
-	wg.Go(func() { cancel(writeLoop(pctx, pr, r.stdin)) })
+	wg.Go(func() { cancel(afterExit(writeLoop(pctx, pr, r.stdin))) })
 
 	pr.send <- line(message{Type: typeHello, Protocol: ProtocolVersion})
 	t := time.NewTimer(p.o.StartTimeout)
@@ -329,6 +343,10 @@ func (p *plugin) startExec(ctx, _ context.Context) (*running, error) {
 	// group.
 	return &running{stdin: inW, stdout: outR, stderr: errR, wait: cmd.Wait, stop: func() { killTree(cmd.Process) }}, nil
 }
+
+// exitGrace is how long a plugin whose pipe failed has to exit, so that its
+// exit status, not the closed pipe, is why it stopped.
+const exitGrace = time.Second
 
 // actorID is the audit actor of a plugin start.
 const actorID = "hub/plugins"

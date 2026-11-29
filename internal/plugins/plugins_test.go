@@ -179,6 +179,26 @@ func TestMisbehavingPluginIsContained(t *testing.T) {
 	}
 }
 
+// TestCrashIsWhyItStopped checks every restart of a plugin that exits: its
+// exit status is why it stopped, not the pipes its exit closed, which the
+// hub may see first.
+func TestCrashIsWhyItStopped(t *testing.T) {
+	m, _ := startManager(t, policy.Config{}, helperManifest(t, "bad", "crash"))
+	seen := 0
+	for seen < 5 {
+		var s Status
+		// A start clears the error: a restart is looked at in its backoff.
+		waitFor(t, "a restart", func() bool {
+			s = status(m, "bad")
+			return s.Restarts > seen && s.Error != ""
+		})
+		seen = s.Restarts
+		if !strings.Contains(s.Error, "plugin process: exit status 3") {
+			t.Fatalf("restart %d: error = %q", seen, s.Error)
+		}
+	}
+}
+
 func TestCommandToStoppedPluginFailsFast(t *testing.T) {
 	m, audit := startManager(t, policy.Config{}, helperManifest(t, "bad", "crash"))
 	waitFor(t, "a restart", func() bool { return status(m, "bad").Restarts >= 1 })
