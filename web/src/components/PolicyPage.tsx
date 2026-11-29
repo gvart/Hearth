@@ -210,7 +210,9 @@ function PolicyEditor({
             }}
           />
           <span className="muted small">
-            The same file as the rules. Unknown keys, classes, modes or actor kinds are refused on save.
+            {yamlOnly
+              ? `The rules cannot show this yet: ${yamlOnly}`
+              : 'The same file as the rules. Unknown keys, classes, modes or actor kinds are refused on save.'}
           </span>
         </label>
       ) : read.ok ? (
