@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 )
 
@@ -56,7 +57,7 @@ type Command struct {
 	Instance string
 	// DryRun asks the plugin to say what the command would do, and do
 	// nothing (protocol 2): only for a command whose manifest declares
-	// dry_run.
+	// dry_run, and only to Handle.
 	DryRun bool
 }
 
@@ -109,15 +110,21 @@ type Plugin struct {
 	// needs the discover capability in the manifest. An error ends Serve.
 	Discover func(ctx context.Context) ([]Device, error)
 	// Command runs a command and returns its output, up to 64 KiB, or why
-	// it failed. It needs the command capability in the manifest.
+	// it failed. It needs the command capability in the manifest. It is
+	// never given a dry run: one fails unless Handle is set, so that a
+	// handler written before dry runs never acts for real on one.
 	Command func(ctx context.Context, c Command) (string, error)
 	// Handle runs a command as Command does, with a Result: data and an
 	// outcome besides the output (protocol 2). When set, Command is not
-	// called.
+	// called. It is given dry runs, Command.DryRun set, for the commands
+	// whose manifest declares dry_run: it must then do nothing.
 	Handle func(ctx context.Context, c Command) (Result, error)
 	// Configure takes one instance's settings and secrets (protocol 2): at
-	// start, once for each instance, before any command. An error is
-	// printed on stderr; the plugin keeps running.
+	// start, once for each instance, before any command. A discover or a
+	// command waits until every Configure begun before it returned; the
+	// hub's pings and connection events are answered meanwhile, so
+	// Configure may dial. An error is printed on stderr; the plugin keeps
+	// running.
 	Configure func(ctx context.Context, in Instance) error
 
 	mu      sync.Mutex
@@ -127,6 +134,9 @@ type Plugin struct {
 	proto int
 	// fail ends Serve with an error a handler of protocol 2 returned.
 	fail func(error)
+	// configuring are the Configure calls begun, each closed once it
+	// returned: only Serve's loop touches it.
+	configuring []chan struct{}
 	// conns are the connections the plugin dialled, by handle (protocol 2,
 	// WASM).
 	conns connRouter
@@ -170,12 +180,14 @@ func (p *Plugin) Run(ctx context.Context) error { return p.Serve(ctx, stdin(), o
 // one at a time, with ctx. With protocol 2, Configure, Discover and each
 // command run on goroutines of their own, so that a handler may wait on a
 // connection while the hub's pings and other messages are answered: they
-// must be safe to run at once. SetState and SetDevices may be called from
+// must be safe to run at once. A discover or a command still starts only
+// once every Configure before it returned. SetState and SetDevices may be called from
 // other goroutines meanwhile.
 func (p *Plugin) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 	p.mu.Lock()
 	p.w, p.greeted, p.proto = w, false, 0
 	p.mu.Unlock()
+	p.configuring = nil
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer p.conns.closeAll()
@@ -260,14 +272,48 @@ func (p *Plugin) handle(ctx context.Context, m message) error {
 			return p.run(ctx, m)
 		}
 		// On a goroutine of its own: the loop goes on reading, and answers
-		// pings while the handler waits.
+		// pings and connection events while the handler waits. A discover
+		// or a command waits for the configures before it first.
+		var wait []chan struct{}
+		var done chan struct{}
+		if m.Type == "configure" {
+			done = make(chan struct{})
+			p.configuring = append(p.configuring, done)
+		} else {
+			wait = p.unconfigured()
+		}
 		go func() {
+			if done != nil {
+				defer close(done)
+			}
+			for _, ch := range wait {
+				select {
+				case <-ch:
+				case <-ctx.Done():
+					return
+				}
+			}
 			if err := p.run(ctx, m); err != nil {
 				p.fail(err)
 			}
 		}()
 	}
 	return nil
+}
+
+// unconfigured are the Configure calls begun that have not returned yet.
+func (p *Plugin) unconfigured() []chan struct{} {
+	open := p.configuring[:0]
+	for _, ch := range p.configuring {
+		select {
+		case <-ch:
+		default:
+			open = append(open, ch)
+		}
+	}
+	clear(p.configuring[len(open):])
+	p.configuring = open
+	return slices.Clone(open)
 }
 
 func (p *Plugin) protocol() int {
@@ -308,6 +354,9 @@ func (p *Plugin) run(ctx context.Context, m message) error {
 		} else {
 			res.OK, res.Output, res.Data, res.Outcome = true, r.Output, r.Data, r.Outcome
 		}
+	case c.DryRun:
+		// Command predates dry runs: it could act for real.
+		res.Error = "sdk: this plugin takes no dry run: its Handle is not set"
 	case p.Command != nil:
 		if out, err := p.Command(ctx, c); err != nil {
 			res.Error = err.Error()

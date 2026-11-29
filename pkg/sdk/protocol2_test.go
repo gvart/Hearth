@@ -8,7 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // The SDK answers the protocol the hub offers, up to its own: 1 for a hub
@@ -70,6 +73,87 @@ func TestProtocol2RunsHandlersConcurrently(t *testing.T) {
 		t.Fatalf("result %+v", m)
 	}
 	hub.close()
+}
+
+// A discover or a command sent while a Configure runs waits for it to
+// return: the plugin never handles one for an instance it has not set up.
+// Pings are answered meanwhile.
+func TestProtocol2CommandsWaitForConfigure(t *testing.T) {
+	release := make(chan struct{})
+	var configured, early atomic.Bool
+	p := &Plugin{
+		Configure: func(context.Context, Instance) error {
+			<-release
+			configured.Store(true)
+			return nil
+		},
+		Discover: func(context.Context) ([]Device, error) {
+			if !configured.Load() {
+				early.Store(true)
+			}
+			return nil, nil
+		},
+		Handle: func(context.Context, Command) (Result, error) {
+			if !configured.Load() {
+				early.Store(true)
+			}
+			return Result{Output: "ok"}, nil
+		},
+	}
+	hub, out := serve(t, p)
+	hub.send(t, map[string]any{"type": "hello", "protocol": 2})
+	out.next(t)
+	hub.send(t, map[string]any{"type": "configure", "instance": "a"})
+	hub.send(t, map[string]any{"type": "command", "id": "1", "command": "x", "instance": "a"})
+	hub.send(t, map[string]any{"type": "discover", "id": "2"})
+	hub.send(t, map[string]any{"type": "ping", "id": "3"})
+	if m := out.next(t); m.Type != "pong" {
+		t.Fatalf("while configure runs: %+v, want the pong", m)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if early.Load() {
+		t.Fatal("a handler ran before configure returned")
+	}
+	close(release)
+	got := map[string]bool{}
+	for range 2 {
+		got[out.next(t).Type] = true
+	}
+	if !got["result"] || !got["devices"] || early.Load() {
+		t.Fatalf("after configure: %v, early %v", got, early.Load())
+	}
+	hub.close()
+}
+
+// A dry run never reaches Command, which predates dry runs and could act
+// for real: it fails. Handle gets it.
+func TestProtocol2DryRunNeedsHandle(t *testing.T) {
+	var called atomic.Bool
+	p := &Plugin{Command: func(context.Context, Command) (string, error) { called.Store(true); return "acted", nil }}
+	hub, out := serve(t, p)
+	hub.send(t, map[string]any{"type": "hello", "protocol": 2})
+	out.next(t)
+	hub.send(t, map[string]any{"type": "command", "id": "1", "command": "x", "instance": "a", "dry_run": true})
+	if m := out.next(t); m.OK || !strings.Contains(m.Error, "no dry run") || called.Load() {
+		t.Fatalf("dry run to Command: %+v, called %v", m, called.Load())
+	}
+	hub.send(t, map[string]any{"type": "command", "id": "2", "command": "x", "instance": "a"})
+	if m := out.next(t); !m.OK || m.Output != "acted" {
+		t.Fatalf("command: %+v", m)
+	}
+	hub.close()
+}
+
+// A connection the hub failed, a reset say, reads as that error, never as
+// io.EOF.
+func TestHostConnFailureIsNotEOF(t *testing.T) {
+	c := &hostConn{id: 1, addr: "x:1", opened: make(chan struct{}), signal: make(chan struct{}, 1)}
+	c.event(message{Event: "open"})
+	c.event(message{Event: "error", Error: "read: connection reset by peer"})
+	_, err := c.Read(make([]byte, 8))
+	if err == nil || errors.Is(err, io.EOF) || !strings.Contains(err.Error(), "reset") {
+		t.Fatalf("read = %v", err)
+	}
 }
 
 type hubEnd struct {
