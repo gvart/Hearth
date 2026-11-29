@@ -27,6 +27,7 @@ import type { NetworkHost } from "../api/client.ts";
 import { useNetworkHosts, useNetworkScan } from "../api/hooks.ts";
 import { AddDeviceDialog } from "./AddDeviceDialog.tsx";
 import { NetworkScanButton, NetworkScanResult } from "./NetworkScan.tsx";
+import { scanFailed, scanNote } from "../networkscan.ts";
 import { UnmanagedHosts } from "./UnmanagedHosts.tsx";
 import { Button, EmptyState, PageHeader, Section } from "./ui/index.tsx";
 
@@ -82,8 +83,14 @@ export function NetworkPage() {
           <p className="muted">Loading…</p>
         ) : found > 0 ? (
           <>
-            <NetworkScanResult scan={scan} />
-            <UnmanagedHosts now={now} onAdd={setAdding} />
+            {scanFailed(scan.state, scan.start) ? (
+              <NetworkScanResult scan={scan} />
+            ) : null}
+            <UnmanagedHosts
+              now={now}
+              onAdd={setAdding}
+              note={scanNote(scan.state, scan.start)}
+            />
           </>
         ) : (
           <EmptyState

@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyScanDone, scanInterrupted, scanStarted, scanSummary } from '../src/networkscan.ts';
+import { ApiError } from '../src/api/client.ts';
+import { applyScanDone, sameSources, scanFailed, scanInterrupted, scanNews, scanNote, scanStarted, scanSummary } from '../src/networkscan.ts';
 
 test('scanSummary counts the hosts, and names only the new and returned ones there are', () => {
   const cases = [
@@ -45,4 +46,36 @@ test('scanInterrupted stops a running scan and keeps its id', () => {
   assert.deepEqual(scanInterrupted({ running: true, id: 'a' }), { running: false, id: 'a' });
   const idle = { running: false, id: 'a', done: { id: 'a', hosts: 1, new: 0, returned: 0, duration_ms: 1 } };
   assert.equal(scanInterrupted(idle), idle);
+});
+
+test('scanNews says only what changed, the list counting the hosts', () => {
+  assert.equal(scanNews({ hosts: 16, new: 0, returned: 0, duration_ms: 1 }), 'last scan: nothing new');
+  assert.equal(scanNews({ hosts: 16, new: 3, returned: 0, duration_ms: 1 }), 'last scan: 3 new');
+  assert.equal(scanNews({ hosts: 16, new: 3, returned: 2, duration_ms: 1 }), 'last scan: 3 new, 2 back');
+  assert.equal(scanNews({ hosts: 16, new: 0, returned: 1, duration_ms: 1 }), 'last scan: 1 back');
+});
+
+test('sameSources is true only when every host was found the same way', () => {
+  assert.equal(sameSources([]), true);
+  assert.equal(sameSources([{ sources: ['scan'] }, { sources: ['scan'] }]), true);
+  assert.equal(sameSources([{ sources: ['scan', 'dhcp'] }, { sources: ['dhcp', 'scan'] }]), true);
+  assert.equal(sameSources([{ sources: ['scan'] }, { sources: ['scan', 'pihole'] }]), false);
+  assert.equal(sameSources([{ sources: ['scan'] }, { sources: ['dhcp'] }]), false);
+});
+
+test('scanNote: scanning, what the last scan changed, or nothing when it failed', () => {
+  const idle = { error: null, isPending: false };
+  const done = { hosts: 16, new: 2, returned: 0, duration_ms: 1 };
+  assert.equal(scanNote({ running: false }, idle), undefined);
+  assert.equal(scanNote({ running: true, id: 'a' }, idle), 'scanning…');
+  assert.equal(scanNote({ running: false }, { error: null, isPending: true }), 'scanning…');
+  assert.equal(scanNote({ running: false, id: 'a', done }, idle), 'last scan: 2 new');
+  const failed = { running: false, id: 'a', done: { ...done, error: 'sweep: boom' } };
+  assert.equal(scanNote(failed, idle), undefined);
+  assert.equal(scanFailed(failed, idle), true);
+  assert.equal(scanFailed({ running: false }, { error: new Error('offline'), isPending: false }), true);
+  // Another admin's scan is running: not a failure, and it shows as scanning once it is followed.
+  const busy = new ApiError(409, 'scan_running', 'a scan is running');
+  assert.equal(scanFailed({ running: true }, { error: busy, isPending: false }), false);
+  assert.equal(scanNote({ running: true }, { error: busy, isPending: false }), 'scanning…');
 });

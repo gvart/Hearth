@@ -48,6 +48,10 @@ const actionNames: Record<string, string> = {
   'automation.exec': 'Automation ran a program',
   'notify.test': 'Sent a test notification',
   'runbook.start': 'Started a runbook',
+  'runbook.answer': 'Answered a runbook question',
+  'runbook.retry': 'Retried a runbook step',
+  'runbook.rollback': 'Rolled back a runbook run',
+  'runbook.pass_over': 'Passed over a runbook step',
   'approval.approve': 'Approved an action',
   'approval.deny': 'Denied an action',
   'hub.backup': 'Downloaded a backup',
@@ -110,8 +114,8 @@ export function entryActionLabel(action: string, actorKind: string, actorId: str
 
 /**
  * Who acted, in plain words: "admin/env:HEARTH_ADMIN_PASSWORD" reads "admin (password from environment)".
- * The web UI has one user, admin, signed in: "web/192.168.1.5" reads "admin" (actorSource has the
- * address).
+ * The web UI has one user, admin, signed in: "web/192.168.1.5" reads "admin", and so does the CLI on
+ * the hub, "admin/vlad" (actorSource has the address, or the CLI).
  */
 export function actorLabel(kind: string, id: string): string {
   switch (kind) {
@@ -122,7 +126,7 @@ export function actorLabel(kind: string, id: string): string {
       if (id === 'operator') {
         return 'admin (configuration files)';
       }
-      return id ? `admin on the hub (${id})` : 'admin on the hub';
+      return 'admin';
     case 'web':
       return 'admin';
     case 'automation':
@@ -164,10 +168,16 @@ export function targetLabel(target: string, names: Map<string, string>): string 
   return names.get(target) ?? target;
 }
 
-/** Where an actor acted from, for an entry's detail: "Web UI from 192.168.1.5"; '' when its label says it all. */
+/**
+ * Where an actor acted from, for an entry's detail: "Web UI from 192.168.1.5", "CLI on the hub";
+ * '' when its label says it all.
+ */
 export function actorSource(kind: string, id: string): string {
   if (kind === 'web') {
     return id ? `Web UI from ${id}` : 'Web UI';
+  }
+  if (kind === 'admin' && id !== 'env:HEARTH_ADMIN_PASSWORD' && id !== 'operator') {
+    return 'CLI on the hub';
   }
   return '';
 }
@@ -186,6 +196,46 @@ export function startedByLabel(startedBy: string): string {
   return i < 0 ? startedBy : actorLabel(startedBy.slice(0, i), startedBy.slice(i + 1));
 }
 
+/**
+ * One line of a run's log as it reads: "admin answered: yes", "[check] succeeded". The hub names
+ * who acted as the run names who started it ("web/127.0.0.1"), shown as people know them.
+ */
+export function runLogText(l: { step?: string; actor?: string; message: string }): string {
+  const who = l.actor ? `${startedByLabel(l.actor)} ` : '';
+  return `${l.step ? `[${l.step}] ` : ''}${who}${l.message}`;
+}
+
+/** The actions on a run of a runbook that name the run as their target. */
+const runTargetActions = new Set(['runbook.answer', 'runbook.retry', 'runbook.rollback', 'runbook.pass_over']);
+
+/**
+ * The runbook run an entry acted on, if any: the target of an answer, retry, rollback or pass
+ * over; the run a start began (its detail), unless the start was refused or failed, when no run
+ * was made. Undefined otherwise.
+ */
+export function entryRun(e: {
+  action: string;
+  target: string;
+  decision?: string;
+  result?: string;
+  detail?: unknown;
+}): string | undefined {
+  if (runTargetActions.has(e.action)) {
+    return e.target || undefined;
+  }
+  const began = e.decision === 'allow' && !(e.result ?? '').startsWith('error:') && !(e.result ?? '').startsWith('dry-run');
+  if (e.action === 'runbook.start' && began && e.detail && typeof e.detail === 'object') {
+    const run = (e.detail as Record<string, unknown>).run;
+    return typeof run === 'string' && run ? run : undefined;
+  }
+  return undefined;
+}
+
+/** A run as a short label: "Run bfn3ngov…". */
+export function runLabel(id: string): string {
+  return `Run ${id.length > 8 ? `${id.slice(0, 8)}…` : id}`;
+}
+
 export type OutcomeTone = 'ok' | 'warn' | 'danger' | 'neutral';
 
 /** What became of an entry's action, as one chip. */
@@ -199,7 +249,7 @@ export interface Outcome {
 /**
  * One outcome for an entry, from its decision and result: Done, Failed, Denied, Waiting for
  * approval (a hold still pending; pending holds the ids of the approvals that wait), Held for
- * approval (a hold since decided or expired: a later entry says how), Dry run or No outcome
+ * approval (a hold since decided or expired: a later entry says how), Test or No outcome
  * recorded.
  */
 export function outcomeOf(e: { decision: string; result: string }, pending: ReadonlySet<string> = new Set()): Outcome {
@@ -216,7 +266,7 @@ export function outcomeOf(e: { decision: string; result: string }, pending: Read
     return { label: 'Failed', tone: 'danger', title: 'Policy allowed it, and it failed while it ran.' };
   }
   if (e.result.startsWith('dry-run')) {
-    return { label: 'Dry run', tone: 'neutral', title: 'Policy allowed it; it was only previewed, nothing ran.' };
+    return { label: 'Test', tone: 'neutral', title: 'Policy allowed it; it was only a test, nothing ran.' };
   }
   if (e.result === 'started') {
     return {

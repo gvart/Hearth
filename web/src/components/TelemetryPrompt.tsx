@@ -33,8 +33,9 @@ function TelemetryDetails({ id }: { id?: string }) {
 
 /**
  * Asks the admin, on Home, whether to share anonymous usage stats: a card until they answer, the
- * full list of what is sent behind Details. Nothing is sent until yes. Not now hides it for 30
- * days in this browser; the answer can be given or changed any time in Settings, General.
+ * full list of what is sent behind Details. Nothing is sent until yes. Not now, its one way to
+ * dismiss it, hides it for 30 days in this browser; No, like any change of answer, is in Settings,
+ * General.
  */
 export function TelemetryPrompt() {
   const view = telemetryView(useTelemetry().data);
@@ -44,31 +45,23 @@ export function TelemetryPrompt() {
   if (view !== 'ask' || hidden) {
     return null;
   }
+  const snooze = () => {
+    try {
+      localStorage.setItem(snoozeKey, String(Date.now() + snoozeMs));
+    } catch {
+      // Private mode: hidden until the page reloads.
+    }
+    setHidden(true);
+  };
   return (
     <Card
       className="telemetry-card"
       labelledBy="telemetry-title"
       title="Share anonymous usage stats?"
-      actions={
-        <Button
-          variant="ghost"
-          small
-          onClick={() => {
-            try {
-              localStorage.setItem(snoozeKey, String(Date.now() + snoozeMs));
-            } catch {
-              // Private mode: hidden until the page reloads.
-            }
-            setHidden(true);
-          }}
-        >
-          Not now
-        </Button>
-      }
     >
       <p className="muted small">
         A weekly count for the Hearth project, to see which versions and integrations are in use. Nothing is sent until
-        you say yes, and you can change your answer in Settings, General.
+        you say yes. Not now asks again in 30 days; to say no for good, or change your answer, go to Settings, General.
       </p>
       {details ? <TelemetryDetails id="telemetry-details" /> : null}
       <div className="telemetry-actions">
@@ -83,14 +76,8 @@ export function TelemetryPrompt() {
         >
           {details ? 'Hide details' : 'Details'}
         </Button>
-        <Button
-          small
-          disabled={set.isPending}
-          onClick={() => {
-            set.mutate(false);
-          }}
-        >
-          No
+        <Button small onClick={snooze}>
+          Not now
         </Button>
         <Button
           small
