@@ -1,0 +1,125 @@
+web/src/components/NotificationsPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 6,23-44
+web/src/components/AuditPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 4-5,9,22,24,26,28-29,65-69,75-76,78,80-81,105,135,139-144,146-148,150,156-157,165-166,168-171,176-177,179,189-198,201,207-217,220,226,240,248-252,263,271-291,321-334,350-365,368-374,377-384,395,407-409,411-417,432,435,446
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 31-32,105-107,109-117
+web/src/nav.ts
+  s_18b57982fdff93::t_dce311967ad495 166-172,175,177-182,186,192-198
+  s_18b57982fdff93::t_1465eebf97bb54 199-200
+web/test/audit.test.mjs
+  s_18b57982fdff93::t_dce311967ad495 1-83
+web/src/audit.ts
+  s_18b57982fdff93::t_dce311967ad495 1-145
+web/src/actionclass.ts
+  s_18b57982fdff93::t_dce311967ad495 1-29
+web/src/components/AuditPage.css
+  s_18b57982fdff93::t_dce311967ad495 1-125
+web/src/components/ClusterPage.css
+  s_18b57982fdff93::t_dce311967ad495 247-274
+web/src/components/ClusterCA.tsx
+  s_18b57982fdff93::t_dce311967ad495 14,20-22,40,44-45,54,57,76-77,197-199
+web/src/capabilities.ts
+  s_18b57982fdff93::t_dce311967ad495 404-429
+web/src/components/DevicePage.css
+  s_18b57982fdff93::t_dce311967ad495 1-79
+web/src/components/ProxmoxActionDialog.tsx
+  s_18b57982fdff93::t_dce311967ad495 1,56-58
+web/src/devicepage.ts
+  s_18b57982fdff93::t_dce311967ad495 1-86
+web/src/components/DeviceContainers.tsx
+  s_18b57982fdff93::t_dce311967ad495 8-9,17-19,55
+web/src/components/KubeActionDialog.tsx
+  s_18b57982fdff93::t_dce311967ad495 1,113-117
+web/src/components/PanelsPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 21,41-43,45-58
+web/src/components/DevicePlugins.tsx
+  s_18b57982fdff93::t_dce311967ad495 1,53-54,76,152
+docs/cluster.md
+  s_18b57982fdff93::t_dce311967ad495 169-171,392-398,827-828
+docs/terminal.md
+  s_18b57982fdff93::t_dce311967ad495 6,13,46,49
+web/src/components/PluginCommandDialog.tsx
+  s_18b57982fdff93::t_dce311967ad495 1,64-65
+web/src/components/PolicyPage.tsx
+  s_18b57982fdff93::t_9adcaa4195eff5 549
+web/test/capabilities.test.mjs
+  s_18b57982fdff93::t_dce311967ad495 10,74-83
+  s_18b57982fdff93::t_9d2c7602f2834c 84-85
+docs/docker.md
+  s_18b57982fdff93::t_dce311967ad495 13
+web/src/components/DeviceHub.tsx
+  s_18b57982fdff93::t_dce311967ad495 16,33,44-74,77,79-80,82,88,90,131,141,145-154
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_dce311967ad495 8,368
+web/src/components/ApprovalsPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 1,8,44-46,94-96,98-107,119-120
+docs/guardrails.md
+  s_18b57982fdff93::t_9adcaa4195eff5 49-50
+web/src/components/DeviceCapabilities.tsx
+  s_18b57982fdff93::t_dce311967ad495 7,27-29,37,39-40,56,118-145,185,210,378,476,483,535,539-540,660-664
+  s_18b57982fdff93::t_c27525c5cb854d 665
+web/src/tips.ts
+  s_18b57982fdff93::t_dce311967ad495 100-101,116-117,125,141-142
+  s_18b57982fdff93::t_c825f960e5cb15 108-109
+web/src/index.css
+  s_18b57982fdff93::t_dce311967ad495 224
+web/src/components/ProtocolDevicePage.tsx
+  s_18b57982fdff93::t_dce311967ad495 27,47-51,55-57
+web/src/cluster.ts
+  s_18b57982fdff93::t_dce311967ad495 51-78,92,95,145,147,149-150,157,161
+  s_18b57982fdff93::t_d53e0abcc7b5ae 50
+web/src/policydoc.ts
+  s_18b57982fdff93::t_9adcaa4195eff5 29-31
+web/src/components/AutomationsPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 6-7,41-43,45-59
+docs/ai.md
+  s_18b57982fdff93::t_dce311967ad495 6,220
+web/src/components/RunbooksPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 17-18,120-122,124-134
+web/src/components/NetworkPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 26,45-47,49-67
+web/src/devicehub.ts
+  s_18b57982fdff93::t_dce311967ad495 46,49,52
+web/src/components/ClusterPage.tsx
+  s_18b57982fdff93::t_dce311967ad495 12,18,25,33,38-103,107-109,111-121,129-137,139,142-154,186,315-317
+docs/getting-started.md
+  s_18b57982fdff93::t_dce311967ad495 224-225,227-228,230,235,262-265,286
+web/src/components/DeviceUpgrade.tsx
+  s_18b57982fdff93::t_dce311967ad495 14
+web/src/components/DeviceCapabilities.css
+  s_18b57982fdff93::t_dce311967ad495 1-23
+web/test/cluster.test.mjs
+  s_18b57982fdff93::t_dce311967ad495 17,175-177,197-198,203-217
+web/test/devicepage.test.mjs
+  s_18b57982fdff93::t_dce311967ad495 1-70
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_dce311967ad495 11,145-155
+  s_18b57982fdff93::t_0064e1a7c431d3 156-157
+web/src/components/ConfirmDialog.tsx
+  s_18b57982fdff93::t_dce311967ad495 1,70-72
+web/src/components/ProblemLine.tsx
+  s_18b57982fdff93::t_dce311967ad495 1-15
+web/src/components/DeviceNetEdges.tsx
+  s_18b57982fdff93::t_dce311967ad495 13
+web/src/components/DeviceLogSources.tsx
+  s_18b57982fdff93::t_dce311967ad495 21-22
+web/src/components/DevicePage.tsx
+  s_18b57982fdff93::t_dce311967ad495 3,7,9-11,35-37,56-64,66-69,71,79,103-104,106-111,113,117-148,150-152,154-193,195-196,205,208,211-212,214,216-219,221,224-225,227-270,272-282,284-293,302,305-306,308,314,316-323,325-353,355-399,401,404,417-419,426,429,472,474,478-480,485,493
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0ab4272a870d3e3a6d9b4910a830c00e26ac7c3b",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
