@@ -119,6 +119,9 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 			// The store cannot be read now: what runs keeps running.
 			reconcile = len(list) > 0
 		}
+		if err == nil || len(list) > 0 {
+			r.declare(list)
+		}
 		keep := map[string]string{}
 		running := r.Manager.Running()
 		for _, in := range list {
@@ -182,6 +185,35 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 			r.Log.WarnContext(ctx, "installed plugin not run", "plugin", name, "err", e)
 		}
 	}
+}
+
+// Declare tells the Manager the commands of the plugins installed, as the
+// store has them, without starting any: call it at the hub's start, before
+// the automations load, so that a command keeps the class its installed
+// manifest declares while the plugins start. Sync does it again each time.
+// A plugin whose row cannot be read stays undeclared: dangerous, denied.
+func (r *RegistrySync) Declare(ctx context.Context) error {
+	list, err := r.Installs.List(ctx)
+	if err == nil || len(list) > 0 {
+		r.declare(list)
+	}
+	return err
+}
+
+// declare gives the Manager the commands of the plugins of list that are not
+// revoked.
+func (r *RegistrySync) declare(list []Installed) {
+	commands := make(map[string][]CommandSpec, len(list))
+	for _, in := range list {
+		if in.Revoked != "" {
+			continue
+		}
+		if _, revoked := r.Revoked.Reason(in.Entry.SHA256); revoked {
+			continue
+		}
+		commands[in.Entry.Name] = in.Effective().Commands
+	}
+	r.Manager.SetInstalled(commands)
 }
 
 // prepare is the manifest installed plugin in runs with on this master:
