@@ -1,0 +1,33 @@
+internal/policy/guardrails_test.go
+  s_18b57982fdff93::t_428188c544ef26 171
+internal/policy/policy.go
+  s_18b57982fdff93::t_1ca8d655c0de42 168-170
+  s_18b57982fdff93::t_af46ac880601f0 601-602
+internal/hub/hubaddrs.go
+  s_18b57982fdff93::t_0c0a62f07d2033 46,48,50-52
+  s_18b57982fdff93::t_c45580590ba3de 1-45,47,49,53
+internal/hub/hubaddrs_test.go
+  s_18b57982fdff93::t_de5180a5dae718 1-95
+internal/hub/api.go
+  s_18b57982fdff93::t_d268241a0b7cc5 394-396
+  s_18b57982fdff93::t_4f8d0f5e2c8f02 16
+  s_18b57982fdff93::t_fb19678f443d83 24
+  s_18b57982fdff93::t_34cf455999b868 170
+  s_18b57982fdff93::t_da877afd44840e 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "42045cdaf70c4be31de8767c1d9b572b1de1bfbf",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
