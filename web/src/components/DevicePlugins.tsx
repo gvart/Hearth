@@ -1,3 +1,4 @@
+import { classLabel } from '../actionclass.ts';
 import { useState } from 'react';
 import type { Device } from '../api/client.ts';
 import { useDevicePluginCommand, useDevicePlugins, type DevicePluginState } from '../api/deviceplugins.ts';
@@ -49,8 +50,8 @@ export function DevicePlugins({ device }: { device: Device }) {
                   <span className="caps-name">
                     {p.name}
                     {p.version ? <span className="muted small mono">{p.version}</span> : null}
-                    <span className={`pill ${classPill[p.max_class]}`} title="The highest class the hub may run here">
-                      up to {p.max_class}
+                    <span className={`pill ${classPill[p.max_class]}`} title="The riskiest commands the hub may run here">
+                      up to {classLabel(p.max_class)}
                     </span>
                   </span>
                   {p.error ? (
@@ -72,7 +73,7 @@ export function DevicePlugins({ device }: { device: Device }) {
                         disabled={!p.installed || !data.connected || !c.allowed || decision === 'deny'}
                         title={
                           !c.allowed
-                            ? `Beyond what the hub may run here (up to ${p.max_class})`
+                            ? `Beyond what the hub may run here (up to ${classLabel(p.max_class)})`
                             : decision === 'deny'
                               ? `Policy denies ${c.class} commands`
                               : decision === 'confirm'
@@ -148,7 +149,7 @@ function CommandDialog({ deviceId, picked, onClose }: { deviceId: string; picked
         </section>
         {dangerous ? (
           <div className="warn-box" role="note">
-            This command is dangerous: it can change the device.
+            This command is risky: it can change the device.
           </div>
         ) : null}
         {decision === 'confirm' ? (

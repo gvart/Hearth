@@ -17,9 +17,9 @@ import { Modal } from './Modal.tsx';
 const stepLabels: Record<CAStep, string> = { rotate: 'Start rotation', finish: 'Finish rotation', abort: 'Abort rotation' };
 
 const stepTitles: Record<CAStep, string> = {
-  rotate: 'Start a hub CA rotation',
-  finish: 'Finish the hub CA rotation',
-  abort: 'Abort the hub CA rotation',
+  rotate: 'Replace the hub certificates',
+  finish: 'Finish replacing the hub certificates',
+  abort: 'Stop replacing the hub certificates',
 };
 
 function when(iso: string): string {
@@ -51,10 +51,10 @@ export function ClusterCASection() {
 
       {q.isError ? (
         <div className="error-box" role="alert">
-          Could not load the hub CA: {q.error.message}
+          Could not load the hub certificates: {q.error.message}
         </div>
       ) : !st ? (
-        <p className="muted">Loading the hub CA…</p>
+        <p className="muted">Loading the hub certificates…</p>
       ) : (
         <>
           {rot?.active ? <RotationProgress st={st} /> : null}

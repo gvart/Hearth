@@ -1,9 +1,11 @@
+import { classHint, classLabel } from '../actionclass.ts';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { ApiError, type Approval, type ApprovalStatus } from '../api/client.ts';
 import { useApprovals, useDecideApproval } from '../api/hooks.ts';
 import { approvalDetail } from '../automations/session.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
 import { Tip } from './Tip.tsx';
+import { PageHeader } from './ui/index.tsx';
 
 /** The current time, ticking every second while mounted. */
 function useNow(): number {
@@ -39,7 +41,9 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
       <dt>Action</dt>
       <dd>
         <span className="mono">{approval.action}</span>{' '}
-        <span className={`pill ${approval.class === 'dangerous' ? 'pill-bad' : 'pill-warn'}`}>{approval.class}</span>
+        <span className={`pill ${approval.class === 'dangerous' ? 'pill-bad' : 'pill-warn'}`} title={classHint(approval.class)}>
+          {classLabel(approval.class)}
+        </span>
       </dd>
       <dt>Requested by</dt>
       <dd className="mono">
@@ -87,18 +91,20 @@ export function ApprovalsPage() {
 
   return (
     <main className="content">
-      <div className="page-head">
-        <div>
-          <h1>
+      <PageHeader
+        title={
+          <>
             Approvals <Tip id="approvals" />
-          </h1>
-          {pending.data ? (
-            <p className="muted">
-              {list.length === 0 ? 'Nothing waiting' : `${String(list.length)} waiting for a decision`}
-            </p>
-          ) : null}
-        </div>
-      </div>
+          </>
+        }
+        description={
+          pending.data
+            ? list.length === 0
+              ? 'Nothing waiting'
+              : `${String(list.length)} waiting for a decision`
+            : undefined
+        }
+      />
 
       {pending.isError ? (
         <div className="error-box" role="alert">

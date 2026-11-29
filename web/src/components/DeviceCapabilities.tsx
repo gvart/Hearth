@@ -53,7 +53,7 @@ export function DeviceCapabilities({ device }: { device: Device }) {
     <section className="panel-card card-wide caps-card" id={capabilitiesAnchor} aria-label="Capabilities">
       <div className="panel-card-head">
         <h2>
-          What the hub may do here <Tip id="capabilities" />
+          Capabilities <Tip id="capabilities" />
         </h2>
         {caps ? <ModePill caps={caps} /> : null}
       </div>

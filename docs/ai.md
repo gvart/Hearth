@@ -217,7 +217,7 @@ Do something once by hand in a device's [web terminal](terminal.md), such as add
 model turn it into a [runbook](runbooks.md) you can run again. A terminal is recorded only when you
 ask for it, for that session:
 
-1. On the device's page, choose **Record for a runbook** next to **Terminal**, or tick **Record for a
+1. On the device's page, choose **Record for a runbook** next to **Open terminal**, or tick **Record for a
    runbook** on the terminal page before **Connect**. The hub asks for the admin password again. While
    AI is off the choice is not offered, and one line links to **Settings, AI**.
 2. Work as usual. The terminal shows a red **Recording for a runbook** badge as long as the hub
