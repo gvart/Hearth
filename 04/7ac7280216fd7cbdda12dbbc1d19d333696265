@@ -1,0 +1,44 @@
+web/src/tips.ts
+  s_18b57982fdff93::t_201bce59f45350 108-109
+web/src/components/ui/sheet.css
+  s_18b57982fdff93::t_7161f8120aaa3e 1-86,91-110
+  s_18b57982fdff93::t_2e9b7b650d2547 87-90
+web/test/policydoc.test.mjs
+  s_18b57982fdff93::t_6fccfedd5179bf 1-174
+web/src/components/PolicyPage.css
+  s_18b57982fdff93::t_95e48a7578e7f9 1-86,98-155,160-209
+  s_18b57982fdff93::t_db744264343316 87-97
+  s_18b57982fdff93::t_5038c32cd8b13d 156-159
+docs/guardrails.md
+  s_18b57982fdff93::t_06b6fff43b2181 48-57,167
+web/src/components/ui/Sheet.tsx
+  s_18b57982fdff93::t_d8f1b73f90a441 1-36,43-72
+  s_18b57982fdff93::t_db744264343316 37-42
+web/src/components/SettingsPage.tsx
+  s_18b57982fdff93::t_c51a0ef71f3afd 3,10,29-31,38
+web/src/components/PolicyPage.tsx
+  s_18b57982fdff93::t_d6cdd86d560ca3 1,46,77,89
+  s_18b57982fdff93::t_651363ab0cb880 2-45,47-76,78-88,90-335,337-354,356-364,366-540,542-565,567-729
+  s_18b57982fdff93::t_5038c32cd8b13d 541,566
+  s_18b57982fdff93::t_db744264343316 336,355,365
+web/src/policydoc.ts
+  s_18b57982fdff93::t_70c2867838995d 404-406,463-465
+  s_18b57982fdff93::t_29b05a59a3b758 1-140,142-161,163-165,168-169,171-403,407-462,466-487
+  s_18b57982fdff93::t_25bcd5c8f3d4ad 141,162,166-167,170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "047ac7280216fd7cbdda12dbbc1d19d333696265",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
