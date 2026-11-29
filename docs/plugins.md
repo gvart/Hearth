@@ -214,6 +214,11 @@ network interface, the `serial` label, the hostname) and sets `linked_device` to
 matches; a key that matches two devices links none. A plugin cannot set `linked_device` itself, and a
 link key holding a secret of its instances is dropped.
 
+The keys are the plugin's word: one that knows a Hearth device's MAC can link its own device to it.
+`linked_device` is for display only: no policy decision, ceiling, automation or command goes by it,
+and a command on a plugin device always goes to the plugin, never to the Hearth device it is
+linked to.
+
 ```json
 {"id": "vm101", "name": "web", "links": {"mac": "bc:24:11:0a:0b:0c", "hostname": "web"}, "entities": []}
 ```
@@ -392,7 +397,7 @@ plugins and other masters, not from each other.
 | `kv.list` | `kv: <size>` | `{"prefix":"node/"}` | `{"keys":[…]}`, up to 1,000, sorted | denials only |
 | `inventory.put` | `inventory: write` | `{"devices":[…]}`, as a `devices` message: they replace the instance's devices, and only those, and carry its `instance` | `{}` | denials only; counted in the status's `host_calls` |
 | `metrics.put` | `metrics: write` | `{"samples":[{"device":"vm1","metric":"cpu","value":0.4}]}`, at most 1,000 a minute | `{}` | denials only |
-| `notify.send` | `notify: send` | `{"channel":"phone","title":"…","body":"…"}` | `{}` | every send |
+| `notify.send` | `notify: send` | `{"channel":"phone","title":"…","body":"…"}`: not a channel of `type: plugin` | `{}`; the title goes out as `[plugin <name>] …` | every send |
 | `devices.list`, `devices.get` | `devices: read` | `{}`, `{"id":"…"}` | `{"devices":[{"id","name","hostname","os","arch","online","addresses","macs"}]}` | the first call of each start |
 | `events.subscribe` | `events: [device.online, device.offline]` | `{"events":["device.online"]}` | `{}`; then `{"type":"event","event":"device.online","device":"<id>"}` on stdin | the first call of each start |
 
@@ -405,7 +410,11 @@ plugins and other masters, not from each other.
   Hearth device's.
 - **Devices** are given as the table says: never their labels, facts beyond their addresses, logs,
   ceilings, tokens or audit.
-- **Notifications** have the plugin's secrets scrubbed from their title and body.
+- **Notifications** have the plugin's secrets scrubbed from their title and body (whatever their
+  case), and their title starts with `[plugin <name>]`, so that one cannot pass for Hearth's own or
+  for an approval. A notification a plugin sends never goes through a plugin: `notify.send` to a
+  channel of `type: plugin` is denied and audited, so a notifier plugin never waits on itself, and
+  two never send to each other.
 
 An **exec plugin** of protocol 2 calls the same functions, but `http`, `net.*` and `tls.*` (it has
 its own network, which cannot be restricted), with a message on its stdout; the hub answers on its
@@ -880,8 +889,11 @@ asked (the audit detail's `master` names the master that ran it), then forwarded
 mTLS link to that master, which checks that it runs the instance, that the command is declared with
 the same class and that it runs the same release, and runs it without deciding again. Only a master
 (proved by its certificate) may forward; a master never forwards a forwarded command again. A
-command whose answer was lost after it was sent is `outcome_unknown`: it may have run. A plugin's
-status, devices and entities are read from the master that runs each instance.
+command whose answer was lost after it was sent is `outcome_unknown`: it may have run. A command
+that names no instance goes to the plugin's only instance (or its default key); for a plugin of more
+than one instance it is refused (400): name the instance, as each plugin device's `instance` says. A
+plugin's status, devices and entities are read from the master that runs each instance; the
+`plugin_state` trigger reads them at most every 5 seconds.
 
 | Action | Class | Actors |
 | --- | --- | --- |

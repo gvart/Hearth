@@ -594,7 +594,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Policy:  pol,
 		// A plugin's entities may be reported on another master: read
 		// as the cluster runs them.
-		PluginStates: hub.ClusterPlugins{Manager: pluginMgr, Forwarder: hub.PluginForwarder{Masters: node}},
+		PluginStates: hub.ClusterPlugins{Manager: pluginMgr, Forwarder: hub.PluginForwarder{Masters: node}, States: &hub.PluginStatesCache{}},
 		Log:          log,
 	}))
 	maps.Copy(kinds.Actions, automation.Actions(automation.ActionDeps{

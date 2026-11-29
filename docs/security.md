@@ -361,7 +361,7 @@ does.
   instance this master runs; the namespace is the hub's, never one the request names, so one plugin
   never reaches another's keys, nor an instance another master runs. The instances of one plugin
   share one module and are not isolated from each other. A key or value holding a secret of its
-  instances is refused; notifications have them scrubbed; `devices.list` gives names, addresses and
+  instances is refused; notifications have them scrubbed, say `[plugin <name>]` in their title, and never go through a plugin (no `notify.send` to a channel of `type: plugin`); `devices.list` gives names, addresses and
   online state, never labels, ceilings, tokens or logs. Allowed `http` calls are rolled up per host
   and hour (`plugin.host.net`), denials audited one by one; the roll-up of the hour under way is lost
   if the hub crashes. An exec plugin's `call` message gets the same functions but the network ones.

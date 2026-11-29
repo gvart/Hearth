@@ -176,6 +176,38 @@ func TestPlacementNoInstanceRunsOnOneMaster(t *testing.T) {
 	}
 }
 
+// A command for no instance goes to the same master whichever master is
+// asked: the only instance's; with more than one, it is refused before any
+// decision.
+func TestPlacementNoInstanceCommand(t *testing.T) {
+	r := newRing(map[string]string{PlacementKey("placed", "a"): "A", PlacementKey("placed", "b"): "B"}, "A", "B")
+	l := &link{to: map[string]*Manager{}}
+	a, auditA := startPlaced(t, "A", r, l)
+	b, _ := startPlaced(t, "B", r, l)
+	man := placedManifest(t)
+	a.Reconcile([]Manifest{man})
+	b.Reconcile([]Manifest{man})
+	waitFor(t, "both running", func() bool { return runningHere(a, "placed") != nil && runningHere(b, "placed") != nil })
+	for _, m := range []*Manager{a, b} {
+		if _, err := m.Command(t.Context(), policy.ActorWeb, "admin", "placed", CommandRequest{Command: "toggle"}); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("a command for no instance of two = %v, want ErrBadRequest", err)
+		}
+	}
+	if got := auditA.find(string(policy.PluginCommandSafe), policy.Allow); len(got) != 0 {
+		t.Errorf("a refused command was decided: %+v", got)
+	}
+	// With one instance, b on B: A forwards it there.
+	one := placedManifest(t)
+	one.Instances = one.Instances[1:]
+	a.Reconcile([]Manifest{one})
+	b.Reconcile([]Manifest{one})
+	waitFor(t, "b only, on B", func() bool { return slices.Equal(runningHere(b, "placed"), []string{"b"}) })
+	sent := len(l.sent)
+	if res, err := a.Command(t.Context(), policy.ActorWeb, "admin", "placed", CommandRequest{Command: "toggle"}); err != nil || len(l.sent) != sent+1 {
+		t.Errorf("a command for no instance of one, on A = %+v, %v, forwarded %d; want it forwarded to B", res, err, len(l.sent)-sent)
+	}
+}
+
 func TestPlacementForwardsCommands(t *testing.T) {
 	r := newRing(map[string]string{PlacementKey("placed", "a"): "A", PlacementKey("placed", "b"): "B"}, "A", "B")
 	l := &link{to: map[string]*Manager{}}

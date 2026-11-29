@@ -179,7 +179,7 @@ CA key.
 | I | A plugin reading another plugin's or instance's key/value store, or Hearth's device data | The store is keyed by the hub (plugin from its manifest, instance one this master runs), never by the request; a request naming another plugin is refused; `devices.list` is an allowlist of fields; denials audited | [plugins.md](plugins.md#host-functions), `internal/plugins/hostfuncs.go` |
 | I | A plugin writing its credentials into a store that is replicated and backed up | A kv key or value holding a secret of its instances is refused; notifications have them scrubbed | [plugins.md](plugins.md#host-functions), `internal/plugins/hostfuncs.go` |
 | R | Allowed network calls not audited one by one | Rolled up per host and hour (`plugin.host.net`: calls, errors, bytes); every denial audited at once; the hour under way is lost if the hub crashes | [plugins.md](plugins.md#host-functions), `internal/plugins/rollup.go` |
-| S | A plugin device claiming to be a Hearth device it is not | The hub links by its own matching (MAC, IP, serial label, hostname), unique matches only; a plugin cannot set `linked_device`; a link is shown, never acted on by itself | [plugins.md](plugins.md#link-keys), `internal/plugins/link.go` |
+| S | A plugin device claiming to be a Hearth device it is not | The hub links by its own matching (MAC, IP, serial label, hostname), unique matches only; a plugin cannot set `linked_device`; the link keys are the plugin's word, so a link is display only: no decision, ceiling, automation or command goes by it | [plugins.md](plugins.md#link-keys), `internal/plugins/link.go` |
 
 A plugin grant is arbitrary code as the agent's (or hub's) user, whatever its class. The class limits
 what the hub may ask, not what the program does.
