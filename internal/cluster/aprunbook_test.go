@@ -454,6 +454,11 @@ func TestStorageMemberCannotAlterARun(t *testing.T) {
 			c.Master = testMasterKey{}
 		}
 	}, "a0", "m", "m2")
+	// Each master's comparison at the start may still run (a0, saying it
+	// is a master, fails its first round): a read meanwhile is refused.
+	for _, m := range []string{"m", "m2"} {
+		startCompared(t, an.m(m).rep)
+	}
 	forger := an.m("a0")
 	run := createRun(t, an.m("m"), "run1", "rb1")
 	apEventually(t, "m2 to hold the run", func() bool {
