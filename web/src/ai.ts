@@ -81,7 +81,7 @@ export const previewSeenKey = 'hearth.ai.previewSeen';
 export function draftNotice(d: { model: string; attempts: number; valid: boolean; problems: unknown[] }): string {
   const by = `Drafted by ${d.model}${d.attempts > 1 ? ` (${String(d.attempts)} tries)` : ''}. Nothing is saved yet.`;
   if (d.valid) {
-    return `${by} Review every step, check the dry run below, then Save.`;
+    return `${by} Review every step, check the test result below, then Save.`;
   }
   const n = d.problems.length;
   return `${by} The hub does not accept it yet (${String(n)} problem${n === 1 ? '' : 's'}): fix ${n === 1 ? 'it' : 'them'} in the YAML view, or describe it again.`;

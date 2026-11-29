@@ -2,7 +2,7 @@
 // unsaved changes?", and closing or reloading the tab gets the browser's own question.
 // A change of address made by code (after a save, say) is not a leave and is never asked about.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '../Modal.tsx';
 
 /**
@@ -21,9 +21,12 @@ function pendingField(): boolean {
 export function useLeaveGuard(dirty: boolean, onDiscard: () => void): ReactNode {
   const [to, setTo] = useState<string | null>(null);
   const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
   const discardRef = useRef(onDiscard);
-  discardRef.current = onDiscard;
+  // Before the browser paints, so a click right after an edit sees it.
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+    discardRef.current = onDiscard;
+  });
 
   useEffect(() => {
     const unsaved = () => dirtyRef.current || pendingField();

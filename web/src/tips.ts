@@ -191,7 +191,7 @@ export const tips: Record<TipId, TipText> = {
     about: "drafting automations with AI",
     lines: [
       "Describe what you want and the model set up in Settings, AI writes the file, using the names of your devices, channels, clusters and plugins (redacted). The hub checks it, and asks once more if it is invalid.",
-      "Nothing is saved or turned on: the draft opens here, unsaved, with its dry run. Review it, then Save, where policy decides as for any edit.",
+      "Nothing is saved or turned on: the draft opens here, unsaved, and the hub tests it. Review it, then Save, where policy decides as for any edit.",
     ],
     docs: "ai.md",
   },

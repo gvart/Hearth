@@ -4,40 +4,9 @@
 // belongs on the page, not in a toast.
 
 import { useEffect, useSyncExternalStore } from 'react';
+import { dismiss, items, subscribe, type ToastItem } from './toasts.ts';
 import './toast.css';
 
-interface ToastItem {
-  id: number;
-  text: string;
-}
-
-let items: ToastItem[] = [];
-let next = 1;
-const listeners = new Set<() => void>();
-
-function emit() {
-  for (const l of listeners) {
-    l();
-  }
-}
-
-function subscribe(l: () => void) {
-  listeners.add(l);
-  return () => {
-    listeners.delete(l);
-  };
-}
-
-/** Shows a toast for a few seconds. */
-export function toast(text: string) {
-  items = [...items.slice(-2), { id: next++, text }];
-  emit();
-}
-
-function dismiss(id: number) {
-  items = items.filter((t) => t.id !== id);
-  emit();
-}
 
 const shownFor = 4000;
 
@@ -72,7 +41,7 @@ function ToastLine({ item }: { item: ToastItem }) {
 
 /** Where toasts appear: mount once, above the routes. */
 export function ToastHost() {
-  const shown = useSyncExternalStore(subscribe, () => items);
+  const shown = useSyncExternalStore(subscribe, items);
   return (
     <div className="toasts" role="status" aria-live="polite">
       {shown.map((t) => (

@@ -1,6 +1,6 @@
 // What the runbook workbench knows about a runbook file while you type: its steps, its problems,
 // the colours of its lines, the help for the line under the caret and the steps it can add.
-// The hub has the last word (Check and plan); this is the instant feedback before it.
+// The hub has the last word (Test); this is the instant feedback before it.
 // Kept apart from the components so node --test can check it (web/test/runbookdoc.test.mjs).
 // See docs/runbooks.md and docs/automations.md for the rules it mirrors.
 
@@ -903,7 +903,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
       ['vars', 'Values the steps repeat, named once.'],
       ['steps', 'What happens, in order. At most 100.'],
     ],
-    notes: ['Nothing runs while you edit. "Check and plan" asks the hub what it would do, and still runs nothing.'],
+    notes: ['Nothing runs while you edit. Test asks the hub what a run would do, and still runs nothing.'],
   },
   restart: {
     title: 'Restart a service',

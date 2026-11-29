@@ -156,3 +156,11 @@
 .banner-danger {
   background: var(--danger-soft);
 }
+
+/* An editor that offers back the unsaved text this tab kept: the note, and Discard beside it */
+.restored-note {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}

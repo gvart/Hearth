@@ -30,6 +30,26 @@ export function approvalDetail(detail: Record<string, unknown>): ApprovalDetailP
   return typeof plan === 'string' ? { planText: plan, ...note, rest } : { planText: '', ...note, rest: others };
 }
 
+/**
+ * The id a new automation takes from its name, as the hub accepts ids: lowercase letters, digits,
+ * - and _, at most 64, starting with a letter or digit. Empty when the name has none of them.
+ */
+export function idFromName(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '-')
+    .replace(/^[-_]+/, '')
+    .slice(0, 64)
+    .replace(/-+$/, '');
+}
+
+/** Whether a save worked with nothing more to say than that: the hub runs it, every hub has it. */
+export function savedQuietly({ cluster, stored, warning }: SaveAnswer): boolean {
+  return !warning && (!cluster || stored === true);
+}
+
 /** A pending save is of the file as it was sent: nothing may change under it. */
 export function mayEdit(savePending: boolean): boolean {
   return !savePending;

@@ -76,6 +76,51 @@ function find(source: string, index: number): { fields: Found[]; errors: number 
   return { fields: out, errors: doc.errors.length };
 }
 
+/** What a person calls a key of a step, in a form. */
+const keyNames: Record<string, string> = {
+  id: 'Step ID',
+  url: 'URL',
+  within: 'Keep trying for',
+  every: 'Try every',
+  status: 'Status code',
+  from: 'From device',
+  server: 'DNS server',
+  secret: 'Secret answer',
+};
+
+const titleCase = (key: string) => (keyNames[key] ?? key.replace(/_/g, ' ')).replace(/^./, (c) => c.toUpperCase());
+
+/** A field's label in a form: "Device", "Keep trying for", "Command 2". A header keeps its own name. */
+export function fieldLabel(f: Pick<StepField, 'key' | 'label' | 'group'>): string {
+  if (/(^| · )headers$/.test(f.group)) {
+    return f.label;
+  }
+  const n = /\s(\d+)$/.exec(f.label)?.[1];
+  return n ? `${titleCase(f.key)} ${n}` : titleCase(f.key);
+}
+
+/**
+ * The heading over a field: the keys above it, less the step's own kind (action, check), which the
+ * panel names already. "" for a field of the step itself.
+ */
+export function fieldGroup(group: string): string {
+  return group
+    .split(' · ')
+    .filter((g, i) => g !== '' && !(i === 0 && (g === 'action' || g === 'check')))
+    .map((g) => titleCase(g))
+    .join(' · ');
+}
+
+/**
+ * Whether a field says what kind of step it is (its type, or a prompt's confirm or input): the
+ * panel's header says that, and the kind is changed in YAML, not by typing over it.
+ */
+export function isKindField(f: Pick<StepField, 'key' | 'group'>): boolean {
+  return f.key === 'type'
+    ? ['', 'action', 'check', 'rollback'].includes(f.group)
+    : f.key === 'prompt' && f.group === '';
+}
+
 /** The values of one step, in the order the file has them. Empty when the file does not parse that far. */
 export function fieldsOf(source: string, index: number): StepField[] {
   return find(source, index).fields.map(({ path, key, label, group, value, kind }) => ({ path, key, label, group, value, kind }));

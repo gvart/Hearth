@@ -111,7 +111,7 @@ export function DeleteAutomationButton({ id, disabled }: { id: string; disabled?
         >
           <p>
             Every hub stops running <strong className="mono">{id}</strong> within seconds; its run history stays.
-            Deleting is <code>config.import</code>, decided by policy and audited.
+            Policy decides, and the audit log records it.
           </p>
         </ConfirmDialog>
       ) : null}

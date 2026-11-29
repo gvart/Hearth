@@ -4,6 +4,8 @@
 // and every step that uses the answer gets it. Kept apart from the components so node --test can
 // check them (web/test/templates.test.mjs).
 
+import type { Device } from './api/client.ts';
+
 /** What a question is answered with: an enrolled device, a notification channel, or text. */
 export type QuestionKind = 'device' | 'channel' | 'text';
 
@@ -259,4 +261,9 @@ export function fillTemplate(yaml: string, answers: Record<string, string>): str
       }),
     )
     .join('\n');
+}
+
+/** A service a device's agent may restart, as written: a pattern (systemd:*) is no suggestion. */
+export function literalServices(d: Device | undefined): string[] {
+  return (d?.facts.ceiling?.restart ?? []).filter((s) => !/[*?[\]]/.test(s));
 }

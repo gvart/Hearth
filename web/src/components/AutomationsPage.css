@@ -118,7 +118,7 @@
   width: var(--dot);
   height: var(--dot);
   border-radius: var(--radius-full);
-  background: var(--violet);
+  background: var(--line);
 }
 
 .auto-section {
@@ -534,4 +534,62 @@
 
 .auto-local p {
   margin: 0;
+}
+
+/* A field of what started the run, inside text: shown by its name */
+.auto-chip {
+  display: inline-block;
+  margin: 0 var(--space-05);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--selected);
+  color: var(--text);
+  font-size: var(--type-12);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
+  white-space: nowrap;
+}
+
+.auto-preview {
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+  overflow-wrap: anywhere;
+}
+
+/* A label with Insert field at its end */
+.auto-label-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-sm);
+}
+
+.auto-insert-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: var(--z-bar);
+  width: min(16rem, 100%);
+  grid-template-columns: minmax(0, 1fr);
+  box-shadow: var(--shadow);
+}
+
+/* A step the hub has a problem with */
+.auto-step.has-problem {
+  border-color: var(--danger);
+}
+
+.auto-step-problems {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: var(--type-13);
+}
+
+.auto-decision-risk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }

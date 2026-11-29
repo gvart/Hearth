@@ -16,6 +16,7 @@ import './RunbooksPage.css';
 import { Tip } from './Tip.tsx';
 import { runbookTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
+import { TemplateStart } from './TemplateSetup.tsx';
 import { EmptyState, PageHeader } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 
@@ -104,7 +105,18 @@ export function RunbooksPage() {
   }
   if (hash.startsWith(templateHash)) {
     const t = templateOf(runbookTemplates, decodeURIComponent(hash.slice(templateHash.length)));
-    return <RunbookEditor key={`new/${t?.id ?? ''}`} initial={t?.yaml} />;
+    if (!t) {
+      return <RunbookEditor key="new" />;
+    }
+    return (
+      <TemplateStart
+        key={t.id}
+        template={t}
+        kind="runbook"
+        back={{ href: '#/runbooks', label: 'Runbooks' }}
+        editor={(yaml) => <RunbookEditor initial={yaml} draftName={`new:${t.id}`} />}
+      />
+    );
   }
   if (hash.startsWith(editHash)) {
     const file = decodeURIComponent(hash.slice(editHash.length));
@@ -422,6 +434,8 @@ function Stopped({ run }: { run: RunbookRun }) {
   const passOver = useRunbookRunAction(run.id, () => api.passOverRunbookStep(run.id, run.pass_over_step ?? '', run.version));
   const busy = retry.isPending || rollback.isPending || passOver.isPending;
   const inRollback = run.phase === 'rollback';
+  // Nothing to undo with: no step of this runbook names a rollback.
+  const undoable = run.steps.some((s) => s.rollback);
   const failure = retry.error ?? rollback.error ?? passOver.error;
   return (
     <section className="runbook-stopped" aria-label="Run stopped">
@@ -431,7 +445,9 @@ function Stopped({ run }: { run: RunbookRun }) {
           ? 'No answer came back from this step, so it may or may not have happened. Check the device, then choose.'
           : inRollback
             ? 'Retry the rollback step, or pass over it and go on rolling back.'
-            : 'Retry the step, or undo the completed steps through their rollback steps.'}
+            : undoable
+              ? 'Retry the step, or undo the completed steps through their rollback steps.'
+              : 'Fix what made it fail, then retry the step.'}
       </p>
       {failure ? (
         <p className="error" role="alert">
@@ -460,7 +476,7 @@ function Stopped({ run }: { run: RunbookRun }) {
           >
             Pass over and continue
           </button>
-        ) : (
+        ) : undoable ? (
           <button
             className="btn"
             type="button"
@@ -471,7 +487,7 @@ function Stopped({ run }: { run: RunbookRun }) {
           >
             Roll back
           </button>
-        )}
+        ) : null}
       </div>
     </section>
   );
