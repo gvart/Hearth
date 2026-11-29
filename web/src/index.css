@@ -576,6 +576,11 @@ table {
   border: var(--line-1) dashed var(--offline);
 }
 
+/* Switched off on purpose: a plain grey dot, neither a fault nor a question */
+.dot-off {
+  background: var(--offline);
+}
+
 .dot-unmanaged {
   border: var(--line-1) dotted var(--offline);
 }

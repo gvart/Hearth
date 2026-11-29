@@ -18,6 +18,11 @@ interface Props {
   asksPassword?: boolean;
   /** The action cannot be confirmed yet, such as while what it does is reviewed. */
   confirmDisabled?: boolean;
+  /**
+   * Shown in place of the class pill, when the dialog rates what it does another way (a plugin's
+   * risk): one label, never two. null shows none.
+   */
+  badge?: ReactNode;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -34,6 +39,7 @@ export function ConfirmDialog({
   done,
   asksPassword,
   confirmDisabled,
+  badge,
   onConfirm,
   onClose,
 }: Props) {
@@ -67,9 +73,13 @@ export function ConfirmDialog({
           <section className="plan" aria-label="What this does">
             <div className="plan-head">
               <span className="muted small">What this does</span>
-              <span className={`pill ${actionClass === 'dangerous' ? 'pill-bad' : 'pill-ok'}`} title={classHint(actionClass)}>
-                {classLabel(actionClass)}
-              </span>
+              {badge !== undefined ? (
+                badge
+              ) : (
+                <span className={`pill ${actionClass === 'dangerous' ? 'pill-bad' : 'pill-ok'}`} title={classHint(actionClass)}>
+                  {classLabel(actionClass)}
+                </span>
+              )}
             </div>
             {children}
           </section>

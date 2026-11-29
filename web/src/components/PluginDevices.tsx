@@ -1,14 +1,23 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   usePlugins,
   type Plugin,
   type PluginCommandSpec,
   type PluginDevice,
-  type PluginEntity,
   type PluginState,
   type PolicyDecision,
 } from '../api/plugins.ts';
-import { pluginDeviceHash } from '../pluginui.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import {
+  actionApplies,
+  commandLabels,
+  deviceFields,
+  deviceRows,
+  parseUI,
+  pluginDeviceHash,
+  show,
+  type PluginUI,
+} from '../pluginui.ts';
 import { PluginCommandDialog } from './PluginCommandDialog.tsx';
 import './PluginDevices.css';
 
@@ -26,17 +35,43 @@ function stateDot(s: PluginState) {
   return s === 'stopped' ? 'dot dot-offline' : 'dot dot-unknown';
 }
 
-/** An entity's state as text: "on"/"off" for a switch, the value and unit otherwise. */
-function stateText(e: PluginEntity) {
-  const v = e.state;
-  if (v === null || v === undefined) {
-    return '—';
+const toneDot = {
+  ok: 'dot-online',
+  warn: 'dot-warn',
+  error: 'dot-error',
+  off: 'dot-off',
+  unknown: 'dot-unknown',
+} as const;
+
+/** A device's entities as it reads: "State ● Off · Switched 29/11/2026, 14:04", times in local time. */
+function DeviceState({ device }: { device: PluginDevice }) {
+  const fields = deviceFields(device);
+  if (fields.length === 0) {
+    return <span className="muted">—</span>;
   }
-  if (typeof v === 'boolean') {
-    return e.kind === 'switch' || e.kind === undefined ? (v ? 'on' : 'off') : String(v);
-  }
-  const text = typeof v === 'string' ? v : JSON.stringify(v);
-  return e.unit ? `${text} ${e.unit}` : text;
+  return (
+    <span className="plugin-device-state">
+      {fields.map((f, i) => {
+        const shown = show(f.value, f.format);
+        return (
+          <span key={i} className="plugin-device-field">
+            <span className="muted">{f.label}</span>{' '}
+            {shown.tone ? <span className={`dot ${toneDot[shown.tone]}`} aria-hidden="true" /> : null}
+            {shown.text}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** What a plugin is called, and its ui, from its declared views: its package name until they load. */
+function usePluginUIs(): Map<string, PluginUI> {
+  const views = usePluginViews();
+  return useMemo(
+    () => new Map((views.data?.plugins ?? []).map((v) => [v.name, parseUI(v.ui, v.name, v.commands)])),
+    [views.data],
+  );
 }
 
 /** A row of the table: a plugin's device, or the plugin itself when it reports none. */
@@ -57,6 +92,7 @@ interface Picked {
  */
 export function PluginDevices() {
   const q = usePlugins();
+  const uis = usePluginUIs();
   const [picked, setPicked] = useState<Picked>();
   const data = q.data;
   if (q.isError) {
@@ -103,85 +139,98 @@ export function PluginDevices() {
               <th>Name</th>
               <th>Plugin</th>
               <th>State</th>
-              <th>Commands</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ plugin, device }) => (
-              <tr
-                key={`${plugin.name}/${device?.id ?? ''}`}
-                aria-label={`${device ? device.name || device.id : plugin.name}, plugin ${stateLabels[plugin.state]}`}
-              >
-                <td>
-                  <span className="name-cell">
-                    <span
-                      className={stateDot(plugin.state)}
-                      role="img"
-                      aria-label={stateLabels[plugin.state]}
-                      title={`Plugin ${stateLabels[plugin.state].toLowerCase()}`}
-                    />
-                    {device ? (
-                      <>
-                        <a className="name" href={pluginDeviceHash(plugin.name, device.id)}>
-                          {device.name || device.id}
-                        </a>
-                        {device.kind ? <span className="badge badge-quiet">{device.kind}</span> : null}
-                      </>
+            {rows.map(({ plugin, device }) => {
+              const ui = uis.get(plugin.name);
+              const labels = ui
+                ? commandLabels(ui, plugin.commands)
+                : commandLabels(
+                    {
+                      nav: { label: plugin.name },
+                      pages: [],
+                      panels: [],
+                      problems: [],
+                    },
+                    plugin.commands,
+                  );
+              // The command's own when, from the ui: Turn on only on a lamp that is off.
+              const actions = ui
+                ? [...ui.pages.flatMap((p) => p.sections), ...ui.panels.flatMap((p) => p.sections)].flatMap((s) =>
+                    s.type === 'table' ? s.rowActions : s.type === 'card' ? s.actions : [],
+                  )
+                : [];
+              const row = device ? deviceRows([device])[0] : undefined;
+              const shownCommands = plugin.commands.filter((c) => {
+                const a = actions.find((x) => x.command === c.name);
+                return !a || actionApplies(a, row);
+              });
+              return (
+                <tr
+                  key={`${plugin.name}/${device?.id ?? ''}`}
+                  aria-label={`${device ? device.name || device.id : plugin.name}, plugin ${stateLabels[plugin.state]}`}
+                >
+                  <td>
+                    <span className="name-cell">
+                      <span
+                        className={stateDot(plugin.state)}
+                        role="img"
+                        aria-label={stateLabels[plugin.state]}
+                        title={`Plugin ${stateLabels[plugin.state].toLowerCase()}`}
+                      />
+                      {device ? (
+                        <>
+                          <a className="name" href={pluginDeviceHash(plugin.name, device.id)}>
+                            {device.name || device.id}
+                          </a>
+                          {device.kind ? <span className="badge badge-quiet">{device.kind}</span> : null}
+                        </>
+                      ) : (
+                        <span className="muted">No devices reported</span>
+                      )}
+                    </span>
+                  </td>
+                  <td title={`${plugin.name} ${plugin.version}`}>
+                    {ui ? ui.nav.label : <span className="mono">{plugin.name}</span>}
+                  </td>
+                  <td>{device ? <DeviceState device={device} /> : <span className="muted">—</span>}</td>
+                  <td>
+                    {shownCommands.length > 0 ? (
+                      <span className="plugin-commands">
+                        {shownCommands.map((c) => {
+                          const decision = decisionOf(c);
+                          const title =
+                            decision === 'deny'
+                              ? `Policy denies ${c.class} plugin commands`
+                              : `${c.description ?? c.name} (${c.class}${decision === 'confirm' ? ', needs approval' : ''})`;
+                          return (
+                            <button
+                              key={c.name}
+                              className={`btn btn-ghost btn-small${c.class === 'dangerous' ? ' btn-danger-ghost' : ''}`}
+                              type="button"
+                              title={title}
+                              aria-label={`${labels[c.name] ?? c.name}${device ? `: ${device.name || device.id}` : ''}. ${title}`}
+                              disabled={decision === 'deny'}
+                              onClick={() => {
+                                setPicked({ plugin, device, command: c });
+                              }}
+                            >
+                              {labels[c.name] ?? c.name}
+                              {decision === 'confirm' ? <span className="badge badge-quiet">approval</span> : null}
+                              {decision === 'deny' ? <span className="badge badge-quiet">denied</span> : null}
+                            </button>
+                          );
+                        })}
+                      </span>
                     ) : (
-                      <span className="muted">No devices reported</span>
+                      <span className="muted">—</span>
                     )}
-                  </span>
-                </td>
-                <td>
-                  <span className="mono">{plugin.name}</span> <span className="muted small">{plugin.version}</span>
-                </td>
-                <td>
-                  {device && device.entities.length > 0 ? (
-                    <span className="chips">
-                      {device.entities.map((e) => (
-                        <span key={e.id} className="chip" title={e.id}>
-                          {e.name || e.id}: {stateText(e)}
-                        </span>
-                      ))}
-                    </span>
-                  ) : (
-                    <span className="muted">—</span>
-                  )}
-                </td>
-                <td>
-                  {plugin.commands.length > 0 ? (
-                    <span className="plugin-commands">
-                      {plugin.commands.map((c) => {
-                        const decision = decisionOf(c);
-                        const title =
-                          decision === 'deny'
-                            ? `Policy denies ${c.class} plugin commands`
-                            : `${c.description ?? c.name} (${c.class}${decision === 'confirm' ? ', needs approval' : ''})`;
-                        return (
-                          <button
-                            key={c.name}
-                            className={`btn btn-ghost btn-small${c.class === 'dangerous' ? ' btn-danger-ghost' : ''}`}
-                            type="button"
-                            title={title}
-                            aria-label={`${c.name}: ${title}`}
-                            disabled={decision === 'deny'}
-                            onClick={() => {
-                              setPicked({ plugin, device, command: c });
-                            }}
-                          >
-                            {c.name}
-                            {decision === 'confirm' ? <span className="badge badge-quiet">approval</span> : null}
-                            {decision === 'deny' ? <span className="badge badge-quiet">denied</span> : null}
-                          </button>
-                        );
-                      })}
-                    </span>
-                  ) : (
-                    <span className="muted">—</span>
-                  )}
-                </td>
-              </tr>
-            ))}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

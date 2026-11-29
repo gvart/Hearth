@@ -1,12 +1,21 @@
 import { useBeszelSystems, useKubeClusters, useNetworkHosts, useTalosNodes } from '../api/hooks.ts';
 import { usePlugins } from '../api/plugins.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import { pluginPlatformCards } from '../platforms.ts';
 import { useESPHomeDevices } from '../api/esphome.ts';
 import { useOpenWrtRouters } from '../api/openwrt.ts';
 import { useOPNsenseFirewalls } from '../api/opnsense.ts';
 import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
 import { docsURL } from '../docs.ts';
-import { integrationSummary, integrations, stateWord, type Integration, type IntegrationState } from '../integrations.ts';
+import {
+  integrationSummary,
+  integrations,
+  pluginIntegrations,
+  stateWord,
+  type Integration,
+  type IntegrationState,
+} from '../integrations.ts';
 import './PanelsPage.css';
 import './IntegrationsPage.css';
 import { PageHeader } from './ui/index.tsx';
@@ -35,7 +44,13 @@ export function IntegrationsPage() {
   const beszel = useBeszelSystems();
   const plugins = usePlugins();
   const hosts = useNetworkHosts();
-  const list = integrations({
+  const views = usePluginViews();
+  // Integrations hub plugins provide, as cards like the built-in ones, first: they were added on purpose.
+  const fromPlugins = pluginIntegrations(
+    pluginPlatformCards(views.data?.plugins ?? [], plugins.data?.plugins ?? []),
+    Object.fromEntries((views.data?.plugins ?? []).map((v) => [v.name, v.description])),
+  );
+  const builtIn = integrations({
     clusters: clusters.data,
     servers: servers.data,
     esphome: esp.data,
@@ -47,6 +62,7 @@ export function IntegrationsPage() {
     plugins: plugins.data?.plugins,
     hosts: hosts.data,
   });
+  const list = [...fromPlugins, ...builtIn];
   const loading = [clusters, servers, esp, owrt, opn, ufi, talos, beszel, plugins, hosts].some((q) => q.isPending);
 
   return (
@@ -79,9 +95,13 @@ function IntegrationCard({ integration: i }: { integration: Integration }) {
       <p className="small">{i.detail}</p>
       <p className="small integration-links">
         {i.where ? <a href={i.where.hash}>Shown on {i.where.label}</a> : null}
-        <a href={docsURL(i.docs)} target="_blank" rel="noreferrer">
-          Set it up
-        </a>
+        {i.setUpHash ? (
+          <a href={i.setUpHash}>Set it up</a>
+        ) : (
+          <a href={docsURL(i.docs)} target="_blank" rel="noreferrer">
+            Set it up
+          </a>
+        )}
       </p>
     </li>
   );

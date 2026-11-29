@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { docsURL } from '../src/docs.ts';
-import { integrationSummary, integrations } from '../src/integrations.ts';
+import { integrationSummary, integrations, pluginIntegrations } from '../src/integrations.ts';
 
 const by = (list) => Object.fromEntries(list.map((i) => [i.id, i]));
 
@@ -73,4 +73,27 @@ test('what is set up but cannot be read is failing, with the reason', () => {
 
 test('docsURL points into the docs on GitHub', () => {
   assert.equal(docsURL('talos.md'), 'https://github.com/gvart/hearth/blob/main/docs/talos.md');
+});
+
+test('hub plugins that provide an integration are cards like the built-in ones', () => {
+  const base = { name: 'go-wasm-lamp', label: 'Lamps', hash: '#/integrations/plugins/go-wasm-lamp', settingsHash: '#/integrations/plugins/go-wasm-lamp/-/settings', error: '' };
+  const [setUp, waiting, down] = pluginIntegrations(
+    [
+      { ...base, state: 'connected', setUp: true, line: '3 devices' },
+      { ...base, state: 'connected', setUp: false, line: 'Not set up yet' },
+      { ...base, state: 'unreachable', setUp: true, line: '0 devices', error: 'not running on this hub' },
+    ],
+    { 'go-wasm-lamp': 'Lamps you turn on and off.' },
+  );
+  assert.equal(setUp.id, 'plugin:go-wasm-lamp');
+  assert.equal(setUp.name, 'Lamps');
+  assert.equal(setUp.gives, 'Lamps you turn on and off.');
+  assert.equal(setUp.state, 'on');
+  assert.equal(setUp.detail, '3 devices, from the go-wasm-lamp plugin');
+  assert.deepEqual(setUp.where, { label: 'Lamps', hash: '#/integrations/plugins/go-wasm-lamp' });
+  assert.equal(setUp.setUpHash, undefined);
+  assert.equal(waiting.state, 'off');
+  assert.equal(waiting.setUpHash, '#/integrations/plugins/go-wasm-lamp/-/settings');
+  assert.equal(down.state, 'trouble');
+  assert.match(down.detail, /not running on this hub/);
 });

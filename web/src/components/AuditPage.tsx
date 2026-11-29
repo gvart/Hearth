@@ -1,6 +1,9 @@
-import { Fragment, useDeferredValue, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AuditEntry, AuditFilter, AuditReport, AuditVerification, Decision } from '../api/client.ts';
 import { useApprovals, useAudit, useAuditVerify, useDevices } from '../api/hooks.ts';
+import { usePlugins } from '../api/plugins.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import { pluginNames } from '../pluginui.ts';
 import { classHint, classLabel, classTone } from '../actionclass.ts';
 import {
   actionLabel,
@@ -12,9 +15,11 @@ import {
   entryRun,
   isIdLike,
   outcomeOf,
+  pluginEntryWords,
   runLabel,
   targetLabel,
   type OutcomeTone,
+  type PluginNames,
 } from '../audit.ts';
 import { displayName, relativeTime } from '../format.ts';
 import { Tip } from './Tip.tsx';
@@ -132,6 +137,10 @@ export function AuditPage() {
   const actor = useDeferredValue(filters.actor.trim());
   const devices = useDevices();
   const names = new Map((devices.data ?? []).map((d) => [d.id, displayName(d)]));
+  // Plugin entries read as their pages do: "Turned on", on "Desk (Lamps)".
+  const views = usePluginViews().data?.plugins;
+  const runtime = usePlugins().data?.plugins;
+  const plugins = useMemo(() => pluginNames(views ?? [], runtime ?? []), [views, runtime]);
   const pending = new Set((useApprovals('pending').data ?? []).map((a) => a.id));
 
   const query: AuditFilter = {
@@ -349,6 +358,7 @@ export function AuditPage() {
                       entry={e}
                       now={now}
                       names={names}
+                      plugins={plugins}
                       pending={pending}
                       open={open === e.id}
                       onToggle={() => {
@@ -391,6 +401,7 @@ function Row({
   entry: e,
   now,
   names,
+  plugins,
   pending,
   open,
   onToggle,
@@ -398,11 +409,13 @@ function Row({
   entry: AuditEntry;
   now: number;
   names: Map<string, string>;
+  plugins: PluginNames;
   pending: ReadonlySet<string>;
   open: boolean;
   onToggle: () => void;
 }) {
-  const target = e.target ? targetLabel(e.target, names) : '';
+  const words = pluginEntryWords(e, plugins);
+  const target = words?.on ?? (e.target ? targetLabel(e.target, names) : '');
   const outcome = outcomeOf(e, pending);
   return (
     <tr
@@ -423,7 +436,7 @@ function Row({
         {entryActorLabel(e.actor_kind, e.actor_id, e.action)}
       </td>
       <td className="wrap" title={e.action}>
-        {entryActionLabel(e.action, e.actor_kind, e.actor_id)}
+        {words?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id)}
       </td>
       <td className="wrap" title={e.target || undefined}>
         <Target entry={e} label={target} />

@@ -6,8 +6,43 @@
   gap: var(--space-1);
 }
 
-.plugin-commands .btn {
-  font-family: var(--font-mono);
+/* A device's entities, each a label and its value */
+.plugin-device-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.plugin-device-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* On a phone: the name, the state and the actions; the plugin gives way, and a name never breaks mid-word */
+@media (max-width: 640px) {
+  .unmanaged .devices.network.plugin-devices :is(th, td):nth-child(3) {
+    display: table-cell;
+  }
+
+  .unmanaged .devices.network.plugin-devices td:first-child {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .plugin-devices .name-cell .badge {
+    display: none;
+  }
+
+  .plugin-devices .plugin-device-state {
+    flex-direction: column;
+  }
+
+  .plugin-devices .plugin-commands {
+    flex-direction: column;
+    align-items: flex-end;
+  }
 }
 
 .plugin-commands .badge {

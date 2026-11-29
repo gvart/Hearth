@@ -18,7 +18,8 @@ import {
   type SectionId,
 } from '../nav.ts';
 import { platformOfHash } from '../platforms.ts';
-import { pluginDeviceOfHash, pluginPageOfHash } from '../pluginui.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import { pluginDeviceOfHash, pluginNavItems, pluginPageOfHash, type PluginNavItem } from '../pluginui.ts';
 import { chooseTheme, themeChoices, useTheme, useThemeChoice } from '../theme.ts';
 import { ClusterPage } from './ClusterPage.tsx';
 import { CommandBar } from './CommandBar.tsx';
@@ -45,7 +46,7 @@ import { ReauthHost } from './ReauthDialog.tsx';
 import { RunbooksPage } from './RunbooksPage.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
 import { TelemetryStatus } from './TelemetryPrompt.tsx';
-import { Icon, type IconName } from './ui/Icon.tsx';
+import { Icon, PluginIcon, type IconName } from './ui/Icon.tsx';
 import './Shell.css';
 
 // Loaded when opened: the editor brings a YAML parser no other page needs.
@@ -133,28 +134,38 @@ function SectionPages({
   shown,
   current,
   waiting,
+  plugins = [],
+  plugin,
 }: {
   section: Section;
   shown: Section['pages'];
   current: Page;
   /** How many approvals wait: counted on the Approvals page's tab. */
   waiting: number;
+  /** Hub plugins' pages, listed after the section's own (Platforms). */
+  plugins?: PluginNavItem[];
+  /** The plugin whose page is open. */
+  plugin?: string;
 }) {
-  if (shown.length < 2) {
+  const entries = [
+    ...shown.map((p) => ({ key: p.id, label: p.label, hash: p.hash, current: current === p.id && plugin === undefined, approvals: p.id === 'approvals' })),
+    ...plugins.map((p) => ({ key: `plugin:${p.name}`, label: p.label, hash: p.hash, current: plugin === p.name, approvals: false })),
+  ];
+  if (entries.length < 2) {
     return null;
   }
-  if (shown.length > 3) {
+  if (entries.length > 3) {
     return (
       <label className="shell-picker">
         <span className="sr-only">{section.label} page</span>
         <select
-          value={shown.find((p) => p.id === current)?.hash ?? shown[0]?.hash}
+          value={entries.find((p) => p.current)?.hash ?? entries[0]?.hash}
           onChange={(e) => {
             window.location.hash = e.target.value;
           }}
         >
-          {shown.map((p) => (
-            <option key={p.id} value={p.hash}>
+          {entries.map((p) => (
+            <option key={p.key} value={p.hash}>
               {section.label}: {p.label}
             </option>
           ))}
@@ -164,10 +175,10 @@ function SectionPages({
   }
   return (
     <nav className="shell-subnav" aria-label={`${section.label} pages`}>
-      {shown.map((p) => (
-        <a key={p.id} href={p.hash} aria-current={current === p.id ? 'page' : undefined}>
+      {entries.map((p) => (
+        <a key={p.key} href={p.hash} aria-current={p.current ? 'page' : undefined}>
           {p.label}
-          {p.id === 'approvals' ? <Waiting count={waiting} /> : null}
+          {p.approvals ? <Waiting count={waiting} /> : null}
         </a>
       ))}
     </nav>
@@ -269,6 +280,10 @@ export function Shell() {
   const cluster = useClusterMembers();
   const apCluster = cluster.isSuccess || (cluster.isError && !isNotAPCluster(cluster.error));
   const shown = pagesOf(section, { cluster: apCluster, current: page });
+  // Hub plugins with pages of their own are listed under Platforms, by the name their ui gives them.
+  const views = usePluginViews();
+  const pluginNav = section.id === 'integrations' ? pluginNavItems(views.data?.plugins ?? []) : [];
+  const openPlugin = pluginPage?.name;
   const [searching, setSearching] = useState(false);
   const [more, setMore] = useState(false);
   const signOut = () => {
@@ -327,9 +342,28 @@ export function Shell() {
                 </a>
                 {pages.length > 1
                   ? pages.map((p) => (
-                      <a key={p.id} className="rail-sub" href={p.hash} aria-current={marked === p.id ? 'page' : undefined}>
+                      <a
+                        key={p.id}
+                        className="rail-sub"
+                        href={p.hash}
+                        aria-current={marked === p.id && openPlugin === undefined ? 'page' : undefined}
+                      >
                         {p.label}
                         {p.id === 'approvals' ? <Waiting count={waiting} /> : null}
+                      </a>
+                    ))
+                  : null}
+                {open
+                  ? pluginNav.map((p) => (
+                      <a
+                        key={p.name}
+                        className="rail-sub rail-plugin"
+                        href={p.hash}
+                        title={`${p.label}: a plugin`}
+                        aria-current={openPlugin === p.name ? 'page' : undefined}
+                      >
+                        <PluginIcon name={p.icon} />
+                        {p.label}
                       </a>
                     ))
                   : null}
@@ -341,7 +375,7 @@ export function Shell() {
           <ConfigDriftBanner />
           <UncomparedBanner />
           <div className="shell-pages">
-            <SectionPages section={section} shown={shown} current={marked} waiting={waiting} />
+            <SectionPages section={section} shown={shown} current={marked} waiting={waiting} plugins={pluginNav} plugin={openPlugin} />
           </div>
           {page === 'approvals' ? (
             <ApprovalsPage />

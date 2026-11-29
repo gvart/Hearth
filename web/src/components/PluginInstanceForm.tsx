@@ -290,6 +290,7 @@ function FieldInput({ f, state, error, onChange }: { f: FormField; state: FormSt
         </select>
       ) : field.type === 'array' ? (
         <textarea
+          className="pv-textarea"
           rows={Math.min(6, Math.max(3, value.split('\n').length + 1))}
           value={value}
           aria-invalid={invalid}

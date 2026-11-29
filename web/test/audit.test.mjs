@@ -14,6 +14,7 @@ import {
   entryRun,
   isIdLike,
   outcomeOf,
+  pluginEntryWords,
   runLabel,
   runLogText,
   startedByLabel,
@@ -189,4 +190,39 @@ test('entries on a runbook run link to the run', () => {
   assert.equal(entryRun({ action: 'device.restart', target: 'pihole-pi', detail: { run: 'r3' } }), undefined);
   assert.equal(runLabel('bfn3ngovvj2d6ldet7yoe2op7'), 'Run bfn3ngov…');
   assert.equal(runLabel('r1'), 'Run r1');
+});
+
+test('plugin actions read in plain words, not as action names', () => {
+  assert.equal(actionLabel('plugin.registry.install'), 'Installed a plugin');
+  assert.equal(actionLabel('plugin.instance.create'), 'Set up a plugin connection');
+  assert.equal(actionLabel('plugin.host.call'), 'Plugin network use');
+  assert.equal(actionLabel('plugin.command.safe'), 'Ran a plugin command');
+  assert.equal(actorLabel('hub', 'hub/plugins'), 'Hub, for its plugins');
+  assert.equal(actorLabel('hub', 'node-1'), 'Hub node-1');
+});
+
+test('a plugin entry reads as its page does: Turned on, on Desk (Lamps)', () => {
+  const names = {
+    label: (p) => (p === 'go-wasm-lamp' ? 'Lamps' : undefined),
+    command: (p, c) => ({ turn_on: 'Turn on', status: 'Status', blink: 'Blink twice' })[c],
+    device: (p, id) => (id === 'desk' ? 'Desk' : undefined),
+  };
+  const cmd = (action, command, device) => ({
+    action,
+    target: `go-wasm-lamp/${command}`,
+    detail: { plugin: 'go-wasm-lamp', command, device },
+  });
+  assert.deepEqual(pluginEntryWords(cmd('plugin.command.safe', 'turn_on', 'desk'), names), { what: 'Turned on', on: 'Desk (Lamps)' });
+  assert.deepEqual(pluginEntryWords(cmd('plugin.command.read', 'status', ''), names), { what: 'Read Status', on: 'Lamps' });
+  assert.deepEqual(pluginEntryWords(cmd('plugin.command.safe', 'blink', 'hall'), names), { what: 'Ran Blink twice', on: 'hall (Lamps)' });
+  assert.deepEqual(pluginEntryWords(cmd('plugin.command.safe', 'gone', 'desk'), names), { on: 'Desk (Lamps)' });
+  assert.deepEqual(
+    pluginEntryWords({ action: 'plugin.host.call', target: 'go-wasm-lamp/http', detail: { plugin: 'go-wasm-lamp', function: 'http', host: '127.0.0.1:18090' } }, names),
+    { on: 'Lamps: 127.0.0.1:18090' },
+  );
+  assert.deepEqual(pluginEntryWords({ action: 'plugin.instance.create', target: 'go-wasm-lamp/default', detail: { plugin: 'go-wasm-lamp' } }, names), { on: 'Lamps' });
+  assert.deepEqual(pluginEntryWords({ action: 'plugin.registry.install', target: 'go-wasm-lamp' }, names), { on: 'Lamps' });
+  // A plugin the hub no longer has, and any other entry, keep the generic words.
+  assert.equal(pluginEntryWords({ action: 'plugin.registry.remove', target: 'old-plugin' }, names), undefined);
+  assert.equal(pluginEntryWords({ action: 'device.restart', target: 'nas' }, names), undefined);
 });

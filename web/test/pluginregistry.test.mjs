@@ -2,7 +2,19 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accessLines, accessSummary, browseState, compareVersions, matches } from '../src/pluginregistry.ts';
+import {
+  accessLines,
+  accessSummary,
+  browseState,
+  commandTitle,
+  compareVersions,
+  matches,
+  mayReach,
+  reachesNetwork,
+  riskOf,
+  riskReasons,
+  settingReach,
+} from '../src/pluginregistry.ts';
 
 const entry = (over = {}) => ({
   name: 'go-wasm-lamp',
@@ -37,7 +49,7 @@ test('accessLines lists every host the plugin may reach, or none', () => {
     'Reach nothing outside its sandbox: no network, no files',
     'Use up to 64 MiB of memory',
   ]);
-  assert.equal(accessSummary(entry({ http_allow: ['a:80', 'b:443'] })), 'HTTP: a:80, b:443');
+  assert.equal(accessSummary(entry({ http_allow: ['a:80', 'b:443'] })), 'Network: a:80, b:443');
   assert.equal(accessSummary(entry({ http_allow: [] })), 'No network');
 });
 
@@ -62,4 +74,49 @@ test('browseState offers an install, an update, or nothing, never a downgrade', 
   assert.equal(browseState(entry({ version: '1.1.0' }), installed('1.0.0')), 'update');
   assert.equal(browseState(entry(), installed('1.0.0')), 'installed');
   assert.equal(browseState(entry({ version: '0.9.0' }), installed('1.0.0')), 'installed');
+});
+
+// The lamp of manifest 2: no host of its own, the relay URL an admin sets, a hub rating of medium.
+const lamp = entry({
+  http_allow: [],
+  permissions: ['inventory:write', 'net:setting:relay', 'command:turn_on'],
+  settings_schema: { type: 'object', properties: { relay: { type: 'string', format: 'url', title: 'Relay URL' } } },
+  risk: { level: 'medium', reasons: ['holds secrets: password', 'reaches the host you set in relay'] },
+});
+
+test('a host granted by a setting is disclosed everywhere, never as no network', () => {
+  assert.deepEqual(settingReach(lamp), ['Relay URL']);
+  assert.equal(reachesNetwork(lamp), true);
+  assert.equal(accessLines(lamp)[0], 'Make HTTP requests to the address you set as Relay URL, once you set it up');
+  assert.ok(!accessLines(lamp).some((l) => /no network/i.test(l)));
+  assert.equal(accessSummary(lamp), 'Network: the address set as Relay URL');
+  assert.equal(mayReach(lamp), 'the address you set as Relay URL, none set yet');
+  assert.equal(mayReach(lamp, ['127.0.0.1:18090']), 'the address you set as Relay URL (now 127.0.0.1:18090)');
+  assert.match(riskOf(lamp).words, /May reach the address you set as Relay URL/);
+  assert.doesNotMatch(riskOf(lamp).words, /No network/);
+  // A field without a title is named by its key.
+  assert.deepEqual(settingReach(entry({ permissions: ['net:setting:url'] })), ['url']);
+});
+
+test('the risk level is the hub’s; the UI computes one only for an entry without it', () => {
+  assert.equal(riskOf(lamp).level, 'medium');
+  assert.equal(riskOf(lamp).label, 'Medium risk');
+  assert.equal(riskOf(entry({ http_allow: [], risk: { level: 'high', reasons: ['x'] } })).level, 'high');
+  assert.equal(riskOf(entry({ http_allow: [] })).level, 'low');
+  assert.equal(riskReasons(lamp), 'Why: holds secrets: password; reaches the host you set in relay');
+  assert.equal(riskReasons(entry()), undefined);
+});
+
+test('sandbox words are true: WASM is sandboxed, a program never is', () => {
+  const exec = riskOf(entry({ runtime: 'exec', http_allow: [] }));
+  assert.match(exec.words, /^Not sandboxed/);
+  assert.match(riskOf(lamp).words, /^Sandboxed\./);
+  assert.equal(accessSummary(entry({ runtime: 'exec' })), 'A program: no sandbox');
+  assert.match(mayReach(entry({ runtime: 'exec' })), /not sandboxed/);
+});
+
+test('a command reads as words, not as its id', () => {
+  assert.equal(commandTitle('turn_on'), 'Turn on');
+  assert.equal(commandTitle('guest.stop'), 'Guest stop');
+  assert.equal(commandTitle('status'), 'Status');
 });

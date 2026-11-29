@@ -7,8 +7,15 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parse as parseYAML } from 'yaml';
 import {
+  actionApplies,
   actionRequest,
+  commandLabels,
   deviceFields,
+  pluginDeviceEntries,
+  pluginLanding,
+  pluginNames,
+  pluginNavItems,
+  statusOf,
   viewBlocked,
   commandInstance,
   deviceRows,
@@ -364,4 +371,108 @@ test('filled args have no prototype and drop prototype keys', () => {
   assert.deepEqual(Object.keys(out), ['ok']);
   assert.equal(out.ok, 'x');
   assert.equal({}.polluted, undefined);
+});
+
+test('an action shows only where its when holds: Turn on on a lamp that is off', () => {
+  const ui = parseUI(
+    {
+      pages: [
+        {
+          id: 'p',
+          sections: [
+            {
+              type: 'table',
+              view: 'devices',
+              row_actions: [
+                { command: 'turn_on', label: 'Turn on', when: { field: 'on', is: false } },
+                { command: 'turn_off', label: 'Turn off', when: { field: 'on', not: 'off' } },
+                { command: 'status', label: 'Status', when: { field: 'on' } },
+                { command: 'wipe', label: 'Wipe', when: { field: '__proto__!', is: 1 } },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    'lamp',
+    commands,
+  );
+  const [on, off, status, wipe] = ui.pages[0].sections[0].rowActions;
+  assert.deepEqual(on.when, { field: 'on', is: false });
+  assert.deepEqual(off.when, { field: 'on', not: 'off' });
+  assert.equal(status.when, undefined, 'neither is nor not: ignored, always shown');
+  assert.equal(wipe.when, undefined, 'a bad field: ignored');
+  assert.equal(ui.problems.filter((p) => p.includes('when')).length, 2);
+  // Rows as the devices view makes them: a switch reads On or Off.
+  const [lit, dark] = deviceRows([
+    { id: 'desk', name: 'Desk', entities: [{ id: 'on', name: 'State', kind: 'switch', state: true }] },
+    { id: 'hall', name: 'Hall', entities: [{ id: 'on', name: 'State', kind: 'switch', state: false }] },
+  ]);
+  assert.equal(actionApplies(on, dark), true);
+  assert.equal(actionApplies(on, lit), false);
+  assert.equal(actionApplies(off, lit), true);
+  assert.equal(actionApplies(off, dark), false);
+  // Without a row, or a row without the field, nothing is hidden.
+  assert.equal(actionApplies(on, undefined), true);
+  assert.equal(actionApplies(on, { id: 'x' }), true);
+  // Case aside, and yes/no/true/false are on/off.
+  assert.equal(actionApplies({ when: { field: 's', is: 'Running' } }, { s: 'running' }), true);
+  assert.equal(actionApplies({ when: { field: 's', is: true } }, { s: 'Yes' }), true);
+  assert.equal(actionApplies({ when: { field: 'n', is: 3 } }, { n: 3 }), true);
+});
+
+test('the go-wasm-lamp example shows one switch per lamp, the one that applies', () => {
+  const man = parseYAML(readFileSync(new URL('../../examples/plugins/go-wasm-lamp/hearth-plugin.yaml', import.meta.url), 'utf8'));
+  const ui = parseUI(man.ui, man.name, man.commands);
+  const table = ui.pages[0].sections.find((s) => s.type === 'table');
+  const [off] = deviceRows([{ id: 'desk', name: 'Desk', entities: [{ id: 'on', name: 'State', kind: 'switch', state: false }] }]);
+  assert.deepEqual(
+    table.rowActions.filter((a) => actionApplies(a, off)).map((a) => a.label),
+    ['Turn on'],
+  );
+  const card = ui.panels[0].sections[0];
+  const [lit] = deviceRows([{ id: 'desk', name: 'Desk', entities: [{ id: 'on', name: 'State', kind: 'switch', state: true }] }]);
+  assert.deepEqual(
+    card.actions.filter((a) => actionApplies(a, lit)).map((a) => a.label),
+    ['Turn off'],
+  );
+});
+
+test('off is a state of its own, not unknown', () => {
+  assert.equal(statusOf('Off'), 'off');
+  assert.equal(statusOf('idle'), 'off');
+  assert.deepEqual(show('Off', 'status'), { text: 'Off', tone: 'off' });
+  assert.equal(statusOf('whatever'), 'unknown');
+});
+
+test('a command is called by its ui label, else by its name in words', () => {
+  const ui = parseUI(lampUI, 'go-wasm-lamp', commands);
+  const labels = commandLabels(ui, commands);
+  assert.equal(labels.turn_on, 'Turn on');
+  assert.equal(labels.status, 'Status');
+  assert.equal(labels.wipe, 'Wipe');
+});
+
+test('plugins with a page are listed under Platforms by their ui label, with where to go next', () => {
+  const views = [
+    { name: 'go-wasm-lamp', ui: lampUI, commands, settings: true, configured: 0 },
+    { name: 'bare', commands: [], settings: false, configured: 0 },
+    { name: 'form-only', commands: [], settings: true, configured: 1 },
+  ];
+  assert.deepEqual(pluginNavItems(views), [
+    { name: 'form-only', label: 'form-only', icon: undefined, hash: '#/integrations/plugins/form-only' },
+    { name: 'go-wasm-lamp', label: 'Lamps', icon: 'bulb', hash: '#/integrations/plugins/go-wasm-lamp' },
+  ]);
+  assert.deepEqual(pluginLanding(views[0]), { label: 'Lamps', action: 'Set up Lamps', hash: '#/integrations/plugins/go-wasm-lamp', setUp: false });
+  assert.equal(pluginLanding({ ...views[0], configured: 1 }).action, 'Open Lamps');
+  assert.equal(pluginLanding(views[1]), undefined);
+  assert.equal(pluginLanding(undefined), undefined);
+  const runtime = [{ name: 'go-wasm-lamp', devices: [{ id: 'desk', name: 'Desk', entities: [] }] }];
+  assert.deepEqual(pluginDeviceEntries(views, runtime), [{ name: 'Desk', plugin: 'Lamps', hash: '#/devices/plugin/go-wasm-lamp/desk' }]);
+  const names = pluginNames(views, runtime);
+  assert.equal(names.label('go-wasm-lamp'), 'Lamps');
+  assert.equal(names.label('gone'), undefined);
+  assert.equal(names.command('go-wasm-lamp', 'turn_on'), 'Turn on');
+  assert.equal(names.device('go-wasm-lamp', 'desk'), 'Desk');
+  assert.equal(names.device('go-wasm-lamp', 'nope'), undefined);
 });
