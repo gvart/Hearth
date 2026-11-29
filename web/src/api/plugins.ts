@@ -56,13 +56,26 @@ export interface PluginCommand {
   command: string;
   device?: string;
   args?: Record<string, unknown>;
+  /** The instance of a protocol 2 plugin the command is for. */
+  instance?: string;
+  /** Say what the command would do, and do nothing: only where its spec has dry_run. */
+  dry_run?: boolean;
+}
+
+/** What a plugin's command did. */
+export interface PluginCommandResult {
+  output: string;
+  /** A protocol 2 plugin's JSON result. */
+  data?: unknown;
+  /** done (also when absent), unknown or partial. */
+  outcome?: 'done' | 'unknown' | 'partial';
 }
 
 const pluginsApi = {
   /** The hub's plugins: an empty list when it runs none. */
   list: () => request<Plugins>('GET', '/plugins'),
   command: (plugin: string, cmd: PluginCommand) =>
-    request<{ output: string }>('POST', `/plugins/${encodeURIComponent(plugin)}/commands`, cmd),
+    request<PluginCommandResult>('POST', `/plugins/${encodeURIComponent(plugin)}/commands`, cmd),
 };
 
 const key = ['plugins'] as const;

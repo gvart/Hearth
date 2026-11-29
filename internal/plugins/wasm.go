@@ -71,6 +71,8 @@ type wasmRuntime struct {
 type wasmInstance struct {
 	// fail stops the instance for a reason.
 	fail context.CancelCauseFunc
+	// conns are its connections, which end with it.
+	conns *connTable
 	// reply is the last host call's reply, until the plugin takes it.
 	reply []byte
 	// windowStart and calls count host calls, for maxHostRate.
@@ -130,6 +132,12 @@ func (p *plugin) wasmRuntimeFor(ctx context.Context) (*wasmRuntime, error) {
 		NewFunctionBuilder().WithFunc(func(_ context.Context, mod api.Module, ptr, capacity uint32) int32 {
 		return hostReply(w.cur, mod, ptr, capacity)
 	}).Export("reply").
+		NewFunctionBuilder().WithFunc(func(ctx context.Context, mod api.Module, conn int32, ptr, capacity uint32) int32 {
+		return p.hostRaw(ctx, w.cur, mod, false, conn, ptr, capacity)
+	}).Export("read").
+		NewFunctionBuilder().WithFunc(func(ctx context.Context, mod api.Module, conn int32, ptr, n uint32) int32 {
+		return p.hostRaw(ctx, w.cur, mod, true, conn, ptr, n)
+	}).Export("write").
 		Instantiate(ctx)
 	if err != nil {
 		_ = rt.Close(ctx)
@@ -242,23 +250,36 @@ func (p *plugin) startWasm(ctx, pctx context.Context) (*running, error) {
 		WithStdin(inR).WithStdout(struct{ io.Writer }{outW}).WithStderr(struct{ io.Writer }{errW}).
 		WithSysWalltime().WithSysNanotime().WithNanosleep(sleep).
 		WithRandSource(crand.Reader)
-	inst := &wasmInstance{fail: fail}
+	events := make(chan []byte, 4*maxConns)
+	inst := &wasmInstance{fail: fail, conns: newConnTable(mctx, p, events)}
+	inst.conns.wg.Go(func() { inst.conns.janitor(p.o.ConnIdle) })
 	w.cur = inst
 	done := make(chan error, 1)
 	started := false
 	var grants []string
-	if p.m.Host.HTTP != nil {
+	if p.m.Host.HTTP != nil || len(p.instanceHosts()) > 0 {
 		grants = append(grants, hostHTTP)
+	}
+	if p.m.Protocol >= 2 && len(grants) > 0 {
+		grants = append(grants, hostNetDial, hostTLSDial)
+	}
+	detail := map[string]any{
+		"version": p.m.Version, "runtime": RuntimeWasm, "module": path, "sha256": sum,
+		"digest": wasmDigest(p.m, sum), "memory_mib": p.m.wasmMemory(), "host": nonNil(grants),
+	}
+	if p.m.Protocol >= 2 {
+		ids := make([]string, 0, len(p.m.Instances))
+		for _, in := range p.m.Instances {
+			ids = append(ids, in.ID)
+		}
+		detail["protocol"], detail["instances"], detail["instance_hosts"] = p.m.Protocol, ids, nonNil(p.instanceHosts())
 	}
 	err = p.pol.Do(ctx, policy.Request{
 		ActorKind: policy.ActorHub,
 		ActorID:   actorID,
 		Action:    policy.PluginStart,
 		Target:    p.m.Name,
-		Detail: p.m.originDetail(map[string]any{
-			"version": p.m.Version, "runtime": RuntimeWasm, "module": path, "sha256": sum,
-			"digest": wasmDigest(p.m, sum), "memory_mib": p.m.wasmMemory(), "host": nonNil(grants),
-		}),
+		Detail:    p.m.originDetail(detail),
 	}, func(context.Context) error {
 		started = true
 		compiled := w.compiled
@@ -271,8 +292,12 @@ func (p *plugin) startWasm(ctx, pctx context.Context) (*running, error) {
 		}()
 		return nil
 	})
-	// Its ends of the pipes; wazero may have closed stdin already.
-	release := func() { _, _, _ = inR.Close(), outW.Close(), errW.Close() }
+	// Its ends of the pipes, and its connections; wazero may have closed
+	// stdin already.
+	release := func() {
+		inst.conns.closeAll()
+		_, _, _ = inR.Close(), outW.Close(), errW.Close()
+	}
 	wait := func() error {
 		err := <-done
 		if cause := context.Cause(mctx); cause != nil && !errors.Is(cause, context.Canceled) {
@@ -300,7 +325,7 @@ func (p *plugin) startWasm(ctx, pctx context.Context) (*running, error) {
 		release()
 		return nil, fmt.Errorf("start plugin %s: %w", p.m.Name, err)
 	}
-	return &running{stdin: inW, stdout: outR, stderr: errR, wait: wait, stop: stop, release: release}, nil
+	return &running{stdin: inW, stdout: outR, stderr: errR, wait: wait, stop: stop, release: release, events: events}, nil
 }
 
 // hostCall runs the host function named at namePtr with the JSON request
@@ -332,7 +357,22 @@ func (p *plugin) hostCall(ctx context.Context, inst *wasmInstance, mod api.Modul
 	if !ok {
 		return -1
 	}
-	result, err := p.host(ctx, string(name), slices.Clone(req))
+	var (
+		result any
+		err    error
+	)
+	if string(name) == hostNetClose {
+		// Not decided: the dial was. Its end is audited with what went
+		// through.
+		var cr closeRequest
+		if err = json.Unmarshal(req, &cr); err == nil {
+			err = inst.conns.close(cr.Conn, "closed by the plugin")
+		} else {
+			err = fmt.Errorf("%w: net.close: %w", errHostRequest, err)
+		}
+	} else {
+		result, err = p.host(ctx, inst, string(name), slices.Clone(req))
+	}
 	r := struct {
 		OK     bool   `json:"ok"`
 		Result any    `json:"result,omitempty"`
@@ -367,7 +407,7 @@ var errHostRequest = errors.New("bad host call")
 // plugin.host.call, target <plugin>/<name>. A host function the manifest
 // does not grant, or a host its grant does not allow, is denied and
 // audited.
-func (p *plugin) host(ctx context.Context, name string, req []byte) (any, error) {
+func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req []byte) (any, error) {
 	if !idRE().MatchString(name) {
 		name = "invalid"
 	}
@@ -398,7 +438,7 @@ func (p *plugin) host(ctx context.Context, name string, req []byte) (any, error)
 			preq.Detail["method"], preq.Detail["host"] = hreq.Method, hostport
 		}
 		switch {
-		case p.m.Host.HTTP == nil:
+		case p.m.Host.HTTP == nil && len(p.instanceHosts()) == 0:
 			// Denied and audited, however malformed the request.
 			deny("its manifest grants no http host function")
 		case err != nil:
@@ -407,6 +447,30 @@ func (p *plugin) host(ctx context.Context, name string, req []byte) (any, error)
 			deny("its manifest does not allow http to %s", hostport)
 		default:
 			run = func(ctx context.Context) (any, error) { return p.doHTTP(ctx, hreq) }
+		}
+	case hostNetDial, hostTLSDial:
+		dr, hostport, err := parseDial(name, req)
+		if err == nil {
+			preq.Detail["host"] = hostport
+			if dr.TLS != nil {
+				preq.Detail["tls"], preq.Detail["alpn"] = dr.TLS.mode(), nonNil(dr.TLS.ALPN)
+			}
+		}
+		switch {
+		case p.m.Protocol < 2:
+			deny("protocol %d grants no connections: its manifest must be of format 2", p.m.Protocol)
+		case err != nil:
+			return nil, err
+		case !p.httpAllowed(hostport):
+			deny("its grants do not allow %s", hostport)
+		default:
+			run = func(context.Context) (any, error) {
+				id, err := inst.conns.open(hostport, dr.TLS)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]int{"conn": id}, nil
+			}
 		}
 	default:
 		deny("no host function %q", name)
@@ -483,8 +547,12 @@ func allowedHost(a string) (string, error) {
 	return net.JoinHostPort(strings.ToLower(host), port), nil
 }
 
-// httpAllowed reports whether the plugin's http grant allows hostport.
+// httpAllowed reports whether the plugin's grants allow hostport: its
+// static hosts, or a host its instances' settings grant.
 func (p *plugin) httpAllowed(hostport string) bool {
+	if slices.Contains(p.instanceHosts(), hostport) {
+		return true
+	}
 	if p.m.Host.HTTP == nil {
 		return false
 	}
@@ -494,6 +562,47 @@ func (p *plugin) httpAllowed(hostport string) bool {
 		}
 	}
 	return false
+}
+
+// instanceHosts are the hosts the settings of the plugin's instances grant,
+// normalized.
+func (p *plugin) instanceHosts() []string {
+	var out []string
+	for _, in := range p.m.Instances {
+		for _, h := range in.Hosts {
+			if n, err := allowedHost(h); err == nil && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// hostRaw is net.read (write false) or net.write of conn on the n bytes at
+// ptr: it never blocks.
+func (p *plugin) hostRaw(ctx context.Context, inst *wasmInstance, mod api.Module, write bool, conn int32, ptr, n uint32) int32 {
+	if inst == nil {
+		return rawUnknown
+	}
+	if !inst.conns.rawCall(write) {
+		inst.fail(violation("more than %d net.read or net.write calls a second", maxRawCalls))
+		_ = mod.CloseWithExitCode(ctx, 1)
+		panic(sys.NewExitError(1)) //nolint:forbidigo // wazero's way to end a module from a host function
+	}
+	n = min(n, connBuffer)
+	if write {
+		b, ok := mod.Memory().Read(ptr, n)
+		if !ok {
+			return rawUnknown
+		}
+		return inst.conns.write(int(conn), b)
+	}
+	buf := make([]byte, n)
+	got := inst.conns.read(int(conn), buf)
+	if got > 0 && !mod.Memory().Write(ptr, buf[:got]) {
+		return rawUnknown
+	}
+	return got
 }
 
 // doHTTP makes an allowed http request: no proxy, no redirect, and a dial
@@ -521,7 +630,13 @@ func (p *plugin) doHTTP(ctx context.Context, req *http.Request) (httpResponse, e
 	}
 	resp, err := w.client.Do(req.WithContext(ctx))
 	if err != nil {
-		return httpResponse{}, fmt.Errorf("http: %w", err)
+		// Its host only: a URL's path or query may hold a secret, and the
+		// error is audited.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return httpResponse{}, fmt.Errorf("http %s %s: %w", req.Method, req.URL.Host, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponse+1))

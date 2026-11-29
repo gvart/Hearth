@@ -1,0 +1,30 @@
+# Example Hearth plugin of protocol 2, written with pkg/sdk. See docs/plugins.md.
+# Build the module next to this file first: GOOS=wasip1 GOARCH=wasm go build -o stream.wasm .
+manifest: 2
+name: go-wasm-stream
+version: 0.1.0
+runtime: wasm
+module: stream.wasm
+memory: 32
+kinds: [integration]
+instances: many
+permissions:
+  # Each instance may dial the address its settings name, and nothing else.
+  net:
+    - setting: addr
+  # One device per instance, with its line count.
+  inventory: write
+settings:
+  type: object
+  required: [addr]
+  properties:
+    addr:  {type: string, format: hostport, title: Server address}
+    token: {type: string, secret: true, title: Token}
+commands:
+  - name: lines
+    class: read
+    description: The lines an instance read so far
+  - name: reconnect
+    class: safe
+    description: Drop an instance's connection and dial again
+    dry_run: true

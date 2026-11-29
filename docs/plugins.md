@@ -27,6 +27,9 @@ Four examples live in the repository:
 - [`examples/plugins/go-wasm-lamp`](https://github.com/gvart/hearth/tree/main/examples/plugins/go-wasm-lamp):
   a lamp written with the [Go SDK](#the-go-sdk), built as a WASM plugin (or as an exec plugin),
   that can drive a real relay over HTTP.
+- [`examples/plugins/go-wasm-stream`](https://github.com/gvart/hearth/tree/main/examples/plugins/go-wasm-stream):
+  a plugin of [protocol 2](#protocol-version-2) whose instances each hold a TCP stream to the server
+  their settings name.
 - [`examples/plugins/rust-lamp`](https://github.com/gvart/hearth/tree/main/examples/plugins/rust-lamp):
   a virtual lamp in Rust, built for `wasm32-wasip1`.
 
@@ -311,11 +314,12 @@ and audited as denied. The manifest is the grant: no one is there to approve a c
 
 | Function | Grant | Request | Result |
 | --- | --- | --- | --- |
-| `http` | `host.http.allow`: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>"}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB |
+| `http` | `host.http.allow`, or (protocol 2) a host an instance's `net: setting:` field grants: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>"}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB |
 
 An `http` call takes no proxy and follows no redirect (a redirect is returned as it is), dials
 only an allowed host, and times out after 10 seconds. Its audit entry holds the method and the
-`host:port`, never the path, the query or the body, which may hold secrets.
+`host:port`, never the path, the query or the body, which may hold secrets; nor does the error of a
+call that failed. Protocol 2 adds the connection functions: see [Connections](#connections).
 
 | Action | Class | Actors |
 | --- | --- | --- |
@@ -340,6 +344,28 @@ if err := p.Run(ctx); err != nil { ... }
 
 In WASM, Go's runtime runs one goroutine at a time; the SDK reads stdin without blocking, so that
 timers and other goroutines run while the plugin waits for the hub.
+
+With protocol 2 (a manifest 2), the SDK runs `Configure`, `Discover` and each command on a goroutine
+of its own, so a handler may wait on a connection while pings and other commands are answered: they
+must be safe to run at once. Protocol 1 is unchanged.
+
+```go
+p := &sdk.Plugin{
+	Version: "0.1.0",
+	Configure: func(ctx context.Context, in sdk.Instance) error { /* in.ID, in.Settings, in.Secrets */ },
+	Handle: func(ctx context.Context, c sdk.Command) (sdk.Result, error) {
+		// c.Instance, c.DryRun
+		return sdk.Result{Output: "3 guests", Data: guests}, nil
+	},
+}
+conn, err := p.Dial(ctx, "10.0.0.5:1883") // or p.DialTLS(ctx, addr, sdk.TLSConfig{Fingerprint: pin})
+```
+
+`Dial` and `DialTLS` return a `net.Conn`: in WASM, a connection the hub holds; in an exec plugin, a
+plain dial. Its `Read` waits for the hub's `readable` event and yields, so the loop that answers the
+hub runs. A loop that works for long without reading a connection (decoding a list of 1,000 pods)
+calls `sdk.Yield()` often, such as once per item: it parks for 100 µs at most once every 2 ms. See
+[`examples/plugins/go-wasm-stream`](https://github.com/gvart/hearth/tree/main/examples/plugins/go-wasm-stream).
 
 ### Other languages
 
@@ -632,8 +658,64 @@ sending a new value; one left out of an update keeps its value. Secrets are neve
 members hold ciphertext only, and a hub CA rotation re-seals them. The plugin gets its secrets, and no
 one else's, when it is configured.
 
-Until protocol 2 lands, a plugin runs as one process with its manifest, and its instances are stored
-for it but not yet handed to it.
+A plugin of manifest 2 runs as one module for all its instances, and speaks protocol 2: after the
+hello the hub sends it one `configure` per instance, with its settings and secrets. Adding, changing
+or removing an instance (a setting, a secret, a host) restarts the plugin with the new set, and its
+connections with it. The hub scrubs every secret of its instances (4 bytes or more) from the
+plugin's stderr tail, its error, and its commands' output, data and errors before anything shows or
+stores them. A hub that cannot open an instance's secrets (no hub CA key) does not start the plugin.
+
+### Protocol, version 2
+
+The hub offers the protocol its manifest names in the hello (`"protocol":2` for manifest 2), and
+the plugin must answer it; the SDK answers the version offered, up to its own. Version 2 adds to
+version 1:
+
+```
+hub    → plugin  {"type":"configure","instance":"pve1","settings":{"url":"https://10.0.0.5:8006"},"secrets":{"token":"..."}}
+hub    → plugin  {"type":"command","id":"7","command":"guest_stop","instance":"pve1","dry_run":true,"args":{"vmid":101}}
+plugin → hub     {"type":"result","id":"7","ok":true,"output":"would stop 101","data":{"vmid":101},"outcome":"done"}
+hub    → plugin  {"type":"io","conn":3,"event":"open","alpn":"h2"}
+hub    → plugin  {"type":"io","conn":3,"event":"readable"}
+hub    → plugin  {"type":"io","conn":3,"event":"eof"}
+hub    → plugin  {"type":"io","conn":3,"event":"error","error":"..."}
+```
+
+- `configure` comes once per instance, before the plugin is running; it needs no answer.
+- A command names its instance when the caller does, and carries `dry_run` only for a command whose
+  manifest declares `dry_run: true`. A result may carry `data`, any JSON value up to 256 KiB, and an
+  `outcome`: `done` (also when empty), `unknown` (the plugin cannot tell whether it acted) or
+  `partial`.
+- `io` events are about connections a WASM plugin dialled (below).
+
+### Connections
+
+A WASM plugin of protocol 2 may hold TCP and TLS connections, such as a Kubernetes watch or an MQTT
+session. The module cannot wait on a socket, so the hub holds the socket: `net.dial` and `tls.dial`
+return a handle at once and the hub dials (and does the TLS handshake itself), reads ahead up to
+256 KiB, and sends the plugin a `readable` event on stdin when there is something to read. Two more
+imports of the `hearth` module never block:
+
+| Function | |
+| --- | --- |
+| `read(conn, buf_ptr, buf_len: i32) -> i32` | Copies what the hub read ahead of `conn` into `buf`: the count, 0 when nothing waits yet (a `readable` event follows when something does), -2 at the end, -3 if it failed, -1 for no such connection. |
+| `write(conn, buf_ptr, buf_len: i32) -> i32` | Queues bytes to send: the count taken, -4 while 256 KiB wait already, -3 once it is closed or failed, -1 for no such connection. |
+
+| Host function | Grant | Request | Result |
+| --- | --- | --- | --- |
+| `net.dial` | a static host of `host.http.allow`, or a host an instance's `net: setting:` field grants | `{"addr":"10.0.0.5:6443"}` | `{"conn":3}`, then an `open` or `error` event |
+| `tls.dial` | the same | `{"addr":…,"tls":{"server_name":…,"alpn":["h2"],"ca":"<PEM>","fingerprint":"<sha256 hex>"}}`: the system's roots, the roots of `ca`, or the leaf certificate pinned by `fingerprint` | the same; `open` names the protocol ALPN chose |
+| `net.close` | none | `{"conn":3}` | `{}` |
+
+A dial is decided by policy and audited (`plugin.host.call`, with the `host:port` and the TLS mode);
+so is the end of every connection, closed by the plugin or the hub, with its duration and the bytes
+that went each way. Reads and writes are not decided one by one: the dial granted them. A plugin
+holds at most 16 connections, each carrying at most 8 MiB a second each way; a dial times out after
+10 seconds, an idle connection is closed after 5 minutes, and a module that calls `read` or `write`
+more than 2,000 times a second is stopped. Every connection ends when the plugin stops or restarts.
+A host an instance granted is no grant any more once the instance changes it.
+
+Not yet: TLS client certificates, and TLS without checking the server.
 
 ### In a cluster
 
@@ -846,6 +928,7 @@ commands only.
   in automations.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
-- Host functions beyond `http`, and WASM plugins on a Windows hub, which are not tested yet.
+- Host functions beyond `http` and connections (key-value store, devices, events, notify, metrics,
+  inventory), and WASM plugins on a Windows hub, which are not tested yet.
 - The official and community keys in a release build (until then, those indexes are off); paid
   plugins.

@@ -166,6 +166,17 @@ type IndexEntry struct {
 	Permissions *Permissions    `json:"permissions,omitempty"`
 	Schema      *SettingsSchema `json:"settings,omitempty"`
 	UI          json.RawMessage `json:"ui,omitempty"`
+	// Protocol is the plugin protocol the module speaks: 2 for manifest
+	// v2; empty is 1.
+	Protocol int `json:"protocol,omitempty"`
+}
+
+// protocol is the plugin protocol e's module speaks.
+func (e IndexEntry) protocol() int {
+	if e.Protocol == 0 {
+		return ProtocolVersion
+	}
+	return e.Protocol
 }
 
 // Digest names everything e says, its manifest and host grants included:
@@ -184,6 +195,9 @@ func (e IndexEntry) MemoryMiB() int { return e.Manifest("").wasmMemory() }
 // Validate checks e.
 func (e IndexEntry) Validate() error {
 	var errs []error
+	if e.Protocol < 0 || e.Protocol > MaxProtocol {
+		errs = append(errs, fmt.Errorf("protocol %d: want 1 to %d", e.Protocol, MaxProtocol))
+	}
 	if e.Runtime != RuntimeWasm {
 		errs = append(errs, fmt.Errorf("runtime %q: a registry installs wasm plugins only", e.Runtime))
 	}

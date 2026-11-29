@@ -719,6 +719,28 @@ their sealed secrets) settled these details:
   which works per row, covers them unchanged. Instances are stored in the first PR and handed to the
   plugin by `configure` in the second.
 
+The second (protocol 2, connections, the SDK v2) settled these:
+- **One module per plugin.** A plugin of manifest 2 runs one module for all its instances, each sent
+  by one `configure` after the hello. Its grants are its static hosts plus the hosts its instances'
+  settings grant; any change to an instance changes the runtime manifest, so the existing reconcile
+  restarts the plugin, and its connections with it. Start and stop on masters are unchanged.
+- **Protocol per manifest.** The hub offers the manifest's protocol (1 or 2) and the plugin must
+  answer it; the SDK answers the version offered, up to its own. Device plugins stay at protocol 1.
+- **Pull model, no acks.** `net.dial`/`tls.dial` return a handle at once; the hub sends `readable`
+  when a connection's buffer goes from empty to not empty, and the module's `read` copies what is
+  buffered without blocking. Byte budgets (8 MiB/s each way, 256 KiB buffered) and a cap of 2,000
+  `read`/`write` calls a second replace per-call accounting; the dial and the close are audited.
+- **SDK.** Handlers of protocol 2 run on goroutines; `Conn.Read` parks on its event and yields;
+  `sdk.Yield()` parks 100 µs at most every 2 ms.
+- **Secrets** are opened by the hub when the plugin starts, never put into the manifest (only a
+  digest of the sealed blobs, so a changed secret restarts it), and scrubbed before anything is cut
+  or stored. A failed `http` call's error names its host, not its URL.
+- **Moved to the third PR:** the kv, devices, events, notify, metrics and `inventory.put` host
+  functions, the exec `call` message, and an audit roll-up of http calls.
+- **Deferred:** running official plugins without stop-on-cancel, with a watchdog, waits for P4 (a
+  spinning module cannot be stopped otherwise, and no official key is compiled in yet); TLS client
+  certificates and unchecked TLS are not offered.
+
 **P3: Schema UI.** The components, routes, the Integrations page from the API, device panels, row
 actions through policy, the settings form with secret fields. It can start in parallel with P2 once
 the `ui` JSON is frozen, using fixture plugins. Done when:

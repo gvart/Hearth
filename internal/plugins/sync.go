@@ -4,6 +4,8 @@ package plugins
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -203,7 +205,41 @@ func (r *RegistrySync) prepare(ctx context.Context, in Installed) (Manifest, err
 		}
 	}
 	m.Tier, m.Source, m.RepoID = in.Tier, in.Source, in.RepoID
+	if m.Protocol >= 2 {
+		insts, err := r.instances(ctx, name)
+		if err != nil {
+			return Manifest{}, err
+		}
+		m.Instances = insts
+	}
 	return m, nil
+}
+
+// instances are the instances plugin name runs with: their settings, the
+// hosts those grant, and which secrets are set, never their values. A
+// changed secret changes the digest, which restarts the plugin.
+func (r *RegistrySync) instances(ctx context.Context, name string) ([]RunInstance, error) {
+	list, err := r.Installs.Store.PluginInstances().List(ctx, name)
+	if err != nil {
+		return nil, fmt.Errorf("plugin %s: read its instances: %w", name, err)
+	}
+	out := make([]RunInstance, 0, len(list))
+	for _, in := range list {
+		ri := RunInstance{ID: in.Instance, Settings: in.Settings, Hosts: in.Hosts, Secrets: in.Secrets}
+		if len(in.Secrets) > 0 {
+			sealed, err := r.Installs.Store.PluginInstances().Secrets(ctx, name, in.Instance)
+			if err != nil {
+				return nil, fmt.Errorf("plugin %s: read the secrets of %s: %w", name, in.Instance, err)
+			}
+			h := sha256.New()
+			for _, s := range sealed {
+				_, _ = fmt.Fprintf(h, "%s\n%x\n", s.Field, s.Sealed)
+			}
+			ri.SecretsDigest = hex.EncodeToString(h.Sum(nil))
+		}
+		out = append(out, ri)
+	}
+	return out, nil
 }
 
 // fetch copies in's module to this master's cache: from the master that

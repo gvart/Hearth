@@ -308,6 +308,7 @@ func (m ManifestV2) Entry() IndexEntry {
 		Name: m.Name, Version: m.Version, Runtime: m.Runtime, Memory: m.Memory, Args: m.Args,
 		Description: m.Description, Author: m.Author, Homepage: m.Homepage, License: m.License,
 		Commands: m.Commands, Kinds: m.Kinds, Instances: m.Instances, Schema: m.Settings, UI: m.UI,
+		Protocol: 2,
 	}
 	perms := m.Permissions
 	perms.Net = nil

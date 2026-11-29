@@ -113,6 +113,9 @@ func ParseManifest(b []byte) (Manifest, error) {
 	if m.Permissions != nil {
 		return Manifest{}, errors.New("plugin manifest: permissions are for a hub plugin: a device plugin's ceiling is its device's")
 	}
+	if m.Protocol != ProtocolVersion {
+		return Manifest{}, fmt.Errorf("plugin manifest: protocol %d: a device plugin speaks protocol %d", m.Protocol, ProtocolVersion)
+	}
 	for _, c := range m.Commands {
 		// Not enforced on a device's commands: refused, not ignored.
 		if len(c.Actors) > 0 || c.DryRun {
@@ -227,7 +230,7 @@ func RunOnce(ctx context.Context, m Manifest, pin string, req CommandRequest, o 
 	})
 	wg.Go(func() { cancel(p.readLoop(pctx, pr, outR, hello)) })
 	wg.Go(func() { p.stderrLoop(errR) })
-	wg.Go(func() { cancel(writeLoop(pctx, pr, inW)) })
+	wg.Go(func() { cancel(writeLoop(pctx, pr, inW, nil)) })
 	defer func() {
 		killTree(cmd.Process)
 		_, _, _ = inW.Close(), outR.Close(), errR.Close()

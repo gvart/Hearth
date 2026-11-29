@@ -133,6 +133,10 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 			if s == "" {
 				return bad("%s: a secret is not empty: clear it instead", name)
 			}
+			if len(s) < minSecret {
+				// Shorter, it could not be told from plain text to scrub.
+				return bad("%s: a secret is at least %d bytes", name, minSecret)
+			}
 			c.secrets[name], c.SetSecrets = s, append(c.SetSecrets, name)
 			continue
 		}
@@ -278,6 +282,10 @@ func OpenSecrets(ctx context.Context, st *store.Store, sealer Sealer, plugin, in
 	return out, nil
 }
 
+// minSecret is the shortest secret an instance takes: the Scrubber scrubs
+// every one.
+const minSecret = 4
+
 // Scrubber replaces secrets in text a plugin wrote, such as its stderr, so
 // that a plugin printing its own credentials does not show them.
 type Scrubber struct {
@@ -285,11 +293,12 @@ type Scrubber struct {
 }
 
 // NewScrubber scrubs values; empty ones, and ones too short to be told from
-// plain words (under 4 bytes), are not scrubbed.
+// plain words (under minSecret bytes, which an instance refuses), are not
+// scrubbed.
 func NewScrubber(values ...string) *Scrubber {
 	s := &Scrubber{}
 	for _, v := range values {
-		if len(v) >= 4 {
+		if len(v) >= minSecret {
 			s.values = append(s.values, v)
 		}
 	}
@@ -307,4 +316,12 @@ func (s *Scrubber) Scrub(line string) string {
 		line = strings.ReplaceAll(line, v, "[secret]")
 	}
 	return line
+}
+
+// MaxLen is the length of the longest secret s scrubs.
+func (s *Scrubber) MaxLen() int {
+	if s == nil || len(s.values) == 0 {
+		return 0
+	}
+	return len(s.values[0])
 }

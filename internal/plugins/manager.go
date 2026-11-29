@@ -37,6 +37,11 @@ type Policy interface {
 	Do(ctx context.Context, req policy.Request, fn func(context.Context) error) error
 }
 
+// SecretOpener opens the secrets of instance of plugin, by field: a
+// protocol 2 plugin gets them with configure. It fails on a hub that cannot
+// open them, one without the hub CA key.
+type SecretOpener func(ctx context.Context, plugin, instance string) (map[string]string, error)
+
 // Config holds a Manager's plugins and dependencies.
 type Config struct {
 	// Manifests are the plugins to run; none means none run.
@@ -44,13 +49,17 @@ type Config struct {
 	Policy    Policy
 	Log       *slog.Logger
 	Options   Options
+	// Secrets opens the secrets of a plugin's instances; nil runs no
+	// instance with a secret.
+	Secrets SecretOpener
 }
 
 // Manager runs the configured plugins, and those Reconcile adds.
 type Manager struct {
-	o   Options
-	pol Policy
-	log *slog.Logger
+	o       Options
+	pol     Policy
+	log     *slog.Logger
+	secrets SecretOpener
 
 	// reconcile serializes Reconcile.
 	reconcile sync.Mutex
@@ -82,7 +91,7 @@ func New(cfg Config) (*Manager, error) {
 		log = slog.New(slog.DiscardHandler)
 	}
 	o := cfg.Options.withDefaults()
-	m := &Manager{o: o, pol: cfg.Policy, log: log, dynamic: map[*plugin]bool{}, handles: map[*plugin]handle{}}
+	m := &Manager{o: o, pol: cfg.Policy, log: log, secrets: cfg.Secrets, dynamic: map[*plugin]bool{}, handles: map[*plugin]handle{}}
 	seen := map[string]bool{}
 	for _, man := range cfg.Manifests {
 		if err := man.Validate(); err != nil {
@@ -93,7 +102,7 @@ func New(cfg Config) (*Manager, error) {
 		}
 		seen[man.Name] = true
 		m.plugins = append(m.plugins, &plugin{
-			m: man, o: o, pol: cfg.Policy, log: log, now: time.Now, state: StateStopped,
+			m: man, o: o, pol: cfg.Policy, log: log, secrets: cfg.Secrets, now: time.Now, state: StateStopped,
 		})
 	}
 	return m, nil
@@ -188,7 +197,7 @@ func (m *Manager) Reconcile(manifests []Manifest) map[string]error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, n := range names {
-		p := &plugin{m: want[n], o: m.o, pol: m.pol, log: m.log, now: time.Now, state: StateStopped}
+		p := &plugin{m: want[n], o: m.o, pol: m.pol, log: m.log, secrets: m.secrets, now: time.Now, state: StateStopped}
 		m.plugins = append(m.plugins, p)
 		m.dynamic[p] = true
 		m.start(p)
@@ -276,11 +285,21 @@ type CommandRequest struct {
 	Device string `json:"device,omitempty"`
 	// Args are the command's arguments: a JSON object, or empty.
 	Args json.RawMessage `json:"args,omitempty"`
+	// Instance is the instance of a protocol 2 plugin the command is for,
+	// if any.
+	Instance string `json:"instance,omitempty"`
+	// DryRun asks a protocol 2 plugin to say what the command would do,
+	// and do nothing: only for a command whose manifest declares dry_run.
+	DryRun bool `json:"dry_run,omitempty"`
 }
 
 // CommandResult is what a plugin answered to a command.
 type CommandResult struct {
 	Output string `json:"output"`
+	// Data is a protocol 2 plugin's JSON result, and Outcome done, unknown
+	// (the plugin cannot tell whether it acted) or partial.
+	Data    json.RawMessage `json:"data,omitempty"`
+	Outcome string          `json:"outcome,omitempty"`
 }
 
 // Command runs a command of plugin name for actorKind/actorID, through
@@ -299,6 +318,12 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 		ActorKind: actorKind, ActorID: actorID, Action: action,
 		Target: name + "/" + req.Command,
 		Detail: map[string]any{"plugin": name, "version": p.m.Version, "command": req.Command, "device": req.Device},
+	}
+	if req.Instance != "" {
+		preq.Detail["instance"] = req.Instance
+	}
+	if req.DryRun {
+		preq.Detail["dry_run"] = true
 	}
 	if !declared {
 		preq.Precheck = func(context.Context) error {
@@ -392,7 +417,26 @@ func (m *Manager) lookup(name string, req CommandRequest) (*plugin, error) {
 	if err := checkRequest(req); err != nil {
 		return nil, err
 	}
+	if err := p.m.checkV2Request(req); err != nil {
+		return nil, err
+	}
 	return p, nil
+}
+
+// checkV2Request checks a request's instance and dry run against m: only a
+// protocol 2 plugin takes them, an instance it runs, and a dry run of a
+// command that declares one.
+func (m Manifest) checkV2Request(req CommandRequest) error {
+	if (req.Instance != "" || req.DryRun) && m.Protocol < 2 {
+		return fmt.Errorf("%w: plugin %s speaks protocol %d: no instance or dry run", ErrBadRequest, m.Name, m.Protocol)
+	}
+	if req.Instance != "" && !slices.ContainsFunc(m.Instances, func(i RunInstance) bool { return i.ID == req.Instance }) {
+		return fmt.Errorf("%w: plugin %s runs no instance %q", ErrBadRequest, m.Name, req.Instance)
+	}
+	if spec, ok := m.command(req.Command); req.DryRun && ok && !spec.DryRun {
+		return fmt.Errorf("%w: command %s has no dry run", ErrBadRequest, req.Command)
+	}
+	return nil
 }
 
 // checkRequest checks that req is well formed: a command name, a device id
@@ -400,6 +444,9 @@ func (m *Manager) lookup(name string, req CommandRequest) (*plugin, error) {
 func checkRequest(req CommandRequest) error {
 	if !idRE().MatchString(req.Command) {
 		return fmt.Errorf("%w: invalid command name", ErrBadRequest)
+	}
+	if req.Instance != "" && !idRE().MatchString(req.Instance) {
+		return fmt.Errorf("%w: invalid instance id", ErrBadRequest)
 	}
 	if req.Device != "" && !idRE().MatchString(req.Device) {
 		return fmt.Errorf("%w: invalid device id", ErrBadRequest)
@@ -417,8 +464,15 @@ func checkRequest(req CommandRequest) error {
 }
 
 // CheckRequest checks that req is well formed, as Command does before it
-// decides on it: errors match ErrBadRequest.
-func CheckRequest(req CommandRequest) error { return checkRequest(req) }
+// decides on it, for a device plugin: protocol 1, so a request naming an
+// instance or a dry run is refused, never run for real. Errors match
+// ErrBadRequest.
+func CheckRequest(req CommandRequest) error {
+	if req.Instance != "" || req.DryRun {
+		return fmt.Errorf("%w: a device plugin has no instances or dry runs", ErrBadRequest)
+	}
+	return checkRequest(req)
+}
 
 // command sends req to the running plugin and waits for its result.
 func (p *plugin) command(ctx context.Context, req CommandRequest) (CommandResult, error) {
@@ -434,8 +488,9 @@ func (p *plugin) command(ctx context.Context, req CommandRequest) (CommandResult
 	default:
 		return CommandResult{}, fmt.Errorf("%w: %d commands in flight", ErrBusy, maxInFlight)
 	}
-	r, err := pr.request(ctx, message{Type: typeCommand, Command: req.Command, Device: req.Device, Args: req.Args},
-		typeResult, p.o.CommandTimeout)
+	r, err := pr.request(ctx, message{
+		Type: typeCommand, Command: req.Command, Device: req.Device, Args: req.Args, Instance: req.Instance, DryRun: req.DryRun,
+	}, typeResult, p.o.CommandTimeout)
 	if err != nil {
 		if errors.Is(err, errNoReply) && p.m.IsWasm() {
 			// A WASM plugin runs one thing at a time: one that does not
@@ -444,8 +499,29 @@ func (p *plugin) command(ctx context.Context, req CommandRequest) (CommandResult
 		}
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: %w", p.m.Name, req.Command, err)
 	}
+	// What the plugin wrote is shown, logged and audited: its secrets are
+	// scrubbed first.
+	scrub := p.scrubber()
 	if !r.OK {
-		return CommandResult{}, fmt.Errorf("%w: %s", ErrCommandFailed, truncate(r.Error, 1024))
+		return CommandResult{}, fmt.Errorf("%w: %s", ErrCommandFailed, truncate(scrub.Scrub(r.Error), 1024))
 	}
-	return CommandResult{Output: truncate(r.Output, maxOutput)}, nil
+	res := CommandResult{Output: truncate(scrub.Scrub(r.Output), maxOutput)}
+	if p.m.Protocol >= 2 {
+		switch r.Outcome {
+		case "", OutcomeDone, OutcomeUnknown, OutcomePartial:
+			res.Outcome = r.Outcome
+		default:
+			return CommandResult{}, fmt.Errorf("%w: outcome %.32q", ErrCommandFailed, r.Outcome)
+		}
+		if len(r.Data) > maxData {
+			return CommandResult{}, fmt.Errorf("%w: data larger than %d bytes", ErrCommandFailed, maxData)
+		}
+		if len(r.Data) > 0 {
+			res.Data = json.RawMessage(scrub.Scrub(string(r.Data)))
+			if !json.Valid(res.Data) {
+				return CommandResult{}, fmt.Errorf("%w: data is not JSON once its secrets are scrubbed", ErrCommandFailed)
+			}
+		}
+	}
+	return res, nil
 }

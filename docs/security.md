@@ -342,7 +342,15 @@ does.
   inventory or events together with an internet host). A plugin instance's secret fields are sealed
   at rest with a key derived from the hub CA key, one seal per field bound to its row, never answered
   by the API, logged or audited, and re-sealed on a CA rotation; configuring an instance
-  (`plugin.instance.create`, `.update`) is dangerous, with the password again.
+  (`plugin.instance.create`, `.update`) is dangerous, with the password again. The plugin gets its
+  instances' secrets when it starts, and the hub scrubs them from its stderr tail, its error and its
+  commands' output, data and errors; a hub without the CA key does not start it.
+- A WASM plugin of protocol 2 reaches the network only through the hub: each `net.dial` or `tls.dial`
+  is decided against its static hosts and those its instances' settings grant, and audited, as is
+  the end of each connection with the bytes that went through. The hub does TLS itself (system
+  roots, a CA or a pinned certificate; never unchecked), caps a plugin at 16 connections of 8 MiB/s
+  each way, and closes them all when the plugin stops. The error of a failed `http` call names its
+  host, never its URL.
 - An agent's own `--allow-plugin NAME[:CLASS]@DIGEST` pins a release on the device. Without `@DIGEST`
   the agent pins the first release it installs (trust on first use) by plugin name, keeps the pin in
   `<data-dir>/plugin-pins.json`, and refuses any other release while the flag stays, whatever its
