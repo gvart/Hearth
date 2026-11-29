@@ -4,9 +4,7 @@ package hub
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
-	"strings"
 
 	"github.com/gvart/hearth/internal/plugins"
 )
@@ -45,14 +43,8 @@ func (a *api) suggestedPlugins(ctx context.Context) []SuggestedPluginJSON {
 		if e.Example || slices.ContainsFunc(installed, func(in plugins.Installed) bool { return in.Entry.Name == e.Name }) {
 			continue
 		}
-		var ui struct {
-			Nav struct {
-				Label string `json:"label"`
-			} `json:"nav"`
-		}
-		_ = json.Unmarshal(e.UI, &ui) // a ui that does not parse names nothing
 		out = append(out, SuggestedPluginJSON{
-			Name: e.Name, Label: strings.TrimSpace(ui.Nav.Label), Version: e.Version, Description: e.Description, Tier: plugins.TierOfficial, Index: plugins.BundledIndex,
+			Name: e.Name, Label: e.Label(), Version: e.Version, Description: e.Description, Tier: plugins.TierOfficial, Index: plugins.BundledIndex,
 		})
 	}
 	return out

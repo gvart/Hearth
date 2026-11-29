@@ -12,33 +12,14 @@ import (
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub"
 	"github.com/gvart/hearth/internal/integrations/beszel"
-	"github.com/gvart/hearth/internal/integrations/pihole"
 	"github.com/gvart/hearth/internal/integrations/talos"
 )
 
-// leaseSources returns the Pi-hole and lease files the hub imports hosts
-// from; none if neither --pihole-url nor --dhcp-leases is set.
+// leaseSources returns the lease files the hub imports hosts from; none if
+// --dhcp-leases is not set. Discovery-source plugins, such as Pi-hole and
+// NetAlertX, are asked at each import instead (hub.PluginHostSources).
 func leaseSources(opts hubOptions) ([]discovery.Source, error) {
 	var out []discovery.Source
-	if opts.piholeURL != "" {
-		password := opts.piholePassword
-		if opts.piholePasswordFile != "" {
-			if password != "" {
-				return nil, errors.New("set HEARTH_PIHOLE_PASSWORD or --pihole-password-file, not both")
-			}
-			var err error
-			if password, err = readSecretFile(opts.piholePasswordFile); err != nil {
-				return nil, fmt.Errorf("--pihole-password-file: %w", err)
-			}
-		}
-		c, err := pihole.New(opts.piholeURL, password, nil)
-		if err != nil {
-			return nil, fmt.Errorf("--pihole-url: %w", err)
-		}
-		out = append(out, c)
-	} else if opts.piholePasswordFile != "" {
-		return nil, errors.New("--pihole-password-file needs --pihole-url")
-	}
 	for _, p := range opts.dhcpLeases {
 		if _, err := os.Stat(p); err != nil {
 			return nil, fmt.Errorf("--dhcp-leases: %w", err)

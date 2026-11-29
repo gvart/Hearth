@@ -56,7 +56,7 @@ both through the API and fails if either is not online within `DeviceVisibleWith
 
 - [x] Single binary hub + agent, mTLS enrollment, one-line installer
 - [x] Live device list, metrics, logs, web terminal
-- [x] Network discovery (ARP, mDNS, Pi-hole/DHCP leases): scan, classify, then add an agent or adopt the host
+- [x] Network discovery (ARP, mDNS, DHCP leases, the official Pi-hole plugin): scan, classify, then add an agent or adopt the host
 - [x] Kubernetes integration (read + safe actions)
 - [x] Automations (YAML in git) + guardrails + audit log
 - [x] MCP server, installable PWA

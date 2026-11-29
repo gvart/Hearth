@@ -24,6 +24,7 @@
 }
 
 .pv-stat {
+  position: relative;
   padding: var(--space-3) var(--space-4);
   border: var(--line-1) solid var(--border);
   border-radius: var(--radius-lg);
@@ -44,6 +45,11 @@
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
+}
+
+/* A large number's short form (152.8K) is for a narrow screen only: see the phone rules below */
+.pv-stat-compact {
+  display: none;
 }
 
 .pv-fields {
@@ -193,14 +199,85 @@
     grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   }
 
-  /* On a phone a row's figures wrap and its buttons stack, so the row fits the screen */
-  .pv-table .pv-cell-fmt {
+  /* A large figure reads short in its tile (152.8K, the full value in its title), never split mid-number */
+  /* Hidden from sight only: a screen reader still reads the full value */
+  .pv-stat-full:has(+ .pv-stat-compact) {
+    position: absolute;
+    width: var(--line-1);
+    height: var(--line-1);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pv-stat-compact {
+    display: inline;
+    white-space: nowrap;
+  }
+
+  /*
+   * On a phone a plugin's table stacks: each row a block, its name on top, then each column's title
+   * beside its value, then its actions, so nothing scrolls sideways whatever columns the plugin declares.
+   */
+  .pv-table,
+  .pv-table tbody,
+  .pv-table tr,
+  .pv-table td {
+    display: block;
+  }
+
+  .pv-table thead {
+    position: absolute;
+    width: var(--line-1);
+    height: var(--line-1);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pv-table tbody tr {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .pv-table tbody tr + tr {
+    border-top: var(--line-1) solid var(--border);
+  }
+
+  table.pv-table.devices.network td,
+  table.pv-table.devices.network tbody tr + tr td {
+    padding: var(--space-1) 0;
+    border-top: 0;
+    max-width: none;
+    overflow: visible;
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pv-table td:first-child {
+    font-weight: var(--weight-medium);
+  }
+
+  .pv-table td[data-label]:not(:first-child) {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    text-align: right;
+  }
+
+  .pv-table td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    color: var(--muted);
+    text-align: left;
+  }
+
+  table.pv-table.devices.network td.pv-row-actions {
+    width: auto;
+    padding-top: var(--space-2);
+    text-align: left;
   }
 
   .pv-row-actions .pv-buttons {
-    flex-direction: column;
-    align-items: flex-end;
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 
   .pv-secret-actions {

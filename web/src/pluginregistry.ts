@@ -4,13 +4,18 @@
 
 import type { DropIn, InstalledPlugin, PluginIndex, RegistryEntry, RegistrySettings, Tier } from './api/pluginregistry.ts';
 
-/** Whether an entry's name, description or author holds the search text. */
+/** What the UI calls a plugin: its ui label (such as Pi-hole), its name when it has none. */
+export function pluginLabel(p: { name: string; label?: string }): string {
+  return p.label?.trim() || p.name;
+}
+
+/** Whether an entry's name, label, description or author holds the search text. */
 export function matches(e: RegistryEntry, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (q === '') {
     return true;
   }
-  return [e.name, e.description ?? '', e.author ?? ''].some((s) => s.toLowerCase().includes(q));
+  return [e.name, e.label ?? '', e.description ?? '', e.author ?? ''].some((s) => s.toLowerCase().includes(q));
 }
 
 /** What an entry says it may reach: hosts it names, and the settings whose address it reaches. */

@@ -258,6 +258,11 @@ Each host has one button, the action that fits it, and the rest in its **⋯** m
 In Docker, the hub sees your LAN only with host networking (see
 [In a container](discovery.md#in-a-container)).
 
+Run a Pi-hole? Turn on its official plugin in **Platforms → Connect platform → Pi-hole** and give it
+your Pi-hole's URL and app password: the hosts it knows, with their names, join this list, on every
+VLAN, and the Pi-hole itself shows as a device whose ad blocking you can turn off and on (see
+[Pi-hole](pihole.md)).
+
 Run NetAlertX? Turn on its official plugin in **Platforms → Connect platform → NetAlertX** and give
 it your NetAlertX's API URL and token: the devices it knows, with their names, join this list, and
 NetAlertX itself shows as a device counting the devices online and new (see

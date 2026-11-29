@@ -88,12 +88,6 @@ type hubOptions struct {
 	// newDeviceAlerts is the notification channel the built-in new-device
 	// alert automation sends to; empty leaves it off.
 	newDeviceAlerts string
-	// piholeURL is a Pi-hole v6 whose network table and DHCP leases are
-	// imported; empty means none. Its password is HEARTH_PIHOLE_PASSWORD
-	// (piholePassword) or the file piholePasswordFile.
-	piholeURL          string
-	piholePassword     string
-	piholePasswordFile string
 	// beszelURL is a Beszel hub whose systems the hub reads; empty means
 	// none. It logs in as beszelEmail with HEARTH_BESZEL_PASSWORD
 	// (beszelPassword) or the file beszelPasswordFile.
@@ -148,8 +142,9 @@ func newHubCmd() *cobra.Command {
 			"--discover-subnet turns on network discovery: hosts without an agent show up as\n" +
 			"unmanaged devices (see docs/discovery.md); CIDR@device sweeps a subnet from that device's\n" +
 			"agent instead, within its --allow-scan. --new-device-alerts CHANNEL then sends a\n" +
-			"notification for every new host (see docs/discovery.md). --pihole-url and --dhcp-leases add\n" +
-			"the hosts a Pi-hole or a DHCP server knows, with their names, on every VLAN (see docs/pihole.md);\n" +
+			"notification for every new host (see docs/discovery.md). --dhcp-leases adds\n" +
+			"the hosts a DHCP server knows, with their names, on every VLAN, as the official Pi-hole plugin\n" +
+			"does for a Pi-hole (see docs/pihole.md);\n" +
 			"the official NetAlertX plugin adds the devices a NetAlertX knows (see docs/netalertx.md).\n\n" +
 			"--beszel-url reads the systems a Beszel hub monitors, with their status and usage (see docs/beszel.md).\n\n" +
 			"--talosconfig reads Talos nodes through the Talos API: versions, services, memory and load (see docs/talos.md).\n\n" +
@@ -164,7 +159,6 @@ func newHubCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts.adminPassword = os.Getenv("HEARTH_ADMIN_PASSWORD")
 			opts.joinTokenEnv = os.Getenv("HEARTH_JOIN_TOKEN")
-			opts.piholePassword = os.Getenv("HEARTH_PIHOLE_PASSWORD")
 			opts.beszelPassword = os.Getenv("HEARTH_BESZEL_PASSWORD")
 			opts.version = cmd.Root().Version
 			opts.lanName = !noLANName
@@ -213,15 +207,10 @@ func newHubCmd() *cobra.Command {
 			"or CIDR@device to sweep it from that device's agent (within its Network scan capability); "+
 			"repeatable (env HEARTH_DISCOVER_SUBNETS, comma-separated; default: off; see docs/discovery.md)")
 	cmd.Flags().DurationVar(&opts.discoverInterval, "discover-interval", discovery.DefaultInterval,
-		"time between network discovery scans, Pi-hole/DHCP lease/plugin host imports and Beszel and Talos reads (env HEARTH_DISCOVER_INTERVAL)")
+		"time between network discovery scans, DHCP lease and plugin host imports and Beszel and Talos reads (env HEARTH_DISCOVER_INTERVAL)")
 	cmd.Flags().StringVar(&opts.newDeviceAlerts, "new-device-alerts", os.Getenv("HEARTH_NEW_DEVICE_ALERTS"),
 		"notification channel to tell about every new host network discovery finds (env HEARTH_NEW_DEVICE_ALERTS; "+
 			"default: off; see docs/discovery.md)")
-	cmd.Flags().StringVar(&opts.piholeURL, "pihole-url", os.Getenv("HEARTH_PIHOLE_URL"),
-		"Pi-hole v6 to import network clients and DHCP leases from, e.g. http://pi.hole (env HEARTH_PIHOLE_URL; "+
-			"password from env HEARTH_PIHOLE_PASSWORD or --pihole-password-file; see docs/pihole.md)")
-	cmd.Flags().StringVar(&opts.piholePasswordFile, "pihole-password-file", os.Getenv("HEARTH_PIHOLE_PASSWORD_FILE"),
-		"file holding the Pi-hole app password, mode 0600 (env HEARTH_PIHOLE_PASSWORD_FILE)")
 	cmd.Flags().StringVar(&opts.beszelURL, "beszel-url", os.Getenv("HEARTH_BESZEL_URL"),
 		"Beszel hub to read systems from, e.g. http://beszel.lan:8090 (env HEARTH_BESZEL_URL; needs --beszel-email "+
 			"and a password from env HEARTH_BESZEL_PASSWORD or --beszel-password-file; see docs/beszel.md)")
@@ -691,7 +680,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		"hosts", hosts, "data_dir", opts.dataDir, "ca_fingerprint", hex.EncodeToString(fp[:]),
 	}
 	logAttrs = append(logAttrs, "node_id", node.ID())
-	logAttrs = append(logAttrs, "prometheus", prom != nil, "pihole", opts.piholeURL != "",
+	logAttrs = append(logAttrs, "prometheus", prom != nil,
 		"beszel", opts.beszelURL != "", "talos", opts.talosconfig != "", "dhcp_lease_files", len(opts.dhcpLeases))
 	log.InfoContext(ctx, "hub listening", logAttrs...)
 
