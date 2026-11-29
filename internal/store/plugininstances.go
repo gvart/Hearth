@@ -46,10 +46,11 @@ type PluginSecret struct {
 	Sealed []byte `json:"sealed"`
 }
 
-// SetPluginInstance writes an instance and its secrets, all or none. With
-// Create it fails with ErrExists if the instance exists; without, with
-// ErrNotFound unless it does. Secrets are set, or replaced; DropSecrets are
-// deleted.
+// SetPluginInstance writes an instance and its secrets, all or none. It
+// fails with ErrNotFound unless Plugin is installed. With Create it fails
+// with ErrExists if the instance exists, and drops any secret left of an
+// earlier one; without, with ErrNotFound unless it does. Secrets are set,
+// or replaced; DropSecrets are deleted.
 type SetPluginInstance struct {
 	Stamp
 	Plugin      string         `json:"plugin"`
@@ -70,6 +71,13 @@ func (SetPluginInstance) minSchema() int64 { return pluginInstancesSchema }
 
 func (c SetPluginInstance) apply(ctx context.Context, w *writer) (Result, error) {
 	id := PluginInstanceID(c.Plugin, c.Instance)
+	// An instance of a plugin not installed would be reached by no one, and
+	// inherited by the next install of its name.
+	if in, err := w.get(ctx, "plugin_installs", c.Plugin); err != nil {
+		return Result{}, err
+	} else if in == nil {
+		return Result{}, fmt.Errorf("plugin %s: %w", c.Plugin, ErrNotFound)
+	}
 	old, err := w.get(ctx, "plugin_instances", id)
 	if err != nil {
 		return Result{}, err
@@ -88,6 +96,12 @@ func (c SetPluginInstance) apply(ctx context.Context, w *writer) (Result, error)
 	}
 	if err := w.put(ctx, "plugin_instances", r); err != nil {
 		return Result{}, err
+	}
+	if c.Create {
+		// A new instance starts with no secret but its own.
+		if err := dropPluginRows(ctx, w, SealedPluginSecrets, `plugin = ? AND instance = ?`, c.Plugin, c.Instance); err != nil {
+			return Result{}, err
+		}
 	}
 	for _, s := range c.Secrets {
 		if err := w.put(ctx, SealedPluginSecrets, row{
@@ -133,14 +147,8 @@ func (c RemovePluginInstances) apply(ctx context.Context, w *writer) (Result, er
 	if c.Instance != "" && len(insts) == 0 {
 		return Result{}, fmt.Errorf("plugin instance %s: %w", PluginInstanceID(c.Plugin, c.Instance), ErrNotFound)
 	}
-	secrets, err := w.query(ctx, SealedPluginSecrets, where, "", args...)
-	if err != nil {
+	if err := dropPluginRows(ctx, w, SealedPluginSecrets, where, args...); err != nil {
 		return Result{}, err
-	}
-	for _, r := range secrets {
-		if err := w.delete(ctx, SealedPluginSecrets, r); err != nil {
-			return Result{}, err
-		}
 	}
 	for _, r := range insts {
 		if err := w.delete(ctx, "plugin_instances", r); err != nil {
@@ -148,6 +156,31 @@ func (c RemovePluginInstances) apply(ctx context.Context, w *writer) (Result, er
 		}
 	}
 	return Result{Count: len(insts)}, nil
+}
+
+// dropPluginRows deletes the rows of table that where matches.
+func dropPluginRows(ctx context.Context, w *writer, table, where string, args ...any) error {
+	rows, err := w.query(ctx, table, where, "", args...)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := w.delete(ctx, table, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropPluginInstances deletes every instance of plugin, and its secrets:
+// with its install, or before a new install of its name, which takes none
+// of an earlier one's.
+func dropPluginInstances(ctx context.Context, w *writer, plugin string) error {
+	if w.schema < pluginInstancesSchema {
+		return nil
+	}
+	_, err := RemovePluginInstances{Plugin: plugin}.apply(ctx, w)
+	return err
 }
 
 // PluginInstances is the repository of the instances of hub plugins.

@@ -171,8 +171,8 @@ func (e IndexEntry) Risk() Risk {
 		r.Reasons = append(r.Reasons, reason)
 	}
 	var internet []string
-	for _, h := range normalHosts(HTTPAllow(e.Host)) {
-		if InternetHost(h) {
+	for _, h := range append(normalHosts(HTTPAllow(e.Host)), e.defaultHosts()...) {
+		if InternetHost(h) && !slices.Contains(internet, h) {
 			internet = append(internet, h)
 		}
 	}
@@ -209,6 +209,25 @@ func (e IndexEntry) Risk() Risk {
 		raise(RiskMedium, "reaches internet hosts: "+strings.Join(internet, ", "))
 	}
 	return r
+}
+
+// defaultHosts are the hosts the defaults of e's settings grant: an
+// instance that keeps them reaches them, so they count as static hosts.
+func (e IndexEntry) defaultHosts() []string {
+	if e.Schema == nil {
+		return nil
+	}
+	defaults := map[string]any{}
+	for name, f := range e.Schema.Properties {
+		if f.Default != nil {
+			defaults[name] = f.Default
+		}
+	}
+	hosts, err := settingHosts(e, defaults)
+	if err != nil {
+		return nil // validated already
+	}
+	return hosts
 }
 
 // InternetHost reports whether hostport, host:port, names an internet

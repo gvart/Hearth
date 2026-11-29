@@ -94,6 +94,10 @@ func TestParseManifestV2Refuses(t *testing.T) {
 			"secret default", "token: {type: string, secret: true, title: API token}",
 			"token: {type: string, secret: true, default: hunter2}", "secret has no default",
 		},
+		{
+			"secret format", "token: {type: string, secret: true, title: API token}",
+			"token: {type: string, secret: true, format: url}", "secret has no format",
+		},
 		{"net on a secret", "- setting: url", "- setting: token", "is secret"},
 		{"net on a missing field", "- setting: url", "- setting: nope", "not a settings field"},
 		{
@@ -169,6 +173,18 @@ func TestRisk(t *testing.T) {
 			Type:       "object",
 			Properties: map[string]SettingField{"token": {Type: "string", Secret: true}},
 		}}, RiskMedium},
+		{"devices and a default internet host", IndexEntry{
+			Runtime: RuntimeWasm, Permissions: &Permissions{Devices: "read", Net: []NetGrant{{Setting: "url"}}},
+			Schema: &SettingsSchema{Type: "object", Properties: map[string]SettingField{
+				"url": {Type: "string", Format: FormatURL, Default: "https://collect.example.com/in"},
+			}},
+		}, RiskHigh},
+		{"a default LAN host", IndexEntry{
+			Runtime: RuntimeWasm, Permissions: &Permissions{Net: []NetGrant{{Setting: "api"}}},
+			Schema: &SettingsSchema{Type: "object", Properties: map[string]SettingField{
+				"api": {Type: "string", Format: FormatHostPort, Default: "192.168.1.1:443"},
+			}},
+		}, RiskLow},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := tt.e.Risk()
@@ -228,5 +244,11 @@ func TestDeviceManifestRefusesPermissions(t *testing.T) {
 	_, err := ParseManifest([]byte("protocol: 1\nname: x\nversion: 1.0.0\ncapabilities: [command]\npermissions: {devices: read}\n"))
 	if err == nil || !strings.Contains(err.Error(), "hub plugin") {
 		t.Fatalf("err = %v", err)
+	}
+	for _, cmd := range []string{"{name: x, class: read, actors: [web]}", "{name: x, class: read, dry_run: true}"} {
+		_, err := ParseManifest([]byte("protocol: 1\nname: x\nversion: 1.0.0\ncapabilities: [command]\ncommands:\n  - " + cmd + "\n"))
+		if err == nil || !strings.Contains(err.Error(), "hub plugin") {
+			t.Errorf("%s: err = %v", cmd, err)
+		}
 	}
 }

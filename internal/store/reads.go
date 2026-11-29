@@ -127,9 +127,13 @@ func ReadsOf(cmd Command) []Read {
 	case RevokePluginInstall:
 		// A revocation another master recorded first keeps its reason.
 		return []Read{key("plugin_revocations", c.SHA256)}
+	case SetPluginInstall:
+		// A new install drops what an earlier plugin of its name left.
+		return append([]Read{key("plugin_installs", c.Name)}, pluginInstanceReads(c.Name)...)
 	case RemovePluginInstall:
-
-		return []Read{key("plugin_installs", c.Name)}
+		// Its instances and secrets go with it: one a copy missed would
+		// outlive it.
+		return append([]Read{key("plugin_installs", c.Name)}, pluginInstanceReads(c.Name)...)
 	case SetPluginIndex:
 		// The serial only rises over the newest copy.
 		return []Read{key("plugin_indexes", c.ID)}
@@ -137,8 +141,13 @@ func ReadsOf(cmd Command) []Read {
 		return []Read{key("plugin_indexes", c.ID)}
 	case SetPluginInstance:
 		// A copy that missed the instance would create it twice, or refuse
-		// to update it.
-		return []Read{key("plugin_instances", PluginInstanceID(c.Plugin, c.Instance))}
+		// to update it; one that missed the plugin's removal would write an
+		// instance of no plugin.
+		reads := []Read{key("plugin_installs", c.Plugin), key("plugin_instances", PluginInstanceID(c.Plugin, c.Instance))}
+		if c.Create {
+			reads = append(reads, Read{Table: SealedPluginSecrets, Where: `plugin = ? AND instance = ?`, Args: Values{c.Plugin, c.Instance}})
+		}
+		return reads
 	case RemovePluginInstances:
 		w, args := `plugin = ?`, Values{c.Plugin}
 		if c.Instance != "" {
@@ -151,4 +160,12 @@ func ReadsOf(cmd Command) []Read {
 		return []Read{key("audit_keys", c.ID)}
 	}
 	return nil
+}
+
+// pluginInstanceReads read every instance of plugin, and its secrets.
+func pluginInstanceReads(plugin string) []Read {
+	return []Read{
+		{Table: "plugin_instances", Where: `plugin = ?`, Args: Values{plugin}},
+		{Table: SealedPluginSecrets, Where: `plugin = ?`, Args: Values{plugin}},
+	}
 }

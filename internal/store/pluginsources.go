@@ -73,6 +73,17 @@ func (SetPluginInstall) Op() string { return "set_plugin_install" }
 func (SetPluginInstall) minSchema() int64 { return pluginSourcesSchema }
 
 func (c SetPluginInstall) apply(ctx context.Context, w *writer) (Result, error) {
+	old, err := w.get(ctx, "plugin_installs", c.Name)
+	if err != nil {
+		return Result{}, err
+	}
+	if old == nil {
+		// A new install: an instance left of an earlier plugin of the
+		// name is not its own.
+		if err := dropPluginInstances(ctx, w, c.Name); err != nil {
+			return Result{}, err
+		}
+	}
 	return Result{}, w.put(ctx, "plugin_installs", row{
 		"name": c.Name, "tier": c.Tier, "kind": c.Kind, "source": c.Source, "repo": c.Repo, "repo_id": c.RepoID,
 		"tag": c.Tag, "version": c.Version, "sha256": c.SHA256, "digest": c.Digest, "entry": c.Entry,
@@ -108,8 +119,8 @@ func (c RevokePluginInstall) apply(ctx context.Context, w *writer) (Result, erro
 	})
 }
 
-// RemovePluginInstall deletes the install of a plugin. It fails with
-// ErrNotFound if there is none.
+// RemovePluginInstall deletes the install of a plugin, with its instances
+// and their secrets. It fails with ErrNotFound if there is none.
 type RemovePluginInstall struct {
 	Stamp
 	Name string `json:"name"`
@@ -121,7 +132,11 @@ func (RemovePluginInstall) Op() string { return "remove_plugin_install" }
 func (RemovePluginInstall) minSchema() int64 { return pluginSourcesSchema }
 
 func (c RemovePluginInstall) apply(ctx context.Context, w *writer) (Result, error) {
-	return deleteRow(ctx, w, "plugin_installs", c.Name)
+	res, err := deleteRow(ctx, w, "plugin_installs", c.Name)
+	if err != nil {
+		return res, err
+	}
+	return res, dropPluginInstances(ctx, w, c.Name)
 }
 
 // PluginInstalls is the repository of the hub plugins installed.

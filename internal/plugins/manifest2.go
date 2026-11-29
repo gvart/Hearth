@@ -533,6 +533,10 @@ func (f SettingField) validate(name string, s *SettingsSchema) []error {
 		if f.Default != nil {
 			errs = append(errs, errors.New("a secret has no default: it would be shown"))
 		}
+		if f.Format != "" {
+			// A format's error would quote the value.
+			errs = append(errs, errors.New("a secret has no format: an error checking it would show it"))
+		}
 	}
 	if f.Default != nil {
 		if _, err := f.check(f.Default); err != nil {

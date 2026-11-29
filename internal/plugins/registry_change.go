@@ -91,15 +91,25 @@ func (c Change) Grown() []Atom {
 
 // NeedsPassword reports whether the admin must enter the password again to
 // confirm c (plugin-ecosystem.md §2, Updates): always, but for an update of
-// a WASM plugin from an index or a repo whose permissions did not grow. A
-// drop-in approved again, an exec plugin, a downgrade and a settings change
-// always do.
+// a WASM plugin from an index or a repo whose permissions did not grow and
+// that keeps its settings and args. A drop-in approved again, an exec
+// plugin, a downgrade and a settings change always do.
 func (c Change) NeedsPassword() bool {
 	if c.Action != policy.PluginRegistryUpdate || c.Previous == nil || c.Kind == KindDropIn || c.Downgrade() ||
 		c.Effective().Runtime != RuntimeWasm || c.Previous.Effective().Runtime != RuntimeWasm {
 		return true
 	}
-	return len(c.Grown()) > 0
+	if len(c.Grown()) > 0 {
+		return true
+	}
+	// Args are no atom, but change what the plugin does (--allow-delete):
+	// settings other than those installed, or args other than those it ran
+	// with, ask for the password too.
+	prev, err := c.Previous.Settings.Normalize(c.Entry)
+	if err != nil || !prev.equal(c.Settings) {
+		return true
+	}
+	return !slices.Equal(c.Effective().Args, c.Previous.Effective().Args)
 }
 
 // Downgrade reports whether c replaces the release installed with an older

@@ -487,8 +487,10 @@ An update whose [permissions](#manifest-v2-permissions-and-risk) did not grow is
 is still the dangerous action `plugin.registry.update`, but the web UI needs no password again. One
 that grants a new permission atom, or a wider one, asks for the password and lists exactly what is
 new (`permissions_added` in the review, **New permissions** in the CLI). The hub decides it on the
-update it planned, never on what the caller says. A downgrade, a drop-in approved again and an exec
-plugin always ask for the password.
+update it planned, never on what the caller says. An update that changes the plugin's
+[settings](#settings) or the args it runs with (an index's new args included) asks too: args are no
+permission atom, but `--read-only` to `--allow-delete` changes what it does. A downgrade, a drop-in
+approved again and an exec plugin always ask for the password.
 
 ### Settings
 
@@ -564,9 +566,11 @@ commands:
     args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}
 ```
 
-Unknown fields are refused, and so are a `default` on a secret field, a `net: setting:` that names a
-secret field or a field that is not a `url` or `hostport` string, and a `url` with credentials in it.
-A command's `actors` are enforced before policy: any other actor is denied, and audited.
+Unknown fields are refused, and so are a `default` or a `format` on a secret field, a `net: setting:`
+that names a secret field or a field that is not a `url` or `hostport` string, and a `url` with
+credentials in it. A command's `actors` are enforced before policy: any other actor is denied, and
+audited. `permissions`, `actors` and `dry_run` are for hub plugins: a device plugin's manifest with
+one is refused.
 
 The hub turns the manifest into **permission atoms**, shown in the review, the registry API
 (`permissions`) and every audit entry: `runtime:exec`, `net:<host>:<port>`, `net:setting:<field>`,
@@ -584,7 +588,8 @@ the CLI):
 - **Low**: the rest (read-only, LAN hosts from settings).
 
 A static host named by a DNS name, or by an address that is not private, loopback or link-local, is
-an internet host: the rating resolves no name.
+an internet host: the rating resolves no name. The `default` of a settings field that grants its host
+counts as a static host: an instance that keeps it reaches it.
 
 ### Instances and secrets
 
@@ -603,7 +608,8 @@ Creating or updating an instance is the dangerous action `plugin.instance.create
 `plugin.instance.update`, with the password again: it stores credentials and grants the hosts typed
 into its `net: setting:` fields. The review answers them first (**will reach 10.0.0.5:8006**), and
 `hosts_added` names each new grant. Removing one (`plugin.instance.remove`) is safe; removing the
-plugin removes its instances and their secrets.
+plugin removes its instances and their secrets in the same write, and a new install of the same name
+starts with none: it never takes over the instances, or the secrets, of an earlier plugin of that name.
 
 A field with `secret: true` is sealed on its own with AES-GCM, with a key derived from the hub CA key
 (purpose `hearth plugin secret v1`) and the instance and field as associated data. The API never

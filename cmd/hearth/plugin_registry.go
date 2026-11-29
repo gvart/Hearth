@@ -591,11 +591,7 @@ func newPluginRemoveCmd() *cobra.Command {
 				return fmt.Errorf("plugin %s: %w (see `hearth plugin list`)", args[0], plugins.ErrNotInstalled)
 			}
 			done, err := adminDo(ctx, dataDir, db, out, dryRun, plugins.RemoveRequest(in), func(ctx context.Context) error {
-				if err := ins.Remove(ctx, in.Entry.Name); err != nil {
-					return err
-				}
-				// Its instances and their secrets go with it.
-				return db.PluginInstances().Remove(ctx, in.Entry.Name, "")
+				return ins.Remove(ctx, in.Entry.Name)
 			})
 			if err != nil || !done {
 				return err

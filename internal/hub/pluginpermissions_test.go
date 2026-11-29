@@ -3,6 +3,7 @@
 package hub
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -126,5 +127,44 @@ func TestPluginRegistryUpdateAsksPasswordOnlyWhenPermissionsGrow(t *testing.T) {
 	if resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/update",
 		changeBody(v2, `,"allow_downgrade":true`), stale); errorCode(t, resp) != "reauth_required" {
 		t.Fatalf("downgrade without the password = %d %s", resp.StatusCode, resp.body)
+	}
+}
+
+// Args are no permission atom, but an update that changes them, or any of
+// the settings installed, asks for the password again: --read-only to
+// --allow-delete grows what the plugin does.
+func TestPluginRegistryUpdateChangingArgsAsksPassword(t *testing.T) {
+	reg := newTestRegistry(t)
+	v1, v2 := reg.module("1.0.0"), reg.module("1.1.0")
+	reg.publish(v1)
+	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withPluginRegistry(reg, t.TempDir()))
+	f.api.argon = testArgon
+	fresh := registrySession(t, f)
+	ro := `{"args":["--read-only"]}`
+	rv := review(t, f, fresh, reviewBody("install", "lamp", "1.0.0", ro, ""))
+	body := fmt.Sprintf(`{"name":"lamp","version":"1.0.0","sha256":%q,"digest":%q,"settings":%s}`, v1.SHA256, rv.Entry.Digest, ro)
+	if resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/install", body, fresh); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("install = %d %s", resp.StatusCode, resp.body)
+	}
+	reg.publish(v1, v2)
+	stale := staleSession(t, f)
+	update := func(settings string) apiResp {
+		rv := review(t, f, stale, reviewBody("update", "lamp", "1.1.0", settings, ""))
+		if want := settings != ro; rv.NeedsPassword != want {
+			t.Fatalf("review with %s: needs_password %v, want %v", settings, rv.NeedsPassword, want)
+		}
+		body := fmt.Sprintf(`{"name":"lamp","version":"1.1.0","sha256":%q,"digest":%q,"settings":%s}`, v2.SHA256, rv.Entry.Digest, settings)
+		return f.do(t, http.MethodPost, "/api/v1/plugin-registry/update", body, stale)
+	}
+	for _, s := range []string{`{"args":["--allow-delete"]}`, `{}`, `{"add_hosts":["10.0.0.9:80"],"args":["--read-only"]}`} {
+		if resp := update(s); resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "reauth_required" {
+			t.Fatalf("update with settings %s, no password = %d %s", s, resp.StatusCode, resp.body)
+		}
+	}
+	if in, _, _ := installsOf(f).Get(t.Context(), "lamp"); in.Entry.Version != "1.0.0" || !slices.Equal(in.Effective().Args, []string{"--read-only"}) {
+		t.Fatalf("installed %+v after refused updates", in)
+	}
+	if resp := update(ro); resp.StatusCode != http.StatusOK {
+		t.Fatalf("update keeping the settings = %d %s", resp.StatusCode, resp.body)
 	}
 }

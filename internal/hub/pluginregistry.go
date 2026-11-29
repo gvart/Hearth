@@ -677,13 +677,7 @@ func (a *api) removeRegistryPlugin(w http.ResponseWriter, r *http.Request) {
 	}
 	req := plugins.RemoveRequest(in)
 	req.ActorKind, req.ActorID = policy.ActorWeb, remoteHost(r)
-	if err := a.policy.Do(ctx, req, func(ctx context.Context) error {
-		if err := ins.Remove(ctx, name); err != nil {
-			return err
-		}
-		// Its instances and their secrets go with it.
-		return a.store.PluginInstances().Remove(ctx, name, "")
-	}); err != nil {
+	if err := a.policy.Do(ctx, req, func(ctx context.Context) error { return ins.Remove(ctx, name) }); err != nil {
 		a.writeActionError(w, r, "remove the plugin", err)
 		return
 	}

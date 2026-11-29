@@ -32,6 +32,11 @@ func TestResealPluginSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := st.PluginInstalls().Set(ctx, store.PluginInstall{
+		Name: "pve", Tier: "custom", Kind: "repo", Version: "1.0.0", SHA256: "ab", Entry: []byte(`{}`), InstalledAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.PluginInstances().Set(ctx, store.PluginInstance{
 		Plugin: "pve", Instance: "a", Settings: []byte(`{}`), UpdatedAt: time.Now(),
 	}, true, []store.PluginSecret{{Field: "token", Sealed: sealed}}, nil); err != nil {
