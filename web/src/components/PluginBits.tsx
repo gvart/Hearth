@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { RegistryEntry } from '../api/pluginregistry.ts';
-import { riskOf, tierInfo } from '../pluginregistry.ts';
+import { riskOf, riskReasons, riskTone, tierInfo, type ReachEntry } from '../pluginregistry.ts';
 
 /** Official, Community or Custom, with one line on hover (and for a screen reader) saying who vouches for it. */
 export function TierBadge({ tier }: { tier: string | undefined }) {
@@ -15,13 +15,17 @@ export function TierBadge({ tier }: { tier: string | undefined }) {
   );
 }
 
-/** The risk of a plugin in plain words: a word for its level, then what it can do. */
-export function RiskLine({ entry }: { entry: Pick<RegistryEntry, 'runtime' | 'http_allow'> }) {
+/** The risk of a plugin in plain words: a word for its level (left out where a dialog shows it), then what it can do. */
+export function RiskLine({ entry, pill = true }: { entry: ReachEntry & Pick<RegistryEntry, 'risk'>; pill?: boolean }) {
   const r = riskOf(entry);
-  const tone = { low: 'pill-ok', medium: 'pill-warn', high: 'pill-bad' }[r.level];
   return (
-    <span className="registry-risk small">
-      <span className={`pill ${tone}`}>{r.label}</span> <span className="muted">{r.words}</span>
+    <span className="registry-risk small" title={riskReasons(entry)}>
+      {pill ? (
+        <>
+          <span className={`pill ${riskTone[r.level]}`}>{r.label}</span>{' '}
+        </>
+      ) : null}
+      <span className="muted">{r.words}</span>
     </span>
   );
 }

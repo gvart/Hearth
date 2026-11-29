@@ -1,9 +1,12 @@
 import { useRemoveRegistryPlugin, type InstalledPlugin, type PluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { docsURL } from '../docs.ts';
+import { usePluginInstances, usePluginViews } from '../api/pluginviews.ts';
+import { startedByLabel } from '../audit.ts';
 import { formatDateTime } from '../format.ts';
 import { pluginsHash } from '../nav.ts';
-import { accessSummary, sourceLabel, tierInfo } from '../pluginregistry.ts';
+import { accessSummary, mayReach, sourceLabel, tierInfo } from '../pluginregistry.ts';
+import { pluginLanding } from '../pluginui.ts';
 import { changeError } from './pluginErrors.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { RiskLine, TierBadge } from './PluginBits.tsx';
@@ -19,12 +22,19 @@ export function InstalledTab({ reg, onDialog }: { reg: PluginRegistry; onDialog:
   const revoked = reg.installed.filter((p) => p.revoked !== undefined);
 
   if (reg.installed.length === 0) {
+    // A drop-in on disk waits to be enabled: say so first, it is what the person put there.
+    const waiting = reg.dropins.filter((d) => !d.enabled && !d.error);
     return (
       <EmptyState
-        title="No plugins yet"
+        title={waiting.length > 0 ? 'No plugins enabled yet' : 'No plugins yet'}
         action={
           <div className="empty-actions">
-            <a className="btn btn-primary" href={pluginsHash('browse')}>
+            {waiting.length > 0 ? (
+              <a className="btn btn-primary" href={pluginsHash('dropins')}>
+                Review {waiting.length === 1 ? 'the drop-in' : `${String(waiting.length)} drop-ins`}
+              </a>
+            ) : null}
+            <a className={waiting.length > 0 ? 'btn' : 'btn btn-primary'} href={pluginsHash('browse')}>
               Browse plugins
             </a>
             <Button
@@ -37,9 +47,16 @@ export function InstalledTab({ reg, onDialog }: { reg: PluginRegistry; onDialog:
           </div>
         }
       >
-        A plugin teaches the hub about a kind of device it does not know: a smart plug, a router, a lamp. It runs
-        in a sandbox on the hub, reaches only the hosts you saw before you installed it, and every command it offers
-        goes through policy. <a href={docsURL('plugins.md')}>How plugins work</a>
+        {waiting.length > 0 ? (
+          <>
+            {waiting.map((d) => d.name).join(', ')} {waiting.length === 1 ? 'is' : 'are'} in this hub’s{' '}
+            <code>plugins.d</code>, waiting for you to review and enable {waiting.length === 1 ? 'it' : 'them'} on
+            Drop-ins.{' '}
+          </>
+        ) : null}
+        A plugin teaches the hub about a kind of device it does not know: a smart plug, a router, a lamp. A WASM
+        plugin runs in a sandbox on the hub, reaches only the hosts you saw before you enabled it, and every command
+        it offers goes through policy. <a href={docsURL('plugins.md')}>How plugins work</a>
       </EmptyState>
     );
   }
@@ -79,8 +96,8 @@ export function InstalledTab({ reg, onDialog }: { reg: PluginRegistry; onDialog:
                     <span className="mono" title={sourceLabel(p)}>
                       {sourceLabel(p, true)}
                     </span>
-                    <div className="muted mono" title={`SHA-256 ${p.sha256}`}>
-                      {p.sha256.slice(0, 12)}
+                    <div className="muted" title={`The module's SHA-256: ${p.sha256}`}>
+                      module <span className="mono">{p.sha256.slice(0, 12)}</span>
                     </div>
                   </td>
                   <td className="small registry-access-cell">
@@ -234,6 +251,11 @@ export function PluginDetails({
 }) {
   const available = reg.available.find((e) => e.name === p.name);
   const other = available?.versions?.find((v) => v !== p.version);
+  const view = usePluginViews().data?.plugins.find((v) => v.name === p.name);
+  const landing = pluginLanding(view);
+  // The addresses its settings grant, once set: only a plugin with instances has them.
+  const instances = usePluginInstances(p.name, view !== undefined && view.protocol >= 2 && view.settings);
+  const configured = [...new Set((instances.data?.list ?? []).flatMap((i) => i.hosts))];
   return (
     <Sheet
       title={`${p.name} ${p.version}`}
@@ -258,13 +280,15 @@ export function PluginDetails({
           </>
         ) : null}
         <dt>Module</dt>
-        <dd className="mono small registry-hash">{p.sha256}</dd>
+        <dd className="mono small registry-hash" title="The module's SHA-256">
+          {p.sha256}
+        </dd>
         <dt>May reach</dt>
-        <dd className="small">{p.http_allow.length > 0 ? p.http_allow.join(', ') : 'Nothing outside its sandbox'}</dd>
+        <dd className="small">{mayReach(p, configured)}</dd>
         <dt>Installed</dt>
         <dd className="small">
           {formatDateTime(p.installed_at)}
-          {p.installed_by ? ` by ${p.installed_by}` : ''}
+          {p.installed_by ? ` by ${startedByLabel(p.installed_by)}` : ''}
         </dd>
         {p.author || p.license ? (
           <>
@@ -273,6 +297,13 @@ export function PluginDetails({
           </>
         ) : null}
       </dl>
+      {landing ? (
+        <div className="registry-sheet-actions">
+          <a className={landing.setUp ? 'btn' : 'btn btn-primary'} href={landing.hash} onClick={onClose}>
+            {landing.action}
+          </a>
+        </div>
+      ) : null}
       {p.kind !== 'dropin' ? (
         <div className="registry-sheet-actions">
           <Button

@@ -113,6 +113,8 @@ export function useSaveInstance(name: string) {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: instancesKey(name) });
       void qc.invalidateQueries({ queryKey: ['plugins'] });
+      // How many instances it has decides whether it is set up, on its card and its page.
+      void qc.invalidateQueries({ queryKey: viewsKey });
     },
   });
 }
@@ -124,6 +126,8 @@ export function useRemoveInstance(name: string) {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: instancesKey(name) });
       void qc.invalidateQueries({ queryKey: ['plugins'] });
+      // How many instances it has decides whether it is set up, on its card and its page.
+      void qc.invalidateQueries({ queryKey: viewsKey });
     },
   });
 }

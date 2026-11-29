@@ -35,7 +35,7 @@ export function PluginRegistryPage({ tab }: { tab: PluginTab }) {
             Plugins <Tip id="plugins" />
           </>
         }
-        description="What teaches the hub new kinds of device. They run in the hub’s sandbox; each says who vouches for it."
+        description="What teaches the hub new kinds of device. Each says who vouches for it, and what it may reach."
         actions={
           tab === 'dropins' ? (
             <ReloadButton />

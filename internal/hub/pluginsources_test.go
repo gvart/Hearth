@@ -127,6 +127,33 @@ func TestPluginRegistryBrowseAppliesRevocations(t *testing.T) {
 	}
 }
 
+// TestPluginRegistryDropInDescription: a drop-in of manifest 2 is listed
+// with its description, so it can be told apart before it is enabled.
+func TestPluginRegistryDropInDescription(t *testing.T) {
+	dataDir := t.TempDir()
+	dir := filepath.Join(plugins.DropInsDir(dataDir), "lamp")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(plugins.DropInsDir(dataDir), 0o700); err != nil { //nolint:gosec // a directory
+		t.Fatal(err)
+	}
+	man := "manifest: 2\nname: lamp\nversion: 1.0.0\nruntime: wasm\nmodule: lamp.wasm\ndescription: Lamps you turn on and off.\n"
+	if err := os.WriteFile(filepath.Join(dir, plugins.DropInManifest), []byte(man), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lamp.wasm"), []byte("\x00asm\x01\x00\x00\x00"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withPluginRegistry(nil, dataDir))
+	f.api.argon = testArgon
+	cookie := registrySession(t, f)
+	got := decode[PluginRegistryJSON](t, f.do(t, http.MethodGet, "/api/v1/plugin-registry", "", cookie))
+	if len(got.DropIns) != 1 || got.DropIns[0].Error != "" || got.DropIns[0].Description != "Lamps you turn on and off." {
+		t.Fatalf("drop-ins %+v", got.DropIns)
+	}
+}
+
 // TestPluginRegistryDropIns: a drop-in is listed, enabled only as reviewed,
 // and listed as changed once its files change.
 func TestPluginRegistryDropIns(t *testing.T) {

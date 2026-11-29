@@ -13,6 +13,38 @@ export function matches(e: RegistryEntry, query: string): boolean {
   return [e.name, e.description ?? '', e.author ?? ''].some((s) => s.toLowerCase().includes(q));
 }
 
+/** What an entry says it may reach: hosts it names, and the settings whose address it reaches. */
+export type ReachEntry = Pick<RegistryEntry, 'runtime' | 'http_allow' | 'permissions' | 'settings_schema'>;
+
+/**
+ * The settings fields whose address the plugin reaches (its net:setting:<field> grants), by title:
+ * "Relay URL" for a field relay titled so. The admin types the address in; the manifest cannot know it.
+ */
+export function settingReach(e: Pick<RegistryEntry, 'permissions' | 'settings_schema'>): string[] {
+  const out: string[] = [];
+  for (const a of e.permissions ?? []) {
+    if (!a.startsWith('net:setting:')) {
+      continue;
+    }
+    const field = a.slice('net:setting:'.length);
+    const title = e.settings_schema?.properties[field]?.title || field;
+    if (!out.includes(title)) {
+      out.push(title);
+    }
+  }
+  return out;
+}
+
+/** "the address you set as Relay URL", or as A and B. */
+function settingWords(titles: string[]): string {
+  return `the address you set as ${titles.join(' and ')}`;
+}
+
+/** Whether an entry reaches anything outside its sandbox over the network. */
+export function reachesNetwork(e: ReachEntry): boolean {
+  return isExec(e) || e.http_allow.length > 0 || settingReach(e).length > 0;
+}
+
 /** What installing an entry grants, line by line, as the install dialog lists it. */
 export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
   if (isExec(e)) {
@@ -21,27 +53,52 @@ export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
       'Not limited to any host or file: a program cannot be fenced in like a WASM module',
     ];
   }
-  const lines =
-    e.http_allow.length > 0
-      ? e.http_allow.map((h) =>
-          added.includes(h)
-            ? `Make HTTP requests to ${h} (added by you: the index does not grant it)`
-            : `Make HTTP requests to ${h}`,
-        )
-      : ['Reach nothing outside its sandbox: no network, no files'];
+  const lines = e.http_allow.map((h) =>
+    added.includes(h) ? `Make HTTP requests to ${h} (added by you: the index does not grant it)` : `Make HTTP requests to ${h}`,
+  );
+  const fields = settingReach(e);
+  if (fields.length > 0) {
+    lines.push(`Make HTTP requests to ${settingWords(fields)}, once you set it up`);
+  }
+  if (lines.length === 0) {
+    lines.push('Reach nothing outside its sandbox: no network, no files');
+  }
   lines.push(`Use up to ${String(e.memory)} MiB of memory`);
-  if (e.capabilities.includes('discover')) {
+  if (e.capabilities.includes('discover') || (e.permissions ?? []).includes('inventory:write')) {
     lines.push('Report devices and their entities to the hub');
   }
   return lines;
 }
 
 /** A short summary of an entry's host access, for a table cell. */
-export function accessSummary(e: RegistryEntry): string {
+export function accessSummary(e: ReachEntry): string {
   if (isExec(e)) {
     return 'A program: no sandbox';
   }
-  return e.http_allow.length > 0 ? `HTTP: ${e.http_allow.join(', ')}` : 'No network';
+  const parts = [...e.http_allow];
+  const fields = settingReach(e);
+  if (fields.length > 0) {
+    parts.push(`the address set as ${fields.join(' and ')}`);
+  }
+  return parts.length > 0 ? `Network: ${parts.join(', ')}` : 'No network';
+}
+
+/**
+ * Where an installed plugin may connect, for its details: each host it names, and for a setting the
+ * address an admin set there, once set (configured: the hosts its instances' settings grant).
+ */
+export function mayReach(e: ReachEntry, configured: string[] = []): string {
+  if (isExec(e)) {
+    return 'Anything the hub’s user can reach: a program is not sandboxed';
+  }
+  const parts = [...e.http_allow];
+  const fields = settingReach(e);
+  if (fields.length > 0) {
+    const set = configured.filter((h) => !e.http_allow.includes(h));
+    parts.push(`${settingWords(fields)}${set.length > 0 ? ` (now ${set.join(', ')})` : ', none set yet'}`);
+  }
+  const s = parts.join('; ');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Nothing outside its sandbox';
 }
 
 /** Compares two semantic versions, as the hub does: -1, 0 or 1. */
@@ -215,24 +272,47 @@ export interface Risk {
   words: string;
 }
 
-/** How much a plugin can do, from what its entry grants: not a rating anyone assigned. */
-export function riskOf(e: Pick<RegistryEntry, 'runtime' | 'http_allow'>): Risk {
+const riskLabels: Record<Risk['level'], string> = { low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
+
+/**
+ * How much a plugin can do: the level is the hub's rating of what its entry grants (computed here
+ * only for an entry without one), the words what it reaches. A WASM module is sandboxed; a program
+ * never is: the words never say both.
+ */
+export function riskOf(e: ReachEntry & Pick<RegistryEntry, 'risk'>): Risk {
   if (isExec(e)) {
     return {
       level: 'high',
-      label: 'High risk',
-      words: 'A program on the hub host, as the hub’s user. Nothing limits what it can read, change or reach.',
+      label: riskLabels.high,
+      words: 'Not sandboxed: a program on the hub host, as the hub’s user. Nothing limits what it can read, change or reach.',
     };
   }
-  if (e.http_allow.length > 0) {
-    const n = e.http_allow.length;
-    return {
-      level: 'medium',
-      label: 'Medium risk',
-      words: `Sandboxed. May talk to ${n === 1 ? 'one host' : `${String(n)} hosts`} over HTTP; no files, nothing else.`,
-    };
-  }
-  return { level: 'low', label: 'Low risk', words: 'Sandboxed. No network, no files: it can only answer the hub.' };
+  const n = e.http_allow.length;
+  const fields = settingReach(e);
+  const level = e.risk?.level ?? (n > 0 ? 'medium' : 'low');
+  const reach = [n > 0 ? `${n === 1 ? 'one host' : `${String(n)} hosts`} it names` : '', fields.length > 0 ? settingWords(fields) : '']
+    .filter(Boolean)
+    .join(' and ');
+  return {
+    level,
+    label: riskLabels[level],
+    words: reach ? `Sandboxed. May reach ${reach} over HTTP; no files.` : 'Sandboxed. No network, no files: it can only answer the hub.',
+  };
+}
+
+/** The tone of a risk level's pill. */
+export const riskTone = { low: 'pill-ok', medium: 'pill-warn', high: 'pill-bad' } as const;
+
+/** The hub's reasons for its rating, for a hover. */
+export function riskReasons(e: Pick<RegistryEntry, 'risk'>): string | undefined {
+  const reasons = e.risk?.reasons ?? [];
+  return reasons.length > 0 ? `Why: ${reasons.join('; ')}` : undefined;
+}
+
+/** A command as people read it: "turn_on" is "Turn on". */
+export function commandTitle(name: string): string {
+  const s = name.replace(/[_.-]+/g, ' ').trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** What an installed plugin or a drop-in is installed from, in a few words. */

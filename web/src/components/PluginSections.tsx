@@ -10,6 +10,7 @@ import { usePluginCommand, type Plugin, type PluginCommandSpec, type PluginDevic
 import { useViewCommand, type PluginView } from '../api/pluginviews.ts';
 import { navPage } from '../nav.ts';
 import {
+  actionApplies,
   actionRequest,
   deviceFields,
   deviceRows,
@@ -173,7 +174,7 @@ function StatsSection({ section, ctx }: { section: Extract<Section, { type: 'sta
   );
 }
 
-const toneDot = { ok: 'dot-online', warn: 'dot-warn', error: 'dot-error', unknown: 'dot-unknown' } as const;
+const toneDot = { ok: 'dot-online', warn: 'dot-warn', error: 'dot-error', off: 'dot-off', unknown: 'dot-unknown' } as const;
 
 function Value({ value, format, link, row, ctx }: { value: unknown; format: Column['format']; link?: Column['link']; row?: Row; ctx: SectionContext }) {
   const shown = show(value, format);
@@ -451,11 +452,13 @@ function ActionButtons({
   inventory?: boolean;
 }) {
   const target = row ? rowName(row) : ctx.device ? ctx.device.name || ctx.device.id : '';
+  // What a when tests: the row, or on a panel the device's entities as its row of a table.
+  const state = row ?? (ctx.device ? deviceRows([ctx.device])[0] : undefined);
   return (
     <span className="pv-buttons">
       {actions.map((a) => {
         const spec = ctx.view.commands.find((c) => c.name === a.command);
-        if (!spec) {
+        if (!spec || !actionApplies(a, state)) {
           return null;
         }
         const req = actionRequest(a, row, defaultDevice);

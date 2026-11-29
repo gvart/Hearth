@@ -14,7 +14,14 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'signout'
-  | 'check';
+  | 'check'
+  | 'bulb'
+  | 'plug'
+  | 'server'
+  | 'router';
+
+/** The icons a plugin's ui may name for its entry (plugin-ecosystem.md §4); any other is drawn as plug. */
+const pluginIcons: readonly IconName[] = ['bulb', 'plug', 'server', 'router', 'devices', 'network', 'automations'];
 
 const paths: Record<IconName, string> = {
   home: 'M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z',
@@ -31,6 +38,10 @@ const paths: Record<IconName, string> = {
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
   signout: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10',
   check: 'M5 12.5 10 17.5 19 7',
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z',
+  plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+  server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
+  router: 'M3 14h18v6H3zM7 17h.01M11 17h.01M17 14l2-8M7 14 5 6',
 };
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
@@ -46,4 +57,10 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       <path d={paths[name]} />
     </svg>
   );
+}
+
+/** The icon a plugin's ui names, from Hearth's own set: one Hearth does not draw is a plug. */
+export function PluginIcon({ name, size = 16 }: { name?: string; size?: number }) {
+  const known = pluginIcons.find((i) => i === name);
+  return <Icon name={known ?? 'plug'} size={size} />;
 }
