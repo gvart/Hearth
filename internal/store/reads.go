@@ -125,9 +125,10 @@ func ReadsOf(cmd Command) []Read {
 	case DeleteConfigDoc:
 		return []Read{key("config_docs", ConfigDocID(c.Kind, c.Name))}
 	case RevokePluginInstall:
-		// A revocation over a copy without the install would be refused.
-		return []Read{key("plugin_installs", c.Name)}
+		// A revocation another master recorded first keeps its reason.
+		return []Read{key("plugin_revocations", c.SHA256)}
 	case RemovePluginInstall:
+
 		return []Read{key("plugin_installs", c.Name)}
 	case SetPluginIndex:
 		// The serial only rises over the newest copy.

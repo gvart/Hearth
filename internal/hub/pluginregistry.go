@@ -312,7 +312,7 @@ func (a *api) getPluginRegistry(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fctx, cancel := context.WithTimeout(ctx, registryFetchTimeout)
-	fetched, ferr := p.Sources.FetchAll(fctx)
+	fetched, ferr := p.Sources.Browse(fctx)
 	cancel()
 	if ferr != nil {
 		out.IndexError = ferr.Error()
@@ -399,7 +399,7 @@ func (a *api) dropIns(installed []plugins.Installed) []DropInJSON {
 	if a.registryPlugins.DataDir == "" {
 		return out
 	}
-	found, _ := plugins.ScanDropIns(a.registryPlugins.DataDir)
+	found, _ := a.registryPlugins.ScanDropIns()
 	for _, d := range found {
 		j := DropInJSON{
 			Name: d.Name, Version: d.Manifest.Version, Dir: d.Dir, Runtime: d.Manifest.Runtime, Digest: d.Digest,
@@ -733,6 +733,7 @@ var registryCodes = []struct {
 }{
 	{plugins.ErrIndexSignature, http.StatusBadGateway, "index_untrusted"},
 	{plugins.ErrIndexReplay, http.StatusBadGateway, "index_replay"},
+	{plugins.ErrIndexExpired, http.StatusConflict, "index_expired"},
 	{plugins.ErrPinMismatch, http.StatusBadGateway, "pin_mismatch"},
 	{plugins.ErrRevoked, http.StatusConflict, "revoked"},
 	{plugins.ErrReservedName, http.StatusConflict, "reserved_name"},

@@ -68,7 +68,13 @@ func DropInsDir(dataDir string) string { return filepath.Join(dataDir, DropInDir
 
 // ScanDropIns returns the drop-ins of dataDir, by name, each with its
 // error if it cannot run. None if the directory does not exist.
-func ScanDropIns(dataDir string) ([]DropIn, error) {
+func ScanDropIns(dataDir string) ([]DropIn, error) { return scanDropIns(dataDir, nil) }
+
+// ScanDropIns is ScanDropIns of r's data dir, rehashing only the files that
+// changed since r last hashed them.
+func (r *RegistrySync) ScanDropIns() ([]DropIn, error) { return scanDropIns(r.DataDir, &r.hashes) }
+
+func scanDropIns(dataDir string, cache *FileHashes) ([]DropIn, error) {
 	ents, err := os.ReadDir(DropInsDir(dataDir))
 	if errNotExist(err) {
 		return nil, nil
@@ -81,7 +87,8 @@ func ScanDropIns(dataDir string) ([]DropIn, error) {
 		if !d.IsDir() || strings.HasPrefix(d.Name(), ".") {
 			continue
 		}
-		out = append(out, LoadDropIn(dataDir, d.Name()))
+		out = append(out, loadDropIn(dataDir, d.Name(), cache))
+
 	}
 	return out, nil
 }

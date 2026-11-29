@@ -426,7 +426,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	pluginBlobs := hub.NewPluginBlobs(opts.dataDir)
 	registryPlugins := newRegistrySync(opts.dataDir, st, pluginMgr, log)
 	registryPlugins.Master, registryPlugins.Self, registryPlugins.Fetcher = node.IsMaster, node.ID(), pluginBlobs
-	pluginSources := &plugins.Sources{Builtin: plugins.BuiltinRegistries(), Store: st}
+	pluginSources := &plugins.Sources{Builtin: plugins.BuiltinRegistries(), Store: st, BrowseCache: plugins.BrowseCacheFor}
 	pluginRefresher := &plugins.Refresher{
 		Sources: pluginSources, Installs: registryPlugins.Installs, Policy: pol, Revoked: registryPlugins.Revoked,
 		Changed: registryPlugins.Sync, Log: log.With("component", "plugin-refresh"),

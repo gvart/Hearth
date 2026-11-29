@@ -212,6 +212,19 @@ type Status struct {
 	Stderr []string `json:"stderr"`
 }
 
+// Running are the manifests of the plugins Reconcile runs now.
+func (m *Manager) Running() []Manifest {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Manifest
+	for _, p := range m.plugins {
+		if m.dynamic[p] {
+			out = append(out, p.m)
+		}
+	}
+	return out
+}
+
 // Plugins returns the status of every plugin, in configuration order.
 func (m *Manager) Plugins() []Status {
 	m.mu.Lock()

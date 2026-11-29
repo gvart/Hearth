@@ -190,10 +190,16 @@ func (s Installs) Remove(ctx context.Context, name string) error {
 	return err
 }
 
-// Revoke marks plugin name revoked for reason, if it still runs the module
-// of SHA-256 sum.
+// Revoke records that the module of SHA-256 sum, plugin name's, is revoked
+// for reason: for good, every install pinning it, whatever is written of
+// the install after.
 func (s Installs) Revoke(ctx context.Context, name, sum, reason string) error {
 	return s.Store.PluginInstalls().Revoke(ctx, name, sum, reason)
+}
+
+// Revocation is why the module of SHA-256 sum was revoked, if it was.
+func (s Installs) Revocation(ctx context.Context, sum string) (string, bool, error) {
+	return s.Store.PluginInstalls().Revocation(ctx, sum)
 }
 
 // moduleFile and manifestFile are a cached release's files.

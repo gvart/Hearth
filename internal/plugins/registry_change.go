@@ -163,7 +163,29 @@ func (p Planner) Index(ctx context.Context, index, name, version string) (Change
 	if err != nil {
 		return Change{}, err
 	}
-	return p.fromIndex(policy.PluginRegistryInstall, reg, idx, e, nil)
+	return p.fromIndex(ctx, policy.PluginRegistryInstall, reg, idx, e, nil)
+}
+
+// notRevoked refuses the module of SHA-256 sum (plugin name's) if an index
+// revoked it: the cluster's record of it is for good.
+func (p Planner) notRevoked(ctx context.Context, name, sum string) error {
+	reason, ok, err := p.Installs.Revocation(ctx, sum)
+	if err != nil {
+		return err
+	}
+	if ok {
+		return fmt.Errorf("plugin %s: %w: %s", name, ErrRevoked, reason)
+	}
+	return nil
+}
+
+// fresh refuses reg's index idx once it has expired: nothing new installs
+// from it.
+func (p Planner) fresh(reg *Registry, idx *Index) error {
+	if p.Sources.Expired(idx) {
+		return fmt.Errorf("plugin index %s: %w", reg.ID(), ErrIndexExpired)
+	}
+	return nil
 }
 
 // findIndex is the index named index, or the first that lists name.
@@ -174,6 +196,9 @@ func (p Planner) findIndex(ctx context.Context, index, name string) (*Registry, 
 			return nil, nil, err
 		}
 		idx, _, err := p.Sources.Fetch(ctx, reg)
+		if err == nil {
+			err = p.fresh(reg, idx)
+		}
 		return reg, idx, err
 	}
 	list, err := p.Sources.Registries(ctx)
@@ -191,6 +216,10 @@ func (p Planner) findIndex(ctx context.Context, index, name string) (*Registry, 
 			continue
 		}
 		if len(idx.Versions(name)) > 0 {
+			if err := p.fresh(reg, idx); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 			return reg, idx, nil
 		}
 	}
@@ -201,13 +230,16 @@ func (p Planner) findIndex(ctx context.Context, index, name string) (*Registry, 
 // fromIndex is the change to entry e of reg's index idx, refused if its
 // name is an official one's and the index is not, or if an index revoked
 // it.
-func (p Planner) fromIndex(action policy.Action, reg *Registry, idx *Index, e IndexEntry, prev *Installed) (Change, error) {
+func (p Planner) fromIndex(ctx context.Context, action policy.Action, reg *Registry, idx *Index, e IndexEntry, prev *Installed) (Change, error) {
 	tier := reg.TierName()
-	if err := p.Sources.CheckName(tier, e.Name); err != nil {
+	if err := p.Sources.CheckName(ctx, tier, e.Name); err != nil {
 		return Change{}, err
 	}
 	if r, ok := idx.revokes(e.Name, e.Version, e.SHA256, true); ok {
 		return Change{}, fmt.Errorf("plugin %s %s: %w: %s", e.Name, e.Version, ErrRevoked, r)
+	}
+	if err := p.notRevoked(ctx, e.Name, e.SHA256); err != nil {
+		return Change{}, err
 	}
 	loc, err := reg.ModuleLocation(e)
 	if err != nil {
@@ -234,11 +266,14 @@ func (p Planner) Repo(ctx context.Context, ref RepoRef) (Change, error) {
 	if err := p.notInstalled(ctx, rel.Entry.Name); err != nil {
 		return Change{}, err
 	}
-	return p.fromRepo(policy.PluginRegistryInstall, rel, nil)
+	return p.fromRepo(ctx, policy.PluginRegistryInstall, rel, nil)
 }
 
-func (p Planner) fromRepo(action policy.Action, rel RepoRelease, prev *Installed) (Change, error) {
-	if err := p.Sources.CheckName(TierCustom, rel.Entry.Name); err != nil {
+func (p Planner) fromRepo(ctx context.Context, action policy.Action, rel RepoRelease, prev *Installed) (Change, error) {
+	if err := p.Sources.CheckName(ctx, TierCustom, rel.Entry.Name); err != nil {
+		return Change{}, err
+	}
+	if err := p.notRevoked(ctx, rel.Entry.Name, rel.Entry.SHA256); err != nil {
 		return Change{}, err
 	}
 	return Change{
@@ -254,7 +289,10 @@ func (p Planner) DropIn(ctx context.Context, name string) (Change, error) {
 	if d.Err != nil {
 		return Change{}, d.Err
 	}
-	if err := p.Sources.CheckName(TierCustom, name); err != nil {
+	if err := p.Sources.CheckName(ctx, TierCustom, name); err != nil {
+		return Change{}, err
+	}
+	if err := p.notRevoked(ctx, name, d.Entry().SHA256); err != nil {
 		return Change{}, err
 	}
 	in, ok, err := p.Installs.Get(ctx, name)
@@ -315,7 +353,7 @@ func (p Planner) Update(ctx context.Context, name, version string, allowDowngrad
 		if rel.RepoID != in.RepoID || rel.Entry.Name != name {
 			return Change{}, fmt.Errorf("plugin %s: %s answers as repo %d plugin %s: %w", name, in.Repo, rel.RepoID, rel.Entry.Name, ErrRepoChanged)
 		}
-		if c, err = p.fromRepo(policy.PluginRegistryUpdate, rel, &in); err != nil {
+		if c, err = p.fromRepo(ctx, policy.PluginRegistryUpdate, rel, &in); err != nil {
 			return Change{}, err
 		}
 	default:
@@ -327,11 +365,14 @@ func (p Planner) Update(ctx context.Context, name, version string, allowDowngrad
 		if err != nil {
 			return Change{}, err
 		}
+		if err := p.fresh(reg, idx); err != nil {
+			return Change{}, err
+		}
 		e, err := idx.Entry(name, version)
 		if err != nil {
 			return Change{}, err
 		}
-		if c, err = p.fromIndex(policy.PluginRegistryUpdate, reg, idx, e, &in); err != nil {
+		if c, err = p.fromIndex(ctx, policy.PluginRegistryUpdate, reg, idx, e, &in); err != nil {
 			return Change{}, err
 		}
 	}

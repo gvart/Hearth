@@ -349,7 +349,11 @@ func TestNewRegistry(t *testing.T) {
 		{name: "bad key", source: "/srv/index.json", keys: []string{"nope"}, want: "32-byte"},
 		{name: "credentials", source: "https://u:p@example.com/index.json", keys: []string{key}, want: "credentials"}, //nolint:gosec // a test URL
 		{name: "query", source: "https://example.com/index.json?t=1", keys: []string{key}, want: "query"},
-		{name: "scheme", source: "ftp://example.com/index.json", keys: []string{key}, want: "http(s)"},
+		{name: "scheme", source: "ftp://example.com/index.json", keys: []string{key}, want: "https URL or a file path"},
+		{name: "plain http", source: "http://plugins.example.com/index.json", keys: []string{key}, want: "plain http"},
+		{name: "relative path", source: "index.json", keys: []string{key}, want: "absolute path"},
+		{name: "named official", source: "official", keys: []string{key}, want: "built-in"},
+		{name: "named community", source: "Community", keys: []string{key}, want: "built-in"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -449,12 +453,43 @@ func TestSourcesRefuseALowerSerial(t *testing.T) {
 	if _, _, err := s.src.Fetch(ctx, s.reg); err != nil {
 		t.Fatalf("same serial: %v", err)
 	}
-	// Expired: read, with a warning.
+	// Installed while fresh, then the index expires.
+	s.add("q", "1.0.0", []byte("q1")) // serial 6
+	in := s.install(ctx, "q", "1.0.0")
+	s.add("q", "1.1.0", []byte("q2"))
+	// Expired: read, with a warning; its revocations still apply.
 	s.idx.IssuedAt, s.idx.Expires = testIssued, testIssued.Add(24*time.Hour)
+	s.idx.Revoked = []Revocation{{SHA256: s.idx.Plugins[len(s.idx.Plugins)-1].SHA256, Reason: "bad"}}
 	s.publish()
 	idx, warn, err := s.src.Fetch(ctx, s.reg)
-	if err != nil || idx.Serial != 6 || !strings.Contains(warn, "expired") {
+	if err != nil || idx.Serial != 8 || !strings.Contains(warn, "expired") {
 		t.Fatalf("expired: %v %q %v", idx, warn, err)
+	}
+	if _, ok := idx.revokes("q", "1.1.0", s.idx.Revoked[0].SHA256, true); !ok {
+		t.Fatal("an expired index's revocation is not read")
+	}
+	// But nothing new installs or updates from it; what is installed stays.
+	if _, err := s.plan.Index(ctx, TierCommunity, "p", ""); !errors.Is(err, ErrIndexExpired) {
+		t.Fatalf("install from an expired index: %v", err)
+	}
+	if _, err := s.plan.Index(ctx, "", "p", ""); !errors.Is(err, ErrIndexExpired) {
+		t.Fatalf("install from the first index, expired: %v", err)
+	}
+	if _, err := s.plan.Update(ctx, "q", "", false); !errors.Is(err, ErrIndexExpired) {
+		t.Fatalf("update from an expired index: %v", err)
+	}
+	if got, ok, _ := s.plan.Installs.Get(ctx, "q"); !ok || got.Entry.SHA256 != in.Entry.SHA256 {
+		t.Fatalf("installed q = %+v %v", got, ok)
+	}
+	// Its row removed (the index's tombstone), the serial it reached still
+	// holds: an older copy is refused.
+	if err := st.PluginIndexes().Remove(ctx, s.reg.Source); err != nil {
+		t.Fatal(err)
+	}
+	s.idx.Serial = 2
+	s.publish() // serial 3
+	if _, _, err := s.src.Fetch(ctx, s.reg); !errors.Is(err, ErrIndexReplay) {
+		t.Fatalf("lower serial after the index was removed: %v", err)
 	}
 }
 
@@ -581,7 +616,7 @@ func TestOfficialNamesAreReserved(t *testing.T) {
 	if _, err := off.plan.Index(ctx, TierOfficial, "proxmox", ""); err != nil {
 		t.Fatalf("official proxmox: %v", err)
 	}
-	com := newTestSource(t, st, TierCommunity)
+	com := newTestSource(t, testStore(t), TierCommunity) // a store that has not seen it
 	com.src.Builtin = append(com.src.Builtin, off.reg)
 	com.add("zigbee", "1.0.0", []byte("y"))
 	if _, err := com.plan.Index(ctx, TierCommunity, "zigbee", ""); err != nil {
@@ -593,6 +628,18 @@ func TestOfficialNamesAreReserved(t *testing.T) {
 	if _, err := com.plan.Index(ctx, TierCommunity, "zigbee", ""); !errors.Is(err, ErrReservedName) {
 		t.Fatalf("community zigbee once official lists it: %v", err)
 	}
+	// So on every hub of the cluster, and after a restart: the names are in
+	// the store, so a hub that never read the official index refuses them
+	// too, for a repo and a drop-in as well.
+	fresh := Planner{Installs: Installs{Store: st}, Sources: &Sources{Store: st}, DataDir: tempDir(t)}
+	if err := fresh.Sources.CheckName(ctx, TierCustom, "Zigbee"); !errors.Is(err, ErrReservedName) {
+		t.Fatalf("custom zigbee on a hub that never read the official index: %v", err)
+	}
+	writeDropIn(t, fresh.DataDir, "zigbee", []byte("\x00asm\x01\x00\x00\x00"))
+	if _, err := fresh.DropIn(ctx, "zigbee"); !errors.Is(err, ErrReservedName) {
+		t.Fatalf("drop-in zigbee on a hub that never read the official index: %v", err)
+	}
+
 	if err := CheckName(TierCustom, "kubernetes", nil); !errors.Is(err, ErrReservedName) {
 		t.Fatalf("custom kubernetes: %v", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gvart/hearth/internal/policy"
 )
@@ -128,5 +129,113 @@ func TestWhoMayRevokeWhat(t *testing.T) {
 	}
 	if _, ok := com.revokes("p", "1.0.1", "other", true); ok {
 		t.Error("a revocation of 1.0.0 revoked 1.0.1")
+	}
+}
+
+// TestRevokedStopsWhenInstallsCannotBeRead: a sync that cannot read the
+// installs keeps what runs running, but still stops a module revoked,
+// whether this hub learned it or the cluster recorded it.
+func TestRevokedStopsWhenInstallsCannotBeRead(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		revoke func(t *testing.T, s *testSource, revoked *RevokedSet, e IndexEntry)
+	}{
+		{"learned here, the store closed", func(t *testing.T, s *testSource, revoked *RevokedSet, e IndexEntry) {
+			revoked.Add(e.SHA256, "bug")
+			if err := s.plan.Installs.Store.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"recorded by another master, the row unreadable", func(t *testing.T, s *testSource, _ *RevokedSet, e IndexEntry) {
+			ctx := t.Context()
+			st := s.plan.Installs.Store
+			row, _, err := st.PluginInstalls().Get(ctx, "guest")
+			if err != nil {
+				t.Fatal(err)
+			}
+			row.Entry = []byte(`"not an entry"`)
+			if err := st.PluginInstalls().Set(ctx, row); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.PluginInstalls().Revoke(ctx, "guest", e.SHA256, "bug"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			s := newTestSource(t, testStore(t), TierCommunity)
+			mgr, _ := startManager(t, policy.Config{})
+			revoked := &RevokedSet{}
+			sync := &RegistrySync{Installs: s.plan.Installs, Cache: NewModuleCache(tempDir(t)), Manager: mgr, Revoked: revoked}
+			e := s.add("guest", "1.0.0", guestModule(t))
+			s.install(ctx, "guest", "1.0.0")
+			sync.Sync(ctx)
+			waitFor(t, "guest running", func() bool { return status(mgr, "guest").State == StateRunning })
+			tt.revoke(t, s, revoked, e)
+			sync.Sync(ctx)
+			waitFor(t, "guest stopped", func() bool { return status(mgr, "guest").Name == "" })
+			// The installs were not read: the plugin stopped on the
+			// revocation alone.
+			if errs := sync.Errors(); errs[""] == "" || !strings.Contains(errs["guest"], ErrRevoked.Error()) {
+				t.Fatalf("errors %v", errs)
+			}
+		})
+	}
+}
+
+// TestBrowseReusesARecentRead: Browse opened again within BrowseCacheFor
+// reads no index; after it, or on an install, it reads it again.
+func TestBrowseReusesARecentRead(t *testing.T) {
+	ctx := t.Context()
+	s := newTestSource(t, testStore(t), TierCommunity)
+	now := time.Now()
+	s.src.Now, s.src.BrowseCache = func() time.Time { return now }, BrowseCacheFor
+	s.add("p", "1.0.0", []byte("m"))
+	serial := func(browse bool) int64 {
+		t.Helper()
+		fetch := s.src.FetchAll
+		if browse {
+			fetch = s.src.Browse
+		}
+		got, err := fetch(ctx)
+		if err != nil || len(got) != 1 || got[0].Err != nil {
+			t.Fatalf("fetch = %+v %v", got, err)
+		}
+		return got[0].Index.Serial
+	}
+	first := serial(true)
+	s.publish()
+	if got := serial(true); got != first {
+		t.Fatalf("serial %d within the cache window, want %d", got, first)
+	}
+	now = now.Add(BrowseCacheFor)
+	if got := serial(true); got != first+1 {
+		t.Fatalf("serial %d after the window, want %d", got, first+1)
+	}
+	s.publish()
+	if got := serial(false); got != first+2 {
+		t.Fatalf("serial %d uncached, want %d", got, first+2)
+	}
+}
+
+// TestRevokedModuleRefusedFromEverySource: a module the cluster recorded
+// revoked is refused from a release and as a drop-in too.
+func TestRevokedModuleRefusedFromEverySource(t *testing.T) {
+	ctx := t.Context()
+	st := testStore(t)
+	module := []byte("\x00asm\x01\x00\x00\x00")
+	ins := Installs{Store: st}
+	if err := ins.Revoke(ctx, "lamp", sum(module), "malware"); err != nil {
+		t.Fatal(err)
+	}
+	p := Planner{Installs: ins, Sources: &Sources{Store: st}, DataDir: tempDir(t)}
+	writeDropIn(t, p.DataDir, "lamp", module)
+	if _, err := p.DropIn(ctx, "lamp"); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("drop-in of a revoked module: %v", err)
+	}
+	rel := RepoRelease{Repo: "github.com/o/lamp", RepoID: 1, Tag: "v1", Entry: testEntry("lamp", "1.0.0", "lamp.wasm", module), Module: module}
+	if _, err := p.fromRepo(ctx, policy.PluginRegistryInstall, rel, nil); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("release of a revoked module: %v", err)
 	}
 }

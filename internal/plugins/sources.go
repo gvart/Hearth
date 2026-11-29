@@ -58,11 +58,30 @@ type Sources struct {
 	Store *store.Store
 	// Now is the clock; default time.Now.
 	Now func() time.Time
+	// BrowseCache is how long Browse (FetchAllCached) reuses an index it
+	// read; 0 reads every time.
+	BrowseCache time.Duration
 
 	mu sync.Mutex
 	// official are the names the official index listed when last read.
 	official []string
+	// fetched caches the last read of each index, by source, for Browse.
+	fetched map[string]cachedFetch
 }
+
+type cachedFetch struct {
+	f  Fetched
+	at time.Time
+}
+
+// BrowseCacheFor is how long a hub's Browse reuses an index it read:
+// opening Settings → Plugins again within it reads no index.
+const BrowseCacheFor = 30 * time.Second
+
+// ErrIndexExpired is an index past its expiry date: its plugins keep
+// running and its revocations still apply, but nothing new is installed or
+// updated from it.
+var ErrIndexExpired = errors.New("the plugin index has expired: it may miss revocations; nothing is installed from it until its publisher signs it again")
 
 // Fetched is an index as Sources read it.
 type Fetched struct {
@@ -126,22 +145,9 @@ func (s *Sources) Fetch(ctx context.Context, r *Registry) (*Index, string, error
 	if err != nil {
 		return nil, "", err
 	}
-	if s.Store != nil {
-		held, ok, err := s.Store.PluginIndexes().Get(ctx, r.Source)
-		if err != nil {
-			return nil, "", fmt.Errorf("plugin index %s: read its serial: %w", r.ID(), err)
-		}
-		if ok && idx.Serial < held.Serial {
-			return nil, "", fmt.Errorf("plugin index %s: serial %d, the hub has read %d: %w", r.ID(), idx.Serial, held.Serial, ErrIndexReplay)
-		}
-		if !ok || idx.Serial > held.Serial {
-			// A lost write is retried at the next read; the serial still
-			// only rises (plugin_indexes keeps the highest).
-			_ = s.Store.PluginIndexes().RaiseSerial(ctx, r.Source, r.TierName(), idx.Serial)
-		}
-	}
+	var names []string
 	if r.TierName() == TierOfficial {
-		names := make([]string, 0, len(idx.Plugins))
+		names = make([]string, 0, len(idx.Plugins))
 		for _, e := range idx.Plugins {
 			names = append(names, e.Name)
 		}
@@ -149,34 +155,96 @@ func (s *Sources) Fetch(ctx context.Context, r *Registry) (*Index, string, error
 		s.official = names
 		s.mu.Unlock()
 	}
-	warning := ""
-	if s.now().After(idx.Expires) {
-		warning = fmt.Sprintf("the index expired on %s: it may miss revocations", idx.Expires.UTC().Format(time.DateOnly))
+	if s.Store != nil {
+		// A removed index's tombstone keeps its serial too.
+		held, err := s.Store.PluginIndexes().HighestSerial(ctx, r.Source)
+		if err != nil {
+			return nil, "", fmt.Errorf("plugin index %s: read its serial: %w", r.ID(), err)
+		}
+		if idx.Serial < held {
+			return nil, "", fmt.Errorf("plugin index %s: serial %d, the hub has read %d: %w", r.ID(), idx.Serial, held, ErrIndexReplay)
+		}
+		if idx.Serial > held {
+			// A lost write is retried at the next read; the serial still
+			// only rises (plugin_indexes keeps the highest).
+			_ = s.Store.PluginIndexes().RaiseSerial(ctx, r.Source, r.TierName(), idx.Serial, names)
+		}
 	}
+	warning := ""
+	if s.Expired(idx) {
+		warning = fmt.Sprintf("the index expired on %s: it may miss revocations, and nothing new installs from it", idx.Expires.UTC().Format(time.DateOnly))
+	}
+	s.mu.Lock()
+	if s.fetched == nil {
+		s.fetched = map[string]cachedFetch{}
+	}
+	s.fetched[r.Source] = cachedFetch{f: Fetched{Registry: r, Index: idx, Warning: warning}, at: s.now()}
+	s.mu.Unlock()
 	return idx, warning, nil
 }
 
+// Expired reports whether idx is past its expiry date.
+func (s *Sources) Expired(idx *Index) bool { return s.now().After(idx.Expires) }
+
 // FetchAll reads every index.
 func (s *Sources) FetchAll(ctx context.Context) ([]Fetched, error) {
+	return s.fetchAll(ctx, 0)
+}
+
+// Browse reads every index for Browse, reusing a read of one younger than
+// BrowseCache, with its warning; an index that could not be read is read
+// again.
+func (s *Sources) Browse(ctx context.Context) ([]Fetched, error) {
+	return s.fetchAll(ctx, s.BrowseCache)
+}
+
+func (s *Sources) fetchAll(ctx context.Context, maxAge time.Duration) ([]Fetched, error) {
 	list, err := s.Registries(ctx)
 	out := make([]Fetched, 0, len(list))
 	for _, r := range list {
+		s.mu.Lock()
+		c, ok := s.fetched[r.Source]
+		s.mu.Unlock()
+		if ok && maxAge > 0 && s.now().Sub(c.at) < maxAge {
+			c.f.Registry = r
+			out = append(out, c.f)
+			continue
+		}
 		idx, warn, ferr := s.Fetch(ctx, r)
 		out = append(out, Fetched{Registry: r, Index: idx, Warning: warn, Err: ferr})
 	}
 	return out, err
 }
 
-// OfficialNames are the names the official index listed when last read.
-func (s *Sources) OfficialNames() []string {
+// OfficialNames are the names the official index listed: when this hub
+// last read it, and as the cluster recorded them at its highest serial.
+func (s *Sources) OfficialNames(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.official)
+	names := slices.Clone(s.official)
+	s.mu.Unlock()
+	if s.Store == nil {
+		return names, nil
+	}
+	list, err := s.Store.PluginIndexes().List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the official plugin names: %w", err)
+	}
+	for _, ix := range list {
+		if ix.Tier == TierOfficial {
+			names = append(names, ix.Names...)
+		}
+	}
+	return names, nil
 }
 
-// CheckName refuses name for a plugin of tier if an official plugin has it.
-func (s *Sources) CheckName(tier, name string) error {
-	return CheckName(tier, name, s.OfficialNames())
+// CheckName refuses name for a plugin of tier if an official plugin has it;
+// so does a store that cannot be read.
+func (s *Sources) CheckName(ctx context.Context, tier, name string) error {
+	names, err := s.OfficialNames(ctx)
+	if err != nil {
+		return err
+	}
+	return CheckName(tier, name, names)
 }
 
 // ErrIndexExists is an index the admin adds twice, or a built-in one.

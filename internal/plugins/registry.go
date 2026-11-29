@@ -436,19 +436,30 @@ func NewRegistry(source string, keys []string) (*Registry, error) {
 	return r, nil
 }
 
-// CheckIndexSource checks an index's location: an http(s) URL without
-// credentials, a query or a fragment (it is shown and audited), or a file
-// path.
+// CheckIndexSource checks a custom index's location: an https URL without
+// credentials, a query or a fragment (it is shown and audited), or an
+// absolute file path. Plain http is refused: whoever is on the path could
+// hold back its revocations. The names of the built-in indexes are
+// refused, so that no custom index is taken for one.
 func CheckIndexSource(s string) error {
+	if strings.EqualFold(s, TierOfficial) || strings.EqualFold(s, TierCommunity) {
+		return fmt.Errorf("a custom plugin index may not be named %q: that is a built-in index's name", s)
+	}
 	if !isURL(s) {
+		if !filepath.IsAbs(s) {
+			return errors.New("a plugin index file must be an absolute path: every hub reads it from where it is")
+		}
 		return nil
 	}
 	u, err := url.Parse(s)
 	switch {
 	case err != nil:
 		return errors.New("the plugin index is not a URL")
-	case u.Scheme != "https" && u.Scheme != "http":
-		return errors.New("the plugin index must be an http(s) URL or a file path")
+	case u.Scheme == "http":
+		return errors.New("the plugin index must be an https URL, or a file path: plain http lets anyone on the path hold back its revocations")
+	case u.Scheme != "https":
+		return errors.New("the plugin index must be an https URL or a file path")
+
 	case u.Host == "":
 		return errors.New("the plugin index URL names no host")
 	case u.User != nil:

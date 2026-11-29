@@ -391,16 +391,21 @@ hearth plugin index list
 hearth plugin index remove https://plugins.example.com/index.json
 ```
 
-Adding one is the dangerous action `plugin.index.add` (the password again over the API): the hub
-reads it first and refuses one that does not verify with the key. An index you add is always tier
-custom: it is refused if it claims another tier. Removing one (`plugin.index.remove`, safe) is
+An index is an `https://` URL or an absolute file path (the CLI makes a relative one absolute); plain
+`http://` is refused, since whoever is on the path could hold back its revocations, and so are the
+names `official` and `community`. Adding one is the dangerous action `plugin.index.add` (the
+password again over the API): the hub reads it first and refuses one that does not verify with the
+key. An index you add is always tier custom: it is refused if it claims another tier. Removing one (`plugin.index.remove`, safe) is
 refused while a plugin installed from it is. The indexes added are stored in the cluster: every hub
 reads them.
 
 An index has a `serial` that only rises. The cluster records the highest it read of each index, and
 refuses one with a lower serial (`index_replay`): an old copy, served again, may hide a revocation.
-An index past its `expires` is still read, with a warning in **Browse**, `hearth plugin search` and
-the index list.
+A removed index keeps that serial: added again, it is held to it. An index past its `expires` is
+still read for its revocations, with a warning in **Browse**, `hearth plugin search` and the index
+list, and the plugins installed from it keep running; but nothing new installs or updates from it
+(`index_expired`) until its publisher signs it again. **Browse** reuses an index it read in the last
+30 seconds.
 
 ### Install from a GitHub release
 
@@ -424,7 +429,11 @@ name and versions. An index revokes by name only its own plugins; the official i
 module by its SHA-256. One master reads the indexes again every `--plugin-index-refresh` (12 hours by
 default), but only while a plugin installed from one is, and every time **Settings → Plugins** opens.
 A revoked plugin stops on every master within that refresh, is marked **revoked** with the index's
-reason, never starts again and cannot be installed again: there is no override. The revocation is the
+reason, never starts again and cannot be installed again, from any source (an index, a release or a
+drop-in with the same module): there is no override. The cluster records the module's SHA-256 as
+revoked for good, so no later write of the install (its settings changed on a master cut off from the
+others, say) brings it back, and a master that cannot read the installs still stops it. The revocation is the
+
 hub action `plugin.revoke` (dangerous, actor `hub/plugins`, fixed), audited with the plugin, its
 SHA-256, the index and its serial. The master that read it stops the plugin first, even if the store
 or the audit log cannot take the write.
@@ -541,7 +550,7 @@ digest), the memory cap, the hosts it may reach and its commands. Every start is
 | --- | --- |
 | `GET /api/v1/plugin-registry` | The `indexes` (each with its `tier`, `serial`, key ids, whether it is `builtin`, and a `warning` or `error`), the plugins installed (as they run, with their `tier`, `kind`, `source`, `settings`, the entry's own `index_http_allow`, `revoked`, an available update and why one does not run), the newest version of each plugin each index offers with its `tier`, `index` and every version it lists (`versions`), the `dropins` of `plugins.d` (`enabled`, `changed`, `error`), and what policy decides now for `install`, `update`, `remove`, `settings`, `index_add` and `index_remove`. Reading it applies the indexes' revocations. |
 | `POST /api/v1/plugin-registry/review` | `{"action": "install", "name": "go-wasm-lamp", "version": "0.1.0", "settings": {"args": ["…"], "add_hosts": ["192.168.1.50:80"], "drop_hosts": ["192.168.1.40:80"]}}` (`action` `install`, `update` with `allow_downgrade` for an older version, or `settings`): what it would run, `entry` with its `digest`, the `settings` normalized, `added_hosts`, `dropped_hosts`, `downgrade`. Changes nothing. 400 `invalid_settings` for a host that is not `host:port` or has a wildcard. |
-| `POST /api/v1/plugin-registry/install` | `{"name": "go-wasm-lamp", "version": "0.1.0", "sha256": "…", "digest": "…", "index": "…", "settings": {…}}`: the version, SHA-256 and digest reviewed (with no settings, the entry's as `GET` gave it). `index` names the index (default: the first that lists it); `"repo": "github.com/owner/name@tag"` installs a release instead, `"dropin": true` the drop-in. Review takes the same. Needs the password again. 409 `index_changed` when the source now says otherwise or the settings are not those reviewed, `reserved_name`, `revoked`, `repo_changed` or `changed_on_disk`; 422 `not_plugin` for a release that is not a WASM plugin; 502 `index_untrusted`, `index_replay` or `pin_mismatch` when the index or the module cannot be trusted. |
+| `POST /api/v1/plugin-registry/install` | `{"name": "go-wasm-lamp", "version": "0.1.0", "sha256": "…", "digest": "…", "index": "…", "settings": {…}}`: the version, SHA-256 and digest reviewed (with no settings, the entry's as `GET` gave it). `index` names the index (default: the first that lists it); `"repo": "github.com/owner/name@tag"` installs a release instead, `"dropin": true` the drop-in. Review takes the same. Needs the password again. 409 `index_changed` when the source now says otherwise or the settings are not those reviewed, `reserved_name`, `revoked`, `repo_changed`, `changed_on_disk` or `index_expired`; 422 `not_plugin` for a release that is not a WASM plugin; 502 `index_untrusted`, `index_replay` or `pin_mismatch` when the index or the module cannot be trusted. |
 | `POST /api/v1/plugin-registry/update` | The same, and `"allow_downgrade": true` for an older version. The hub keeps nothing of the plugin's settings by itself: an update sent without `settings` runs the index entry's args and hosts. |
 | `POST /api/v1/plugin-registry/settings` | `{"name": "go-wasm-lamp", "sha256": "…", "digest": "…", "settings": {…}}`: the digest review answered. Needs the password again. 409 `settings_unchanged` when they are the plugin's settings already. |
 | `DELETE /api/v1/plugin-registry/{name}` | Uninstalls it. |

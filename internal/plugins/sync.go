@@ -130,11 +130,28 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 			r.Cache.Prune(keep)
 		}
 	}
-	if reconcile {
-		for name, err := range r.Manager.Reconcile(manifests) {
-			errs[name] = err
+	if !reconcile {
+		// The installs cannot be read: what runs keeps running, but a
+		// module this hub learned is revoked, or the cluster's revocations
+		// name, stops all the same (fail closed).
+		manifests = manifests[:0]
+		for _, m := range r.Manager.Running() {
+			reason, ok := r.Revoked.Reason(m.SHA256)
+			if !ok && m.SHA256 != "" {
+				reason, ok, _ = r.Installs.Revocation(ctx, m.SHA256)
+			}
+			if ok {
+
+				errs[m.Name] = fmt.Errorf("plugin %s: %w: %s", m.Name, ErrRevoked, reason)
+				continue
+			}
+			manifests = append(manifests, m)
 		}
 	}
+	for name, err := range r.Manager.Reconcile(manifests) {
+		errs[name] = err
+	}
+
 	out := make(map[string]string, len(errs))
 	for name, err := range errs {
 		out[name] = err.Error()

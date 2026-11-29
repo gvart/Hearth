@@ -71,8 +71,9 @@ var globalTables = map[string]bool{
 	"device_plugins": true,
 	// Hub plugins and their sources (plugin-ecosystem.md, P1): every master
 	// runs every install; the rows grant nothing by themselves.
-	"plugin_installs": true,
-	"plugin_indexes":  true,
+	"plugin_installs":    true,
+	"plugin_indexes":     true,
+	"plugin_revocations": true,
 	// Capability ceilings (#346): global, so only masters write them (#382).
 	"device_ceilings": true,
 	"network_hosts":   true,
@@ -107,23 +108,24 @@ var masterTables = map[string]bool{
 
 // criticalTables are written with W = min(2, N) acknowledgements.
 var criticalTables = map[string]bool{
-	auditTable:         true,
-	"certs":            true,
-	"config_docs":      true,
-	"hub_certs":        true,
-	"tokens":           true,
-	"join_tokens":      true,
-	"mcp_tokens":       true,
-	"dashboard_tokens": true,
-	"approvals":        true,
-	"approval_links":   true,
-	"panel_links":      true,
-	"runbook_runs":     true,
-	"sessions":         true,
-	"admin":            true,
-	"ca_rotations":     true,
-	"device_ceilings":  true,
-	"plugin_installs":  true,
+	auditTable:           true,
+	"certs":              true,
+	"config_docs":        true,
+	"hub_certs":          true,
+	"tokens":             true,
+	"join_tokens":        true,
+	"mcp_tokens":         true,
+	"dashboard_tokens":   true,
+	"approvals":          true,
+	"approval_links":     true,
+	"panel_links":        true,
+	"runbook_runs":       true,
+	"sessions":           true,
+	"admin":              true,
+	"ca_rotations":       true,
+	"device_ceilings":    true,
+	"plugin_installs":    true,
+	"plugin_revocations": true,
 }
 
 // GlobalTable reports whether table is global: only masters write its rows.

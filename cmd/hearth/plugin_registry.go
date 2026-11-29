@@ -44,7 +44,20 @@ const registrySyncEvery = 2 * time.Second
 // for `hearth plugin index sign`.
 const signingKeyEnv = "HEARTH_PLUGIN_INDEX_SIGNING_KEY"
 
+// indexLocation is an index's location as given, a relative file path made
+// absolute: every hub reads it from there.
+func indexLocation(s string) string {
+	if strings.Contains(s, "://") || filepath.IsAbs(s) {
+		return s
+	}
+	if abs, err := filepath.Abs(s); err == nil {
+		return abs
+	}
+	return s
+}
+
 // parseRefresh parses --plugin-index-refresh: a duration, or off (0);
+
 // empty is the default.
 func parseRefresh(s string) (time.Duration, error) {
 	if s == "" {
@@ -726,14 +739,14 @@ func newIndexAddCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <url>",
 		Short: "Add a custom plugin index",
-		Long: "Add an index (an http(s) URL or a file path) the hub installs plugins from, tier custom, with the keys its\n" +
+		Long: "Add an index (an https URL or a file path) the hub installs plugins from, tier custom, with the keys its\n" +
 			"signature must verify with. The hub reads it first, and refuses one that does not verify. The dangerous\n" +
 			"policy action plugin.index.add, audited with the key ids. Every hub of the cluster reads it.",
 		Example: "  hearth plugin index add https://plugins.example.com/index.json --key <base64 Ed25519 public key>",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, out := cmd.Context(), cmd.OutOrStdout()
-			reg, err := plugins.NewRegistry(args[0], keys)
+			reg, err := plugins.NewRegistry(indexLocation(args[0]), keys)
 			if err != nil {
 				return err
 			}
@@ -793,7 +806,7 @@ func newIndexRemoveCmd() *cobra.Command {
 				return err
 			}
 			defer db.Close()
-			ix, ok, err := db.PluginIndexes().Get(ctx, args[0])
+			ix, ok, err := db.PluginIndexes().Get(ctx, indexLocation(args[0]))
 			if err != nil {
 				return err
 			}
@@ -954,7 +967,7 @@ func newIndexVerifyCmd() *cobra.Command {
 		Long:  "Check <index.json>.sig against the index and --key, then the index itself, as a hub would read it as --tier.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			r, err := plugins.NewRegistry(args[0], keys)
+			r, err := plugins.NewRegistry(indexLocation(args[0]), keys)
 			if err != nil {
 				return err
 			}

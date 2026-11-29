@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,7 +39,8 @@ type PluginInstall struct {
 	// ModuleURL is where the module is downloaded from; Holder the hub
 	// whose data dir holds it.
 	ModuleURL, Holder string
-	// Revoked is why an index revoked the plugin; empty if none did.
+	// Revoked is why an index revoked the module SHA256 pins (from
+	// plugin_revocations, never from the row); empty if none did.
 	Revoked     string
 	InstalledAt time.Time
 	InstalledBy string
@@ -61,7 +63,6 @@ type SetPluginInstall struct {
 	Settings    string `json:"settings"`
 	ModuleURL   string `json:"module_url"`
 	Holder      string `json:"holder"`
-	Revoked     string `json:"revoked"`
 	InstalledAt int64  `json:"installed_at"`
 	InstalledBy string `json:"installed_by"`
 }
@@ -75,18 +76,21 @@ func (c SetPluginInstall) apply(ctx context.Context, w *writer) (Result, error) 
 	return Result{}, w.put(ctx, "plugin_installs", row{
 		"name": c.Name, "tier": c.Tier, "kind": c.Kind, "source": c.Source, "repo": c.Repo, "repo_id": c.RepoID,
 		"tag": c.Tag, "version": c.Version, "sha256": c.SHA256, "digest": c.Digest, "entry": c.Entry,
-		"settings": c.Settings, "module_url": c.ModuleURL, "holder": c.Holder, "revoked": c.Revoked,
+		"settings": c.Settings, "module_url": c.ModuleURL, "holder": c.Holder,
 		"installed_at": c.InstalledAt, "installed_by": c.InstalledBy,
 	})
 }
 
-// RevokePluginInstall marks the install of a plugin revoked, if it still
-// pins SHA256: a replacement installed meanwhile is not.
+// RevokePluginInstall records that the module of SHA-256 SHA256 (plugin
+// Name's) is revoked, for Reason, at At. The row is never deleted and its
+// revocation never undone: every install pinning that module, now or
+// later, is revoked, whatever write of the install comes after.
 type RevokePluginInstall struct {
 	Stamp
 	Name   string `json:"name"`
 	SHA256 string `json:"sha256"`
 	Reason string `json:"reason"`
+	At     int64  `json:"at"`
 }
 
 // Op implements Command.
@@ -95,18 +99,13 @@ func (RevokePluginInstall) Op() string { return "revoke_plugin_install" }
 func (RevokePluginInstall) minSchema() int64 { return pluginSourcesSchema }
 
 func (c RevokePluginInstall) apply(ctx context.Context, w *writer) (Result, error) {
-	r, err := w.get(ctx, "plugin_installs", c.Name)
-	if err != nil {
-		return Result{}, err
+	r, err := w.get(ctx, "plugin_revocations", c.SHA256)
+	if err != nil || r != nil {
+		return Result{}, err // revoked already
 	}
-	if r == nil || r["sha256"] != c.SHA256 {
-		return Result{}, ErrNotFound
-	}
-	if r["revoked"] == c.Reason {
-		return Result{}, nil
-	}
-	r["revoked"] = c.Reason
-	return Result{Count: 1}, w.put(ctx, "plugin_installs", r)
+	return Result{Count: 1}, w.put(ctx, "plugin_revocations", row{
+		"sha256": c.SHA256, "name": c.Name, "reason": c.Reason, "revoked_at": c.At,
+	})
 }
 
 // RemovePluginInstall deletes the install of a plugin. It fails with
@@ -161,7 +160,7 @@ func (r PluginInstalls) Set(ctx context.Context, p PluginInstall) error {
 	if _, err := r.s.apply(ctx, SetPluginInstall{
 		Name: p.Name, Tier: p.Tier, Kind: p.Kind, Source: p.Source, Repo: p.Repo, RepoID: p.RepoID, Tag: p.Tag,
 		Version: p.Version, SHA256: p.SHA256, Digest: p.Digest, Entry: string(p.Entry), Settings: settings,
-		ModuleURL: p.ModuleURL, Holder: p.Holder, Revoked: p.Revoked,
+		ModuleURL: p.ModuleURL, Holder: p.Holder,
 		InstalledAt: toMillis(p.InstalledAt), InstalledBy: p.InstalledBy,
 	}); err != nil {
 		return fmt.Errorf("set plugin install %s: %w", p.Name, err)
@@ -169,16 +168,39 @@ func (r PluginInstalls) Set(ctx context.Context, p PluginInstall) error {
 	return nil
 }
 
-// Revoke marks plugin name revoked for reason, if it still pins sha256;
-// ErrNotFound otherwise.
+// Revoke records that the module of SHA-256 sha256, plugin name's, is
+// revoked for reason: for good.
 func (r PluginInstalls) Revoke(ctx context.Context, name, sha256, reason string) error {
+	if sha256 == "" {
+		return errors.New("revoke plugin: a SHA-256 is required")
+	}
 	if err := requirePluginSources(ctx, r.s); err != nil {
 		return fmt.Errorf("revoke plugin %s: %w", name, err)
 	}
-	if _, err := r.s.apply(ctx, RevokePluginInstall{Name: name, SHA256: sha256, Reason: reason}); err != nil {
+	if _, err := r.s.apply(ctx, RevokePluginInstall{Name: name, SHA256: sha256, Reason: reason, At: toMillis(time.Now())}); err != nil {
 		return fmt.Errorf("revoke plugin %s: %w", name, err)
 	}
 	return nil
+}
+
+// Revocation is why the module of SHA-256 sha256 was revoked, if it was.
+func (r PluginInstalls) Revocation(ctx context.Context, sha256 string) (string, bool, error) {
+	ok, err := atSchema(ctx, r.s.db, pluginSourcesSchema)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	var reason string
+	err = r.s.db.QueryRowContext(ctx, `SELECT reason FROM plugin_revocations WHERE sha256 = ? AND _deleted = 0`, sha256).Scan(&reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("read the revocation of %s: %w", sha256, err)
+	}
+	if reason == "" {
+		reason = "revoked"
+	}
+	return reason, true, nil
 }
 
 // Remove deletes the install of plugin name, or fails with ErrNotFound.
@@ -194,7 +216,7 @@ func (r PluginInstalls) Remove(ctx context.Context, name string) error {
 
 // Get returns the install of plugin name.
 func (r PluginInstalls) Get(ctx context.Context, name string) (PluginInstall, bool, error) {
-	list, err := r.list(ctx, "AND name = ?", name)
+	list, err := r.list(ctx, "AND i.name = ?", name)
 	if err != nil || len(list) == 0 {
 		return PluginInstall{}, false, err
 	}
@@ -215,10 +237,13 @@ func (r PluginInstalls) list(ctx context.Context, where string, args ...any) ([]
 	if !ok {
 		return nil, nil
 	}
-	const cols = `SELECT name, tier, kind, source, repo, repo_id, tag, version, sha256, digest,
-		entry, settings, module_url, holder, revoked, installed_at, installed_by
-		FROM plugin_installs WHERE _deleted = 0 `
-	rows, err := r.s.db.QueryContext(ctx, cols+where+` ORDER BY name`, args...)
+	const cols = `SELECT i.name, i.tier, i.kind, i.source, i.repo, i.repo_id, i.tag, i.version, i.sha256, i.digest,
+		i.entry, i.settings, i.module_url, i.holder,
+		CASE WHEN r.sha256 IS NULL THEN '' WHEN r.reason = '' THEN 'revoked' ELSE r.reason END,
+		i.installed_at, i.installed_by
+		FROM plugin_installs i LEFT JOIN plugin_revocations r ON r.sha256 = i.sha256 AND r._deleted = 0
+		WHERE i._deleted = 0 `
+	rows, err := r.s.db.QueryContext(ctx, cols+where+` ORDER BY i.name`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list plugin installs: %w", err)
 	}
@@ -254,6 +279,9 @@ type PluginIndex struct {
 	Serial  int64
 	AddedAt time.Time
 	AddedBy string
+	// Names are the plugins the index listed at Serial: kept for the
+	// official index, whose names no other tier may take.
+	Names []string
 }
 
 // PluginIndexID is the id of the index at url.
@@ -269,6 +297,7 @@ type SetPluginIndex struct {
 	Serial  int64  `json:"serial"`
 	AddedAt int64  `json:"added_at"`
 	AddedBy string `json:"added_by"`
+	Names   string `json:"names"`
 }
 
 // Op implements Command.
@@ -277,7 +306,9 @@ func (SetPluginIndex) Op() string { return "set_plugin_index" }
 func (SetPluginIndex) minSchema() int64 { return pluginSourcesSchema }
 
 func (c SetPluginIndex) apply(ctx context.Context, w *writer) (Result, error) {
-	old, err := w.get(ctx, "plugin_indexes", c.ID)
+	// A removed index's tombstone keeps its serial: added again, it
+	// accepts no older copy than the cluster read before.
+	old, err := w.getAny(ctx, "plugin_indexes", c.ID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -287,9 +318,13 @@ func (c SetPluginIndex) apply(ctx context.Context, w *writer) (Result, error) {
 			serial = s
 		}
 	}
+	names := c.Names
+	if names == "" {
+		names = "[]"
+	}
 	return Result{}, w.put(ctx, "plugin_indexes", row{
 		"id": c.ID, "url": c.URL, "tier": c.Tier, "keys": c.Keys, "serial": serial,
-		"added_at": c.AddedAt, "added_by": c.AddedBy,
+		"added_at": c.AddedAt, "added_by": c.AddedBy, "names": names,
 	})
 }
 
@@ -321,11 +356,18 @@ func (r PluginIndexes) Set(ctx context.Context, ix PluginIndex) error {
 	if ix.URL == "" || ix.Tier == "" {
 		return errors.New("set plugin index: url and tier are required")
 	}
-	keys := ix.Keys
+	keys, names := ix.Keys, ix.Names
 	if keys == nil {
 		keys = []string{}
 	}
+	if names == nil {
+		names = []string{}
+	}
 	kb, err := json.Marshal(keys)
+	if err != nil {
+		return err
+	}
+	nb, err := json.Marshal(names)
 	if err != nil {
 		return err
 	}
@@ -334,7 +376,7 @@ func (r PluginIndexes) Set(ctx context.Context, ix PluginIndex) error {
 	}
 	if _, err := r.s.apply(ctx, SetPluginIndex{
 		ID: PluginIndexID(ix.URL), URL: ix.URL, Tier: ix.Tier, Keys: string(kb), Serial: ix.Serial,
-		AddedAt: toMillis(ix.AddedAt), AddedBy: ix.AddedBy,
+		AddedAt: toMillis(ix.AddedAt), AddedBy: ix.AddedBy, Names: string(nb),
 	}); err != nil {
 		return fmt.Errorf("set plugin index: %w", err)
 	}
@@ -342,21 +384,43 @@ func (r PluginIndexes) Set(ctx context.Context, ix PluginIndex) error {
 }
 
 // RaiseSerial records serial as the highest seen of the index at url, of
-// tier, if it is higher than the one held. An index with no row yet gets one
-// (a built-in index's).
-func (r PluginIndexes) RaiseSerial(ctx context.Context, url, tier string, serial int64) error {
+// tier, with the names it lists, if it is higher than the one held. An
+// index with no row yet gets one (a built-in index's).
+func (r PluginIndexes) RaiseSerial(ctx context.Context, url, tier string, serial int64, names []string) error {
 	ix, ok, err := r.Get(ctx, url)
 	if err != nil {
 		return err
 	}
-	if ok && ix.Serial >= serial {
+	held, err := r.HighestSerial(ctx, url)
+	if err != nil {
+		return err
+	}
+	if held >= serial {
 		return nil
 	}
 	if !ok {
 		ix = PluginIndex{URL: url, Tier: tier}
 	}
-	ix.Serial = serial
+	ix.Serial, ix.Names = serial, names
 	return r.Set(ctx, ix)
+}
+
+// HighestSerial is the highest serial the cluster read of the index at url,
+// removed or not; 0 if none.
+func (r PluginIndexes) HighestSerial(ctx context.Context, url string) (int64, error) {
+	ok, err := atSchema(ctx, r.s.db, pluginSourcesSchema)
+	if err != nil || !ok {
+		return 0, err
+	}
+	var serial int64
+	err = r.s.db.QueryRowContext(ctx, `SELECT serial FROM plugin_indexes WHERE id = ?`, PluginIndexID(url)).Scan(&serial)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read the serial of plugin index %s: %w", url, err)
+	}
+	return serial, nil
 }
 
 // Remove deletes the index at url, or fails with ErrNotFound.
@@ -390,7 +454,7 @@ func (r PluginIndexes) list(ctx context.Context, where string, args ...any) ([]P
 	if !ok {
 		return nil, nil
 	}
-	const cols = `SELECT id, url, tier, keys, serial, added_at, added_by FROM plugin_indexes WHERE _deleted = 0 `
+	const cols = `SELECT id, url, tier, keys, serial, added_at, added_by, names FROM plugin_indexes WHERE _deleted = 0 `
 	rows, err := r.s.db.QueryContext(ctx, cols+where+` ORDER BY url`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list plugin indexes: %w", err)
@@ -399,15 +463,18 @@ func (r PluginIndexes) list(ctx context.Context, where string, args ...any) ([]P
 	var out []PluginIndex
 	for rows.Next() {
 		var (
-			ix   PluginIndex
-			keys string
-			ms   int64
+			ix          PluginIndex
+			keys, names string
+			ms          int64
 		)
-		if err := rows.Scan(&ix.ID, &ix.URL, &ix.Tier, &keys, &ix.Serial, &ms, &ix.AddedBy); err != nil {
+		if err := rows.Scan(&ix.ID, &ix.URL, &ix.Tier, &keys, &ix.Serial, &ms, &ix.AddedBy, &names); err != nil {
 			return nil, fmt.Errorf("list plugin indexes: %w", err)
 		}
 		if err := json.Unmarshal([]byte(keys), &ix.Keys); err != nil {
 			return nil, fmt.Errorf("list plugin indexes: keys of %s: %w", ix.URL, err)
+		}
+		if err := json.Unmarshal([]byte(names), &ix.Names); err != nil {
+			return nil, fmt.Errorf("list plugin indexes: names of %s: %w", ix.URL, err)
 		}
 		ix.AddedAt = fromMillis(ms)
 		out = append(out, ix)
