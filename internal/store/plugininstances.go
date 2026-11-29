@@ -150,6 +150,11 @@ func (c RemovePluginInstances) apply(ctx context.Context, w *writer) (Result, er
 	if err := dropPluginRows(ctx, w, SealedPluginSecrets, where, args...); err != nil {
 		return Result{}, err
 	}
+	// Its keys go with it: a new instance or install of its name starts with
+	// none.
+	if err := dropPluginKV(ctx, w, where, args...); err != nil {
+		return Result{}, err
+	}
 	for _, r := range insts {
 		if err := w.delete(ctx, "plugin_instances", r); err != nil {
 			return Result{}, err

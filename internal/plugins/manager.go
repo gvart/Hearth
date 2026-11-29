@@ -36,6 +36,11 @@ var (
 // Policy decides and audits plugin starts and commands: *policy.Engine.
 type Policy interface {
 	Do(ctx context.Context, req policy.Request, fn func(context.Context) error) error
+	// Check decides req without auditing it: for the host calls audited
+	// only when denied, or rolled up.
+	Check(req policy.Request) (decision, reason string)
+	// RecordEnd audits what an allowed req did: a roll-up of network calls.
+	RecordEnd(ctx context.Context, req policy.Request, result string, extra map[string]any) error
 }
 
 // SecretOpener opens the secrets of instance of plugin, by field: a
@@ -58,6 +63,8 @@ type Config struct {
 	// the master running their instance; nil runs every instance here.
 	Placement Placement
 	Forwarder Forwarder
+	// Host is what the host functions beyond the network reach.
+	Host HostDeps
 }
 
 // Manager runs the configured plugins, and those Reconcile adds.
@@ -68,6 +75,7 @@ type Manager struct {
 	secrets SecretOpener
 	place   Placement
 	fwd     Forwarder
+	host    HostDeps
 
 	// reconcile serializes Reconcile.
 	reconcile sync.Mutex
@@ -103,7 +111,7 @@ func New(cfg Config) (*Manager, error) {
 	}
 	o := cfg.Options.withDefaults()
 	m := &Manager{
-		o: o, pol: cfg.Policy, log: log, secrets: cfg.Secrets, place: cfg.Placement, fwd: cfg.Forwarder,
+		o: o, pol: cfg.Policy, log: log, secrets: cfg.Secrets, place: cfg.Placement, fwd: cfg.Forwarder, host: cfg.Host,
 		dynamic: map[*plugin]bool{}, handles: map[*plugin]handle{}, full: map[string]Manifest{},
 	}
 	seen := map[string]bool{}
@@ -116,7 +124,7 @@ func New(cfg Config) (*Manager, error) {
 		}
 		seen[man.Name] = true
 		m.plugins = append(m.plugins, &plugin{
-			m: man, o: o, pol: cfg.Policy, log: log, secrets: cfg.Secrets, now: time.Now, state: StateStopped,
+			m: man, o: o, pol: cfg.Policy, log: log, secrets: cfg.Secrets, deps: cfg.Host, now: time.Now, state: StateStopped,
 		})
 	}
 	return m, nil
@@ -222,7 +230,7 @@ func (m *Manager) Reconcile(manifests []Manifest) map[string]error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, n := range names {
-		p := &plugin{m: want[n], o: m.o, pol: m.pol, log: m.log, secrets: m.secrets, now: time.Now, state: StateStopped}
+		p := &plugin{m: want[n], o: m.o, pol: m.pol, log: m.log, secrets: m.secrets, deps: m.host, now: time.Now, state: StateStopped}
 		m.plugins = append(m.plugins, p)
 		m.dynamic[p] = true
 		m.start(p)
@@ -247,6 +255,9 @@ type Status struct {
 	// Instances say where each instance of a plugin placed on the masters
 	// of a cluster runs; none for a plugin that runs on every master.
 	Instances []InstanceStatus `json:"instances,omitempty"`
+	// HostCalls count the allowed host calls beyond the network since the
+	// plugin started, by function: kv.put, inventory.put, ...
+	HostCalls map[string]int `json:"host_calls,omitempty"`
 }
 
 // Running are the manifests of the plugins Reconcile runs now, here or, a
@@ -312,6 +323,7 @@ func (p *plugin) status() Status {
 		Name: p.m.Name, Version: p.m.Version, State: p.state, Error: p.lastErr, Restarts: p.restarts,
 		Capabilities: slices.Clone(p.m.Capabilities), Commands: slices.Clone(p.m.Commands),
 		Devices: make([]Device, 0, len(p.devices)), Stderr: slices.Clone(p.stderr),
+		HostCalls: p.hostCallCounts(),
 	}
 	if s.Capabilities == nil {
 		s.Capabilities = []string{}

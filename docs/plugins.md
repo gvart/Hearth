@@ -214,6 +214,11 @@ network interface, the `serial` label, the hostname) and sets `linked_device` to
 matches; a key that matches two devices links none. A plugin cannot set `linked_device` itself, and a
 link key holding a secret of its instances is dropped.
 
+The keys are the plugin's word: one that knows a Hearth device's MAC can link its own device to it.
+`linked_device` is for display only: no policy decision, ceiling, automation or command goes by it,
+and a command on a plugin device always goes to the plugin, never to the Hearth device it is
+linked to.
+
 ```json
 {"id": "vm101", "name": "web", "links": {"mac": "bc:24:11:0a:0b:0c", "hostname": "web"}, "entities": []}
 ```
@@ -224,7 +229,7 @@ In the SDK: `sdk.Device{ID: "vm101", Links: map[string]string{"mac": "bc:24:11:0
 
 | | |
 | --- | --- |
-| `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`, or `elsewhere` for a protocol 2 plugin no instance of which runs on this master), the last error, restarts, its commands, devices (with `links` and `linked_device`) and entities with their last state, `instances` (each with the `master` it runs on, and `here`), and the tail of its stderr. In a cluster, a plugin that runs elsewhere is listed with the state and devices its master reports. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
+| `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`, or `elsewhere` for a protocol 2 plugin no instance of which runs on this master), the last error, restarts, its commands, devices (with `links`, `linked_device` and, for a plugin with instances, the `instance` each belongs to) and entities with their last state, `instances` (each with the `master` it runs on, and `here`), and the tail of its stderr. In a cluster, a plugin that runs elsewhere is listed with the state and devices its master reports. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
 | `POST /api/v1/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "instance": "pve1", "args": {}}`. Answers `{"output": "..."}`, 403 when policy denies it, 503 when the plugin is not running or already runs 32 commands, 502 when the plugin reports it failed, or `outcome_unknown` when it was forwarded to another master and the answer was lost. |
 
 Both need the admin session. Plugins installed from a [plugin index](#hub-plugins-tiers-and-sources) are listed
@@ -364,9 +369,12 @@ The hub offers a module the import module `hearth`, with two functions:
 
 A reply is `{"ok":true,"result":…}` or `{"ok":false,"error":"…"}`. Every call is the hub action
 `plugin.host.call` (class `safe`, actor `hub/plugins`, target `<plugin>/<function>`), decided by
-policy and audited: two entries per call, so a module that polls a device every 30 seconds writes
-about 5,800 a day. One the manifest does not grant, or of a function that does not exist, is denied,
-and audited as denied. The manifest is the grant: no one is there to approve a call.
+policy. One the manifest does not grant, or of a function that does not exist, is denied, and
+audited as denied at once, however malformed its request. The manifest is the grant: no one is
+there to approve a call. When an allowed call is audited depends on the function (below): allowed
+`http` calls are rolled up into one `plugin.host.net` entry per plugin, host and hour, with the
+`calls`, `errors`, `bytes_in` and `bytes_out`, written when the hour is over and when the plugin
+stops or moves to another master (a hub that crashes loses the hour under way).
 
 | Function | Grant | Request | Result |
 | --- | --- | --- | --- |
@@ -375,11 +383,69 @@ and audited as denied. The manifest is the grant: no one is there to approve a c
 An `http` call takes no proxy and follows no redirect (a redirect is returned as it is), dials
 only an allowed host, and times out after 10 seconds. Its audit entry holds the method and the
 `host:port`, never the path, the query or the body, which may hold secrets; nor does the error of a
-call that failed. Protocol 2 adds the connection functions: see [Connections](#connections).
+call that failed. Protocol 2 adds the connection functions (see [Connections](#connections)) and
+the functions below. Each takes `instance`: one of the plugin's instances this master runs (it
+may be left out when it runs one). An instance another master runs, or another plugin's, is denied
+and audited: a plugin's store, devices and samples are its own, keyed by the hub, never by the
+request. The instances of one plugin share one module, so the hub keeps them apart from other
+plugins and other masters, not from each other.
+
+| Function | Grant (manifest `permissions`) | Request | Result | Audited |
+| --- | --- | --- | --- | --- |
+| `kv.get` | `kv: <size>` | `{"key":"k"}` | `{"found":true,"value":"<base64>"}` | denials only |
+| `kv.put` | `kv: <size>` | `{"key":"k","value":"<base64>"}`: a key up to 256 bytes, a value up to 64 KiB, all of the instance's keys and values within the size | `{}` | denials only |
+| `kv.delete` | `kv: <size>` | `{"key":"k"}` | `{}` | denials only |
+| `kv.list` | `kv: <size>` | `{"prefix":"node/"}` | `{"keys":[…]}`, up to 1,000, sorted | denials only |
+| `inventory.put` | `inventory: write` | `{"devices":[…]}`, as a `devices` message: they replace the instance's devices, and only those, and carry its `instance` | `{}` | denials only; counted in the status's `host_calls` |
+| `metrics.put` | `metrics: write` | `{"samples":[{"device":"vm1","metric":"cpu","value":0.4}]}`, at most 1,000 a minute | `{}` | denials only |
+| `notify.send` | `notify: send` | `{"channel":"phone","title":"…","body":"…"}`: not a channel of `type: plugin` | `{}`; the title goes out as `[plugin <name>] …` | every send |
+| `devices.list`, `devices.get` | `devices: read` | `{}`, `{"id":"…"}` | `{"devices":[{"id","name","hostname","os","arch","online","addresses","macs"}]}` | the first call of each start |
+| `events.subscribe` | `events: [device.online, device.offline]` | `{"events":["device.online"]}` | `{}`; then `{"type":"event","event":"device.online","device":"<id>"}` on stdin | the first call of each start |
+
+- **The key/value store** is a table of the cluster's store, so it outlives a restart and a move
+  to another master. A put that would take the instance past its `kv` size fails. A key or value
+  that holds a secret of the plugin's instances is refused, not scrubbed. Removing an instance, or
+  the plugin, removes its keys in the same write: a new instance or install of the name starts
+  with none.
+- **Samples** go to the hub's metrics store as of the device `plugin/<plugin>/<device>`, never as a
+  Hearth device's.
+- **Devices** are given as the table says: never their labels, facts beyond their addresses, logs,
+  ceilings, tokens or audit.
+- **Notifications** have the plugin's secrets scrubbed from their title and body (whatever their
+  case), and their title starts with `[plugin <name>]`, so that one cannot pass for Hearth's own or
+  for an approval. A notification a plugin sends never goes through a plugin: `notify.send` to a
+  channel of `type: plugin` is denied and audited, so a notifier plugin never waits on itself, and
+  two never send to each other.
+
+An **exec plugin** of protocol 2 calls the same functions, but `http`, `net.*` and `tls.*` (it has
+its own network, which cannot be restricted), with a message on its stdout; the hub answers on its
+stdin, with the same `id`. At most 4 are in flight (one more is answered busy) and 10 a second (one
+more stops the plugin). A plugin of protocol 1 that sends one is stopped.
+
+```json
+plugin → hub  {"type":"call","id":"h1","fn":"kv.get","req":{"instance":"pve1","key":"k"}}
+hub    → plugin  {"type":"call.result","id":"h1","ok":true,"result":{"found":false}}
+```
 
 | Action | Class | Actors |
 | --- | --- | --- |
 | `plugin.host.call` | safe | `hub` (fixed: the manifest is the grant) |
+| `plugin.host.net` | safe | `hub` (fixed: the roll-up of allowed `http` calls) |
+
+### Kinds
+
+A manifest of format 2 declares its `kinds`. Beyond commands, the hub sends a plugin the requests
+of the kinds it declares, and none other; each is answered with a `result` whose `data` is the
+answer, and goes to the master running the instance it names, as a command does.
+
+| Kind | Request | Answer (`data`) | Used by |
+| --- | --- | --- | --- |
+| `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…"}}` | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
+| `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}` | the series, as the plugin has it | not yet by core |
+| `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor"}]}` | not yet by core |
+| `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…}`, credentials redacted first | `{"text":"…"}` | not yet by core |
+
+In the SDK: `HandleNotify`, `HandleMetricsQuery`, `HandleHosts` and `HandleComplete`.
 
 ### The Go SDK
 
@@ -397,6 +463,12 @@ p := &sdk.Plugin{
 // And: sdk.HTTP(ctx, sdk.HTTPRequest{URL: url}): the http host function in WASM, net/http otherwise.
 if err := p.Run(ctx); err != nil { ... }
 ```
+
+With protocol 2, the host functions are methods of the plugin, through `hearth.call` in WASM and a
+`call` message in an exec plugin: `KVGet`, `KVPut`, `KVDelete`, `KVList`, `PutInventory`,
+`PutMetrics`, `SendNotification`, `ListDevices`, `GetDevice` and `Subscribe` (with `HandleEvent`).
+The [stream example](https://github.com/gvart/hearth/tree/main/examples/plugins/go-wasm-stream)
+keeps the most lines an instance read in its key/value store.
 
 In WASM, Go's runtime runs one goroutine at a time; the SDK reads stdin without blocking, so that
 timers and other goroutines run while the plugin waits for the hub.
@@ -889,8 +961,11 @@ asked (the audit detail's `master` names the master that ran it), then forwarded
 mTLS link to that master, which checks that it runs the instance, that the command is declared with
 the same class and that it runs the same release, and runs it without deciding again. Only a master
 (proved by its certificate) may forward; a master never forwards a forwarded command again. A
-command whose answer was lost after it was sent is `outcome_unknown`: it may have run. A plugin's
-status, devices and entities are read from the master that runs each instance.
+command whose answer was lost after it was sent is `outcome_unknown`: it may have run. A command
+that names no instance goes to the plugin's only instance (or its default key); for a plugin of more
+than one instance it is refused (400): name the instance, as each plugin device's `instance` says. A
+plugin's status, devices and entities are read from the master that runs each instance; the
+`plugin_state` trigger reads them at most every 5 seconds.
 
 | Action | Class | Actors |
 | --- | --- | --- |
@@ -1092,8 +1167,10 @@ commands only.
   in automations.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
-- Host functions beyond `http` and connections (key-value store, devices, events, notify, metrics,
-  inventory), and WASM plugins on a Windows hub, which are not tested yet.
+- WASM plugins on a Windows hub, which are not tested yet.
+- The `metrics-source`, `discovery-source` and `llm` kinds are spoken, but nothing in core asks them
+  yet: the metrics charts, network discovery and the AI providers read their own sources.
+- Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.
 - The official and community keys in a release build (until then, those indexes are off); paid

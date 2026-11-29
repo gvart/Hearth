@@ -360,6 +360,16 @@ does.
   roots, a CA or a pinned certificate; never unchecked), caps a plugin at 16 connections of 8 MiB/s
   each way, and closes them all when the plugin stops. The error of a failed `http` call names its
   host, never its URL.
+- A protocol 2 plugin's host functions beyond the network (key/value store, inventory, metrics,
+  notifications, Hearth's devices, events) are each granted by an atom of its manifest, decided as
+  `plugin.host.call`, and denied and audited without it, however malformed the call. Each names an
+  instance this master runs; the namespace is the hub's, never one the request names, so one plugin
+  never reaches another's keys, nor an instance another master runs. The instances of one plugin
+  share one module and are not isolated from each other. A key or value holding a secret of its
+  instances is refused; notifications have them scrubbed, say `[plugin <name>]` in their title, and never go through a plugin (no `notify.send` to a channel of `type: plugin`); `devices.list` gives names, addresses and
+  online state, never labels, ceilings, tokens or logs. Allowed `http` calls are rolled up per host
+  and hour (`plugin.host.net`), denials audited one by one; the roll-up of the hour under way is lost
+  if the hub crashes. An exec plugin's `call` message gets the same functions but the network ones.
 - In a cluster, an instance of a protocol 2 plugin runs on one master. A command for it is decided
   and audited where it was asked, then forwarded over the masters' mTLS link; the master that runs it
   takes it only from a peer that proved it holds the hub CA key, only for an instance it runs, a

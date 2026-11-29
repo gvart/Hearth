@@ -134,6 +134,7 @@ func allCommands() []Command {
 			Plugin: "lamp", Instance: "a", Create: true, Settings: `{"url":"http://10.0.0.5"}`, Hosts: `["10.0.0.5:80"]`,
 			Secrets: []PluginSecret{{Field: "token", Sealed: []byte{1, 2}}}, At: 46, By: "web/10.0.0.1",
 		},
+		SetPluginKV{Plugin: "lamp", Instance: "a", Key: "k", Value: []byte("v"), Quota: 1024, At: 47},
 		RemovePluginInstances{Plugin: "lamp", Instance: "a"},
 		CreateRunbookRun{
 			ID: "rr1", RunbookID: "rb", Status: "running", StartedBy: "admin/root", StartedAt: 35,
@@ -492,6 +493,10 @@ func runScenario(t *testing.T, s *Store) {
 	must(s.PluginInstances().Set(ctx, pinst, true, []PluginSecret{{Field: "token", Sealed: []byte{1, 2}}}, nil))
 	wantErr(s.PluginInstances().Set(ctx, pinst, true, nil, nil), ErrExists)
 	must(s.PluginInstances().Set(ctx, pinst, false, nil, []string{"token"}))
+	must(s.PluginKV().Put(ctx, "lamp", "a", "k", []byte("v"), 1024))
+	wantErr(s.PluginKV().Put(ctx, "lamp", "a", "big", make([]byte, 2048), 1024), ErrKVQuota)
+	must(s.PluginKV().Delete(ctx, "lamp", "a", "k"))
+	must(s.PluginKV().Put(ctx, "lamp", "a", "k2", []byte("v"), 1024))
 	must(s.PluginInstances().Remove(ctx, "lamp", "a"))
 	wantErr(s.PluginInstances().Remove(ctx, "lamp", "a"), ErrNotFound)
 	// Removed with its plugin, secrets too.

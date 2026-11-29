@@ -9,7 +9,9 @@
 // In a WASM plugin the hub dials for it: the manifest's net grant lets an
 // instance reach the address its own settings name, every dial is decided
 // and audited, and a read of the connection waits for the hub without
-// holding up the plugin's answers to it.
+// holding up the plugin's answers to it. The most lines an instance ever
+// read is kept in its key/value store (the manifest's kv grant), so that it
+// outlives a restart, and a move to another master.
 //
 //	GOOS=wasip1 GOARCH=wasm go build -o stream.wasm . # then a drop-in: see docs/plugins.md, Run a plugin
 package main
@@ -22,6 +24,7 @@ import (
 	"net"
 	"os"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -137,7 +140,7 @@ func (s *streams) discover(context.Context) ([]sdk.Device, error) {
 	return devs, nil
 }
 
-func (s *streams) handle(_ context.Context, c sdk.Command) (sdk.Result, error) {
+func (s *streams) handle(ctx context.Context, c sdk.Command) (sdk.Result, error) {
 	s.mu.Lock()
 	st := s.byID[c.Instance]
 	s.mu.Unlock()
@@ -148,7 +151,8 @@ func (s *streams) handle(_ context.Context, c sdk.Command) (sdk.Result, error) {
 	defer st.mu.Unlock()
 	switch c.Name {
 	case "lines":
-		return sdk.Result{Output: fmt.Sprintf("%d lines", st.lines), Data: map[string]int64{"lines": st.lines}}, nil
+		data := map[string]any{"lines": st.lines, "most": s.most(ctx, c.Instance, st.lines)}
+		return sdk.Result{Output: fmt.Sprintf("%d lines", st.lines), Data: data}, nil
 	case "reconnect":
 		if c.DryRun {
 			return sdk.Result{Output: "would drop the connection to " + st.addr}, nil
@@ -159,4 +163,19 @@ func (s *streams) handle(_ context.Context, c sdk.Command) (sdk.Result, error) {
 		return sdk.Result{Output: "reconnecting to " + st.addr}, nil
 	}
 	return sdk.Result{}, fmt.Errorf("unknown command %s", c.Name)
+}
+
+// most is the most lines the instance read, kept in its key/value store:
+// lines if that is more. A store the hub cannot reach keeps lines only.
+func (s *streams) most(ctx context.Context, instance string, lines int64) int64 {
+	most := lines
+	if v, ok, err := s.p.KVGet(ctx, instance, "most"); err == nil && ok {
+		if n, err := strconv.ParseInt(string(v), 10, 64); err == nil && n > most {
+			most = n
+		}
+	}
+	if most == lines {
+		_ = s.p.KVPut(ctx, instance, "most", []byte(strconv.FormatInt(most, 10)))
+	}
+	return most
 }

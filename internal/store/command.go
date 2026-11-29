@@ -969,6 +969,8 @@ func DecodeCommand(b []byte) (Command, error) {
 		cmd, err = decodeAs[SetPluginInstance](env.Cmd)
 	case RemovePluginInstances{}.Op():
 		cmd, err = decodeAs[RemovePluginInstances](env.Cmd)
+	case SetPluginKV{}.Op():
+		cmd, err = decodeAs[SetPluginKV](env.Cmd)
 	case SetDeviceRoute{}.Op():
 		cmd, err = decodeAs[SetDeviceRoute](env.Cmd)
 	default:

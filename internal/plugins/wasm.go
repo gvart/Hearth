@@ -413,6 +413,8 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 	scrub := p.scrubber()
 	switch {
 	case name == hostHTTP, name == hostNetDial, name == hostTLSDial:
+	case isHostFunc(name):
+		return p.hostService(ctx, name, req)
 	case !idRE().MatchString(name), scrub.ScrubFold(name) != name:
 		name = "invalid"
 	}
@@ -430,6 +432,7 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 		}
 	}
 	var run func(context.Context) (any, error)
+	sent := 0 // an http call's request body, for its roll-up
 	switch name {
 	case hostHTTP:
 		var hr httpRequest
@@ -451,6 +454,7 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 		case !p.httpAllowed(hostport):
 			deny("its manifest does not allow http to %s", hostport)
 		default:
+			sent = len(hr.Body)
 			run = func(ctx context.Context) (any, error) { return p.doHTTP(ctx, hreq) }
 		}
 	case hostNetDial, hostTLSDial:
@@ -487,6 +491,20 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 		}
 	default:
 		deny("no host function %q", name)
+	}
+	if name == hostHTTP && run != nil {
+		// An allowed call is not audited on its own: it is rolled up per
+		// host and hour (rollup.go). One policy does not allow goes through
+		// Do, which audits it.
+		if decision, _ := p.pol.Check(preq); decision == policy.Allow {
+			host, _ := preq.Detail["host"].(string)
+			result, err := run(ctx)
+			p.rollup(ctx, host, sent, result, err)
+			if err != nil {
+				err = scrubbedError{msg: scrub.ScrubFold(err.Error()), err: err}
+			}
+			return result, err
+		}
 	}
 	var result any
 	err := p.pol.Do(ctx, preq, func(ctx context.Context) error {

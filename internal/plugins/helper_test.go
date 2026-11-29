@@ -109,9 +109,13 @@ func runHelper(mode string) int {
 		}
 	}
 	commands := 0
+	// calls are the commands waiting for a host call's result, by call id.
+	calls := map[string]string{}
 	for in.Scan() {
 		var m struct {
-			Type, ID, Command, Device, Instance string
+			Type, ID, Command, Device, Instance, Error string
+			OK                                         bool
+			Args, Result, Data                         json.RawMessage
 		}
 		if json.Unmarshal(in.Bytes(), &m) != nil {
 			return 2
@@ -127,7 +131,33 @@ func runHelper(mode string) int {
 				"id": "lamp", "name": "Lamp", "kind": "light",
 				"entities": []any{map[string]any{"id": "commands", "name": "Commands run", "state": commands}},
 			}}})
+		case "notify", "hosts", "metrics.query", "complete":
+			// A kind's request: the answer says what came.
+			data := map[string]any{
+				"got": m.Type, "instance": m.Instance, "req": m.Data,
+				"hosts": []any{map[string]any{"ip": "10.0.0.9", "name": "nas"}}, "text": "done " + string(m.Data),
+			}
+			send(map[string]any{"type": "result", "id": m.ID, "ok": true, "data": data})
+		case "call.result":
+			// The command that made the call answers what it got.
+			out := "ok " + string(m.Result)
+			if !m.OK {
+				out = "error " + m.Error
+			}
+			send(map[string]any{"type": "result", "id": calls[m.ID], "ok": true, "output": out})
+			delete(calls, m.ID)
 		case "command":
+			if m.Command == "call" {
+				// A host call, by the exec protocol: args {fn, req}.
+				var a struct {
+					Fn  string          `json:"fn"`
+					Req json.RawMessage `json:"req"`
+				}
+				_ = json.Unmarshal(m.Args, &a)
+				calls["c"+m.ID] = m.ID
+				send(map[string]any{"type": "call", "id": "c" + m.ID, "fn": a.Fn, "req": a.Req})
+				continue
+			}
 			commands++
 			send(map[string]any{"type": "state", "device": "lamp", "entity": "commands", "state": commands})
 			switch m.Command {
@@ -208,8 +238,14 @@ func (a *memAudit) find(action, decision string) []store.AuditEntry {
 // ends, and checks that Run is still running then.
 func startManager(t *testing.T, cfg policy.Config, manifests ...Manifest) (*Manager, *memAudit) {
 	t.Helper()
+	return startManagerWith(t, cfg, HostDeps{}, manifests...)
+}
+
+// startManagerWith is startManager, its host functions reaching deps.
+func startManagerWith(t *testing.T, cfg policy.Config, deps HostDeps, manifests ...Manifest) (*Manager, *memAudit) {
+	t.Helper()
 	audit := &memAudit{}
-	m, err := New(Config{Manifests: manifests, Policy: policy.NewWithConfig(audit, nil, cfg), Options: fastOptions})
+	m, err := New(Config{Manifests: manifests, Policy: policy.NewWithConfig(audit, nil, cfg), Options: fastOptions, Host: deps})
 	if err != nil {
 		t.Fatal(err)
 	}

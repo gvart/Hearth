@@ -55,3 +55,8 @@ func doHTTP(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
 	}
 	return HTTPResponse{Status: resp.StatusCode, Header: h, Body: body}, nil
 }
+
+// hostCall calls host function fn with a call message, as an exec plugin.
+func (p *Plugin) hostCall(ctx context.Context, fn string, req, out any) error {
+	return p.execCall(ctx, fn, req, out)
+}

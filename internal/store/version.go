@@ -205,6 +205,11 @@ var tables = map[string]tableSpec{
 	"plugin_secrets": {pk: []string{"id"}, deletable: true, since: pluginInstancesSchema, tombstone: func(r row) {
 		r["sealed"] = []byte{}
 	}},
+	// Hub plugin instances' key/value stores (P2c); a tombstone keeps no
+	// value.
+	"plugin_kv": {pk: []string{"id"}, deletable: true, since: pluginKVSchema, tombstone: func(r row) {
+		r["value"] = []byte{}
+	}},
 }
 
 // deletedName is the name a tombstone of a table with a UNIQUE name holds:

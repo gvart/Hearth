@@ -219,6 +219,49 @@ type ClusterPlugins struct {
 	// Devices, if set, are the Hearth devices the plugins' devices link to
 	// by their link keys.
 	Devices store.Devices
+	// States, if set, keeps what EntityState read for a few seconds: the
+	// plugin_state triggers of many automations then read the other masters
+	// once, not each on every poll.
+	States *PluginStatesCache
+}
+
+// PluginStatesCache keeps the plugins' merged statuses for TTL (default 5
+// seconds) for ClusterPlugins.EntityState.
+type PluginStatesCache struct {
+	TTL time.Duration
+	now func() time.Time
+
+	mu   sync.Mutex
+	at   time.Time
+	list []plugins.Status
+}
+
+// getOr is c.get(read), or read() without a cache.
+func (c *PluginStatesCache) getOr(read func() []plugins.Status) []plugins.Status {
+	if c == nil {
+		return read()
+	}
+	return c.get(read)
+}
+
+// get is the statuses read less than TTL ago, or read is called for them
+// (at most one read at a time).
+func (c *PluginStatesCache) get(read func() []plugins.Status) []plugins.Status {
+	now := time.Now
+	if c.now != nil {
+		now = c.now
+	}
+	ttl := c.TTL
+	if ttl <= 0 {
+		ttl = 5 * time.Second
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.list != nil && now().Sub(c.at) < ttl {
+		return c.list
+	}
+	c.list, c.at = read(), now()
+	return c.list
 }
 
 // Plugins are every plugin's status, with what the other masters running
@@ -246,7 +289,11 @@ func (c ClusterPlugins) PluginsContext(ctx context.Context) []plugins.Status {
 // EntityState is the last state of entity of device of plugin, from the
 // master that reports it: automation.PluginStates.
 func (c ClusterPlugins) EntityState(ctx context.Context, plugin, device, entity string) (json.RawMessage, bool) {
-	for _, s := range c.PluginsContext(ctx) {
+	// Linking is for display: a state needs none.
+	c.Devices = store.Devices{}
+	read := func() []plugins.Status { return c.PluginsContext(ctx) }
+	list := c.States.getOr(read)
+	for _, s := range list {
 		if s.Name != plugin {
 			continue
 		}

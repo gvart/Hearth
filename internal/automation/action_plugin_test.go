@@ -37,7 +37,11 @@ func (f *fakePlugins) RunGranted(ctx context.Context, plugin string, req plugins
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.runs = append(f.runs, plugin+" "+req.Command+" "+req.Device+" "+string(req.Args))
+	run := plugin + " " + req.Command + " " + req.Device + " " + string(req.Args)
+	if req.Instance != "" {
+		run += " instance=" + req.Instance
+	}
+	f.runs = append(f.runs, run)
 	return plugins.CommandResult{Output: "done"}, f.err
 }
 
@@ -82,6 +86,23 @@ func TestPluginCommandAutomation(t *testing.T) {
 	}
 	if strings.Contains(string(es[0].Detail), "level") {
 		t.Errorf("the audit entry holds the args: %s", es[0].Detail)
+	}
+}
+
+// An action names the instance of a plugin of more than one; it is never a
+// template.
+func TestPluginCommandInstance(t *testing.T) {
+	pl := lampPlugins()
+	rec, _ := runOnce(t, pluginAutomation("turn_on")+"    instance: lan\n", ActionDeps{Plugins: pl})
+	if run := rec.all()[0]; run.Status != StatusSucceeded {
+		t.Fatalf("run = %+v", run)
+	}
+	if runs := pl.calls(); len(runs) != 1 || !strings.HasSuffix(runs[0], " instance=lan") {
+		t.Errorf("runs = %q, want instance lan", runs)
+	}
+	kinds := actionKinds(ActionDeps{Plugins: lampPlugins()})
+	if _, err := Parse("a.yaml", []byte(pluginAutomation("turn_on")+"    instance: '{{ \"x\" }}'\n"), kinds); err == nil {
+		t.Error("a templated instance was accepted")
 	}
 }
 

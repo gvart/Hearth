@@ -305,6 +305,10 @@ const (
 	// PluginHostCall is a WASM plugin's call of a host function (#74), such
 	// as an HTTP request to a host its manifest allows.
 	PluginHostCall Action = "plugin.host.call"
+	// PluginHostNet is the roll-up of a plugin's allowed http calls to one
+	// host in one hour (counts, bytes, errors): each was decided as
+	// plugin.host.call, and only a denial is audited on its own.
+	PluginHostNet Action = "plugin.host.net"
 	// PluginBinaryUpload adds or replaces an exec plugin for devices (#223):
 	// its program for one platform, pinned by SHA-256, and its manifest.
 	PluginBinaryUpload Action = "plugin.binary.upload"
@@ -742,6 +746,7 @@ var rules = map[Action]rule{
 	// the manifest is the grant, and no one is there to approve each call.
 	// One the manifest does not grant is denied and audited.
 	PluginHostCall: {class: Safe, actors: []string{ActorHub}, fixed: true},
+	PluginHostNet:  {class: Safe, actors: []string{ActorHub}, fixed: true},
 	// A plugin uploaded for devices runs as the agent's user on every device
 	// whose ceiling allows its name: replacing its program changes what
 	// runs there without any ceiling change, so an upload is dangerous, and
