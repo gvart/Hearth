@@ -105,8 +105,8 @@ export const tips: Record<TipId, TipText> = {
   policy: {
     about: "policy",
     lines: [
-      "Every action has a class: read, safe or dangerous. Policy answers allow, confirm (hold for approval) or deny, per class and per kind of actor.",
-      "It is checked for every action, whoever asks.",
+      "Every action is a look (read), a routine change (safe) or a risky change (dangerous). Each rule says, for one kind of client, whether that is allowed, needs approval or is denied.",
+      "It is checked for every action, whoever asks. Edit as YAML shows the policy.yaml file itself.",
     ],
     docs: "guardrails.md",
   },

@@ -45,6 +45,16 @@ The most specific setting wins: a grant in `dangerous_automations` (or `hearth h
 --allow-dangerous-automation <id>`, added to the file's list), then `actors`, then `classes`, then
 the defaults. Unknown keys, classes, modes or actor kinds are errors: the hub refuses to start.
 
+The web UI's **Settings → Policy** page shows the file as rules, one row each: who (Everyone, Web UI,
+CLI on the hub host, Automations, AI assistants (MCP), Panel share links, Dashboards), what (Look =
+`read`, Routine changes = `safe`, Risky changes = `dangerous`) and the decision (Allow, Needs approval,
+Deny). The built-in defaults are listed under them. **Add rule**, or a row, opens a side panel to set or
+remove one; **Trusted automations** is `dangerous_automations`, **Approvals** holds `approval_timeout`
+and `approval_notify`, and **Test a request** says what the rules as edited decide for a client and
+kind of action, and why. **Edit as YAML** shows the file itself: both views change the same text, and
+an edit keeps the rest of it, comments included. A file the rules cannot show (anchors, tags, a key
+they do not know) opens as YAML only, and says why. **Save** checks the file with the hub first.
+
 A grant in `dangerous_automations` follows the automation's id, not the content of its file. Saving a
 file from the web UI with a dangerous action that the automation could then run without asking anyone,
 by such a grant or an `allow` mode, therefore always waits for approval, whatever the modes say, and is
@@ -154,7 +164,7 @@ never half applied. Every hub then applies the documents within seconds; a store
 policy or notify document does not parse is not applied, and the hub keeps the one in effect.
 
 The web UI edits the same documents, with the same checks: **Settings → Policy** shows the policy to
-anyone signed in and edits it, **Notifications** adds, edits and deletes channels, and **Runbooks** creates,
+anyone signed in and edits it as rules or as YAML, **Notifications** adds, edits and deletes channels, and **Runbooks** creates,
 edits and deletes runbook files, each with a check (and a plan, for a runbook) before saving. An
 automation can be deleted from its editor. Each save is `config.import` by `web`; saving the policy or
 a channel also asks for the admin password again (see
