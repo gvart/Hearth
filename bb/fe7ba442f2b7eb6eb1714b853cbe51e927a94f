@@ -1,0 +1,62 @@
+web/test/automation-summary.test.mjs
+  s_18b57982fdff93::t_c294ee3f828ee9 1-81
+web/src/components/ui/Sheet.tsx
+  s_18b57982fdff93::t_c294ee3f828ee9 1-72
+docs/ai.md
+  s_18b57982fdff93::t_c294ee3f828ee9 230
+web/src/tips.ts
+  s_18b57982fdff93::t_c294ee3f828ee9 108-109
+docs/automations.md
+  s_18b57982fdff93::t_c294ee3f828ee9 200-201,253-263,314
+web/test/policydoc.test.mjs
+  s_18b57982fdff93::t_c294ee3f828ee9 1-174
+web/src/components/ui/sheet.css
+  s_18b57982fdff93::t_c294ee3f828ee9 1-110
+docs/runbooks.md
+  s_18b57982fdff93::t_c294ee3f828ee9 20-28
+web/test/runbookfields.test.mjs
+  s_18b57982fdff93::t_c294ee3f828ee9 7,161-168
+  s_18b57982fdff93::t_7ba582ea3a0b76 169
+web/src/components/AutomationsPage.css
+  s_18b57982fdff93::t_c294ee3f828ee9 41,44,48-49,52-55,58,60-66,69-70,73-74,77-80,83-94,97-99,102-124,131-136,139-154,160,166,170,172,176-180,184-230,234-268,271-278,281-305,307-314,316-338,508,511-514
+web/src/components/RunbookWorkbench.css
+  s_18b57982fdff93::t_c294ee3f828ee9 1-15,18-25,28,32,36-44,47-48,51-52,54-55,58-60,62-63,66-68,71-73,76-83,86,88,90-94,96-103,106-108,111-113,116,118-127,130,132,134-141,145-147,150-152,154-155,158-161,164-169,172-181,184-187,190-194,197,199-222,225-226,229-230,232-234,237,241,243-245,247,252,257,261-264,267-269,272-280,284-288,291-296,301-302,306,309-312,315-316,319-322,325-328,331-338,341-346,349-350,354,358,361,364-365,368-387,390,392,394-396,399-404,407-413,416-417,420-485
+web/src/components/AutomationRuns.tsx
+  s_18b57982fdff93::t_c294ee3f828ee9 84
+web/src/components/PolicyPage.tsx
+  s_18b57982fdff93::t_c294ee3f828ee9 1-737
+web/src/components/RunbookWorkbench.tsx
+  s_18b57982fdff93::t_c294ee3f828ee9 1,12,18-19,21,24-27,31-49,51-54,59-61,66-68,83-86,90,92-97,99,101,107,113-115,118-120,123-171,173-179,182,184,187,190-201,203-210,212,214-230,232-286,288-289,292-375,377,379,381-382,385-386,388-399,401-433,435-469,479-480,490,492,502,507,510-534,547-550,553,579,593-822
+docs/guardrails.md
+  s_18b57982fdff93::t_c294ee3f828ee9 48-57,167
+web/src/components/RunbookEditor.tsx
+  s_18b57982fdff93::t_c294ee3f828ee9 13-14,91,120-132,134-166,173,176,186,190-194,197,199,202,204-219,236-238,248-306,337-340,346,350,353
+web/src/runbookfields.ts
+  s_18b57982fdff93::t_c294ee3f828ee9 244-294
+web/src/components/AutomationEditor.tsx
+  s_18b57982fdff93::t_c294ee3f828ee9 25,30,34,193-208,211-239,302-308,388-396,399-401,403,406-424,426-429,431,434-475,477-479,481,515-527,543-552,554-558,569-572,581-582,585-646,649-651,653-654,663-664,672-673,680-681,683,687,694-760,762,769,772-788,792-818
+web/src/components/PolicyPage.css
+  s_18b57982fdff93::t_c294ee3f828ee9 1-209
+web/src/components/SettingsPage.tsx
+  s_18b57982fdff93::t_c294ee3f828ee9 3,11,33-35,42
+web/src/automations/summary.ts
+  s_18b57982fdff93::t_c294ee3f828ee9 1-90
+web/src/policydoc.ts
+  s_18b57982fdff93::t_c294ee3f828ee9 1-487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "bbfe7ba442f2b7eb6eb1714b853cbe51e927a94f",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
