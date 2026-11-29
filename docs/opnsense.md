@@ -50,7 +50,7 @@ and why. Each refused request is also logged by the firewall, every 15 seconds.
 
 ## Connect it
 
-**Integrations → Platforms → Connect platform → OPNsense firewall**:
+**Platforms → Connect platform → OPNsense firewall**:
 
 | Field       | What to give                                                                     |
 | ----------- | -------------------------------------------------------------------------------- |
@@ -73,7 +73,7 @@ connect it again.
 
 ## What Hearth shows
 
-The firewall's page (**Integrations → Platforms → the firewall**), read every 15 seconds:
+The firewall's page (**Platforms → the firewall**), read every 15 seconds:
 
 - **System**: hostname, version and firmware status (as of the firewall's last update check: Hearth never
   starts one), uptime, load and memory.

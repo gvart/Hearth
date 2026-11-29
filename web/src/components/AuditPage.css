@@ -1,4 +1,4 @@
-/* The audit log: its filters as chips, the seal line and an entry's raw fields. */
+/* The audit log: its filters as chips (in a sheet on a phone), the seal line and an entry's raw fields. */
 
 .audit-sealed {
   display: flex;
@@ -89,22 +89,90 @@
   overflow-wrap: anywhere;
 }
 
+/* On a wide screen the chips sit in the row; on a phone they move into the Filters sheet. */
+.chip-filters-wide {
+  display: contents;
+}
+
+.chip-filters-open {
+  display: none;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.chip-toggle {
+  cursor: pointer;
+}
+
+.chip-toggle input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* In the sheet: one filter a line, the whole width. */
+.chip-filters-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.chip-filters-sheet .chip-filter {
+  justify-content: space-between;
+  height: var(--control-lg);
+}
+
+.chip-filters-sheet .chip-toggle {
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+
+.chip-filters-sheet .chip-filter select {
+  max-width: 60%;
+  text-align: right;
+}
+
 @media (max-width: 640px) {
   .chip-filter,
   .chip-search input {
     height: var(--control-lg);
   }
 
-  /* One row that scrolls sideways, so the entries stay in view. */
-  .chip-filters {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .chip-filters-wide {
+    display: none;
   }
 
-  .chip-filter,
-  .chip-search {
+  .chip-filters-open {
+    display: inline-flex;
     flex: none;
+  }
+
+  .chip-search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chip-search input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .chip-filters-clear {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  /* Three columns fit the screen: none keeps a desktop minimum, and a long outcome wraps. */
+  .audit td.wrap {
+    min-width: 6.5rem;
+  }
+
+  .audit td.audit-result {
+    min-width: 0;
+  }
+
+  .audit-result .pill {
+    white-space: normal;
   }
 }
 

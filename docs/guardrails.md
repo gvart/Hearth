@@ -300,9 +300,13 @@ their card asks to upgrade them first.
 
 ## Audit log
 
-Every decision above lands in the audit log. The web UI's **Audit log** page (under **Activity**) lists it, newest first,
-with filters for time range, actor kind and id, action, class, decision and device. Click a row
-for its detail (approval id, automation run, step). Dry runs carry a "dry run" tag.
+Every decision above lands in the audit log. The web UI's **Audit log** page (what **Activity** opens on) lists it,
+newest first, with filters for time range, actor kind and id, action, class, decision and device. Each row has
+one outcome: **Done**, **Failed**, **Denied**, **Waiting for approval** (or **Held for approval** once decided),
+**Dry run** or **No outcome recorded**. Views (the `read` class) are hidden until you turn on **Show views**: they
+are still recorded, the page only leaves them out. Click a row for its detail: who and from where, how policy
+decided, the seal, and the detail (approval id, automation run, step). A row shows its seal only when it does not
+match; the line at the top says whether every seal checks.
 
 An action is written to the audit log before it runs: if that write fails, the action is refused and
 nothing happens. Its result then replaces the entry, so each action is one row:
@@ -314,7 +318,7 @@ nothing happens. Its result then replaces the entry, so each action is one row:
 | `read allowed` | A read was allowed to run. Reads record a result only when they fail, so that frequent reads do not write twice. This row does not prove the read succeeded: a read interrupted by a hub crash, or one that failed while its result could not be written, looks the same. |
 
 `GET /api/v1/audit` serves the same data. It takes the query parameters `actor_kind`, `actor`
-(part of the actor id), `action`, `class` (`read` / `safe` / `dangerous`), `decision`, `device` (a
+(part of the actor id), `action`, `class` (`read` / `safe` / `dangerous`, or several separated by commas), `decision`, `device` (a
 device id; matches entries that target its id, name or hostname), `since` and `until` (RFC 3339),
 and `limit` (1-500, default 100). A page answers `{"entries": [...], "next_before": <id>,
 "actions": [...]}`; pass `before=<next_before>` for the next, older page.

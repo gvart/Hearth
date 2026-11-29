@@ -55,6 +55,8 @@ func TestAPIAudit(t *testing.T) {
 		{"?actor_kind=automation&actor=fix", []int64{7, 6}, 0},
 		{"?class=dangerous", []int64{7, 5, 1}, 0},
 		{"?class=read", []int64{8}, 0},
+		{"?class=safe,dangerous", []int64{7, 6, 5, 3, 1}, 0}, // everything but the views
+		{"?class=read,dangerous", []int64{8, 7, 5, 1}, 0},
 		{"?action=automation.restart", []int64{6}, 0},
 		{"?action=automation.restart&class=dangerous", nil, 0},
 		{"?decision=deny", []int64{5}, 0},
@@ -82,7 +84,7 @@ func TestAPIAudit(t *testing.T) {
 	if e := p.Entries[0]; e.Class != "dangerous" || e.Result != "nope" || e.ActorID != "root" || e.Target != "d1" {
 		t.Errorf("entry = %+v", e)
 	}
-	for _, q := range []string{"?class=risky", "?since=yesterday", "?before=-1", "?limit=0", "?limit=501"} {
+	for _, q := range []string{"?class=risky", "?class=safe,", "?class=safe,risky", "?since=yesterday", "?before=-1", "?limit=0", "?limit=501"} {
 		if resp := f.do(t, http.MethodGet, "/api/v1/audit"+q, "", c); resp.StatusCode != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", q, resp.StatusCode)
 		}

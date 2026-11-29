@@ -1539,15 +1539,13 @@ dialog::backdrop {
     flex: none;
   }
 
-  /* The audit log on phones: time, action, decision. */
+  /* The audit log on phones: time, action, outcome; the rest is in an entry's detail. */
   .audit th:nth-child(2),
   .audit td:nth-child(2),
   .audit th:nth-child(4),
   .audit td:nth-child(4),
   .audit th:nth-child(5),
-  .audit td:nth-child(5),
-  .audit th:nth-child(7),
-  .audit td:nth-child(7) {
+  .audit td:nth-child(5) {
     display: none;
   }
 

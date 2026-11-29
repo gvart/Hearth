@@ -13,6 +13,7 @@ import {
   setGrant,
   setNotify,
   setRule,
+  webSummary,
 } from '../src/policydoc.ts';
 
 // The example of docs/guardrails.md, comments and all.
@@ -88,6 +89,20 @@ test('decides as the hub does: grant, actor, everyone, defaults', () => {
   assert.deepEqual(decide(empty, 'mcp', 'dangerous'), { mode: 'confirm', by: 'default' });
   assert.deepEqual(decide(empty, 'guest', 'dangerous'), { mode: 'deny', by: 'default' });
   assert.deepEqual(decide(empty, 'web', 'dangerous'), { mode: 'allow', by: 'allow-default' });
+});
+
+test('says in plain words what the rules let the web UI do', () => {
+  const model = (src) => {
+    const r = readPolicy(src);
+    assert.ok(r.ok);
+    return r.model;
+  };
+  assert.equal(webSummary(model('')), 'Signed in to this UI, you may view, make safe changes and make risky changes at once.');
+  assert.equal(webSummary(model(file)), 'Signed in to this UI, you may view at once. Safe changes and risky changes wait for approval.');
+  assert.equal(
+    webSummary(model('classes:\n  read: confirm\n  safe: deny\n  dangerous: confirm\n')),
+    'Views and risky changes in this UI wait for approval. Safe changes are refused.',
+  );
 });
 
 test('refuses what the hub refuses, in plain words', () => {

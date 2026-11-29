@@ -11,6 +11,7 @@ import {
 import { useRunbookFiles } from '../api/admin.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
 import { planOfHash } from '../nav.ts';
+import { startedByLabel } from '../audit.ts';
 import { RunbookEditor } from './RunbookEditor.tsx';
 import './RunbooksPage.css';
 import { Tip } from './Tip.tsx';
@@ -212,7 +213,7 @@ function ListPage() {
                 <Status status={r.status} />
               </div>
               <span className="muted small" title={formatDateTime(r.started_at)}>
-                Started {relativeTime(r.started_at, now)} by {r.started_by}
+                Started {relativeTime(r.started_at, now)} by {startedByLabel(r.started_by)}
               </span>
             </li>
           ))}
@@ -366,7 +367,7 @@ function RunDetail({ run }: { run: RunbookRun }) {
         <div>
           <h1>{run.runbook_id}</h1>
           <p className="muted small" title={formatDateTime(run.started_at)}>
-            Started by {run.started_by}
+            Started by {startedByLabel(run.started_by)}
           </p>
         </div>
         <Status status={run.status} />
