@@ -748,7 +748,9 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if len(importSources) > 0 {
 		importer = discovery.NewImporter(discovery.ImportConfig{
 			Sources: importSources, Interval: opts.discoverInterval,
-			Hosts: st.NetworkHosts(), Policy: pol, Log: log.With("component", "network-import"),
+			// And the discovery-source plugins set up, such as Pi-hole.
+			Dynamic: hub.PluginHostSources{Plugins: pluginMgr}.Sources,
+			Hosts:   st.NetworkHosts(), Policy: pol, Log: log.With("component", "network-import"),
 		})
 	}
 

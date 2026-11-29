@@ -231,11 +231,11 @@ export function PlatformsPage() {
             {suggested.map((p) => (
               <a key={p.name} className="platform-kind" href={pluginsHash('browse')}>
                 <span className="platform-mark" aria-hidden="true">
-                  {markOf(p.name)}
+                  {markOf(p.label || p.name)}
                 </span>
                 <span className="platform-kind-text">
                   <span className="name">
-                    {p.name} <TierBadge tier={p.tier} />
+                    {p.label || p.name} <TierBadge tier={p.tier} />
                   </span>
                   <span className="muted small">
                     {p.description ? `${p.description} ` : ''}Comes with this hub: turn it on in Plugins, no download needed.

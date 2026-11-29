@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attentionItems, firstSteps, health, healthLine } from '../src/home.ts';
+import { attentionItems, connectedPlatforms, firstSteps, health, healthLine } from '../src/home.ts';
+import { pluginPlatformCards } from '../src/platforms.ts';
 
 const now = Date.parse('2026-11-29T12:00:00Z');
 const ago = (ms) => new Date(now - ms).toISOString();
@@ -167,4 +168,23 @@ test('first steps wait for what decides them, and go once all are done', () => {
     [true, false, false],
   );
   assert.deepEqual(firstSteps({ devices: 1, platforms: 1, automations: [{ id: 'mine', problems: [] }] }), []);
+});
+
+test('a hub plugin platform that is set up counts as connected in the first steps', () => {
+  const view = (over) => ({ name: 'pihole', version: '0.1.0', tier: 'official', kinds: ['integration', 'discovery-source'], protocol: 2, instances: 'many', settings: true, configured: 0, commands: [], ...over });
+  const runtime = [{ name: 'pihole', state: 'running', devices: [] }];
+  const builtIn = [0, 0, 0, 0, 0, 0];
+  // Turned on but not set up yet: the step is still to do.
+  const fresh = connectedPlatforms(builtIn, pluginPlatformCards([view()], runtime));
+  assert.equal(fresh, 0);
+  assert.equal(firstSteps({ devices: 1, platforms: fresh, automations: [] }).find((s) => s.id === 'integration').done, false);
+  // Its URL filled in: done.
+  const set = connectedPlatforms(builtIn, pluginPlatformCards([view({ configured: 1 })], runtime));
+  assert.equal(set, 1);
+  assert.equal(firstSteps({ devices: 1, platforms: set, automations: [] }).find((s) => s.id === 'integration').done, true);
+  // A notifier is no platform; built-in ones still count.
+  assert.equal(connectedPlatforms([1, 0, 2, 0, 0, 0], pluginPlatformCards([view({ name: 'ntfy', kinds: ['notifier'], configured: 1 })], [])), 3);
+  // Still loading: undefined, so the steps never flash.
+  assert.equal(connectedPlatforms([0, undefined], []), undefined);
+  assert.equal(connectedPlatforms(builtIn, undefined), undefined);
 });

@@ -15,10 +15,13 @@ import {
 import { useOpenWrtRouters } from '../api/openwrt.ts';
 import { useOPNsenseFirewalls } from '../api/opnsense.ts';
 import { usePluginRegistry } from '../api/pluginregistry.ts';
+import { usePlugins } from '../api/plugins.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import { pluginPlatformCards } from '../platforms.ts';
 import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
 import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
-import { attentionItems, firstSteps, health, healthLine, type AttentionItem, type FirstStep } from '../home.ts';
+import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep } from '../home.ts';
 import { hostKinds } from '../hostkinds.ts';
 import { navPage } from '../nav.ts';
 import { AddDeviceDialog } from './AddDeviceDialog.tsx';
@@ -81,6 +84,9 @@ export function HomePage() {
     useOPNsenseFirewalls(),
     useUniFiControllers(),
   ];
+  // And the platforms hub plugins provide, such as Pi-hole, once set up.
+  const pluginViews = usePluginViews();
+  const pluginRuntime = usePlugins();
   const [adding, setAdding] = useState<{ host?: NetworkHost } | null>(null);
   const [hideSteps, setHideSteps] = useState(stepsHidden);
   const now = useNow();
@@ -101,9 +107,10 @@ export function HomePage() {
   const h = health(items, deviceList);
   const adopted = adoptedHosts(hosts.data ?? []);
   // A source that fails (or a hub without it) counts as having none: it never holds the steps back.
-  const platformCount = platforms.some((q) => q.isPending)
-    ? undefined
-    : platforms.reduce((n, q) => n + (q.data?.length ?? 0), 0);
+  const platformCount = connectedPlatforms(
+    platforms.map((q) => (q.isPending ? undefined : (q.data?.length ?? 0))),
+    pluginViews.isPending || pluginRuntime.isPending ? undefined : pluginPlatformCards(pluginViews.data?.plugins ?? [], pluginRuntime.data?.plugins ?? []),
+  );
   const steps = firstSteps({
     devices: devices.isPending || hosts.isPending ? undefined : deviceList.length + adopted.length,
     platforms: platformCount,
