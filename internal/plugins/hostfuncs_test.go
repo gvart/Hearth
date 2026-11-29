@@ -261,8 +261,24 @@ func TestHostMetricsAndInventory(t *testing.T) {
 	if _, err := call(t, p, hostInventoryPut, map[string]any{"devices": []Device{{ID: "vm1", Name: "web", Entities: []Entity{}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if s := p.status(); len(s.Devices) != 1 || s.Devices[0].ID != "vm1" {
+	if s := p.status(); len(s.Devices) != 1 || s.Devices[0].ID != "vm1" || s.Devices[0].Instance != "a" {
 		t.Errorf("devices after inventory.put = %+v", s.Devices)
+	}
+	// Each instance's inventory replaces its own devices only, and carries
+	// its instance; one the plugin claims for another is its call's.
+	p.m.Instances = append(p.m.Instances, RunInstance{ID: "b"})
+	if _, err := call(t, p, hostInventoryPut, map[string]any{"instance": "b", "devices": []Device{{ID: "vm2", Instance: "a", Entities: []Entity{}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, p, hostInventoryPut, map[string]any{"instance": "b", "devices": []Device{{ID: "vm1", Entities: []Entity{}}}}); !errors.Is(err, errHostRequest) {
+		t.Errorf("inventory.put of another instance's device id = %v, want refused", err)
+	}
+	got := map[string]string{}
+	for _, d := range p.status().Devices {
+		got[d.ID] = d.Instance
+	}
+	if len(got) != 2 || got["vm1"] != "a" || got["vm2"] != "b" {
+		t.Errorf("devices by instance = %v, want vm1:a vm2:b", got)
 	}
 	if _, err := call(t, p, hostInventoryPut, map[string]any{"devices": []Device{{ID: "bad id!", Entities: []Entity{}}}}); !errors.Is(err, errHostRequest) {
 		t.Errorf("inventory.put of an invalid device = %v", err)
@@ -298,5 +314,31 @@ func TestNetRollup(t *testing.T) {
 	p.flushRollup(ctx)
 	if got := audit.find(string(policy.PluginHostNet), policy.Allow); len(got) != 3 {
 		t.Errorf("after the plugin stopped: %d roll-ups, want 3", len(got))
+	}
+}
+
+// A devices message's device belongs to the instance it names, which must
+// run here, or to the only one that does; a plugin without instances has
+// none.
+func TestOwnDevices(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		instances []RunInstance
+		claim     string
+		want      string
+		fails     bool
+	}{
+		{"no instances", nil, "x", "", false},
+		{"the only one", []RunInstance{{ID: "a"}}, "", "a", false},
+		{"one named", []RunInstance{{ID: "a"}, {ID: "b"}}, "b", "b", false},
+		{"none of many", []RunInstance{{ID: "a"}, {ID: "b"}}, "", "", false},
+		{"one elsewhere", []RunInstance{{ID: "a"}}, "c", "", true},
+	} {
+		p := &plugin{m: Manifest{Name: "p", Protocol: 2, Instances: c.instances}}
+		devs := []Device{{ID: "d", Instance: c.claim}}
+		err := p.ownDevices(devs)
+		if (err != nil) != c.fails || (!c.fails && devs[0].Instance != c.want) {
+			t.Errorf("%s: instance %q, %v; want %q, fails %v", c.name, devs[0].Instance, err, c.want, c.fails)
+		}
 	}
 }

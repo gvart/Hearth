@@ -224,7 +224,7 @@ In the SDK: `sdk.Device{ID: "vm101", Links: map[string]string{"mac": "bc:24:11:0
 
 | | |
 | --- | --- |
-| `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`, or `elsewhere` for a protocol 2 plugin no instance of which runs on this master), the last error, restarts, its commands, devices (with `links` and `linked_device`) and entities with their last state, `instances` (each with the `master` it runs on, and `here`), and the tail of its stderr. In a cluster, a plugin that runs elsewhere is listed with the state and devices its master reports. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
+| `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`, or `elsewhere` for a protocol 2 plugin no instance of which runs on this master), the last error, restarts, its commands, devices (with `links`, `linked_device` and, for a plugin with instances, the `instance` each belongs to) and entities with their last state, `instances` (each with the `master` it runs on, and `here`), and the tail of its stderr. In a cluster, a plugin that runs elsewhere is listed with the state and devices its master reports. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
 | `POST /api/v1/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "instance": "pve1", "args": {}}`. Answers `{"output": "..."}`, 403 when policy denies it, 503 when the plugin is not running or already runs 32 commands, 502 when the plugin reports it failed, or `outcome_unknown` when it was forwarded to another master and the answer was lost. |
 
 Both need the admin session. Plugins installed from a [plugin index](#hub-plugins-tiers-and-sources) are listed
@@ -390,7 +390,7 @@ plugins and other masters, not from each other.
 | `kv.put` | `kv: <size>` | `{"key":"k","value":"<base64>"}`: a key up to 256 bytes, a value up to 64 KiB, all of the instance's keys and values within the size | `{}` | denials only |
 | `kv.delete` | `kv: <size>` | `{"key":"k"}` | `{}` | denials only |
 | `kv.list` | `kv: <size>` | `{"prefix":"node/"}` | `{"keys":[…]}`, up to 1,000, sorted | denials only |
-| `inventory.put` | `inventory: write` | `{"devices":[…]}`, as a `devices` message | `{}` | denials only; counted in the status's `host_calls` |
+| `inventory.put` | `inventory: write` | `{"devices":[…]}`, as a `devices` message: they replace the instance's devices, and only those, and carry its `instance` | `{}` | denials only; counted in the status's `host_calls` |
 | `metrics.put` | `metrics: write` | `{"samples":[{"device":"vm1","metric":"cpu","value":0.4}]}`, at most 1,000 a minute | `{}` | denials only |
 | `notify.send` | `notify: send` | `{"channel":"phone","title":"…","body":"…"}` | `{}` | every send |
 | `devices.list`, `devices.get` | `devices: read` | `{}`, `{"id":"…"}` | `{"devices":[{"id","name","hostname","os","arch","online","addresses","macs"}]}` | the first call of each start |

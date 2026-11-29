@@ -126,6 +126,11 @@ type Device struct {
 	// LinkedDevice is the Hearth device its link keys name, set by the hub
 	// when it lists it; never the plugin's.
 	LinkedDevice string `json:"linked_device,omitempty"`
+	// Instance is the instance of a protocol 2 plugin the device belongs
+	// to, which its commands go to: the one inventory.put named, or one a
+	// devices message names that runs here (ownDevices). Empty for a plugin
+	// without instances.
+	Instance string `json:"instance,omitempty"`
 }
 
 // Entity is one thing of a device a plugin reports: a sensor, a switch.

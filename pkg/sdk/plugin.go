@@ -34,6 +34,10 @@ type Device struct {
 	// "mac", "ip", "hostname", "serial" or "k8s_node", up to 128 bytes
 	// each.
 	Links map[string]string `json:"links,omitempty"`
+	// Instance is the instance the device belongs to, which its commands
+	// go to (protocol 2): one this plugin runs. Left empty, the hub sets
+	// the only one it runs; PutInventory sets the one it names.
+	Instance string `json:"instance,omitempty"`
 }
 
 // Entity is one thing of a device: a sensor, a switch.

@@ -381,10 +381,19 @@ func (p *plugin) prepareInventory(hr hostRequest) (func(context.Context) (any, e
 	if err := validDevices(devs); err != nil {
 		return nil, "", fmt.Errorf("%w: %s: %w", errHostRequest, hr.name, err)
 	}
+	// The instance's devices: they replace its own, and only those.
+	for i := range devs {
+		devs[i].Instance = hr.instance
+	}
 	return func(context.Context) (any, error) {
 		p.mu.Lock()
-		p.devices = devs
-		p.mu.Unlock()
+		defer p.mu.Unlock()
+		all := slices.DeleteFunc(slices.Clone(p.devices), func(d Device) bool { return d.Instance == hr.instance })
+		all = append(all, devs...)
+		if err := validDevices(all); err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", errHostRequest, hr.name, err)
+		}
+		p.devices = all
 		return struct{}{}, nil
 	}, "", nil
 }

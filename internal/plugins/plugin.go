@@ -591,6 +591,9 @@ func (p *plugin) handle(pr *proc, m message) error {
 		if err := validDevices(devs); err != nil {
 			return violation("devices: %v", err)
 		}
+		if err := p.ownDevices(devs); err != nil {
+			return violation("devices: %v", err)
+		}
 		p.mu.Lock()
 		p.devices = devs
 		p.mu.Unlock()
@@ -843,6 +846,24 @@ func (pr *proc) deliver(m message) error {
 	case w.ch <- m:
 	default:
 		return violation("two replies to request %s", m.ID)
+	}
+	return nil
+}
+
+// ownDevices sets the instance each of devs belongs to: the one it names,
+// which must run here, or the only one that does. A plugin without
+// instances has none.
+func (p *plugin) ownDevices(devs []Device) error {
+	ids := p.instanceIDs()
+	for i := range devs {
+		switch {
+		case len(p.m.Instances) == 0:
+			devs[i].Instance = ""
+		case devs[i].Instance == "" && len(ids) == 1:
+			devs[i].Instance = ids[0]
+		case devs[i].Instance != "" && !slices.Contains(ids, devs[i].Instance):
+			return fmt.Errorf("device %q: instance %.64q does not run here", devs[i].ID, devs[i].Instance)
+		}
 	}
 	return nil
 }
