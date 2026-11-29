@@ -1,0 +1,211 @@
+/* Home: the health line, the first steps, the inbox and the tray of hosts discovery found. */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.home .page-head {
+  margin-bottom: 0;
+}
+
+.home .panel-card {
+  margin: 0;
+}
+
+.home-health {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dot-warn {
+  background: var(--warn);
+}
+
+.dot-accent {
+  background: var(--accent);
+}
+
+.dot-danger {
+  background: var(--danger);
+}
+
+/* First steps */
+
+.home-steps-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.home-step-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: var(--line-1) solid var(--border);
+}
+
+.home-step:first-child {
+  border-top: 0;
+  padding-top: var(--space-1);
+}
+
+.home-step-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-weight: var(--weight-bold);
+}
+
+.home-step.next .home-step-mark {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.home-step.done .home-step-mark {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.home-step .icon {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: var(--icon-stroke);
+}
+
+.home-step-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-05);
+  min-width: 0;
+}
+
+.home-step-title {
+  font-weight: var(--weight-medium);
+}
+
+.home-step.done .home-step-title {
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+}
+
+/* Inbox and tray rows */
+
+.home-items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--line-1) solid var(--border);
+  min-height: var(--control-xl);
+}
+
+.home-item:first-child {
+  border-top: 0;
+}
+
+.home-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-05);
+  min-width: 0;
+}
+
+.home-item-title {
+  overflow-wrap: anywhere;
+}
+
+.home-item-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-item-actions {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.home-host-kind {
+  flex: none;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: var(--line-1);
+}
+
+.home-calm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+}
+
+.home-calm .icon {
+  flex: none;
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: var(--icon-stroke);
+}
+
+.home-tray-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.home-tray-empty p {
+  margin: 0;
+}
+
+.home-tray .adopt-form {
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .home-item {
+    flex-wrap: wrap;
+  }
+
+  .home-item-text {
+    flex-basis: calc(100% - var(--space-8));
+  }
+
+  .home-item-actions,
+  .home-item > .btn,
+  .home-item > .adopt-form {
+    margin-left: var(--space-6);
+  }
+}

@@ -15,6 +15,7 @@ import { formatDateTime } from '../format.ts';
 import { chooseTheme, themeChoices, useThemeChoice } from '../theme.ts';
 import { AISettingsCard } from './AISettings.tsx';
 import { McpTokens } from './McpTokens.tsx';
+import { PendingTokens } from './PendingTokens.tsx';
 import { Tip } from './Tip.tsx';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
@@ -25,7 +26,10 @@ export type SettingsSection = 'settings' | 'access' | 'policy' | 'backup' | 'ai'
 
 const sections: Record<SettingsSection, { title: string; lead: string }> = {
   settings: { title: 'General', lead: 'How this browser shows Hearth, and which hub it talks to.' },
-  access: { title: 'Access & tokens', lead: 'Who and what may sign in to the hub: the admin password and the tokens of MCP clients.' },
+  access: {
+    title: 'Access & tokens',
+    lead: 'Who and what may sign in to the hub: the admin password, enrollment tokens not used yet and the tokens of MCP clients.',
+  },
   policy: { title: 'Policy', lead: 'What every action is checked against before it runs.' },
   backup: { title: 'Backup', lead: 'The hub’s state as one encrypted archive.' },
   ai: { title: 'AI', lead: 'The language model that explains what is wrong with a device. Off until you set one up.' },
@@ -54,6 +58,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
         ) : section === 'access' ? (
           <>
             <PasswordCard />
+            <PendingTokens />
             <McpTokens />
           </>
         ) : section === 'policy' ? (

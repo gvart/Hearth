@@ -32,10 +32,10 @@ import { Modal } from './Modal.tsx';
 
 const listRoute = '#/automations';
 
-/** Opens an automation of the hub, or a new one without an id. */
-export function AutomationEditor({ id }: { id?: string }) {
+/** Opens an automation of the hub, or a new one without an id, from a starter template when given. */
+export function AutomationEditor({ id, initial }: { id?: string; initial?: string }) {
   if (id === undefined) {
-    return <Editor initial={newAutomationYaml('my-automation')} revision="" />;
+    return <Editor initial={initial ?? newAutomationYaml('my-automation')} revision="" />;
   }
   return <ExistingAutomation id={id} />;
 }

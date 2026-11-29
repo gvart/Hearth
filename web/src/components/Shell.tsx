@@ -22,6 +22,7 @@ import { CommandBar } from './CommandBar.tsx';
 import { ConfigDriftBanner } from './ConfigDriftBanner.tsx';
 import { DevicePage } from './DevicePage.tsx';
 import { DevicesPage } from './DevicesPage.tsx';
+import { HomePage } from './HomePage.tsx';
 import { DevicePluginsPage } from './DevicePluginsPage.tsx';
 import { PluginRegistryPage } from './PluginRegistryPage.tsx';
 import { IntegrationsPage } from './IntegrationsPage.tsx';
@@ -365,9 +366,10 @@ export function Shell() {
             <SettingsPage section={page} />
           ) : deviceId !== undefined ? (
             <DevicePage key={deviceId} id={deviceId} />
-          ) : (
-            // Home is the device list until it has a page of its own.
+          ) : page === 'devices' ? (
             <DevicesPage />
+          ) : (
+            <HomePage />
           )}
           <TelemetryStatus />
         </div>

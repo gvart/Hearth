@@ -3,9 +3,16 @@ import { useAutomations } from '../api/automations.ts';
 import { AutomationEditor } from './AutomationEditor.tsx';
 import './AutomationsPage.css';
 import { Tip } from './Tip.tsx';
+import { builtInAutomations } from '../home.ts';
+import { automationTemplates, templateOf, type Template } from '../templates.ts';
+import { TemplatePicker } from './TemplatePicker.tsx';
+import { EmptyState, Section } from './ui/index.tsx';
 
 const editRoute = '#/automations/edit/';
 const newRoute = '#/automations/new';
+const templateRoute = '#/automations/new/';
+
+const templateHref = (t: Template) => templateRoute + encodeURIComponent(t.id);
 
 /** The automations list, or the editor the URL hash opens. */
 export default function AutomationsPage() {
@@ -23,6 +30,10 @@ export default function AutomationsPage() {
   if (hash === newRoute) {
     return <AutomationEditor key="new" />;
   }
+  if (hash.startsWith(templateRoute)) {
+    const t = templateOf(automationTemplates, decodeURIComponent(hash.slice(templateRoute.length)));
+    return <AutomationEditor key={`new/${t?.id ?? ''}`} initial={t?.yaml} />;
+  }
   if (hash.startsWith(editRoute)) {
     const id = decodeURIComponent(hash.slice(editRoute.length));
     return <AutomationEditor key={id} id={id} />;
@@ -33,6 +44,8 @@ export default function AutomationsPage() {
 function AutomationList() {
   const automations = useAutomations();
   const list = automations.data ?? [];
+  // The hub's own new-device alerts do not count: with only them, the templates are still offered.
+  const own = list.filter((a) => !builtInAutomations.has(a.id)).length;
 
   return (
     <main className="content">
@@ -59,13 +72,13 @@ function AutomationList() {
       ) : automations.isPending ? (
         <p className="muted">Loading automations…</p>
       ) : list.length === 0 ? (
-        <div className="empty">
-          <h2>Automate something</h2>
-          <p className="muted">
-            An automation is a YAML file every hub of the cluster holds. Create one here, or import files with{' '}
-            <code>hearth config import</code>.
-          </p>
-        </div>
+        <EmptyState
+          title="Automate something"
+          action={<TemplatePicker templates={automationTemplates} hrefOf={templateHref} label="Starter templates" />}
+        >
+          Start from a template: it opens in the editor, filled in, and nothing runs until you save it. Or import
+          files with <code>hearth config import</code>.
+        </EmptyState>
       ) : (
         <ul className="auto-list">
           {list.map((a) => (
@@ -95,6 +108,14 @@ function AutomationList() {
           ))}
         </ul>
       )}
+      {list.length > 0 && own === 0 ? (
+        <Section
+          title="Start from a template"
+          description="It opens in the editor, filled in. Nothing runs until you save it."
+        >
+          <TemplatePicker templates={automationTemplates} hrefOf={templateHref} label="Starter templates" />
+        </Section>
+      ) : null}
     </main>
   );
 }

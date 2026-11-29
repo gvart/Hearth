@@ -12,12 +12,12 @@ import { DeviceSparklines } from './DeviceSparklines.tsx';
 import { Meter } from './Meter.tsx';
 import { NetworkDevices } from './NetworkDevices.tsx';
 import { NetworkScanButton, NetworkScanResult } from './NetworkScan.tsx';
-import { PendingTokens } from './PendingTokens.tsx';
 import { PluginDevices } from './PluginDevices.tsx';
 import { StatusDot } from './StatusDot.tsx';
 import { UnmanagedHosts } from './UnmanagedHosts.tsx';
 import './DevicesPage.css';
 import { Tip } from './Tip.tsx';
+import { Button, EmptyState } from './ui/index.tsx';
 
 const statusOrder = { online: 0, unknown: 1, offline: 2 } as const;
 
@@ -64,12 +64,8 @@ export function DevicesPage() {
   // An add-device link (#/add-device, as the command bar makes) opens the dialog.
   const [adding, setAdding] = useState(() => window.location.hash === addDeviceHash);
   const [view, setView] = useState<DevicesView>(storedView);
-  // Device IDs present when "Add device" was last opened; rows not in it are new.
-  const [baseline, setBaseline] = useState<Set<string>>();
 
   const list = (devices.data ?? []).slice().sort(byStatusThenName);
-  const isNew = (d: Device) => baseline !== undefined && !baseline.has(d.id);
-  const joined = adding ? list.find(isNew) : undefined;
   // Adopted network hosts are devices too: with one, the page is not empty.
   const adopted = adoptedHosts(hosts.data ?? []);
   const empty = list.length === 0 && adopted.length === 0 && !hosts.isPending;
@@ -77,7 +73,6 @@ export function DevicesPage() {
   // The discovered host "Add device" was opened for, if any.
   const [prefill, setPrefill] = useState<NetworkHost>();
   const addDevice = (host?: NetworkHost) => {
-    setBaseline(new Set(list.map((d) => d.id)));
     setPrefill(host);
     setAdding(true);
   };
@@ -93,7 +88,6 @@ export function DevicesPage() {
   useEffect(() => {
     const onHash = () => {
       if (window.location.hash === addDeviceHash) {
-        setBaseline(undefined);
         setPrefill(undefined);
         setAdding(true);
       }
@@ -103,10 +97,6 @@ export function DevicesPage() {
       window.removeEventListener('hashchange', onHash);
     };
   }, []);
-  // Opened by a link: the devices present are noted once they are known, so one that joins shows as new.
-  if (adding && baseline === undefined && devices.data) {
-    setBaseline(new Set(devices.data.map((d) => d.id)));
-  }
 
   return (
     <>
@@ -153,18 +143,23 @@ export function DevicesPage() {
         ) : devices.isPending ? (
           <p className="muted">Loading devices…</p>
         ) : empty ? (
-          <div className="empty">
-            <h2>Bring your first device home</h2>
-            <p className="muted">Add a Raspberry Pi, a NAS, a laptop or a cluster node. It shows up here within seconds.</p>
-            <div className="devices-tools">
-              <button className="btn btn-primary" type="button" onClick={openAdd}>
-                Add device
-              </button>
-              <NetworkScanButton scan={scan} />
-            </div>
-            <p className="muted">Or scan your network to see what is already on it.</p>
-            <NetworkScanResult scan={scan} />
-          </div>
+          <EmptyState
+            title="Bring your first device home"
+            action={
+              <>
+                <div className="devices-tools">
+                  <Button variant="primary" onClick={openAdd}>
+                    Get the install command
+                  </Button>
+                  <NetworkScanButton scan={scan} />
+                </div>
+                <NetworkScanResult scan={scan} />
+              </>
+            }
+          >
+            Run one command on a Raspberry Pi, a NAS, a laptop or a cluster node: it shows up here within seconds. Or
+            scan your network to see what is already on it.
+          </EmptyState>
         ) : list.length === 0 ? null : view === 'blocks' ? (
           <div className="dev-block-grid">
             {list.map((d, i) => {
@@ -186,7 +181,6 @@ export function DevicesPage() {
                   </span>
                   <span className="dev-block-name">
                     {displayName(d)}
-                    {isNew(d) ? <span className="badge">New</span> : null}
                     <OutOfDate device={d} />
                   </span>
                   <span className="pins">
@@ -222,7 +216,6 @@ export function DevicesPage() {
                 {list.map((d) => (
                   <tr
                     key={d.id}
-                    className={isNew(d) ? 'row-new' : undefined}
                     tabIndex={0}
                     aria-label={`${displayName(d)}, ${statusLabel(d.status)}`}
                     onClick={() => {
@@ -239,8 +232,7 @@ export function DevicesPage() {
                       <span className="name-cell">
                         <StatusDot status={d.status} />
                         <span className="name">{displayName(d)}</span>
-                        {isNew(d) ? <span className="badge">New</span> : null}
-                        <OutOfDate device={d} />
+                            <OutOfDate device={d} />
                       </span>
                     </td>
                     <td>{osArch(d)}</td>
@@ -262,7 +254,6 @@ export function DevicesPage() {
             </table>
           </div>
         )}
-        <PendingTokens now={now} />
         <NetworkDevices now={now} />
         <UnmanagedHosts now={now} onAdd={addDevice} />
         <TalosNodes now={now} onSelect={open} />
@@ -271,15 +262,7 @@ export function DevicesPage() {
       </main>
 
       {adding ? (
-        <AddDeviceDialog
-          host={prefill}
-          joined={joined}
-          onClose={closeAdd}
-          onShow={(d) => {
-            setAdding(false);
-            open(d.id);
-          }}
-        />
+        <AddDeviceDialog host={prefill} onClose={closeAdd} />
       ) : null}
     </>
   );

@@ -1,0 +1,318 @@
+// What the Home page says: the health line, the "Needs attention" inbox and the first steps of a new
+// install. Kept apart from the components so node --test can check it (web/test/home.test.mjs).
+
+import type { AutomationRun } from './api/admin.ts';
+import type { AutomationSummary } from './api/automations.ts';
+import type { Approval, DashboardToken, Device, RunbookRun } from './api/client.ts';
+import type { InstalledPlugin } from './api/pluginregistry.ts';
+import { deviceHash } from './nav.ts';
+
+/** attention: something went wrong or waits for you; update: something newer is ready. */
+export type ItemKind = 'attention' | 'update';
+
+export interface AttentionItem {
+  key: string;
+  kind: ItemKind;
+  /** danger: it went wrong; warn: it might; accent: it waits for you. */
+  tone: 'danger' | 'warn' | 'accent';
+  title: string;
+  detail?: string;
+  href: string;
+  /** The link's words: what clicking does. */
+  action: string;
+}
+
+/** What the inbox is built from. A source not loaded (or not on this hub) is undefined. */
+export interface HomeSources {
+  devices?: Device[];
+  approvals?: Approval[];
+  runbookRuns?: RunbookRun[];
+  automationRuns?: AutomationRun[];
+  automations?: AutomationSummary[];
+  plugins?: InstalledPlugin[];
+  dashboardTokens?: DashboardToken[];
+}
+
+const day = 24 * 60 * 60 * 1000;
+/** A failure older than this is history, not news. */
+const failureWindow = 7 * day;
+/** A token that expires within this is worth a word. */
+const expiryWindow = 7 * day;
+
+const failedRunbook = new Set<string>(['failed', 'rollback_failed', 'unknown']);
+const failedAutomation = new Set(['failed', 'denied']);
+
+/** The newest of each group, by a time field. */
+function newestBy<T>(list: T[], group: (x: T) => string, at: (x: T) => string): T[] {
+  const out = new Map<string, T>();
+  for (const x of list) {
+    const prev = out.get(group(x));
+    if (!prev || Date.parse(at(x)) > Date.parse(at(prev))) {
+      out.set(group(x), x);
+    }
+  }
+  return [...out.values()];
+}
+
+function name(d: Device): string {
+  return d.name || d.hostname || d.id;
+}
+
+function ago(iso: string, now: number): string {
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  if (s < 90) {
+    return 'just now';
+  }
+  const m = Math.round(s / 60);
+  if (m < 90) {
+    return `${String(m)} min ago`;
+  }
+  const h = Math.round(m / 60);
+  if (h < 36) {
+    return `${String(h)} h ago`;
+  }
+  return `${String(Math.round(h / 24))} days ago`;
+}
+
+function inDays(iso: string, now: number): string {
+  const d = Math.ceil((Date.parse(iso) - now) / day);
+  return d <= 1 ? 'within a day' : `in ${String(d)} days`;
+}
+
+/**
+ * Everything that needs a look, most urgent first: offline devices, approvals, failed runs, files
+ * the hub cannot load, plugins in trouble and tokens about to expire, then updates.
+ */
+export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
+  const out: AttentionItem[] = [];
+  for (const a of src.approvals ?? []) {
+    out.push({
+      key: `approval/${a.id}`,
+      kind: 'attention',
+      tone: 'accent',
+      title: `${a.action} on ${a.target} waits for approval`,
+      detail: `Asked by ${a.actor_kind}/${a.actor_id} ${ago(a.created_at, now)}`,
+      href: '#/approvals',
+      action: 'Review',
+    });
+  }
+  const devices = (src.devices ?? []).slice().sort((a, b) => name(a).localeCompare(name(b)));
+  for (const d of devices) {
+    if (d.status === 'offline') {
+      out.push({
+        key: `offline/${d.id}`,
+        kind: 'attention',
+        tone: 'danger',
+        title: `${name(d)} is offline`,
+        detail: `Last seen ${ago(d.last_seen, now)}`,
+        href: deviceHash(d.id),
+        action: 'Open',
+      });
+    }
+  }
+  for (const r of src.runbookRuns ?? []) {
+    if (r.status === 'waiting' && r.awaiting) {
+      out.push({
+        key: `runbook-wait/${r.id}`,
+        kind: 'attention',
+        tone: 'accent',
+        title: `Runbook ${r.runbook_id} waits for your answer`,
+        detail: `Started ${ago(r.started_at, now)} by ${r.started_by}`,
+        href: `#/runbooks/run/${encodeURIComponent(r.id)}`,
+        action: 'Answer',
+      });
+    }
+  }
+  for (const r of newestBy(src.runbookRuns ?? [], (r) => r.runbook_id, (r) => r.started_at)) {
+    const at = r.finished_at ?? r.updated_at;
+    if (failedRunbook.has(r.status) && now - Date.parse(at) < failureWindow) {
+      out.push({
+        key: `runbook/${r.id}`,
+        kind: 'attention',
+        tone: 'danger',
+        title: `Runbook ${r.runbook_id} ${r.status === 'rollback_failed' ? 'failed to roll back' : 'failed'}`,
+        detail: r.error ? `${ago(at, now)}: ${r.error}` : ago(at, now),
+        href: `#/runbooks/run/${encodeURIComponent(r.id)}`,
+        action: 'Open run',
+      });
+    }
+  }
+  const runs = (src.automationRuns ?? []).filter((r) => r.automation_id);
+  for (const r of newestBy(runs, (r) => r.automation_id ?? '', (r) => r.started_at)) {
+    if (failedAutomation.has(r.status) && now - Date.parse(r.finished_at) < failureWindow) {
+      const id = r.automation_id ?? '';
+      out.push({
+        key: `automation/${r.id}`,
+        kind: 'attention',
+        tone: 'danger',
+        title: `Automation ${id} ${r.status === 'denied' ? 'was denied' : 'failed'}`,
+        detail: r.error ? `${ago(r.finished_at, now)}: ${r.error}` : ago(r.finished_at, now),
+        href: `#/automations/edit/${encodeURIComponent(id)}`,
+        action: 'Open',
+      });
+    }
+  }
+  for (const a of src.automations ?? []) {
+    if (a.problems.length > 0) {
+      out.push({
+        key: `automation-file/${a.file}`,
+        kind: 'attention',
+        tone: 'warn',
+        title: `Automation file ${a.file} cannot load`,
+        detail: a.problems[0]?.message,
+        href: a.id ? `#/automations/edit/${encodeURIComponent(a.id)}` : '#/automations',
+        action: 'Fix',
+      });
+    }
+  }
+  for (const p of src.plugins ?? []) {
+    if (p.error) {
+      out.push({
+        key: `plugin-error/${p.name}`,
+        kind: 'attention',
+        tone: 'danger',
+        title: `Plugin ${p.name} is not running`,
+        detail: p.error,
+        href: '#/settings/plugins',
+        action: 'Open',
+      });
+    }
+  }
+  for (const t of src.dashboardTokens ?? []) {
+    if (t.status === 'active' && t.expires_at && Date.parse(t.expires_at) - now < expiryWindow) {
+      out.push({
+        key: `dashboard-token/${t.id}`,
+        kind: 'attention',
+        tone: 'warn',
+        title: `Dashboard token ${t.name} expires ${inDays(t.expires_at, now)}`,
+        detail: 'The dashboard that reads with it stops updating then.',
+        href: '#/panels',
+        action: 'Renew',
+      });
+    }
+  }
+  for (const d of devices) {
+    if (d.agent_version?.upgrade_available) {
+      out.push({
+        key: `upgrade/${d.id}`,
+        kind: 'update',
+        tone: 'warn',
+        title: `${name(d)} runs an older agent`,
+        detail: `${d.agent_version.agent}; the hub runs ${d.agent_version.hub}`,
+        href: deviceHash(d.id),
+        action: 'Upgrade',
+      });
+    }
+  }
+  for (const p of src.plugins ?? []) {
+    if (p.update) {
+      out.push({
+        key: `plugin-update/${p.name}`,
+        kind: 'update',
+        tone: 'warn',
+        title: `Plugin ${p.name} ${p.update.version} is out`,
+        detail: `This hub runs ${p.version}`,
+        href: '#/settings/plugins',
+        action: 'Review',
+      });
+    }
+  }
+  return out;
+}
+
+export interface Health {
+  attention: number;
+  updates: number;
+  /** Online devices. */
+  healthy: number;
+  devices: number;
+}
+
+/** The counts of the health line, from the same items the inbox lists. */
+export function health(items: AttentionItem[], devices: Device[]): Health {
+  return {
+    attention: items.filter((i) => i.kind === 'attention').length,
+    updates: items.filter((i) => i.kind === 'update').length,
+    healthy: devices.filter((d) => d.status === 'online').length,
+    devices: devices.length,
+  };
+}
+
+/** "3 need attention · 2 updates · 41 healthy", leaving out what is zero. */
+export function healthLine(h: Health): string {
+  if (h.devices === 0 && h.attention === 0 && h.updates === 0) {
+    return 'No devices yet';
+  }
+  const parts: string[] = [];
+  if (h.attention > 0) {
+    parts.push(`${String(h.attention)} ${h.attention === 1 ? 'needs' : 'need'} attention`);
+  }
+  if (h.updates > 0) {
+    parts.push(`${String(h.updates)} ${h.updates === 1 ? 'update' : 'updates'}`);
+  }
+  if (h.devices > 0) {
+    parts.push(
+      h.attention === 0 && h.updates === 0 && h.healthy === h.devices
+        ? `All ${String(h.devices)} ${h.devices === 1 ? 'device' : 'devices'} healthy`
+        : `${String(h.healthy)} healthy`,
+    );
+  }
+  return parts.join(' · ');
+}
+
+/** The automation every hub has from the start: it does not count as one you made. */
+export const builtInAutomations = new Set(['new-device-alerts']);
+
+export type StepId = 'device' | 'integration' | 'automation';
+
+export interface FirstStep {
+  id: StepId;
+  title: string;
+  detail: string;
+  done: boolean;
+  href: string;
+  action: string;
+}
+
+/**
+ * The first steps of a new install, in order, or none once all are done. Undefined while any of
+ * what decides them is still loading, so an install that is past them never sees them flash.
+ */
+export function firstSteps(state: {
+  devices?: number;
+  platforms?: number;
+  automations?: AutomationSummary[];
+}): FirstStep[] | undefined {
+  const { devices, platforms, automations } = state;
+  if (devices === undefined || platforms === undefined || automations === undefined) {
+    return undefined;
+  }
+  const own = automations.filter((a) => !builtInAutomations.has(a.id)).length;
+  const steps: FirstStep[] = [
+    {
+      id: 'device',
+      title: 'Add your first device',
+      detail: 'Run one command on a Pi, a NAS or a laptop. It shows up here within seconds.',
+      done: devices > 0,
+      href: '#/add-device',
+      action: 'Add device',
+    },
+    {
+      id: 'integration',
+      title: 'Connect what you already run',
+      detail: 'Kubernetes, Proxmox, ESPHome, OpenWrt, OPNsense or UniFi: Hearth reads it, installs nothing there.',
+      done: platforms > 0,
+      href: '#/integrations/connect',
+      action: 'Connect',
+    },
+    {
+      id: 'automation',
+      title: 'Create your first automation',
+      detail: 'Start from a template, such as a message when a device goes offline.',
+      done: own > 0,
+      href: '#/automations',
+      action: 'Pick a template',
+    },
+  ];
+  return steps.every((s) => s.done) ? [] : steps;
+}

@@ -28,6 +28,7 @@ import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
 import './PlatformsPage.css';
 import { Tip } from './Tip.tsx';
+import { Button, EmptyState } from './ui/index.tsx';
 
 const stateDot: Record<PlatformState, string> = {
   connecting: 'dot-unknown',
@@ -68,6 +69,16 @@ const kinds: { kind: PlatformKind; mark: string; needs: string }[] = [
     needs: 'Give a console or controller URL and an API key or local login. Hearth reads its devices, clients and health, and feeds discovery.',
   },
 ];
+
+/** The names the empty page's buttons use. */
+const shortName: Record<PlatformKind, string> = {
+  kubernetes: 'Kubernetes',
+  proxmox: 'Proxmox',
+  esphome: 'ESPHome',
+  openwrt: 'OpenWrt',
+  opnsense: 'OPNsense',
+  unifi: 'UniFi',
+};
 
 const mark: Record<PlatformKind, string> = { kubernetes: 'K8S', proxmox: 'PVE', esphome: 'ESP', openwrt: 'OWRT', opnsense: 'OPN', unifi: 'UBNT' };
 
@@ -152,16 +163,26 @@ export function PlatformsPage() {
       ) : loading ? (
         <p className="muted">Loading platforms…</p>
       ) : clusters.isError || servers.isError || esp.isError || owrt.isError || opn.isError || ufi.isError ? null : (
-        <div className="empty">
-          <h2>Adopt what you already run</h2>
-          <p className="muted">
-            Connect a Kubernetes cluster, a Proxmox server, an ESPHome device, an OpenWrt router, an OPNsense firewall or a UniFi controller to see it next to your devices. Hearth only changes something
-            when you ask it to, and installs nothing there.
-          </p>
-          <a className="btn btn-primary" href={connectPlatformHash}>
-            Connect platform
-          </a>
-        </div>
+        <EmptyState
+          title="Adopt what you already run"
+          action={
+            <div className="platform-quick">
+              {kinds.map((k) => (
+                <Button
+                  key={k.kind}
+                  onClick={() => {
+                    setKind(k.kind);
+                  }}
+                >
+                  {shortName[k.kind]}
+                </Button>
+              ))}
+            </div>
+          }
+        >
+          See your clusters, servers, routers and ESPHome boards next to your devices. Hearth reads them through
+          their own API, installs nothing there, and changes something only when you ask.
+        </EmptyState>
       )}
 
       {kind === 'kubernetes' ? (

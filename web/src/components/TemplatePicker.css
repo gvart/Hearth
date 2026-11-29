@@ -1,0 +1,41 @@
+/* Starter templates in an empty Automations or Runbooks page. */
+
+.templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-3);
+  width: 100%;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.template {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--duration-fast) ease-out;
+}
+
+.template:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.template-title {
+  font-weight: var(--weight-medium);
+}
+
+.template-use {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  color: var(--accent);
+}

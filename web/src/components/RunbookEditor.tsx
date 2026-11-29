@@ -30,8 +30,8 @@ steps:
     duration: 30s
 `;
 
-/** Opens a runbook file of the hub, or a new one. */
-export function RunbookEditor({ file }: { file?: string }) {
+/** Opens a runbook file of the hub, or a new one, from a starter template when given. */
+export function RunbookEditor({ file, initial }: { file?: string; initial?: string }) {
   const doc = useRunbookFile(file);
   // A new runbook may start from a draft made from a recorded terminal session.
   const [draft] = useState(() => (file === undefined ? readRunbookDraft() : null));
@@ -41,7 +41,7 @@ export function RunbookEditor({ file }: { file?: string }) {
     }
   }, [draft]);
   if (file === undefined) {
-    return <Editor initial={draft?.yaml ?? newRunbookYaml} revision="" draft={draft ?? undefined} />;
+    return <Editor initial={draft?.yaml ?? initial ?? newRunbookYaml} revision="" draft={draft ?? undefined} />;
   }
   if (doc.isPending) {
     return (
