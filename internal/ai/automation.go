@@ -102,6 +102,7 @@ var DraftActions = []StepRef{
 	{Type: "plugin_command", Does: "runs a command an exec plugin declares", Fields: []FieldRef{
 		{"plugin", "required: the plugin's name, as listed"},
 		{"command", "required: one of the plugin's commands, as listed"},
+		{"instance", "the plugin's instance, as listed: required for a plugin of more than one; never a template"},
 		{"device", "the plugin's device id; a template"},
 		{"args", "a map of the command's arguments"},
 	}},
