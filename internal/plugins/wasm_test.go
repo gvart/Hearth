@@ -19,8 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tetratelabs/wazero"
-
 	"github.com/gvart/hearth/internal/policy"
 )
 
@@ -64,15 +62,23 @@ func buildWasm(t *testing.T, pkg string) string {
 	return path
 }
 
-// precompile compiles the module at path into fastOptions' cache.
+// precompile compiles the module at path into fastOptions' cache, in a
+// plugin's own runtime: wazero keys a compiled module by its runtime's
+// configuration too, so that one compiled otherwise is no cache hit.
 func precompile(ctx context.Context, path string) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCompilationCache(fastOptions.wasmCache.get()))
-	defer func() { _ = rt.Close(ctx) }()
-	_, err = rt.CompileModule(ctx, b)
+	p := &plugin{m: Manifest{Name: "precompile", Runtime: RuntimeWasm}, o: fastOptions}
+	w, err := p.wasmRuntimeFor(ctx)
+	if err != nil {
+		return err
+	}
+	// The compiled module is left open, so that the cache keeps it once the
+	// runtime is closed.
+	defer p.closeWasm()
+	_, err = w.rt.CompileModule(ctx, b)
 	return err
 }
 
