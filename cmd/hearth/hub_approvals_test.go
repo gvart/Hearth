@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 	"github.com/gvart/hearth/internal/store/storetest"
 )
@@ -20,7 +20,7 @@ import (
 // startConfig runs applyHubConfig as a standalone hub starting on dataDir.
 func startConfig(t *testing.T, st *store.Store, dataDir string) (*policy.Engine, *notify.Notifier, error) {
 	t.Helper()
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), notifySealInfo)
+	sealer, err := seal.New([]byte("test CA key"), notifySealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

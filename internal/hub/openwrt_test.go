@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/openwrt"
 	"github.com/gvart/hearth/internal/integrations/openwrt/openwrtmock"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -33,7 +33,7 @@ func newOpenWrtAPIFixture(t *testing.T, cfg policy.Config) *openwrtAPIFixture {
 	t.Cleanup(router.Close)
 	st := newTestStore(t)
 	log := slog.New(slog.DiscardHandler)
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), openwrt.SealInfo)
+	sealer, err := seal.New([]byte("test CA key"), openwrt.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

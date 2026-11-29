@@ -43,6 +43,7 @@ import (
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -823,19 +824,19 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 
 // newKubeManager returns the manager of adopted Kubernetes clusters. Their
 // kubeconfigs are sealed with sealer (hubSealers).
-func newKubeManager(st *store.Store, sealer *kubernetes.Sealer, pol *policy.Engine, log *slog.Logger) (*kubernetes.Manager, error) {
+func newKubeManager(st *store.Store, sealer *seal.Sealer, pol *policy.Engine, log *slog.Logger) (*kubernetes.Manager, error) {
 	return kubernetes.NewManager(kubernetes.Config{Store: st, Sealer: sealer, Policy: pol, Log: log}), nil
 }
 
 // newProxmoxManager returns the manager of adopted Proxmox VE servers. Their
 // API tokens are sealed with sealer (hubSealers).
-func newProxmoxManager(st *store.Store, sealer *kubernetes.Sealer, pol *policy.Engine, log *slog.Logger) (*proxmox.Manager, error) {
+func newProxmoxManager(st *store.Store, sealer *seal.Sealer, pol *policy.Engine, log *slog.Logger) (*proxmox.Manager, error) {
 	return proxmox.NewManager(proxmox.Config{Store: st, Sealer: sealer, Policy: pol, Log: log}), nil
 }
 
 // newRunbooks returns the runbook engine. A run keeps a copy of its runbook
 // file, sealed with sealer (hubSealers).
-func newRunbooks(opts hubOptions, st *store.Store, sealer *kubernetes.Sealer, pol *policy.Engine, agents *hub.Agents,
+func newRunbooks(opts hubOptions, st *store.Store, sealer *seal.Sealer, pol *policy.Engine, agents *hub.Agents,
 	notifier *notify.Notifier, kube *kubernetes.Manager, pluginMgr *plugins.Manager,
 	talosClient *talos.Client, docs automation.DocSource, owns func(string) bool, log *slog.Logger,
 ) (*automation.Runbooks, error) {

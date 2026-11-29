@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/integrations/unifi/unifimock"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -39,7 +39,7 @@ func newUniFiAPIFixture(t *testing.T, cfg policy.Config) *unifiAPIFixture {
 	sum := sha256.Sum256(controller.Certificate().Raw)
 	st := newTestStore(t)
 	log := slog.New(slog.DiscardHandler)
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), unifi.SealInfo)
+	sealer, err := seal.New([]byte("test CA key"), unifi.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,8 +9,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/pki"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -29,7 +29,7 @@ func auditKeySealID(kid string) string { return "audit-key/" + kid }
 // holds that the store lacks, and gives ring the earlier ones the store
 // holds: once a rotation finished and the old CA key is gone, the entries
 // sealed with it still verify, here and on a master that joins later.
-func syncAuditKeys(ctx context.Context, st *store.Store, ring *pki.AuditKeyring, sealer *kubernetes.Sealer, now time.Time) error {
+func syncAuditKeys(ctx context.Context, st *store.Store, ring *pki.AuditKeyring, sealer *seal.Sealer, now time.Time) error {
 	stored, err := st.AuditKeys().List(ctx)
 	if err != nil {
 		return err
@@ -64,7 +64,7 @@ func syncAuditKeys(ctx context.Context, st *store.Store, ring *pki.AuditKeyring,
 
 // runAuditKeys runs syncAuditKeys now, whenever the hub CA changes, and every
 // auditKeySyncInterval, until ctx ends.
-func runAuditKeys(ctx context.Context, st *store.Store, ca *pki.CA, ring *pki.AuditKeyring, sealer *kubernetes.Sealer, log *slog.Logger) error {
+func runAuditKeys(ctx context.Context, st *store.Store, ca *pki.CA, ring *pki.AuditKeyring, sealer *seal.Sealer, log *slog.Logger) error {
 	wake := make(chan struct{}, 1)
 	ca.OnChange(func() {
 		select {
