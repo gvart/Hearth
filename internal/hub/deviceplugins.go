@@ -177,14 +177,21 @@ func (u DevicePluginUpload) Previous(ctx context.Context, st *store.Store) (stri
 	return "", nil
 }
 
-// RemoveDevicePluginBlob deletes the program of SHA-256 sum from blobs
-// unless a plugin uploaded for devices still names it.
-func RemoveDevicePluginBlob(ctx context.Context, st *store.Store, blobs *PluginBlobs, sum string) error {
+// RemovePluginBlob deletes the program of SHA-256 sum from blobs unless a
+// plugin uploaded for devices, or a hub plugin installed, still names it.
+func RemovePluginBlob(ctx context.Context, st *store.Store, blobs *PluginBlobs, sum string) error {
 	list, err := st.DevicePlugins().List(ctx)
 	if err != nil {
 		return err
 	}
 	if slices.ContainsFunc(list, func(p store.DevicePlugin) bool { return p.SHA256 == sum }) {
+		return nil
+	}
+	installs, err := st.PluginInstalls().List(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(installs, func(p store.PluginInstall) bool { return p.SHA256 == sum }) {
 		return nil
 	}
 	return blobs.Remove(sum)
@@ -295,7 +302,7 @@ func (a *api) uploadDevicePlugin(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if committed {
-			if rerr := RemoveDevicePluginBlob(context.WithoutCancel(ctx), a.store, a.agents.blobs, sum); rerr != nil {
+			if rerr := RemovePluginBlob(context.WithoutCancel(ctx), a.store, a.agents.blobs, sum); rerr != nil {
 				a.log.WarnContext(ctx, "remove a refused plugin's program", "sha256", sum, "err", rerr)
 			}
 		}
@@ -309,7 +316,7 @@ func (a *api) uploadDevicePlugin(w http.ResponseWriter, r *http.Request) {
 	// The program it replaces goes, here; a copy another master fetched
 	// stays there.
 	if previous != "" && previous != sum {
-		if err := RemoveDevicePluginBlob(ctx, a.store, a.agents.blobs, previous); err != nil {
+		if err := RemovePluginBlob(ctx, a.store, a.agents.blobs, previous); err != nil {
 			a.log.WarnContext(ctx, "remove a replaced plugin's program", "sha256", previous, "err", err)
 		}
 	}
@@ -365,7 +372,7 @@ func (a *api) deleteDevicePlugin(w http.ResponseWriter, r *http.Request) {
 		a.writeActionError(w, r, "remove the device plugin", err)
 		return
 	}
-	if err := RemoveDevicePluginBlob(ctx, a.store, a.agents.blobs, p.SHA256); err != nil {
+	if err := RemovePluginBlob(ctx, a.store, a.agents.blobs, p.SHA256); err != nil {
 		a.log.WarnContext(ctx, "remove a plugin's program", "sha256", p.SHA256, "err", err)
 	}
 	a.pushPlugins(ctx)

@@ -97,7 +97,10 @@ func newAPI(cfg Config) *api {
 		opnsense:        cfg.OPNsense,
 		unifi:           cfg.UniFi,
 		plugins:         cfg.Plugins,
-		pluginRegistry:  cfg.PluginRegistry,
+		pluginSources:   cfg.PluginSources,
+		pluginRefresher: cfg.PluginRefresher,
+		pluginGitHub:    cfg.PluginGitHub,
+		pluginBlobs:     cfg.PluginBlobs,
 		registryPlugins: cfg.RegistryPlugins,
 		notify:          cfg.Notify,
 		verify:          newVerifyGate(), verifyWait: verifyWait, verifyPassword: verifier,
@@ -303,10 +306,14 @@ type api struct {
 	unifi *unifi.Manager
 	// plugins is Config.Plugins; nil when no exec plugin is configured.
 	plugins *plugins.Manager
-	// pluginRegistry and registryPlugins are Config.PluginRegistry and
-	// Config.RegistryPlugins.
-	pluginRegistry  *plugins.Registry
+	// pluginSources, pluginRefresher, pluginGitHub, pluginBlobs and
+	// registryPlugins are Config's.
+	pluginSources   *plugins.Sources
+	pluginRefresher *plugins.Refresher
+	pluginGitHub    *plugins.GitHub
+	pluginBlobs     *PluginBlobs
 	registryPlugins *plugins.RegistrySync
+
 	// notify is Config.Notify; nil when notification channels are not served.
 	notify *notify.Notifier
 	// uncompared is Config.Uncompared.

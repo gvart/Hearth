@@ -58,7 +58,8 @@ type Installed struct {
 	// Digest pins a drop-in's manifest and files.
 	Digest string `json:"digest,omitempty"`
 	// ModuleURL is where the module is downloaded from; Holder the master
-	// that installed it, which serves it to the others.
+	// that installed it, which serves it to the others; for a drop-in, the
+	// hub whose plugins.d holds it, the only one that runs it.
 	ModuleURL string `json:"module_url,omitempty"`
 	Holder    string `json:"holder,omitempty"`
 	// Revoked is why an index revoked it: it never runs again.

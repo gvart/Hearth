@@ -114,11 +114,9 @@ type hubOptions struct {
 	talosNodes   []string
 	// dhcpLeases are DHCP lease files (dnsmasq, ISC dhcpd) to import.
 	dhcpLeases []string
-	// plugins are the manifests of the exec plugins to run; none by default.
-	plugins []string
-	// registry is the signed plugin index the hub installs plugins from;
-	// none by default.
-	registry registryOptions
+	// pluginRefresh is how often the plugin indexes are read again for
+	// revocations: a duration, or off.
+	pluginRefresh string
 	// backup schedules encrypted backups to an S3-compatible bucket.
 	backup    scheduledBackupOptions
 	cluster   clusterOptions
@@ -160,7 +158,8 @@ func newHubCmd() *cobra.Command {
 			"--netalertx-url adds the devices a NetAlertX knows (see docs/netalertx.md).\n\n" +
 			"--beszel-url reads the systems a Beszel hub monitors, with their status and usage (see docs/beszel.md).\n\n" +
 			"--talosconfig reads Talos nodes through the Talos API: versions, services, memory and load (see docs/talos.md).\n\n" +
-			"--plugin runs the exec plugin a manifest describes, as a child process of the hub (see docs/plugins.md).\n\n" +
+			"Hub plugins install from the plugin indexes or a GitHub release (`hearth plugin install`), or run from\n" +
+			"<data-dir>/plugins.d once enabled (`hearth plugin enable`); every master runs them (see docs/plugins.md).\n\n" +
 			"--backup-interval uploads an encrypted backup to an S3-compatible bucket at that interval and keeps\n" +
 			"the newest --backup-keep, without the CA key unless --backup-include-ca; in a cluster one master does (see docs/backup.md).\n\n" +
 			"--mqtt-listen serves an embedded MQTT broker over TLS for the users and devices of --mqtt-clients (see docs/mqtt.md).\n\n" +
@@ -250,10 +249,9 @@ func newHubCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&opts.dhcpLeases, "dhcp-leases", splitList(os.Getenv("HEARTH_DHCP_LEASES")),
 		"DHCP lease file to import hosts from, dnsmasq (/var/lib/misc/dnsmasq.leases) or ISC dhcpd (dhcpd.leases); "+
 			"repeatable (env HEARTH_DHCP_LEASES, comma-separated)")
-	cmd.Flags().StringArrayVar(&opts.plugins, "plugin", splitList(os.Getenv("HEARTH_PLUGINS")),
-		"manifest of an exec plugin to run on the hub, e.g. /etc/hearth/plugins/lamp/plugin.yaml; repeatable "+
-			"(env HEARTH_PLUGINS, comma-separated; default: none; see docs/plugins.md)")
-	addRegistryFlags(cmd, &opts.registry)
+	cmd.Flags().StringVar(&opts.pluginRefresh, "plugin-index-refresh", envOr("HEARTH_PLUGIN_INDEX_REFRESH", "12h"),
+		"how often one master reads the plugin indexes again, while a plugin from one is installed, to apply their "+
+			"revocations: a duration, or off (env HEARTH_PLUGIN_INDEX_REFRESH; see docs/plugins.md)")
 	addBackupFlags(cmd, &opts.backup)
 	addTelemetryFlags(cmd, &opts.telemetry)
 	addMQTTFlags(cmd, &opts.mqtt)
@@ -338,15 +336,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	var manifests []plugins.Manifest
-	for _, path := range opts.plugins {
-		m, err := plugins.LoadManifest(path)
-		if err != nil {
-			return fmt.Errorf("--plugin: %w", err)
-		}
-		manifests = append(manifests, m)
-	}
-	pluginRegistry, err := opts.registry.registry()
+	pluginRefresh, err := parseRefresh(opts.pluginRefresh)
 	if err != nil {
 		return err
 	}
@@ -423,15 +413,23 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	// A hub always has a plugin manager: plugins installed from a plugin
-	// index start and stop while it runs.
-	pluginMgr, err := plugins.New(plugins.Config{
-		Manifests: manifests, Policy: pol, Log: log.With("component", "plugins"),
-	})
+	// A hub always has a plugin manager: hub plugins installed in the
+	// cluster start and stop while it runs.
+	pluginMgr, err := plugins.New(plugins.Config{Policy: pol, Log: log.With("component", "plugins")})
 	if err != nil {
-		return fmt.Errorf("--plugin: %w", err)
+		return fmt.Errorf("plugins: %w", err)
 	}
-	registryPlugins := newRegistrySync(opts.dataDir, pluginMgr, log)
+	// Exec plugins for devices, and the modules of hub plugins, keep their
+	// programs in the data dir; a master lacking a module fetches it from
+	// the master that installed it.
+	pluginBlobs := hub.NewPluginBlobs(opts.dataDir)
+	registryPlugins := newRegistrySync(opts.dataDir, st, pluginMgr, log)
+	registryPlugins.Master, registryPlugins.Self, registryPlugins.Fetcher = node.IsMaster, node.ID(), pluginBlobs
+	pluginSources := &plugins.Sources{Builtin: plugins.BuiltinRegistries(), Store: st}
+	pluginRefresher := &plugins.Refresher{
+		Sources: pluginSources, Installs: registryPlugins.Installs, Policy: pol, Revoked: registryPlugins.Revoked,
+		Changed: registryPlugins.Sync, Log: log.With("component", "plugin-refresh"),
+	}
 	pve, err := newProxmoxManager(st, sealers.proxmox, pol, log)
 	if err != nil {
 		return err
@@ -524,7 +522,8 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		OPNsense:          opn,
 		UniFi:             ufi,
 		Plugins:           pluginMgr,
-		PluginRegistry:    pluginRegistry,
+		PluginSources:     pluginSources,
+		PluginRefresher:   pluginRefresher,
 		RegistryPlugins:   registryPlugins,
 		Notify:            notifier,
 		NetworkScans:      networkScans,
@@ -585,8 +584,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	}
 	// A backup from the web UI is the one `hearth backup` writes.
 	cfg.Backup, cfg.BackupDir = webBackup(opts, st, clustered, snapshot), opts.dataDir
-	// Exec plugins for devices keep their programs in the data dir.
-	cfg.PluginBlobs = hub.NewPluginBlobs(opts.dataDir)
+	cfg.PluginBlobs = pluginBlobs
 	// The web editor and MCP write the same directory under one lock.
 	var automationsMu sync.Mutex
 	cfg.AutomationsLock = &automationsMu
@@ -670,8 +668,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	}
 	logAttrs = append(logAttrs, "node_id", node.ID())
 	logAttrs = append(logAttrs, "prometheus", prom != nil, "pihole", opts.piholeURL != "", "netalertx", opts.netalertxURL != "",
-		"beszel", opts.beszelURL != "", "talos", opts.talosconfig != "", "dhcp_lease_files", len(opts.dhcpLeases),
-		"plugins", len(manifests))
+		"beszel", opts.beszelURL != "", "talos", opts.talosconfig != "", "dhcp_lease_files", len(opts.dhcpLeases))
 	log.InfoContext(ctx, "hub listening", logAttrs...)
 
 	var builtin []*automation.Automation
@@ -731,6 +728,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		agents: agents, reg: reg, st: st, pol: pol, automations: automations, runbooks: runbooks,
 		scanner: scanner, scheduledScans: scheduledScans, importer: importer, beszel: beszelReader, talos: talosReader, backups: backups,
 		ready: ready, log: log, lanName: opts.lanName,
+		pluginRefresh: func(ctx context.Context) error { return pluginRefresher.Run(ctx, pluginRefresh) },
 	})
 	// Every master runs the scans asked for of it.
 	g.Go(func() error { return networkScans.Run(gctx) })
@@ -748,7 +746,8 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	g.Go(func() error { return ufi.Run(gctx) })
 	// And runs the exec plugins itself, if any: commands may reach any hub.
 	g.Go(func() error { return pluginMgr.Run(gctx) })
-	// And those installed from a plugin index, as they come and go.
+	// And the hub plugins installed in the cluster, as they come and go.
+
 	g.Go(func() error { return registryPlugins.Run(gctx, registrySyncEvery) })
 	// Every hub applies the configuration documents, whichever hub wrote
 	// them; a cluster member imports its files once it has caught up.

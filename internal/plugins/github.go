@@ -85,6 +85,9 @@ type GitHub struct {
 	API string
 	// Client makes the requests; default one that times out.
 	Client *http.Client
+	// Token, if set, authenticates the API requests (not the downloads):
+	// CI's, for its rate limit. Never logged.
+	Token string
 }
 
 // RepoRelease is a plugin a GitHub release offers.
@@ -121,6 +124,9 @@ func (g *GitHub) get(ctx context.Context, p string, v any) error {
 		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
+	if g != nil && g.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+g.Token)
+	}
 	resp, err := g.client().Do(req)
 	if err != nil {
 		return fmt.Errorf("GitHub API: %w", err)

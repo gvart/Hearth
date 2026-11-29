@@ -19,7 +19,7 @@ import (
 
 // Drop-ins (plugin-ecosystem.md §2) are plugins an operator puts on a
 // hub's own host: <data-dir>/plugins.d/<name>/ holds hearth-plugin.yaml, a
-// manifest as --plugin took (protocol 1, exec or wasm), and its module or
+// manifest of protocol 1 (exec or wasm), and its module or
 // program. They are Custom: nothing reviewed them, and this is the only way
 // to run a third-party exec plugin.
 //

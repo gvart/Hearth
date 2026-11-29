@@ -108,9 +108,6 @@ func (c Change) Installed(by, holder string, now time.Time) Installed {
 		Tag: c.Tag, Digest: c.FilesDigest, ModuleURL: c.ModuleURL, Holder: holder,
 		InstalledAt: now.UTC(), InstalledBy: by, Settings: c.Settings,
 	}
-	if c.Kind == KindDropIn {
-		in.Holder = ""
-	}
 	if c.Action == policy.PluginRegistrySettings && c.Previous != nil {
 		// The same release: when, by whom and who holds it stay.
 		in.Holder, in.InstalledAt, in.InstalledBy = c.Previous.Holder, c.Previous.InstalledAt, c.Previous.InstalledBy

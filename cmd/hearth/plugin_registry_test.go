@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
@@ -20,7 +21,12 @@ import (
 // module of its own, and returns the index's path.
 func writeTestIndex(t *testing.T, dir string, versions ...string) string {
 	t.Helper()
-	idx := plugins.Index{Format: plugins.IndexFormat}
+	now := time.Now().UTC().Truncate(time.Second)
+	// Each index written is newer than the last: its serial only rises.
+	idx := plugins.Index{
+		Format: plugins.IndexFormat, Serial: time.Now().UnixNano(), IssuedAt: now, Expires: now.Add(30 * 24 * time.Hour),
+		Tier: plugins.TierCustom,
+	}
 	for _, v := range versions {
 		b := []byte("\x00asm\x01\x00\x00\x00" + v)
 		file := "lamp-" + v + ".wasm"
@@ -55,7 +61,7 @@ func TestPluginRegistryCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("keygen = %v\n%s", err, out)
 	}
-	key := regexp.MustCompile(`--plugin-index-key\): (\S+)`).FindStringSubmatch(out)
+	key := regexp.MustCompile(`index add --key\): (\S+)`).FindStringSubmatch(out)
 	if key == nil {
 		t.Fatalf("keygen printed no public key:\n%s", out)
 	}
@@ -86,12 +92,24 @@ func TestPluginRegistryCommands(t *testing.T) {
 		t.Fatal("an unsigned index verified")
 	}
 
-	regFlags := []string{"--data-dir", dataDir, "--plugin-index", index, "--plugin-index-key", key[1]}
-	if out, err := execute(t, append([]string{"plugin", "search", "lamp"}, regFlags[2:]...)...); err != nil || !strings.Contains(out, "192.0.2.9:80") {
-		t.Fatalf("search = %v\n%s", err, out)
-	}
+	regFlags := []string{"--data-dir", dataDir}
 	if _, err := execute(t, "plugin", "install", "lamp", "--yes", "--data-dir", dataDir); err == nil || !strings.Contains(err.Error(), "no plugin index") {
 		t.Fatalf("install without an index = %v", err)
+	}
+	if _, err := execute(t, "plugin", "index", "add", other, "--key", key[1], "--data-dir", dataDir); err == nil {
+		t.Fatal("an index that does not verify was added")
+	}
+	if out, err := execute(t, "plugin", "index", "add", index, "--key", key[1], "--data-dir", dataDir); err != nil || !strings.Contains(out, "Added index") {
+		t.Fatalf("index add = %v\n%s", err, out)
+	}
+	if _, err := execute(t, "plugin", "index", "add", index, "--key", key[1], "--data-dir", dataDir); err == nil {
+		t.Fatal("an index added twice")
+	}
+	if out, err := execute(t, "plugin", "index", "list", "--data-dir", dataDir); err != nil || !strings.Contains(out, index) || !strings.Contains(out, "custom") {
+		t.Fatalf("index list = %v\n%s", err, out)
+	}
+	if out, err := execute(t, append([]string{"plugin", "search", "lamp"}, regFlags...)...); err != nil || !strings.Contains(out, "192.0.2.9:80") || !strings.Contains(out, "custom") {
+		t.Fatalf("search = %v\n%s", err, out)
 	}
 
 	// Declined: nothing installed.
@@ -102,11 +120,12 @@ func TestPluginRegistryCommands(t *testing.T) {
 	cmd.SetIn(strings.NewReader("n\n"))
 	cmd.SetArgs(append([]string{"plugin", "install", "lamp"}, regFlags...))
 	if err := cmd.ExecuteContext(t.Context()); err != nil || !strings.Contains(buf.String(), "Nothing was changed") ||
-		!strings.Contains(buf.String(), "HTTP access") || !strings.Contains(buf.String(), "turn_on:safe") {
+		!strings.Contains(buf.String(), "HTTP access") || !strings.Contains(buf.String(), "turn_on:safe") ||
+		!strings.Contains(buf.String(), "CUSTOM: not reviewed") {
 		t.Fatalf("declined install = %v\n%s", err, buf.String())
 	}
-	st := plugins.NewInstalledStore(dataDir)
-	if l, _ := st.List(); len(l) != 0 {
+	st := plugins.Installs{Store: openStore(t, dataDir)}
+	if l, _ := st.List(t.Context()); len(l) != 0 {
 		t.Fatalf("a declined install installed %+v", l)
 	}
 
@@ -135,7 +154,7 @@ func TestPluginRegistryCommands(t *testing.T) {
 	if out, err := execute(t, append([]string{"plugin", "update", "lamp", "--yes", "--version", "0.9.0", "--allow-downgrade"}, regFlags...)...); err != nil {
 		t.Fatalf("explicit downgrade = %v\n%s", err, out)
 	}
-	if in, _, _ := st.Get("lamp"); in.Entry.Version != "0.9.0" {
+	if in, _, _ := st.Get(t.Context(), "lamp"); in.Entry.Version != "0.9.0" {
 		t.Fatalf("installed %+v", in.Entry)
 	}
 
@@ -147,8 +166,14 @@ func TestPluginRegistryCommands(t *testing.T) {
 		t.Fatalf("tampered module = %v", err)
 	}
 
+	if _, err := execute(t, "plugin", "index", "remove", index, "--data-dir", dataDir); err == nil || !strings.Contains(err.Error(), "needs it") {
+		t.Fatalf("remove an index in use = %v", err)
+	}
 	if out, err := execute(t, "plugin", "remove", "lamp", "--data-dir", dataDir); err != nil {
 		t.Fatalf("remove = %v\n%s", err, out)
+	}
+	if out, err := execute(t, "plugin", "index", "remove", index, "--data-dir", dataDir); err != nil {
+		t.Fatalf("index remove = %v\n%s", err, out)
 	}
 	if _, err := execute(t, "plugin", "remove", "lamp", "--data-dir", dataDir); err == nil {
 		t.Fatal("removed twice")
@@ -164,7 +189,8 @@ func TestPluginRegistryCommands(t *testing.T) {
 			count[e.Action]++
 		}
 	}
-	if count[string(policy.PluginRegistryInstall)] != 1 || count[string(policy.PluginRegistryUpdate)] != 2 || count[string(policy.PluginRegistryRemove)] != 1 {
+	if count[string(policy.PluginRegistryInstall)] != 1 || count[string(policy.PluginRegistryUpdate)] != 2 || count[string(policy.PluginRegistryRemove)] != 1 ||
+		count[string(policy.PluginIndexAdd)] != 1 || count[string(policy.PluginIndexRemove)] != 1 {
 		t.Fatalf("audit counts %v", count)
 	}
 }

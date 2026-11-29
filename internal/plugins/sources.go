@@ -181,3 +181,36 @@ func (s *Sources) CheckName(tier, name string) error {
 
 // ErrIndexExists is an index the admin adds twice, or a built-in one.
 var ErrIndexExists = errors.New("the plugin index is added already")
+
+// ErrIndexInUse is an index a plugin installed from it still needs: its
+// updates and revocations come from it.
+var ErrIndexInUse = errors.New("a plugin installed from the plugin index needs it: remove the plugin first")
+
+// CanAdd refuses an index at source that is built in or added already.
+func (s *Sources) CanAdd(ctx context.Context, source string) error {
+	list, err := s.Registries(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range list {
+		if r.Source == source {
+			return fmt.Errorf("plugin index %s: %w", source, ErrIndexExists)
+		}
+	}
+	return nil
+}
+
+// IndexInUse refuses to drop the index named name while a plugin installed
+// from it is.
+func IndexInUse(ctx context.Context, ins Installs, name string) error {
+	list, err := ins.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, in := range list {
+		if in.Kind == KindIndex && in.Source == name {
+			return fmt.Errorf("plugin %s: %w", in.Entry.Name, ErrIndexInUse)
+		}
+	}
+	return nil
+}

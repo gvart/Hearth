@@ -6,13 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 )
 
@@ -40,7 +37,7 @@ func TestPluginRegistrySettings(t *testing.T) {
 	dataDir := t.TempDir()
 	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withPluginRegistry(reg, dataDir))
 	f.api.argon = testArgon
-	st := plugins.NewInstalledStore(dataDir)
+	st := installsOf(f)
 	cookie := registrySession(t, f)
 
 	got := decode[PluginRegistryJSON](t, f.do(t, http.MethodGet, "/api/v1/plugin-registry", "", cookie))
@@ -53,10 +50,10 @@ func TestPluginRegistrySettings(t *testing.T) {
 	rv := review(t, f, cookie, reviewBody("install", "lamp", "1.0.0", settings, ""))
 	if !slices.Equal(rv.AddedHosts, []string{"relay.lan:8080"}) || !slices.Equal(rv.DroppedHosts, []string{"192.0.2.7:80"}) ||
 		!slices.Equal(rv.Entry.HTTPAllow, []string{"relay.lan:8080"}) || !slices.Equal(rv.IndexHTTPAllow, []string{"192.0.2.7:80"}) ||
-		!slices.Equal(rv.Entry.Args, []string{"--relay", "192.168.1.50"}) || rv.Entry.Digest == v1.Digest() || rv.Downgrade {
+		!slices.Equal(rv.Entry.Args, []string{"--relay", "192.168.1.50"}) || rv.Entry.Digest == digestOf(v1) || rv.Downgrade {
 		t.Fatalf("review %+v", rv)
 	}
-	if plain := review(t, f, cookie, reviewBody("install", "lamp", "1.0.0", "{}", "")); plain.Entry.Digest != v1.Digest() {
+	if plain := review(t, f, cookie, reviewBody("install", "lamp", "1.0.0", "{}", "")); plain.Entry.Digest != digestOf(v1) {
 		t.Fatalf("review without settings: digest %s, want the index entry's", plain.Entry.Digest)
 	}
 
@@ -82,7 +79,7 @@ func TestPluginRegistrySettings(t *testing.T) {
 			}
 		})
 	}
-	if l, _ := st.List(); len(l) != 0 {
+	if l, _ := st.List(t.Context()); len(l) != 0 {
 		t.Fatalf("installed %+v", l)
 	}
 
@@ -97,9 +94,9 @@ func TestPluginRegistrySettings(t *testing.T) {
 	if j := decode[RegistryEntryJSON](t, resp); !slices.Equal(j.HTTPAllow, []string{"relay.lan:8080"}) {
 		t.Fatalf("installed entry %+v", j)
 	}
-	ms, errs := st.Manifests()
-	if len(errs) != 0 || len(ms) != 1 || !slices.Equal(ms[0].Host.HTTP.Allow, []string{"relay.lan:8080"}) || !slices.Equal(ms[0].Args, []string{"--relay", "192.168.1.50"}) {
-		t.Fatalf("manifests %+v %v", ms, errs)
+	if in, _, _ := st.Get(t.Context(), "lamp"); !slices.Equal(in.Effective().Host.HTTP.Allow, []string{"relay.lan:8080"}) ||
+		!slices.Equal(in.Effective().Args, []string{"--relay", "192.168.1.50"}) {
+		t.Fatalf("installed %+v", in)
 	}
 	e := auditOf(t, f, policy.PluginRegistryInstall)
 	if len(e) != 2 || e[0].Decision != policy.Allow || !strings.Contains(string(e[0].Detail), `"added_hosts":["relay.lan:8080"]`) ||
@@ -127,7 +124,7 @@ func TestPluginRegistrySettings(t *testing.T) {
 	if a := auditOf(t, f, policy.PluginRegistrySettings); len(a) != 1 || a[0].Decision != policy.Deny {
 		t.Fatalf("refused settings audit = %+v", a)
 	}
-	if resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/settings", setBody(v1.Digest(), next), cookie); errorCode(t, resp) != "index_changed" {
+	if resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/settings", setBody(digestOf(v1), next), cookie); errorCode(t, resp) != "index_changed" {
 		t.Fatalf("settings not reviewed = %d %s", resp.StatusCode, resp.body)
 	}
 	if resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/settings", setBody(rv.Entry.Digest, settings), cookie); errorCode(t, resp) != "settings_unchanged" {
@@ -141,13 +138,13 @@ func TestPluginRegistrySettings(t *testing.T) {
 		!strings.Contains(string(a[0].Detail), `"previous_http_allow":["relay.lan:8080"]`) {
 		t.Fatalf("settings audit = %+v", a)
 	}
-	if in, _, _ := st.Get("lamp"); in.Settings.Args != nil || len(in.Settings.DropHosts) != 0 {
+	if in, _, _ := st.Get(t.Context(), "lamp"); in.Settings.Args != nil || len(in.Settings.DropHosts) != 0 {
 		t.Fatalf("settings %+v", in.Settings)
 	}
 
 	// An update carries settings as sent: none here, so the index's grants.
 	ru := review(t, f, cookie, reviewBody("update", "lamp", "1.1.0", "{}", ""))
-	if ru.Entry.Digest != v2.Digest() || ru.PreviousVersion != "1.0.0" {
+	if ru.Entry.Digest != digestOf(v2) || ru.PreviousVersion != "1.0.0" {
 		t.Fatalf("update review %+v", ru)
 	}
 	// A downgrade is reviewed as one, and refused unless asked for.
@@ -178,11 +175,8 @@ func TestPluginRegistrySettingsDenied(t *testing.T) {
 	}}), withPluginRegistry(reg, dataDir))
 	f.api.argon = testArgon
 	cookie := registrySession(t, f)
-	st := plugins.NewInstalledStore(dataDir)
-	b, _ := os.ReadFile(filepath.Join(reg.dir, v1.URL))
-	if err := st.Put(v1, plugins.Settings{}, b, reg.index, "admin/root", f.api.now()); err != nil {
-		t.Fatal(err)
-	}
+	st := installsOf(f)
+	putInstalled(t, st, v1)
 	got := decode[PluginRegistryJSON](t, f.do(t, http.MethodGet, "/api/v1/plugin-registry", "", cookie))
 	if got.Decisions["settings"] != policy.Deny {
 		t.Fatalf("decisions %v", got.Decisions)
@@ -194,7 +188,7 @@ func TestPluginRegistrySettingsDenied(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "forbidden" {
 		t.Fatalf("denied settings = %d %s", resp.StatusCode, resp.body)
 	}
-	if in, _, _ := st.Get("lamp"); !in.Settings.IsZero() {
+	if in, _, _ := st.Get(t.Context(), "lamp"); !in.Settings.IsZero() {
 		t.Fatalf("a denied settings change changed %+v", in.Settings)
 	}
 	if a := auditOf(t, f, policy.PluginRegistrySettings); len(a) != 1 || a[0].Decision != policy.Deny ||

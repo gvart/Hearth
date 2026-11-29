@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gvart/hearth/internal/policy"
 )
@@ -134,4 +135,31 @@ func TestDropInsRefused(t *testing.T) {
 	if _, err := p.DropIn(ctx, "missing"); err == nil {
 		t.Fatal("a missing drop-in enabled")
 	}
+}
+
+// TestDropInRunsOnlyOnItsHub: a drop-in's row reaches every master; only
+// the hub whose plugins.d holds it runs it.
+func TestDropInRunsOnlyOnItsHub(t *testing.T) {
+	ctx := t.Context()
+	st := testStore(t)
+	data := tempDir(t)
+	writeDropIn(t, data, "guest", guestModule(t))
+	p := Planner{Installs: Installs{Store: st}, Sources: &Sources{Store: st}, DataDir: data}
+	c, err := p.DropIn(ctx, "guest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Installs.Put(ctx, c.Installed("admin/test", "hub-a", time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	mgrB, _ := startManager(t, policy.Config{})
+	b := &RegistrySync{Installs: p.Installs, Cache: NewModuleCache(tempDir(t)), DataDir: tempDir(t), Manager: mgrB, Self: "hub-b"}
+	b.Sync(ctx)
+	if status(mgrB, "guest").Name != "" || len(b.Errors()) != 0 {
+		t.Fatalf("hub-b ran hub-a's drop-in: %v", b.Errors())
+	}
+	mgrA, _ := startManager(t, policy.Config{})
+	a := &RegistrySync{Installs: p.Installs, Cache: NewModuleCache(data), DataDir: data, Manager: mgrA, Self: "hub-a"}
+	a.Sync(ctx)
+	waitFor(t, "drop-in on its hub", func() bool { return status(mgrA, "guest").State == StateRunning })
 }

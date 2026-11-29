@@ -72,6 +72,9 @@ type RegistrySync struct {
 	Fetcher ModuleFetcher
 	// Master reports whether this hub runs hub plugins now; nil: always.
 	Master func() bool
+	// Self is this hub's node id: a drop-in runs only on the hub whose
+	// plugins.d holds it (its row's Holder). Empty runs every drop-in.
+	Self string
 	// Revoked are the modules this hub learned are revoked.
 	Revoked *RevokedSet
 	Log     *slog.Logger
@@ -113,6 +116,8 @@ func (r *RegistrySync) Sync(ctx context.Context) {
 		for _, in := range list {
 			if in.Kind != KindDropIn {
 				keep[in.Entry.Name] = in.Entry.SHA256
+			} else if in.Holder != "" && r.Self != "" && in.Holder != r.Self {
+				continue // another hub's drop-in
 			}
 			m, err := r.prepare(ctx, in)
 			if err != nil {

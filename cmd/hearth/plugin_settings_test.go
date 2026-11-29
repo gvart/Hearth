@@ -23,20 +23,23 @@ func TestPluginRegistrySettingsCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := regexp.MustCompile(`--plugin-index-key\): (\S+)`).FindStringSubmatch(out)[1]
+	key := regexp.MustCompile(`index add --key\): (\S+)`).FindStringSubmatch(out)[1]
 	index := writeTestIndex(t, pub, "1.0.0", "1.1.0")
 	if out, err := execute(t, "plugin", "index", "sign", index, "--key-file", keyFile); err != nil {
 		t.Fatalf("sign = %v\n%s", err, out)
 	}
-	regFlags := []string{"--data-dir", dataDir, "--plugin-index", index, "--plugin-index-key", key}
-	st := plugins.NewInstalledStore(dataDir)
+	if out, err := execute(t, "plugin", "index", "add", index, "--key", key, "--data-dir", dataDir); err != nil {
+		t.Fatalf("index add = %v\n%s", err, out)
+	}
+	regFlags := []string{"--data-dir", dataDir}
+	st := plugins.Installs{Store: openStore(t, dataDir)}
 
 	for _, bad := range [][]string{{"--allow-host", "*.lan:80"}, {"--allow-host", "relay"}, {"--arg", "x", "--no-args"}} {
 		if _, err := execute(t, append(append([]string{"plugin", "install", "lamp", "--yes"}, bad...), regFlags...)...); err == nil {
 			t.Fatalf("install %v installed", bad)
 		}
 	}
-	if l, _ := st.List(); len(l) != 0 {
+	if l, _ := st.List(t.Context()); len(l) != 0 {
 		t.Fatalf("installed %+v", l)
 	}
 
@@ -48,7 +51,7 @@ func TestPluginRegistrySettingsCommands(t *testing.T) {
 		!strings.Contains(out, "Dropped by you") || !strings.Contains(out, `["--relay" "192.168.1.50"]`) {
 		t.Fatalf("install with settings = %v\n%s", err, out)
 	}
-	in, _, _ := st.Get("lamp")
+	in, _, _ := st.Get(t.Context(), "lamp")
 	if got := plugins.HTTPAllow(in.Effective().Host); len(got) != 1 || got[0] != "relay.lan:8080" {
 		t.Fatalf("installed hosts %v", got)
 	}
@@ -63,7 +66,7 @@ func TestPluginRegistrySettingsCommands(t *testing.T) {
 	if err != nil || !strings.Contains(out, "10.0.0.9:80 (the index does not grant it)") {
 		t.Fatalf("settings = %v\n%s", err, out)
 	}
-	in, _, _ = st.Get("lamp")
+	in, _, _ = st.Get(t.Context(), "lamp")
 	if len(in.Settings.AddHosts) != 2 || in.Settings.Args == nil || len(*in.Settings.Args) != 0 || in.Entry.Version != "1.0.0" {
 		t.Fatalf("settings %+v", in.Settings)
 	}
@@ -73,7 +76,7 @@ func TestPluginRegistrySettingsCommands(t *testing.T) {
 	if err != nil || !strings.Contains(out, "relay.lan:8080 (the index does not grant it)") || strings.Contains(out, "10.0.0.9:80") {
 		t.Fatalf("update = %v\n%s", err, out)
 	}
-	in, _, _ = st.Get("lamp")
+	in, _, _ = st.Get(t.Context(), "lamp")
 	if in.Entry.Version != "1.1.0" || len(in.Settings.AddHosts) != 1 || len(in.Settings.DropHosts) != 1 {
 		t.Fatalf("updated %+v", in)
 	}
@@ -81,7 +84,7 @@ func TestPluginRegistrySettingsCommands(t *testing.T) {
 	if err != nil || !strings.Contains(out, "DOWNGRADE 1.1.0 to lamp 1.0.0") || strings.Contains(out, "Added by you") {
 		t.Fatalf("downgrade = %v\n%s", err, out)
 	}
-	if in, _, _ = st.Get("lamp"); !in.Settings.IsZero() {
+	if in, _, _ = st.Get(t.Context(), "lamp"); !in.Settings.IsZero() {
 		t.Fatalf("reset settings %+v", in.Settings)
 	}
 
