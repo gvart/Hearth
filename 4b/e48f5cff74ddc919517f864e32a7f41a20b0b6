@@ -1,0 +1,71 @@
+cmd/hearth/plugin_registry.go
+  s_18b57982fdff93::t_acd44618bd9169 80
+internal/plugins/bundle.go
+  s_18b57982fdff93::t_4de053d2a8181a 120
+  s_18b57982fdff93::t_1f50917cb43a2b 1-119,121-152
+  s_18b57982fdff93::t_acd44618bd9169 153-164
+plugins/hello/main.go
+  s_18b57982fdff93::t_af9d3d3cfc0d36 1-78
+.goreleaser.yaml
+  s_18b57982fdff93::t_b2b7f36c387d3e 18-24,62-65,94-97,179-182
+internal/hub/pluginsuggest.go
+  s_18b57982fdff93::t_a1854fc3a9bc77 1-48
+.github/workflows/ci.yml
+  s_18b57982fdff93::t_4a07d5c851a6e0 157-161
+internal/plugins/sources.go
+  s_18b57982fdff93::t_b602356582900a 33-34,36-44,158-162,240-246
+internal/hub/plugins.go
+  s_18b57982fdff93::t_acd44618bd9169 54-56
+internal/plugins/registry_change.go
+  s_18b57982fdff93::t_26be6957ec6554 276-281
+.github/workflows/release.yml
+  s_18b57982fdff93::t_1fbef3d2a8edaf 64-67,122-142
+internal/plugins/sync.go
+  s_18b57982fdff93::t_26be6957ec6554 76-78,277-282
+.gitignore
+  s_18b57982fdff93::t_b2b7f36c387d3e 13-18
+internal/plugins/bundle_test.go
+  s_18b57982fdff93::t_881b9e2bc29e4e 1-230
+internal/hub/pluginbundle_test.go
+  s_18b57982fdff93::t_abdc0b6793f070 157
+  s_18b57982fdff93::t_70f66eb6b65f3b 8,105-114
+  s_18b57982fdff93::t_32a3d2a568d1a8 1-7,9-104,115-156,158-193
+internal/plugins/cmd/official/main.go
+  s_18b57982fdff93::t_41add4ae6b7c40 3,17-20,68,318-319,399
+  s_18b57982fdff93::t_b3ff30993d7d5d 1-2,4-16,21-28,30,32-67,69-197,200-317,320-385,388-391,393-398,400-410
+  s_18b57982fdff93::t_f098121474ef64 29,31,198-199,386-387,392
+internal/plugins/keys.go
+  s_18b57982fdff93::t_b602356582900a 12-23
+plugins/hello/hearth-plugin.yaml
+  s_18b57982fdff93::t_a627f603e8690c 1-25
+internal/plugins/cmd/signindex/main.go
+  s_18b57982fdff93::t_260de6b6b51ff1 1-76
+internal/plugins/registry.go
+  s_18b57982fdff93::t_b602356582900a 534-538
+  s_18b57982fdff93::t_4de053d2a8181a 443-445,533,539,603-605
+internal/plugins/cmd/signindex/main_test.go
+  s_18b57982fdff93::t_46a36f9632abec 1-78
+internal/plugins/bundled/bundled.go
+  s_18b57982fdff93::t_5240fbea585086 1-26
+internal/plugins/tiers.go
+  s_18b57982fdff93::t_9e15c02757c8ae 49
+Taskfile.yml
+  s_18b57982fdff93::t_93a823336f1b09 12-16,34,40-41,116-123,127-131
+  s_18b57982fdff93::t_4a07d5c851a6e0 124-126,132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4be48f5cff74ddc919517f864e32a7f41a20b0b6",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
