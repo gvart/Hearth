@@ -1,0 +1,74 @@
+internal/cluster/seeds_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 67
+internal/hub/pluginhosts_netalertx_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 1-68
+plugins/netalertx/netalertx_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 1-402
+cmd/hearth/admin_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 23,186-187,199-216,219-221,223
+docs/comparison.md
+  s_18b57982fdff93::t_d882d0fe5fae4d 108-109
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_7cb8f704f5acbe 853-875
+  s_18b57982fdff93::t_6506897de3baef 904-906
+cmd/hearth/hub_import.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 18-20
+docs/plugins.md
+  s_18b57982fdff93::t_1b23b4388ecc93 1109
+  s_18b57982fdff93::t_d882d0fe5fae4d 1094-1096
+internal/cluster/promote_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 195-206
+internal/policy/policy.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 204-206,650-651
+internal/cluster/apcarotation_web_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 9,14,117-126
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 84-96
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 148,210,683
+docs/getting-started.md
+  s_18b57982fdff93::t_d882d0fe5fae4d 266-270
+internal/cluster/apcarotation.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 734-737
+cmd/hearth/hub_import_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 15-16
+docs/netalertx.md
+  s_18b57982fdff93::t_d882d0fe5fae4d 16-18,20-24,26,28-49,56-57,60-66,73-88,94-95,107-110,114-116
+internal/cluster/replicate.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 1341,1364,1378-1385,1417
+internal/hub/network.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 40-41
+internal/plugins/official_netalertx_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 1-183
+internal/store/telemetry.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 160-163,167-168,175-177
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 96-97,204-205
+  s_18b57982fdff93::t_3d70be9dc66894 206
+plugins/netalertx/main.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 1-278
+plugins/netalertx/client.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 1-302
+internal/cluster/replicate_test.go
+  s_18b57982fdff93::t_d882d0fe5fae4d 704-745
+plugins/netalertx/hearth-plugin.yaml
+  s_18b57982fdff93::t_d882d0fe5fae4d 1-56
+docs/threat-model.md
+  s_18b57982fdff93::t_1b23b4388ecc93 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1efc96f126cbacb1febb5d9e71abddca4dc9c6ed",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
