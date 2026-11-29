@@ -25,6 +25,7 @@ import (
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/proxmox/pvemock"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -53,7 +54,7 @@ type fixture struct {
 	m      *Manager
 	st     *store.Store
 	pol    *policy.Engine
-	sealer *kubernetes.Sealer
+	sealer *seal.Sealer
 	mock   *pvemock.Server
 	srv    *httptest.Server
 }
@@ -76,7 +77,7 @@ func newPolledFixture(t *testing.T, cfg policy.Config, poll time.Duration) *fixt
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	sealer, err := kubernetes.NewPurposeSealer([]byte("test CA key"), SealInfo)
+	sealer, err := seal.New([]byte("test CA key"), SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -561,7 +562,7 @@ func TestTokenIsSealedAndNeverServed(t *testing.T) {
 	if _, err := f.sealer.Open("another-row", rows[0].Sealed); err == nil {
 		t.Error("the sealed connection opened for another row")
 	}
-	kube, err := kubernetes.NewSealer([]byte("test CA key"))
+	kube, err := seal.New([]byte("test CA key"), kubernetes.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,8 +22,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -133,7 +133,7 @@ type CallResult struct {
 // Config holds the manager's dependencies.
 type Config struct {
 	Store  *store.Store
-	Sealer *kubernetes.Sealer
+	Sealer *seal.Sealer
 	Policy *policy.Engine
 	Log    *slog.Logger
 	// SyncInterval defaults to DefaultSyncInterval.
@@ -153,7 +153,7 @@ type Config struct {
 // are a cache of the devices, never written to the store.
 type Manager struct {
 	store  *store.Store
-	sealer *kubernetes.Sealer
+	sealer *seal.Sealer
 	policy *policy.Engine
 	log    *slog.Logger
 	every  time.Duration

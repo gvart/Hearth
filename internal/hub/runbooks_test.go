@@ -20,6 +20,7 @@ import (
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -53,7 +54,7 @@ func newRunbookFixture(t *testing.T, yaml func(url string) string) *runbookFixtu
 	if err := os.WriteFile(filepath.Join(dir, "rb.yaml"), []byte(yaml(hook.URL)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sealer, err := kubernetes.NewSealer([]byte("test secret"))
+	sealer, err := seal.New([]byte("test secret"), kubernetes.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +367,7 @@ steps:
 
 func TestRunbookAPISecretOnAFollowerIsRefused(t *testing.T) {
 	st := newTestStore(t)
-	sealer, err := kubernetes.NewSealer([]byte("test secret"))
+	sealer, err := seal.New([]byte("test secret"), kubernetes.SealInfo)
 	if err != nil {
 		t.Fatal(err)
 	}

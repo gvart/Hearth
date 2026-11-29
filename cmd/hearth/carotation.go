@@ -19,6 +19,7 @@ import (
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/pki"
+	"github.com/gvart/hearth/internal/seal"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -74,7 +75,7 @@ func newServerCert(ctx context.Context, ca *pki.CA, hosts []string, epoch string
 // runbook runs' files, the notify configuration document and the audit keys of earlier CAs. During a hub CA
 // rotation they open with either CA's key and seal with the one the hub serves.
 type hubSealers struct {
-	kube, proxmox, runbook, notify, esphome, openwrt, opnsense, unifi, audit *kubernetes.Sealer
+	kube, proxmox, runbook, notify, esphome, openwrt, opnsense, unifi, audit *seal.Sealer
 }
 
 func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSealers, error) {
@@ -83,31 +84,31 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 		return nil, err
 	}
 	var s hubSealers
-	if s.kube, err = kubernetes.NewSealer(keys[0]); err != nil {
+	if s.kube, err = seal.New(keys[0], kubernetes.SealInfo); err != nil {
 		return nil, err
 	}
-	if s.proxmox, err = kubernetes.NewPurposeSealer(keys[0], proxmox.SealInfo); err != nil {
+	if s.proxmox, err = seal.New(keys[0], proxmox.SealInfo); err != nil {
 		return nil, err
 	}
-	if s.runbook, err = kubernetes.NewPurposeSealer(keys[0], runbookSealInfo); err != nil {
+	if s.runbook, err = seal.New(keys[0], runbookSealInfo); err != nil {
 		return nil, err
 	}
-	if s.notify, err = kubernetes.NewPurposeSealer(keys[0], notifySealInfo); err != nil {
+	if s.notify, err = seal.New(keys[0], notifySealInfo); err != nil {
 		return nil, err
 	}
-	if s.esphome, err = kubernetes.NewPurposeSealer(keys[0], esphome.SealInfo); err != nil {
+	if s.esphome, err = seal.New(keys[0], esphome.SealInfo); err != nil {
 		return nil, err
 	}
-	if s.openwrt, err = kubernetes.NewPurposeSealer(keys[0], openwrt.SealInfo); err != nil {
+	if s.openwrt, err = seal.New(keys[0], openwrt.SealInfo); err != nil {
 		return nil, err
 	}
-	if s.opnsense, err = kubernetes.NewPurposeSealer(keys[0], opnsense.SealInfo); err != nil {
+	if s.opnsense, err = seal.New(keys[0], opnsense.SealInfo); err != nil {
 		return nil, err
 	}
-	if s.unifi, err = kubernetes.NewPurposeSealer(keys[0], unifi.SealInfo); err != nil {
+	if s.unifi, err = seal.New(keys[0], unifi.SealInfo); err != nil {
 		return nil, err
 	}
-	if s.audit, err = kubernetes.NewPurposeSealer(keys[0], auditKeySealInfo); err != nil {
+	if s.audit, err = seal.New(keys[0], auditKeySealInfo); err != nil {
 		return nil, err
 	}
 	if err := s.rekey(keys); err != nil {
@@ -126,7 +127,7 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 }
 
 func (s *hubSealers) rekey(keys [][]byte) error {
-	for _, sealer := range []*kubernetes.Sealer{s.kube, s.proxmox, s.runbook, s.notify, s.esphome, s.openwrt, s.opnsense, s.unifi, s.audit} {
+	for _, sealer := range []*seal.Sealer{s.kube, s.proxmox, s.runbook, s.notify, s.esphome, s.openwrt, s.opnsense, s.unifi, s.audit} {
 		if err := sealer.SetSecrets(keys...); err != nil {
 			return err
 		}
