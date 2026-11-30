@@ -97,7 +97,10 @@ session cross your network in the clear. With https the hub always verifies the 
 the system's roots, or, with a fingerprint, against that one certificate only (see
 [Certificate pins](plugins.md#certificate-pins)). Get the fingerprint on the router with
 `openssl x509 -in /etc/uhttpd.crt -noout -fingerprint -sha256`. The plugin cannot turn the check
-off: the hub makes the connection. A router that redirects http to https asks for the https URL.
+off: the hub makes the connection, and refuses plain http to a pinned address. Changing the
+fingerprint (the router got a new certificate) trusts another server, so the form asks for the
+password again: a saved one is cleared rather than sent to a server it was not typed for. A router
+that redirects http to https asks for the https URL.
 
 The password is a secret field: sealed in the hub's store with a key derived from the hub CA key,
 never shown again (the form says **Set**, with **Replace**), never logged or audited, and handed

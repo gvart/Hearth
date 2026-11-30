@@ -72,6 +72,12 @@ type InstanceChange struct {
 	// HostsChanged is an update whose hosts are not the instance's: the
 	// secrets not given again are cleared (in Cleared).
 	HostsChanged bool
+	// Pins are the certificate pins its settings set, host:port to the
+	// fingerprint as AA:BB:…; PinsChanged the hosts whose pin an update
+	// sets, changes or removes. A changed pin is a change of whom the
+	// instance trusts: the secrets not given again are cleared too.
+	Pins        map[string]string
+	PinsChanged []string
 	// SetSecrets are the secret fields given (their values only in
 	// secrets), Cleared those unset, and Secrets every secret field set
 	// once the change is written.
@@ -166,9 +172,21 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 	if c.Hosts, err = settingHosts(e, c.Settings); err != nil {
 		return bad("%v", err)
 	}
+	c.Pins, c.PinsChanged = map[string]string{}, []string{}
 	if e.Permissions != nil {
-		if _, err := settingPins(e.Permissions.Net, c.Settings); err != nil {
+		pins, err := settingPins(e.Permissions.Net, c.Settings)
+		if err != nil {
 			return bad("%v", err)
+		}
+		for h, fps := range pins {
+			shown := make([]string, len(fps))
+			for i, fp := range fps {
+				shown[i] = ShowPin(fp)
+			}
+			c.Pins[h] = strings.Join(shown, ", ")
+		}
+		if prev != nil {
+			c.PinsChanged = pinsChanged(e.Permissions.Net, prev.Settings, pins)
 		}
 	}
 	for _, h := range c.Hosts {
@@ -178,9 +196,13 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 	}
 	// A stored secret was given for the hosts the instance reached: one
 	// that reaches others (an API key and a new base_url) drops every
-	// secret not given again, so none goes where it was not typed for.
+	// secret not given again, so none goes where it was not typed for. So
+	// does a changed certificate pin: the same host:port, but another
+	// server trusted to be it.
 	if prev != nil && !slices.Equal(slices.Sorted(slices.Values(prev.Hosts)), c.Hosts) {
 		c.HostsChanged = true
+	}
+	if c.HostsChanged || len(c.PinsChanged) > 0 {
 		for _, name := range slices.Sorted(maps.Keys(had)) {
 			if _, given := c.secrets[name]; !given && !slices.Contains(c.Cleared, name) {
 				c.Cleared = append(c.Cleared, name)
@@ -197,6 +219,9 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 		if _, ok := c.Settings[r]; !ok && !slices.Contains(c.Secrets, r) {
 			if c.HostsChanged && had[r] {
 				return bad("%s is required: the instance reaches another host, so enter it again", r)
+			}
+			if len(c.PinsChanged) > 0 && had[r] {
+				return bad("%s is required: the certificate pin of %s changed, so enter it again", r, strings.Join(c.PinsChanged, ", "))
 			}
 			return bad("%s is required", r)
 		}
@@ -253,7 +278,7 @@ func (c InstanceChange) Request() policy.Request {
 		Action: c.Action, Target: c.Plugin + "/" + c.Instance,
 		Detail: map[string]any{
 			"plugin": c.Plugin, "instance": c.Instance, "settings": c.Settings, "hosts": c.Hosts, "hosts_added": c.Added,
-			"secrets_set": c.SetSecrets, "secrets_cleared": c.Cleared,
+			"secrets_set": c.SetSecrets, "secrets_cleared": c.Cleared, "pins_changed": c.PinsChanged,
 		},
 	}
 }

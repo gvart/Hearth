@@ -18,6 +18,7 @@ import {
   formBody,
   formFields,
   initialForm,
+  pinLines,
   plainHTTPFields,
   serverFieldError,
   validate,
@@ -287,12 +288,19 @@ function ReviewLines({
             never shown again.
           </li>
         ) : null}
+        {pinLines(review).map((line) => (
+          <li key={line} style={{ overflowWrap: "anywhere" }}>
+            {line}
+          </li>
+        ))}
         {review.secrets_cleared.length > 0 ? (
           <li>
             Clears {review.secrets_cleared.map(title).join(", ")}
             {review.hosts_changed
               ? ": it reaches another host, so a stored secret is not sent there. Enter it again to keep it."
-              : "."}
+              : (review.pins_changed ?? []).length > 0
+                ? ": the certificate it trusts changed, so a stored secret is not sent to another server. Enter it again to keep it."
+                : "."}
           </li>
         ) : null}
         {plain.length > 0 ? (

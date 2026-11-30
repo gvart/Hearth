@@ -40,6 +40,25 @@ export function settingReach(e: Pick<RegistryEntry, 'permissions' | 'settings_sc
   return out;
 }
 
+/**
+ * The settings fields that pin a certificate (its net:pin:<field> atoms), by title: the admin types
+ * the fingerprint in, and the hub trusts that certificate for the address the plugin reaches.
+ */
+export function settingPins(e: Pick<RegistryEntry, 'permissions' | 'settings_schema'>): string[] {
+  const out: string[] = [];
+  for (const a of e.permissions ?? []) {
+    if (!a.startsWith('net:pin:')) {
+      continue;
+    }
+    const field = a.slice('net:pin:'.length);
+    const title = e.settings_schema?.properties[field]?.title || field;
+    if (!out.includes(title)) {
+      out.push(title);
+    }
+  }
+  return out;
+}
+
 /** "the address you set as Relay URL", or as A and B. */
 function settingWords(titles: string[]): string {
   return `the address you set as ${titles.join(' and ')}`;
@@ -64,6 +83,12 @@ export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
   const fields = settingReach(e);
   if (fields.length > 0) {
     lines.push(`Make HTTP requests to ${settingWords(fields)}, once you set it up`);
+  }
+  const pins = settingPins(e);
+  if (pins.length > 0) {
+    lines.push(
+      `Trust the certificate whose SHA-256 you set as ${pins.join(' and ')} for that address, instead of a CA: the hub checks it, the plugin cannot`,
+    );
   }
   if (lines.length === 0) {
     lines.push('Reach nothing outside its sandbox: no network, no files');

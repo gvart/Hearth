@@ -796,7 +796,7 @@ starts with none: it never takes over the instances, or the secrets, of an earli
 A field with `secret: true` is sealed on its own with AES-GCM, with a key derived from the hub CA key
 (purpose `hearth plugin secret v1`) and the instance and field as associated data. The API never
 answers a secret: an instance lists its secret fields as `set` or `unset`, and a secret is replaced by
-sending a new value; one left out of an update keeps its value, unless the update changes the hosts the instance reaches: then every secret not sent again is cleared, so none goes to a host it was not typed for (the review lists them, with `hosts_changed`). Secrets are never logged, audited
+sending a new value; one left out of an update keeps its value, unless the update changes the hosts the instance reaches, or a [certificate pin](#certificate-pins): then every secret not sent again is cleared, so none goes to a host, or a server, it was not typed for (the review lists them, with `hosts_changed` or `pins_changed`). Secrets are never logged, audited
 (the audit names the fields set or cleared, never a value) or exported in clear. Storage-only
 members hold ciphertext only, and a hub CA rotation re-seals them. The plugin gets its secrets, and no
 one else's, when it is configured.
@@ -836,6 +836,14 @@ field of the settings, where an admin types the certificate's SHA-256 fingerprin
   certificate that is not the one pinned fails the call as a denied `plugin.host.call`, audited at
   once with the host; a stored pin that does not read (written by an older hub) pins the host to
   nothing, so its calls fail rather than fall back to the roots.
+- **TLS only:** a pinned `host:port` is reached over https only. A plain `http://` call to it (such
+  as `http://router:443/`, which would send the login in the clear) is refused as a denied
+  `plugin.host.call`, audited at once.
+- **A changed pin is a change of trust.** Setting, changing or removing a pin trusts another server
+  on the same address, so, like an update that reaches another host, it clears the instance's
+  secrets not sent again (the review's `pins_changed` names the hosts, and the audit entry's
+  `pins_changed` too). The install review says the plugin may pin a certificate, and the instance
+  review shows each pin as `AA:BB:…` and says **Certificate pin changed for** a host.
 
 The [OpenWrt](openwrt.md) plugin uses it. In the Go SDK, `sdk.HTTP` needs nothing more: the pin is
 the hub's.

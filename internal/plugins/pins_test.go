@@ -100,6 +100,25 @@ func TestHTTPCertificatePins(t *testing.T) {
 			t.Fatal("a connection checked against the old pin was reused")
 		}
 	})
+	t.Run("plain http to the pinned host", func(t *testing.T) {
+		// The plugin asks for http:// on the pinned host:port: the login
+		// would cross the network in the clear, so the hub refuses it.
+		p, audit := pinnedPlugin(t, srv.URL, certPin(srv, false))
+		plain := "http://" + strings.TrimPrefix(srv.URL, "https://") + "/ubus"
+		err := get(p, plain)
+		if err == nil || !strings.Contains(err.Error(), "pinned") {
+			t.Fatalf("err %v, want plain http to a pinned host refused", err)
+		}
+		denied := audit.find(string(policy.PluginHostCall), policy.Deny)
+		if len(denied) != 1 || !strings.Contains(denied[0].Result+string(denied[0].Detail), "plain http") {
+			t.Fatalf("denied entries %+v, want the plain http refusal", denied)
+		}
+		// Unpinned, the same plain call goes out (and fails on TLS) as before.
+		p, _ = pinnedPlugin(t, srv.URL, "")
+		if err := get(p, plain); err != nil && strings.Contains(err.Error(), "pinned") {
+			t.Fatalf("an unpinned host was refused as pinned: %v", err)
+		}
+	})
 	t.Run("stored pin that does not read", func(t *testing.T) {
 		p, _ := pinnedPlugin(t, srv.URL, "zz")
 		if err := get(p, srv.URL); err == nil {

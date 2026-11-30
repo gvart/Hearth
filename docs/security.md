@@ -342,7 +342,9 @@ does.
   inventory or events together with an internet host). A plugin instance's secret fields are sealed
   at rest with a key derived from the hub CA key, one seal per field bound to its row, never answered
   by the API, logged or audited, and re-sealed on a CA rotation; configuring an instance
-  (`plugin.instance.create`, `.update`) is dangerous, with the password again. The plugin gets its
+  (`plugin.instance.create`, `.update`) is dangerous, with the password again; an update that
+  changes the hosts an instance reaches or a certificate pin clears its secrets not entered again,
+  so none goes to another host or server than the one it was typed for. The plugin gets its
   instances' secrets when it starts, and the hub scrubs them from its stderr tail (a line cut short
   keeps no part of one), its error, its commands' output, data and errors, its devices' states, and
   what its host calls audit; a hub without the CA key does not start it.
@@ -367,7 +369,8 @@ does.
   link-local (cloud metadata), unspecified or multicast addresses, or the hub's own listening ports;
   a refusal is audited. Hosts an admin typed into an instance's settings are not checked. The hub does TLS itself (system
   roots, a CA, or a certificate pinned by the plugin or, for `http`, by the admin in an instance's
-  settings; never unchecked), caps a plugin at 16 connections of 8 MiB/s
+  settings; never unchecked; a host the admin pinned is reached over TLS only, plain http to it
+  refused and audited), caps a plugin at 16 connections of 8 MiB/s
   each way, and closes them all when the plugin stops. The error of a failed `http` call names its
   host, never its URL.
 - A protocol 2 plugin's host functions beyond the network (key/value store, inventory, metrics,

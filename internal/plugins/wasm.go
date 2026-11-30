@@ -723,6 +723,12 @@ func (p *plugin) httpClient(pins map[string][]string) *http.Client {
 		Transport: &http.Transport{
 			Proxy: nil,
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				// A pinned host is reached over TLS only: plain http to its
+				// host:port would send the instance's login in the clear.
+				if hostport := strings.ToLower(addr); len(pins[hostport]) > 0 {
+					p.auditRefused(ctx, hostHTTP, hostport, errPinnedPlain)
+					return nil, fmt.Errorf("dial %s: %w: %w", addr, errPinnedPlain, policy.ErrDenied)
+				}
 				c, _, err := dial(ctx, network, addr)
 				return c, err
 			},

@@ -264,3 +264,19 @@ export function plainHTTPFields(settings: Record<string, unknown>, schema?: Sett
   }
   return out.sort();
 }
+
+/**
+ * What a save does to certificate pins, in words: each host it pins (to which fingerprint), and each
+ * host whose pin it sets, changes or removes. A changed pin trusts another server on the same address,
+ * so the review says so, and the secrets not entered again are cleared.
+ */
+export function pinLines(review: { pins?: Record<string, string>; pins_changed?: string[] }): string[] {
+  const pins = review.pins ?? {};
+  const out = Object.keys(pins)
+    .sort()
+    .map((h) => `Trusts the certificate of ${h} with the SHA-256 ${pins[h] ?? ''}, instead of a CA`);
+  for (const h of [...(review.pins_changed ?? [])].sort()) {
+    out.push(pins[h] ? `Certificate pin changed for ${h}` : `Certificate pin removed for ${h}: it is checked against the system's CAs again`);
+  }
+  return out;
+}

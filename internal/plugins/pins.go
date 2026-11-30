@@ -108,6 +108,49 @@ func (p *plugin) pins() map[string][]string {
 	return out
 }
 
+// ShowPin is a normalized pin as an admin reads it: AA:BB:…, as openssl
+// prints it.
+func ShowPin(fp string) string {
+	var parts []string
+	for i := 0; i+1 < len(fp); i += 2 {
+		parts = append(parts, strings.ToUpper(fp[i:i+2]))
+	}
+	return strings.Join(parts, ":")
+}
+
+// pinsChanged are the hosts whose pins differ between before and after: a
+// pin set, changed or removed. A stored instance whose settings no longer
+// read pins every host it reached to something unknown.
+func pinsChanged(grants []NetGrant, before []byte, after map[string][]string) []string {
+	var settings map[string]any
+	old, err := map[string][]string(nil), json.Unmarshal(before, &settings)
+	if err == nil {
+		old, err = settingPins(grants, settings)
+	}
+	if err != nil {
+		old = map[string][]string{}
+		for _, g := range grants {
+			v, _ := settings[g.Setting].(string)
+			if h, herr := urlHost(v); g.Fingerprint != "" && herr == nil {
+				old[h] = []string{"invalid"}
+			}
+		}
+	}
+	var out []string
+	for h := range maps.Keys(old) {
+		if !slices.Equal(old[h], after[h]) {
+			out = append(out, h)
+		}
+	}
+	for h := range maps.Keys(after) {
+		if _, ok := old[h]; !ok {
+			out = append(out, h)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // pinsKey is pins as a string, to tell when they changed.
 func pinsKey(pins map[string][]string) string {
 	var b strings.Builder
@@ -119,6 +162,10 @@ func pinsKey(pins map[string][]string) string {
 
 // errPinMismatch is a certificate that is not the one pinned.
 var errPinMismatch = errors.New("tls: the certificate is not the one pinned")
+
+// errPinnedPlain is a plain http call to a host whose certificate is
+// pinned: it would send what the pin protects in the clear.
+var errPinnedPlain = errors.New("plain http to a host whose certificate is pinned")
 
 // pinnedTLS is the tls.Config of a call to host, whose leaf certificate
 // must match one of pins: the pin replaces the chain check.
