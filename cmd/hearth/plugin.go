@@ -171,7 +171,7 @@ func newPluginListCmd() *cobra.Command {
 				if _, err := fmt.Fprintln(out, "No plugins uploaded. Upload one with `hearth plugin upload`."); err != nil {
 					return err
 				}
-				return listInstalled(cmd.Context(), out, st)
+				return listInstalled(cmd.Context(), out, st, dataDir)
 			}
 			tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 			_, _ = fmt.Fprintln(tw, "PLUGIN\tVERSION\tSIZE\tSHA256\tCOMMANDS\tRELEASE DIGEST")
@@ -185,7 +185,7 @@ func newPluginListCmd() *cobra.Command {
 			if err := tw.Flush(); err != nil {
 				return err
 			}
-			return listInstalled(cmd.Context(), out, st)
+			return listInstalled(cmd.Context(), out, st, dataDir)
 		},
 	}
 	cmd.Flags().StringVar(&dataDir, "data-dir", defaultDataDir("hub"), "hub data directory (env HEARTH_DATA_DIR)")

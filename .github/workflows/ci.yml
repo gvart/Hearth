@@ -154,9 +154,11 @@ jobs:
         with:
           version: ${{ env.TASK_VERSION }}
       - run: task build
-      # The bundled official plugins against the 15 MB gate (docs/plugins.md,
-      # "Official plugins"): over it, they ship as a separate archive instead.
-      - name: Bundled plugins size gate
+      # The official plugins built into the binary, which every agent
+      # downloads, against their 5 MB gate, and the plugins archive, which
+      # only hubs download, against its 60 MB one (docs/plugins.md,
+      # "Official plugins").
+      - name: Official plugins size gates
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
         run: task plugins:size
       - name: Verify target and static build

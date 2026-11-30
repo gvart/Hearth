@@ -1000,11 +1000,61 @@ The sixth, the AI providers (`plugins/openai`, `plugins/anthropic`), settled the
 - **Measured:** each module is 5.37 MB, 1.52 MB gzipped (Go 1.26.6); the bundle of nine (with the
   notifiers and Prometheus) is 14.23 MB of the 15 MB gate. **The gate is reached:** each Go module adds
   about 1.5 MB gzipped, so the next extraction (OpenWrt) does not fit. It needs smaller modules
-  (TinyGo, or sharing a runtime) or a decision on the gate first.
+  (TinyGo, or sharing a runtime) or a decision on the gate first: the plugins archive, below.
 - **Hardened in review:** a kind is a permission atom (`kind:llm`), so an update that adds one asks
   for the password; the larger host-call request is an llm plugin's `http` call's only, its other host
   calls keep 128 KiB; and an instance update that reaches other hosts clears the secrets not given
   again, for every plugin.
+
+**The plugins archive (owner decision, after the AI providers).** Nine bundled modules came to 14.2
+MB of the 15 MB gate, and each Go module is about 1.5 MB gzipped.
+Hub and agent are one binary, so every Pi agent downloaded all of it. The owner took the fallback
+of §5 and decision 4: the binary builds in only a few core plugins, the rest ship in a signed
+plugins archive that hub installs and the Docker image include by default and agent installs skip,
+and offline hubs still work. Settled:
+- **Core: `ntfy` alone.** A hub started from the bare binary, without the archive, should still
+  act: a notifier that works on a LAN with no internet. `telegram` needs the internet anyway, the
+  integrations need the system they read, and `hello` is an example. `core` in
+  `internal/plugins/cmd/official` names it; every other plugin, new ones too, goes in the archive.
+- **The binary pins the archive.** The bundle it embeds keeps the index of every official plugin
+  of the release, with each module's SHA-256, and a `release` file. The archive,
+  `hearth-plugins_<version>.tar.gz`, holds that `release` file and the modules the binary does not
+  build in, as `<name>.wasm`, nothing else: no metadata the hub would trust. It is written with no
+  time, owner or order of its own, so the sign job rebuilds it from the tag and compares it byte
+  for byte, always, before it signs `checksums.txt`; `checksums.txt`, and so `checksums.txt.sig` and its Sigstore bundle,
+  cover it.
+- **The hub reads it, nothing extracts it.** `--plugins-bundle` (env `HEARTH_PLUGINS_BUNDLE`) names
+  the file or a directory holding it; by default `<data-dir>/plugins-bundle`, then the directory of
+  the executable (the getting-started download). It is read only to list or turn on a plugin, and
+  read again only when the file changes (size or time), so an archive put in place later is taken
+  without a restart. Every read checks every file: a module that differs from its pin, a file the
+  binary does not pin (a core module too), a second copy, another release's `release`, a name that
+  is not a plain file name, or an entry that is not a regular file (a symlink, a hard link, a
+  directory) refuses the whole archive. A module read to turn a plugin on comes out of a read that
+  checked all of it.
+- **Missing archive:** the archived plugins show as not available offline (`unavailable` in the
+  Browse JSON, a pill in the UI, a note in `hearth plugin search`), are not suggested, and an
+  install from `bundled` is refused with the reason; an install naming no index falls through to
+  the next index listing the plugin, the official one once its key exists. Installed plugins keep
+  running from the module cache, or come from the master that installed them.
+- **Who downloads it:** install.sh, only once the device has a hub to run (a hub-eligible token's
+  join, or `--make-hub`), and on every re-run on a hub; it checks it against `checksums.txt`
+  (before installing anything on a re-run or `--make-hub`; after the enrollment, before any service
+  starts, on a first install, which learns only then that it becomes a hub), stops on a mismatch,
+  warns and goes on when the release or a hub's `--assets-dir` has none (the hub runs without it),
+  rejects a name that is not a plain file name, and removes another release's. The Docker image copies it to `/usr/share/hearth/plugins`, outside the
+  data volume. A release mirror copies it as any asset `checksums.txt` lists.
+- **Gates:** the modules built in at most 5 MB gzipped (core and room for one or two more), the
+  archive at most 60 MB; `task plugins:size` checks both in CI.
+- **Migration:** none for an installed plugin: its module is in the module cache, by SHA-256, and a
+  master without it fetches it from the holder. A hub whose agent upgrades its binary (the web UI's
+  upgrade) gets no new archive: the archived plugins of the new release are not available offline
+  until the installer is re-run on it or the archive is put in its plugins dir. A follow-up can let
+  the agent fetch it on a device that has a hub.
+- **Measured** (Go 1.26.6): with seven plugins, `ntfy` built in (1.53 MB gzipped) made the
+  linux/amd64 binary 9.6 MB smaller than with all seven; with nine (the AI providers too), the
+  modules built in stay 1.53 MB of the 5 MB gate, about 12.7 MB less than all nine, and the archive
+  of the other eight is 12.7 MB of the 60 MB gate.
 
 ## Open questions for the owner
 
@@ -1041,7 +1091,9 @@ The owner's answers to the questions above:
 2. **Index refresh:** only while a plugin from that index is installed, or when Browse is opened;
    `--plugin-index-refresh off` turns it off.
 3. **Revocation override:** none.
-4. **Size gate:** 15 MB; a separate plugins archive is the fallback.
+4. **Size gate:** 15 MB; a separate plugins archive is the fallback. Since taken: only core
+   plugins are built in (5 MB gate), the rest ship in the plugins archive (60 MB gate); see "The
+   plugins archive" in §6.
 5. **Kubernetes:** an official exec plugin if WASM is too heavy.
 6. **Official plugin license:** AGPL-3.0-only.
 7. **Community key:** signed in CI with a key held in a protected GitHub environment (`plugins-index`);

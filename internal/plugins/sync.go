@@ -317,6 +317,9 @@ func (r *RegistrySync) fetch(ctx context.Context, in Installed) error {
 			return nil
 		}
 		errs = append(errs, err)
+	} else if !errors.Is(err, ErrNotBundled) {
+		// Pinned, but in no plugins archive this hub has.
+		errs = append(errs, err)
 	}
 	if r.Fetcher != nil && in.Holder != "" {
 		b, err := r.Fetcher.FetchModule(ctx, sum, in.Holder)

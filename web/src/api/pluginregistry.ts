@@ -57,6 +57,11 @@ export interface RegistryEntry {
   secret_fields?: string[];
   /** It only shows how plugins work: never suggested. */
   example?: boolean;
+  /**
+   * Why an official plugin of this release cannot be turned on: it ships in the plugins archive,
+   * which this hub does not have (or refused). Install it next to the hub (docs/plugins.md).
+   */
+  unavailable?: string;
 }
 
 /** How much a plugin may do, as the hub rates it: never computed by the UI. */

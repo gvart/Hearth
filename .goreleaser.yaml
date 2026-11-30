@@ -16,11 +16,13 @@ before:
     - npm --prefix web run build
     - node scripts/embed-webui.mjs web/dist internal/hub/webui/dist
     # The official plugins of plugins/ (docs/plugins.md, "Official plugins"),
-    # built once: into the bundle the hub embeds, and as release assets with
+    # built once: into the bundle the hub embeds (the pins of every one, the
+    # core modules), into the plugins archive hearth-plugins_<version>.tar.gz
+    # (build/plugins-archive, the rest), and as release assets with
     # official-index.json (unsigned: the release workflow's sign job signs it
     # with the official key, which this job never holds). Same as
-    # `task plugins:build`, plus the release assets; then the 15 MB gate.
-    - go run ./internal/plugins/cmd/official build -release build/plugins -base-url https://github.com/gvart/hearth/releases/download/{{ .Tag }} -serial {{ .CommitTimestamp }}
+    # `task plugins:build`, plus the release assets; then the size gates.
+    - go run ./internal/plugins/cmd/official build -version {{ .Version }} -release build/plugins -base-url https://github.com/gvart/hearth/releases/download/{{ .Tag }} -serial {{ .CommitTimestamp }}
     - go run ./internal/plugins/cmd/official size
 
 snapshot:
@@ -91,10 +93,12 @@ archives:
 checksum:
   name_template: checksums.txt
   algorithm: sha256
-  # The official plugins and their index are hashed too, so checksums.txt.sig
-  # (the release key) and its Sigstore bundle cover them.
+  # The official plugins, their index and the plugins archive are hashed
+  # too, so checksums.txt.sig (the release key) and its Sigstore bundle cover
+  # them; install.sh checks the archive against it.
   extra_files:
     - glob: ./build/plugins/*
+    - glob: ./build/plugins-archive/*
 
 dockers_v2:
   - id: hearth
@@ -108,6 +112,10 @@ dockers_v2:
     platforms:
       - linux/amd64
       - linux/arm64
+    # The plugins archive: the image is a hub, so it holds every official
+    # plugin of its release (Dockerfile).
+    extra_files:
+      - build/plugins-archive
     labels:
       org.opencontainers.image.title: "{{ .ProjectName }}"
       org.opencontainers.image.description: Hearth hub, the control plane for homelabs
@@ -176,7 +184,8 @@ release:
   # Created as a draft: release.yml publishes it only once checksums.txt.sig,
   # which agents need to upgrade (#359), is uploaded next to it.
   draft: true
-  # The official plugins' modules and official-index.json; the sign job adds
-  # official-index.json.sig.
+  # The official plugins' modules, official-index.json and the plugins
+  # archive; the sign job adds official-index.json.sig.
   extra_files:
     - glob: ./build/plugins/*
+    - glob: ./build/plugins-archive/*

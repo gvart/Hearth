@@ -1168,44 +1168,82 @@ The built-in integrations move there one by one. Today there are:
 
 Each ships a `README.md`, shown on its page's About tab.
 
-**Bundled.** Every hub binary carries the official plugins of its release, each module gzipped
-inside the binary. They show in **Settings → Plugins → Browse** as **Official**, from the index
-`bundled`; `GET /api/v1/plugins` lists the ones not turned on yet, examples left out, as `suggested`,
-and **Platforms → Connect platform** shows them. Turning one on is an install like any other (`plugin.registry.install`,
-dangerous, the password again, audited with `tier: official` and `source: bundled`), but needs no
-network: the module comes out of the binary, checked against the SHA-256 its bundle pins. A hub
-with no internet access can turn them on.
+**Bundled, and the plugins archive.** Every release ships the official plugins of its release, as
+the index `bundled`. The hub and the agent are one binary, which every device downloads, so the
+binary builds in only the core plugins (today `ntfy`, so a hub with nothing else can still send
+notifications on a LAN without internet). The others ship in the release's **plugins archive**,
+`hearth-plugins_<version>.tar.gz`, next to its binaries. The binary still lists every official
+plugin of its release and pins each module's SHA-256, and the release the archive must be of.
+
+Who gets the archive:
+
+- **[install.sh](getting-started.md)** downloads it, checked against `checksums.txt` like the binary,
+  for a device that becomes a hub (a hub-eligible token or `--make-hub`) and on every re-run on a hub,
+  into `/var/lib/hearth/hub/plugins-bundle/`, replacing another release's. A plain agent install never
+  downloads it. On a re-run or `--make-hub` it is checked before anything is installed; a first
+  install learns it becomes a hub at its enrollment, so it is checked after that, before any service
+  starts. A bad archive stops the installer; a missing one (an older release, a mirror or a hub's
+  `--assets-dir` without it) only warns, since the hub runs without it and it can be put in later.
+- **The Docker image** holds it, in `/usr/share/hearth/plugins` (`HEARTH_PLUGINS_BUNDLE` points there).
+- **A hub you start yourself** finds it in `<data-dir>/plugins-bundle/` or next to the `hearth`
+  executable: download `hearth-plugins_<version>.tar.gz` of the same release with the binary
+  ([getting started](getting-started.md#1-download-hearth-on-the-hub-machine)).
+  `--plugins-bundle` (env `HEARTH_PLUGINS_BUNDLE`) names the file, or another directory holding it.
+
+The hub reads the archive itself, nothing extracts it, and only when a plugin is turned on or Browse
+lists them: a file it holds must be one its binary pins, byte for byte, as a plain regular file
+(no directory, link or path), and its `release` file must name the binary's release. Anything else
+refuses the whole archive. Without an accepted archive, the archived plugins show in Browse as **Not
+available offline**, with the reason, and an install from `bundled` is refused; an install that
+names no index then takes the plugin from the official index over the network, once that index's
+key is compiled in. Plugins already turned on keep running from the module cache. A hub upgraded by
+its agent (from the web UI) gets no new archive: re-run the installer on it, or put the new release's
+archive in its plugins dir, and the hub takes it without a restart.
+
+The plugins show in **Settings → Plugins → Browse** as **Official**, from the index `bundled`;
+`GET /api/v1/plugins` lists the ones not turned on yet and available, examples left out, as
+`suggested`, and **Platforms → Connect platform** shows them. Turning one on is an install like any
+other (`plugin.registry.install`, dangerous, the password again, audited with `tier: official` and
+`source: bundled`), but needs no network: the module comes out of the binary or the archive, checked
+against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, beszel, netalertx, ntfy, pihole, prometheus and telegram, tier official, from bundled
-hearth plugin install pihole         # no download
+hearth plugin search                 # anthropic, beszel, hello, netalertx, ntfy, openai, pihole, prometheus, telegram: tier official, from bundled
+hearth plugin install pihole         # no download: from the plugins archive
 ```
 
-Each master takes a bundled module from its own binary first, then from the master that installed
-it, so a master of another release still runs it. A newer hub release that bundles a newer version
-offers it as an **Update**, with the permission diff, and asks for the password again only if the
-permissions grew. The names of the bundled plugins are reserved like the official index's. The agent
-is the same binary but never reads the bundle: the bytes sit in the file, untouched, and the agent's
-idle memory does not grow.
+Each master takes a bundled module from its own binary or archive first, then from the master that
+installed it, so a master of another release, or without the archive, still runs it. A newer hub
+release that bundles a newer version offers it as an **Update**, with the permission diff, and asks
+for the password again only if the permissions grew. The names of the bundled plugins are reserved
+like the official index's. The agent never reads the bundle: the core modules sit in the file,
+untouched, and the agent's idle memory does not grow.
 
-**Size gate.** The bundle may hold at most 15 MB of gzipped modules: `task plugins:size` checks it
-in CI. Past that, the official plugins ship as a separate archive next to each release instead.
+**Size gates.** The modules built into the binary may hold at most 5 MB gzipped (every agent
+downloads them), the plugins archive at most 60 MB: `task plugins:size` checks both in CI. A plugin
+joins the core set (`core` in `internal/plugins/cmd/official`) only if a hub without the archive
+needs it; every new official plugin goes into the archive.
 
 **Build.** `task plugins:build` builds every `plugins/<name>` for `GOOS=wasip1 GOARCH=wasm` with
 `-trimpath` and no VCS stamp, so the same source and Go version give the same bytes, and writes the
-bundle the hub embeds (`internal/plugins/bundled/modules`, not committed). `task build` and `task
-test` run it first. A plugin that imports anything of this repository but `pkg/` is refused.
+bundle the hub embeds (`internal/plugins/bundled/modules`, not committed: the index of every official
+plugin, the `release` file, the core modules gzipped) and the plugins archive
+(`build/plugins-archive/hearth-plugins_dev.tar.gz`, with no time or owner in it, so it is
+reproducible too). `task build` and `task test` run it first. A plugin that imports anything of this
+repository but `pkg/` is refused. To try the archive with a dev build, start it with
+`--plugins-bundle build/plugins-archive`.
 
-**Release.** goreleaser runs the same build and also writes each module as a release asset,
-`hearth-plugin-<name>_<version>.wasm`, with `official-index.json`, which lists them at the tag's
-download URL. `checksums.txt` covers them. The release workflow's sign job, in its protected
+**Release.** goreleaser runs the same build for the release's version and also writes each module as
+a release asset, `hearth-plugin-<name>_<version>.wasm`, with `official-index.json`, which lists them
+at the tag's download URL, and publishes the plugins archive. `checksums.txt` covers them all. The release workflow's sign job, in its protected
 environment, signs `official-index.json` with the official key and uploads `official-index.json.sig`;
 hubs built with that key's public half read it from the latest release, as the index `official`, for
 its revocations (which reach any tier's module by SHA-256) and to install an official plugin from it
 rather than from the bundle. Until the official key exists, the sign job skips this with a warning, and the
 release's hubs read no official index: the bundled plugins work without one.
 
-`task release:snapshot` builds all of it locally and then signs `build/plugins/official-index.json`
+`task release:snapshot` builds all of it locally, reads the plugins archive as a hub would (every
+pinned module there, nothing else), and then signs `build/plugins/official-index.json`
 with a throwaway key, held in memory only (or with `HEARTH_OFFICIAL_INDEX_SIGNING_KEY` if set), and
 verifies it, and each module against the SHA-256 it lists:
 
@@ -1223,7 +1261,8 @@ and of the `release` environment, which the sign job trusts. Only a public key i
 The goreleaser job runs npm, so the sign job signs nothing it built as it is. With the exact Go
 version that job used, it rebuilds the modules and `official-index.json` from the tag, with Go
 alone, and refuses to sign unless the release's index and every module match the rebuild byte for
-byte. It also refuses unless every hub archive carries the key of the `release` environment (found
+byte. It rebuilds the plugins archive the same way, always, before it signs `checksums.txt`, and
+stops unless the release's archive matches. It also refuses unless every hub archive carries the key of the `release` environment (found
 as a string, never run), and a seed whose public half is another key.
 
 ## Plugins on devices

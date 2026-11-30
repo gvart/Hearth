@@ -79,6 +79,7 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
               const installed = reg.installed.find((p) => p.name === e.name);
               const open = entryInstallable(e, reg.indexes);
               const denied = reg.decisions.install === 'deny';
+              const offline = Boolean(e.unavailable);
               return (
                 <li key={`${e.index ?? ''}/${e.name}`} className="registry-item">
                   <div className="registry-item-head">
@@ -96,7 +97,21 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
                           </span>
                         </>
                       ) : null}
+                      {offline ? (
+                        <>
+                          {' '}
+                          <span className="pill pill-muted" title={e.unavailable}>
+                            Not available offline
+                          </span>
+                        </>
+                      ) : null}
                       {e.description ? <div className="small">{e.description}</div> : null}
+                      {offline ? (
+                        <div className="muted small">
+                          Install the plugins archive of this release next to the hub to turn it on (see Plugins in the
+                          docs).
+                        </div>
+                      ) : null}
                       <div className="muted small">
                         {[e.author, e.license, e.index ? indexLabel(e.index) : ''].filter(Boolean).join(' · ')}
                         {e.homepage ? (
@@ -113,13 +128,15 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
                       <Button
                         variant="primary"
                         small
-                        disabled={denied || !open}
+                        disabled={denied || !open || offline}
                         title={
                           denied
                             ? 'Policy denies installing plugins'
                             : !open
                               ? 'Its index has expired: nothing new installs from it'
-                              : undefined
+                              : offline
+                                ? e.unavailable
+                                : undefined
                         }
                         onClick={() => {
                           onDialog({ kind: 'install', entry: e });
@@ -130,7 +147,8 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
                     ) : state === 'update' && installed ? (
                       <Button
                         small
-                        disabled={reg.decisions.update === 'deny' || !open}
+                        disabled={reg.decisions.update === 'deny' || !open || offline}
+                        title={offline ? e.unavailable : undefined}
                         onClick={() => {
                           onDialog({ kind: 'update', plugin: installed, version: e.version, available: e });
                         }}

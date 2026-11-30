@@ -38,6 +38,12 @@ tar_flags=()
 if tar --version 2>/dev/null | grep -q bsdtar; then tar_flags=(--no-xattrs --no-mac-metadata); fi # no macOS metadata in the archive
 COPYFILE_DISABLE=1 tar "${tar_flags[@]}" -czf "$work/srv/releases/v$version/$asset" -C "$work/build" hearth
 printf '%s  %s\n' "$(sha256 "$work/srv/releases/v$version/$asset")" "$asset" >"$work/srv/releases/v$version/checksums.txt"
+# The official plugins archive hubs download. The installer only checks it
+# against checksums.txt (the hub checks what it holds), so any bytes do.
+plugins=hearth-plugins_${version}.tar.gz
+mkdir -p "$work/plugins" && printf '%s\n' "$version" >"$work/plugins/release"
+COPYFILE_DISABLE=1 tar "${tar_flags[@]}" -czf "$work/srv/releases/v$version/$plugins" -C "$work/plugins" release
+printf '%s  %s\n' "$(sha256 "$work/srv/releases/v$version/$plugins")" "$plugins" >>"$work/srv/releases/v$version/checksums.txt"
 printf '{"tag_name": "v%s", "prerelease": false}\n' "$version" >"$work/srv/latest.json"
 
 # A prerelease tag, as goreleaser names it: never "latest", only via --version.
