@@ -1,0 +1,38 @@
+README.md
+  s_18b57982fdff93::t_d0cd062e787fc6 28-29
+docs/discovery.md
+  s_18b57982fdff93::t_ec6489b32038fb 135-137
+docs/esphome.md
+  s_18b57982fdff93::t_b711adffdaf68c 3,6-10,12,16-21,25-26,28,30-33,35-40,42-44,53-56,58-61,63-64,66-67,69,71-84,86-91,97-99,101-104,106-109,116-117,119-123
+  s_18b57982fdff93::t_ee8ee6e3c22741 85,92-93,110
+docs/backup.md
+  s_18b57982fdff93::t_ec6489b32038fb 223-224
+plugins/esphome/README.md
+  s_18b57982fdff93::t_ee8ee6e3c22741 38
+site/src/content/docs/index.mdx
+  s_18b57982fdff93::t_d0cd062e787fc6 57-58
+docs/comparison.md
+  s_18b57982fdff93::t_d0cd062e787fc6 166
+docs/security.md
+  s_18b57982fdff93::t_ec6489b32038fb 126-127,422-426
+docs/threat-model.md
+  s_18b57982fdff93::t_d0cd062e787fc6 22,193
+docs/plugins.md
+  s_18b57982fdff93::t_2227ae8f01bdf5 1028-1029,1218-1222,1269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "edf1ef18e2b63db4f30819cca9fed0a1f00b9f34",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
