@@ -1,0 +1,40 @@
+internal/plugins/pins.go
+  s_18b57982fdff93::t_3a0eded54cd48c 1-151
+internal/plugins/atoms.go
+  s_18b57982fdff93::t_bc3906bb25098e 24
+  s_18b57982fdff93::t_9ccab65a5ba771 83-86
+internal/plugins/instances.go
+  s_18b57982fdff93::t_3a8361344c5680 169-173
+internal/plugins/pins_test.go
+  s_18b57982fdff93::t_451044fa5ed9be 71,87
+  s_18b57982fdff93::t_405484676f6052 66,97
+  s_18b57982fdff93::t_d9a1d1e7a6edb5 1-65,67-70,73-86,88-96,98-171
+  s_18b57982fdff93::t_c7b858ea20c5fb 72
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_2a7cc768ddbd12 704-760,766-769,771
+  s_18b57982fdff93::t_d99db9485c116a 10
+  s_18b57982fdff93::t_dd21d74fa0ee4d 99-102
+plugins/openwrt/read.go
+  s_18b57982fdff93::t_196f191d8fb19f 1-20,22-242,244-308,310
+  s_18b57982fdff93::t_75ad11e0594079 21,243
+pkg/sdk/http.go
+  s_18b57982fdff93::t_e1be33dc7d258b 42-46
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_613125df08d43e 102-108,439-440,443-456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4094399ee40002cb5c6313366fbfe481622ea3dd",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
