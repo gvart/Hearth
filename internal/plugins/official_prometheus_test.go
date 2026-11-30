@@ -81,6 +81,8 @@ func (f *fakePrometheusAPI) busiest() int {
 // Prometheus that never answers. It is never stopped for its host calls or
 // as hung, and its token shows nowhere.
 func TestOfficialPrometheusPlugin(t *testing.T) {
+	// Mostly waits on timeouts: it waits alongside the others.
+	t.Parallel()
 	const token = "prom-token-0123"
 	fake := &fakePrometheusAPI{token: token}
 	srv := httptest.NewServer(fake)
@@ -278,6 +280,8 @@ func TestOfficialPrometheusPlugin(t *testing.T) {
 // discover and marked unavailable, and the lab's targets show once they
 // have been.
 func TestOfficialPrometheusStalledDiscover(t *testing.T) {
+	// Mostly waits on timeouts: it waits alongside the others.
+	t.Parallel()
 	const token = "prom-token-0123"
 	srv := httptest.NewServer(&fakePrometheusAPI{token: token})
 	t.Cleanup(srv.Close)

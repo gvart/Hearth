@@ -210,6 +210,7 @@ func TestDropInDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	precompileModule(t, packed)
 	dir := writeDropIn(t, data, "guest", packed)
 	writeFiles(t, dir, map[string][]byte{"README.md": []byte("# Guest\n"), "docs/a.png": pngBytes})
 	p := Planner{Installs: Installs{Store: st}, Sources: &Sources{Store: st}, DataDir: data}

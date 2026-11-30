@@ -8,12 +8,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"testing"
@@ -62,24 +64,68 @@ func buildWasm(t *testing.T, pkg string) string {
 	return path
 }
 
-// precompile compiles the module at path into fastOptions' cache, in a
-// plugin's own runtime: wazero keys a compiled module by its runtime's
-// configuration too, so that one compiled otherwise is no cache hit.
+// precompile compiles the module at path into fastOptions' cache, with
+// testdata/wasmcompile built without -race: under -race wazero's compiler
+// takes ten times as long, and every plugin test pays for it. The cache is a
+// directory, which the tests' runtimes read the compiled module from.
 func precompile(ctx context.Context, path string) error {
-	b, err := os.ReadFile(path)
+	bin, err := wasmCompiler()
 	if err != nil {
 		return err
 	}
-	p := &plugin{m: Manifest{Name: "precompile", Runtime: RuntimeWasm}, o: fastOptions}
-	w, err := p.wasmRuntimeFor(ctx)
-	if err != nil {
-		return err
+	cmd := exec.CommandContext(ctx, bin, wasmCacheDir, path)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%w\n%s", err, out)
 	}
-	// The compiled module is left open, so that the cache keeps it once the
-	// runtime is closed.
-	defer p.closeWasm()
-	_, err = w.rt.CompileModule(ctx, b)
-	return err
+	return nil
+}
+
+// precompileModule is precompile of a module a test made: a module of other
+// bytes is compiled again.
+func precompileModule(t *testing.T, module []byte) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "module.wasm")
+	if err := os.WriteFile(path, module, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := precompile(t.Context(), path); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+}
+
+// wasmCompiler builds testdata/wasmcompile, without -race, once per test
+// binary. wazero keeps its compiled modules apart by its own version, which
+// it reads from the build info: a test binary has none, and says "dev". The
+// compiler is told the version this binary sees, so that its cache is hit.
+var wasmCompiler = sync.OnceValues(func() (string, error) {
+	bin := filepath.Join(filepath.Dir(helperExe), "wasmcompile")
+	cmd := exec.Command("go", "build", "-o", bin,
+		"-ldflags=-X github.com/tetratelabs/wazero/internal/version.version="+wazeroVersion(), "./testdata/wasmcompile")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("build wasmcompile: %w\n%s", err, out)
+	}
+	return bin, nil
+})
+
+// wazeroVersion is the version wazero finds in this binary's build info,
+// as its internal/version.GetWazeroVersion reads it: "dev" when there is
+// none.
+func wazeroVersion() string {
+	v := ""
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range info.Deps {
+			if strings.Contains(dep.Path, "github.com/tetratelabs/wazero") {
+				v = dep.Version
+			}
+		}
+		if v == "" || v == "(devel)" {
+			v = info.Main.Version
+		}
+	}
+	if v == "" || v == "(devel)" {
+		return "dev"
+	}
+	return v
 }
 
 // guestManifest is a manifest of the test guest module.
