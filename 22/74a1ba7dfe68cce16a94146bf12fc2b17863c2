@@ -1,0 +1,87 @@
+internal/store/openwrtdrop_test.go
+  s_18b57982fdff93::t_0801298ed18921 1-86
+internal/telemetry/telemetry_test.go
+  s_18b57982fdff93::t_a16983dd81633b 289
+  s_18b57982fdff93::t_5846f9383ac37d 250-261
+plugins/openwrt/read.go
+  s_18b57982fdff93::t_9c5848f78f4a46 247,314-327
+  s_18b57982fdff93::t_00708536fea0c1 15
+  s_18b57982fdff93::t_dda03175d1534d 23-26
+  s_18b57982fdff93::t_75ad11e0594079 313
+  s_18b57982fdff93::t_7cba11cac3bcd8 3,21,185-187,234,294
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_98d86bff8b1bf8 418-419
+internal/store/migrations/00049_drop_openwrt_routers.sql
+  s_18b57982fdff93::t_6895a6451d685e 1-20
+internal/store/merge.go
+  s_18b57982fdff93::t_e415d42f2ad039 29
+internal/store/carotation.go
+  s_18b57982fdff93::t_6d96902d26a13b 365,417
+internal/store/version.go
+  s_18b57982fdff93::t_965cf001ab3bbd 144-151
+plugins/openwrt/hearth-plugin.yaml
+  s_18b57982fdff93::t_42f1e8acd7bf60 1-115
+internal/store/store.go
+  s_18b57982fdff93::t_44a943c86f9119 12,40-42
+  s_18b57982fdff93::t_d44fb3c4e5eeb3 156-158,163-190
+  s_18b57982fdff93::t_47f5c0bb2dd631 191
+cmd/hearth/backup.go
+  s_18b57982fdff93::t_3008d924e92b65 199
+cmd/hearth/carotation.go
+  s_18b57982fdff93::t_9f2561fba111aa 74,79,133
+internal/store/networkhosts.go
+  s_18b57982fdff93::t_ce23d9c2646355 72-73
+internal/store/carotation_test.go
+  s_18b57982fdff93::t_4b44c9e2ab3f49 106-107,110-111
+  s_18b57982fdff93::t_e8f03daae0a720 127-128
+internal/store/telemetry.go
+  s_18b57982fdff93::t_6d018063fff60e 168-169,173-174,186-188
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_3b7b6eba1ff535 214-216
+  s_18b57982fdff93::t_5b9a92fb2a6951 40,46,97
+docs/telemetry.md
+  s_18b57982fdff93::t_a16983dd81633b 32
+plugins/openwrt/client.go
+  s_18b57982fdff93::t_d447b992530f47 1-361
+plugins/openwrt/README.md
+  s_18b57982fdff93::t_ca28b7942ec4d1 1-28,31-34,36-39,41-81
+  s_18b57982fdff93::t_772127e4caceb5 29-30,35,40
+internal/plugins/official_openwrt_test.go
+  s_18b57982fdff93::t_3a6b47c190ebc0 1-137
+internal/discovery/import.go
+  s_18b57982fdff93::t_ce23d9c2646355 58-59
+cmd/hearth/hub_cluster.go
+  s_18b57982fdff93::t_e96bb5b23d0f91 334-338
+plugins/openwrt/main.go
+  s_18b57982fdff93::t_a83144388bea3d 100-101
+  s_18b57982fdff93::t_608601ee687a1f 181-188,195,208
+  s_18b57982fdff93::t_921e0dc29f8a1a 1-99,102-180,189-194,196-207,209-589
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_6a80cb524bb59e 119-133
+plugins/openwrt/openwrt_test.go
+  s_18b57982fdff93::t_92bc676a84c6a4 11
+  s_18b57982fdff93::t_556f1582cddda3 515-518
+  s_18b57982fdff93::t_14554db11f8199 530
+  s_18b57982fdff93::t_fcea6e93b6b0bc 1-10,12-318,330,334-514,519-529,531-553
+  s_18b57982fdff93::t_5ff2a130ced950 319-329,331-333
+internal/store/store_test.go
+  s_18b57982fdff93::t_1126e94b27c687 86
+plugins/openwrt/openwrtmock/openwrtmock.go
+  s_18b57982fdff93::t_35ba0b72d16a6b 14,108-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2274a1ba7dfe68cce16a94146bf12fc2b17863c2",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
