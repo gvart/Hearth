@@ -29,7 +29,7 @@ VERSION=0.0.1-rc.13
 PLATFORM=darwin_arm64
 curl -fsSLO "https://github.com/gvart/hearth/releases/download/v${VERSION}/hearth_${VERSION}_${PLATFORM}.tar.gz"
 tar -xzf "hearth_${VERSION}_${PLATFORM}.tar.gz" hearth
-# The official plugins (Pi-hole, Prometheus, Beszel, NetAlertX, OpenWrt, OPNsense, Telegram...): kept next to hearth,
+# The official plugins (Pi-hole, Prometheus, Proxmox VE, Beszel, OpenWrt, OPNsense, Telegram...): kept next to hearth,
 # the hub turns them on with no network. Same version as the binary.
 curl -fsSLO "https://github.com/gvart/hearth/releases/download/v${VERSION}/hearth-plugins_${VERSION}.tar.gz"
 ./hearth version
@@ -407,6 +407,10 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
   platform → OPNsense** with the firewall's https URL, an API key and secret and, for the web GUI's
   self-signed certificate, the fingerprint: its leases and ARP table name the hosts under **On your
   network**, next to its firmware status and interface traffic.
+- [Proxmox VE](proxmox.md): run Proxmox? Turn on its official plugin in **Platforms → Connect
+  platform → Proxmox VE** with a node's https URL and port, an API token with only the privileges it
+  needs and, for the node's self-signed certificate, the fingerprint: its nodes show as devices, its
+  VMs and containers on its **Guests** page, where you start, stop and reboot them.
 - [Explain with AI](ai.md): optional, off by default. Set up the official **OpenAI-compatible**
   plugin for a local Ollama (or **Anthropic**) under **Platforms → Connect platform**, pick it in
   **Settings, AI**, and a device page's **Explain** asks it what is wrong, from redacted evidence you

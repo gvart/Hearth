@@ -1124,6 +1124,28 @@ OPNsense (`plugins/opnsense`, row 8 of the plan) followed OpenWrt's shape and se
 - **Measured** (Go 1.26.6): the module is 5.77 MB, 1.61 MB gzipped; the archive of ten (all but
   `ntfy`) is 15.99 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
 
+Proxmox VE (`plugins/proxmox`, row 10 of the plan) followed OPNsense's shape and settled these:
+- **Nodes are devices, guests are a view.** Each node is a device of the plugin (`<instance>.<node>`),
+  linked by hostname; guests and storage are command views, as they were tables of the built-in page
+  and guests of a cluster run to the thousands, over `maxDevices`. One `GET /cluster/resources` a
+  read, which answers while a node is down; a view re-reads when the last read is over 15 s old.
+- **https with a port.** The token goes with every request, so `http://` is refused before it is
+  sent. The URL must name its port: the grant and pin are the host:port typed, and a URL with no port
+  means 443, where Proxmox VE does not listen. The built-in CA PEM trust is dropped: a fingerprint pin
+  or the system roots only (the hub has no CA-PEM trust for plugins yet).
+- **The actions keep their classes and actors.** start safe, stop and reboot dangerous, all three
+  `actors: [web]`, as `proxmox.guest.*` were web only. A row action sends the VMID with the kind and
+  name the row showed; right before acting, held for approval or not, the plugin reads the guest
+  again, follows a migration to its node now, and refuses a guest of another kind or name. A POST
+  whose answer does not come back is `OutcomeUnknown`. No dry run: the commands' result already says
+  what was sent, and the web UI offers none for plugin commands.
+- **The table is dropped, not carried.** Migration 00051 drops `proxmox_servers` with its sealed
+  tokens, as 00049 and 00050 did; `legacyNames` now reads only tables `droppedTables` lists, and
+  copes with a pre-tombstone (before 00027) table.
+- **Telemetry** reports `proxmox` when the store holds an instance of the plugin, as it did a server.
+- **Measured** (Go 1.26.6): the module is 6.25 MB, 1.72 MB gzipped; the archive of eleven (all but
+  `ntfy`) is 17.73 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note
