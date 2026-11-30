@@ -1,0 +1,29 @@
+plugins/proxmox/main.go
+  s_18b57982fdff93::t_823474e762ba8c 311,323,626-640
+  s_18b57982fdff93::t_4ef6b4cbd9271c 641
+plugins/proxmox/proxmox_test.go
+  s_18b57982fdff93::t_823474e762ba8c 124
+  s_18b57982fdff93::t_36bb7cca9c6d0d 529-536
+docs/getting-started.md
+  s_18b57982fdff93::t_300ccbb4942d05 411
+plugins/proxmox/hearth-plugin.yaml
+  s_18b57982fdff93::t_823474e762ba8c 106
+docs/proxmox.md
+  s_18b57982fdff93::t_300ccbb4942d05 51,104,110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7c9250571882a3f93d7dc9bb77d9f2d3181124e2",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
