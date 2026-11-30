@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
-import { linkOf, packagePath, readmeCommand, readmeEntity, readmeOptions, resolveImage } from '../src/pluginreadme.ts';
+import { linkOf, mermaidKind, packagePath, readmeCommand, readmeEntity, readmeOptions, resolveImage } from '../src/pluginreadme.ts';
 
 const ctx = { plugin: 'hello', digest: 'abc123', images: ['docs/arch.png'] };
 const render = (md) => renderToStaticMarkup(createElement(Markdown, { ...readmeOptions(ctx), children: md }));
@@ -52,6 +52,21 @@ test('the Hearth blocks become their elements, with only their named attributes'
   assert.ok(!html.includes('onclick'), html);
   assert.match(html, /<hearth-command command="greet" label="Say hello" device="" args="\{&quot;minutes&quot;:5,&quot;on&quot;:true,&quot;who&quot;:&quot;you&quot;\}">/);
   assert.match(html, /<hearth-mermaid>graph LR; A--&gt;B\n<\/hearth-mermaid>/);
+});
+
+test('only light diagram types are drawn; others show as code with a note', () => {
+  assert.equal(mermaidKind('graph LR; A-->B'), 'graph');
+  assert.equal(mermaidKind('%% a comment\n%%{init: {}}%%\n\n  sequenceDiagram\n  A->>B: hi'), 'sequenceDiagram');
+  assert.equal(mermaidKind('---\nconfig:\n  layout: elk\n---\nflowchart-elk TD\nA-->B'), 'flowchart-elk');
+  assert.equal(mermaidKind('---\nnever closed\nflowchart LR'), '');
+  for (const kind of ['flowchart TD', 'stateDiagram-v2', 'classDiagram', 'gantt']) {
+    assert.match(render('```mermaid\n' + kind + '\n```'), /^<hearth-mermaid>/, kind);
+  }
+  for (const [src, kind] of [['mindmap\n  root', 'mindmap'], ['pie title x', 'pie'], ['architecture-beta\n  group a', 'architecture-beta'], ['flowchart-elk TD\nA-->B', 'flowchart-elk'], ['', '']]) {
+    const html = render('```mermaid\n' + src + '\n```');
+    assert.ok(!html.includes('<hearth-mermaid'), html);
+    assert.match(html, new RegExp(`^<hearth-diagram-off kind="${kind}">`), html);
+  }
 });
 
 test('an unknown directive, or a colon in prose, stays as written', () => {

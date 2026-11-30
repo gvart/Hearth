@@ -28,6 +28,33 @@ export interface ReadmeContext {
 /** The longest diagram source drawn; a longer one shows as code. */
 export const maxMermaid = 20_000;
 
+/**
+ * The diagram types a README may draw: the light ones. The build leaves every other mermaid type
+ * out (vite.config.ts), with the large layouts and math (elk, cytoscape, katex) they need, so the
+ * binary every agent downloads stays small; a fence of another type shows as code with a note.
+ */
+export const mermaidKinds = ['flowchart', 'graph', 'sequenceDiagram', 'classDiagram', 'classDiagram-v2', 'stateDiagram', 'stateDiagram-v2', 'gantt'];
+
+/** A diagram's type: the first word after its front matter, directives and comments. */
+export function mermaidKind(src: string): string {
+  const lines = src.split('\n');
+  let i = 0;
+  if (lines[0]?.trim() === '---') {
+    i = lines.findIndex((l, j) => j > 0 && l.trim() === '---') + 1;
+    if (i === 0) {
+      return '';
+    }
+  }
+  for (const line of lines.slice(i)) {
+    const t = line.trim();
+    if (t === '' || t.startsWith('%%')) {
+      continue;
+    }
+    return /^[A-Za-z][\w-]*/.exec(t)?.[0] ?? '';
+  }
+  return '';
+}
+
 /** The tones of a callout, by directive name. */
 export const callouts = { tip: 'ok', note: 'neutral', warning: 'warn' } as const;
 export type Callout = keyof typeof callouts;
@@ -226,6 +253,11 @@ function rehypeHearth(ctx: ReadmeContext) {
           const lang = Array.isArray(cls) ? cls : [];
           if (code?.tagName === 'code' && lang.includes('language-mermaid')) {
             const src = textOf(code);
+            const kind = mermaidKind(src);
+            if (!mermaidKinds.includes(kind)) {
+              kids[i] = el('hearth-diagram-off', { kind }, [{ type: 'text', value: src }]);
+              continue;
+            }
             if (src.length <= maxMermaid) {
               kids[i] = el('hearth-mermaid', {}, [{ type: 'text', value: src }]);
               continue;
@@ -251,6 +283,7 @@ export const readmeSchema = {
     'hearth-entity',
     'hearth-command',
     'hearth-mermaid',
+    'hearth-diagram-off',
     'hearth-remote-image',
     'hearth-missing-image',
   ],
@@ -260,6 +293,7 @@ export const readmeSchema = {
     'hearth-callout': ['tone', 'title'],
     'hearth-entity': ['entity', 'device'],
     'hearth-command': ['command', 'label', 'device', 'args'],
+    'hearth-diagram-off': ['kind'],
     'hearth-remote-image': ['url', 'alt'],
     'hearth-missing-image': ['alt', 'reason'],
   },

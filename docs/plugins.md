@@ -910,6 +910,9 @@ Online: :entity[online]{device=nax}          the entity's live value, from the p
   the reason.
 - **` ```mermaid `** fences are diagrams, drawn by mermaid in strict mode (no HTML labels, no click
   handlers), loaded only when a README has one, and shown as an image: nothing in it can run.
+  Flowchart, sequence, class, state and gantt diagrams only, laid out with dagre; any other type
+  shows as its code with a note, since the hub binary every agent downloads leaves the heavy
+  ones (elk, cytoscape, KaTeX) out.
 - **Images** load only from the plugin's package, by relative path (`docs/arch.png`): PNG, JPEG,
   GIF or WebP, checked by their bytes, never SVG. A remote image is never fetched (no tracking
   pixels): its alt text and URL show as a link. A link to the web opens in a new tab

@@ -95,6 +95,7 @@ flowchart LR
 - Images load only from your package: PNG, JPEG, GIF or WebP, at most 1 MiB each. A remote image
   is never fetched (no tracking pixels): its alt text and URL show as a link. Links to the web open
   in a new tab, with their domain shown.
+- Diagrams: flowchart, sequence, class, state and gantt only. Any other mermaid type shows as code.
 - Caps: README at most 256 KiB, at most 16 files in all. Larger docs are refused with the reason.
 
 ## 4. Build, pack and test locally

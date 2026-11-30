@@ -34,6 +34,17 @@ export default function PluginReadme({ readme, ctx }: { readme: Readme; ctx: Sec
       <ReadmeCommand ctx={ctx} runner={runner} name={str(p.command)} label={str(p.label)} device={str(p.device)} args={str(p.args)} />
     ),
     'hearth-mermaid': (p: Attrs) => <Mermaid source={typeof p.children === 'string' ? p.children : ''} />,
+    'hearth-diagram-off': (p: Attrs) => (
+      <figure className="readme-mermaid">
+        <pre>
+          <code>{p.children}</code>
+        </pre>
+        <figcaption className="muted small">
+          {str(p.kind) ? `Hearth does not draw ${str(p.kind)} diagrams` : 'Hearth does not draw this diagram'}: flowchart, sequence,
+          class, state and gantt only.
+        </figcaption>
+      </figure>
+    ),
     'hearth-remote-image': (p: Attrs) => <RemoteImage url={str(p.url)} alt={str(p.alt)} />,
     'hearth-missing-image': (p: Attrs) => (
       <span className="readme-missing muted small" title={str(p.reason)}>
@@ -216,6 +227,9 @@ function Mermaid({ source }: { source: string }) {
           securityLevel: 'strict',
           htmlLabels: false,
           flowchart: { htmlLabels: false },
+          // mermaid defaults to elk, which the build leaves out (vite.config.ts): lay out with dagre.
+          layout: 'dagre',
+          state: { layout: 'dagre' },
           theme: theme === 'dark' ? 'dark' : 'neutral',
           // An image does not inherit the page's font: name it.
           fontFamily: token('font-sans'),
