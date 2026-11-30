@@ -514,7 +514,7 @@ func (m *Membership) leave() {
 		// announcement (#454): announce once more if it did not hold.
 		for range 2 {
 			_ = m.updateNode(ml, gossipLeaveTimeout)
-			if meta, err := decodeMeta(ml.LocalNode().Meta); err == nil && meta.Leaving {
+			if m.saysLeaving(ml) {
 				break
 			}
 		}
@@ -527,6 +527,15 @@ func (m *Membership) leave() {
 		m.log.Debug("stop the gossip", "err", err)
 	}
 	wait()
+}
+
+// saysLeaving reports whether memberlist announces this member as leaving.
+// Its local metadata changes only in updateNode, so updateMu guards the read.
+func (m *Membership) saysLeaving(ml *memberlist.Memberlist) bool {
+	m.updateMu.Lock()
+	defer m.updateMu.Unlock()
+	meta, err := decodeMeta(ml.LocalNode().Meta)
+	return err == nil && meta.Leaving
 }
 
 // pushLeaving hands this member's state, which says it leaves, to each live
