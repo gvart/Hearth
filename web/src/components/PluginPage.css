@@ -44,7 +44,15 @@
   font-size: var(--type-20);
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
-  overflow-wrap: anywhere;
+}
+
+/* A value wraps between words only, never inside one (conne/cted); a word too long for its tile ends in an ellipsis, the full value in the tile's title */
+.pv-stat-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 
 /* A large number's short form (152.8K) is for a narrow screen only: see the phone rules below */
@@ -194,9 +202,9 @@
 }
 
 @media (max-width: 640px) {
-  /* A phone keeps a row of three small figures */
+  /* A phone keeps two figures a row, wide enough for a word or a time */
   .pv-stats {
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   }
 
   /* A large figure reads short in its tile (152.8K, the full value in its title), never split mid-number */
@@ -263,10 +271,13 @@
     text-align: right;
   }
 
+  /* A column's title wraps between words only (never Releas/e); its value takes the rest and may wrap anywhere */
   .pv-table td[data-label]:not(:first-child)::before {
     content: attr(data-label);
     color: var(--muted);
     text-align: left;
+    overflow-wrap: normal;
+    word-break: keep-all;
   }
 
   table.pv-table.devices.network td.pv-row-actions {
