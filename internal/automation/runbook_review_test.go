@@ -970,11 +970,14 @@ type secretsAtSave struct {
 }
 
 func (s *secretsAtSave) Save(ctx context.Context, run store.RunbookRun) (int64, error) {
+	// Held across the write too: a test that reads the run as stopped and
+	// then takes mu sees this write recorded, not a write readable before
+	// the spy got to note it.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	v, err := s.RunbookStore.Save(ctx, run)
 	if err == nil && (runbookStopped(run.Status) || runbookFinished(run.Status)) {
-		s.mu.Lock()
 		s.seen = append(s.seen, fmt.Sprintf("%s:%d", run.Status, len(s.rb.secretsOf(run.ID))))
-		s.mu.Unlock()
 	}
 	return v, err
 }
