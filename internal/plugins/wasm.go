@@ -290,7 +290,7 @@ func (p *plugin) startWasm(ctx, pctx context.Context) (*running, error) {
 		WithStdin(inR).WithStdout(struct{ io.Writer }{outW}).WithStderr(struct{ io.Writer }{errW}).
 		WithSysWalltime().WithSysNanotime().WithNanosleep(sleep).
 		WithRandSource(crand.Reader)
-	events := make(chan []byte, 4*maxConns)
+	events := make(chan []byte, 4*p.connLimit())
 	inst := &wasmInstance{fail: fail, conns: newConnTable(mctx, p, events)}
 	inst.conns.wg.Go(func() { inst.conns.janitor(p.o.ConnIdle) })
 	w.cur = inst
