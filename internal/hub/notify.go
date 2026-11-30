@@ -13,8 +13,8 @@ import (
 )
 
 // notifyRoutes registers the notification channels API, behind the admin
-// session. Channels are listed by name and type only: their addresses and
-// credentials never leave the hub's channels file.
+// session. Channels are listed by name and the notifier plugin instance each
+// sends through: the provider's address and credentials are its settings.
 func (a *api) notifyRoutes(mux *http.ServeMux) {
 	if a.notify == nil {
 		return

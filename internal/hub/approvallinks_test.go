@@ -6,10 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,51 +19,70 @@ import (
 	"github.com/gvart/hearth/internal/store"
 )
 
-// fakeNtfy records the messages an ntfy server gets.
-type fakeNtfy struct {
+// fakeNotifier stands in for the notifier plugins channels send through
+// (notify.PluginNotifier): it records what each channel is sent.
+type fakeNotifier struct {
 	mu   sync.Mutex
-	msgs []map[string]any
+	msgs map[string][]notify.Message
 	got  chan struct{}
+	// fail is what each channel's plugin answers with: nil for sent.
+	fail map[string]error
 }
 
-func newFakeNtfy(t *testing.T) (*fakeNtfy, *notify.Notifier) {
+func (f *fakeNotifier) NotifyPlugin(_ context.Context, _, _, channel string, m notify.Message) error {
+	f.mu.Lock()
+	f.msgs[channel] = append(f.msgs[channel], m)
+	err := f.fail[channel]
+	f.mu.Unlock()
+	select {
+	case f.got <- struct{}{}:
+	default:
+	}
+	return err
+}
+
+// sent are the messages channel was sent.
+func (f *fakeNotifier) sent(channel string) []notify.Message {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.msgs[channel])
+}
+
+// newFakeNotifier is a notifier of two channels, phone (through the ntfy
+// plugin) and family (through telegram), sent to f.
+func newFakeNotifier(t *testing.T) (*fakeNotifier, *notify.Notifier) {
 	t.Helper()
-	f := &fakeNtfy{got: make(chan struct{}, 10)}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		var m map[string]any
-		_ = json.Unmarshal(b, &m)
-		f.mu.Lock()
-		f.msgs = append(f.msgs, m)
-		f.mu.Unlock()
-		f.got <- struct{}{}
-		_, _ = io.WriteString(w, `{"id":"x"}`)
-	}))
-	t.Cleanup(srv.Close)
-	n, err := notify.Parse([]byte("channels:\n  phone:\n    type: ntfy\n    url: " + srv.URL + "\n    topic: lab\n"))
+	f := &fakeNotifier{msgs: map[string][]notify.Message{}, got: make(chan struct{}, 10)}
+	n, err := notify.Parse([]byte("channels:\n" +
+		"  phone: {type: plugin, plugin: ntfy, instance: phone}\n" +
+		"  family: {type: plugin, plugin: telegram, instance: family}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	n.SetPlugins(f)
 	return f, n
 }
 
-func (f *fakeNtfy) last(t *testing.T) map[string]any {
+// last is the last message phone was sent, waiting for it.
+func (f *fakeNotifier) last(t *testing.T) notify.Message {
 	t.Helper()
 	select {
 	case <-f.got:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no notification")
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.msgs[len(f.msgs)-1]
+	msgs := f.sent("phone")
+	if len(msgs) == 0 {
+		t.Fatal("no notification to phone")
+	}
+	return msgs[len(msgs)-1]
 }
 
 // linkFixture is an API whose policy holds dangerous automation actions
-// and sends each hold to a fake ntfy with an approval link.
-func linkFixture(t *testing.T, timeout time.Duration) (*apiFixture, *policy.Engine, *fakeNtfy) {
+// and sends each hold to the phone channel with an approval link.
+func linkFixture(t *testing.T, timeout time.Duration) (*apiFixture, *policy.Engine, *fakeNotifier) {
 	t.Helper()
-	ntfy, notifier := newFakeNtfy(t)
+	ntfy, notifier := newFakeNotifier(t)
 	var pol *policy.Engine
 	f := newAPIFixture(t, true, func(c *Config) {
 		pol = policy.NewWithConfig(c.Store.Audit(), c.Store.Approvals(), policy.Config{
@@ -76,13 +94,14 @@ func linkFixture(t *testing.T, timeout time.Duration) (*apiFixture, *policy.Engi
 			BaseURL: "https://hub.lan:8443/", Log: c.Log,
 		}))
 		c.Policy = pol
+		c.Notify = notifier
 	})
 	return f, pol, ntfy
 }
 
 // holdExec starts a held automation exec and returns the approval link's
 // secret, how many times it ran, and its outcome.
-func holdExec(t *testing.T, pol *policy.Engine, ntfy *fakeNtfy) (secret string, runs func() int, done <-chan error) {
+func holdExec(t *testing.T, pol *policy.Engine, ntfy *fakeNotifier) (secret string, runs func() int, done <-chan error) {
 	t.Helper()
 	var (
 		mu sync.Mutex
@@ -96,16 +115,15 @@ func holdExec(t *testing.T, pol *policy.Engine, ntfy *fakeNtfy) (secret string, 
 		}, func(context.Context) error { mu.Lock(); n++; mu.Unlock(); return nil })
 	}()
 	msg := ntfy.last(t)
-	link, _ := msg["click"].(string)
 	const prefix = "https://hub.lan:8443/#/approve/"
-	if !strings.HasPrefix(link, prefix) || len(link) < len(prefix)+40 {
-		t.Fatalf("notification link = %q; message %v", link, msg)
+	if !strings.HasPrefix(msg.Link, prefix) || len(msg.Link) < len(prefix)+40 || msg.LinkLabel != "Review" {
+		t.Fatalf("notification link = %q (%q); message %+v", msg.Link, msg.LinkLabel, msg)
 	}
-	if body, _ := msg["message"].(string); !strings.Contains(body, "automation/disk-report") || !strings.Contains(body, "automation.exec on pi") ||
-		!strings.Contains(body, "df -h") {
-		t.Errorf("notification body = %q", body)
+	if !strings.Contains(msg.Body, "automation/disk-report") || !strings.Contains(msg.Body, "automation.exec on pi") ||
+		!strings.Contains(msg.Body, "df -h") {
+		t.Errorf("notification body = %q", msg.Body)
 	}
-	return strings.TrimPrefix(link, prefix), func() int { mu.Lock(); defer mu.Unlock(); return n }, out
+	return strings.TrimPrefix(msg.Link, prefix), func() int { mu.Lock(); defer mu.Unlock(); return n }, out
 }
 
 func tokenBody(secret string) string {
@@ -235,7 +253,7 @@ func TestApprovalLinkExpires(t *testing.T) {
 
 // Without a link (the store cannot hold one) the hold is still notified.
 func TestApprovalNotifierWithoutLink(t *testing.T) {
-	ntfy, notifier := newFakeNtfy(t)
+	ntfy, notifier := newFakeNotifier(t)
 	st := newTestStore(t)
 	_ = st.Close() // every write now fails
 	hook := NewApprovalNotifier(ApprovalNotifierConfig{
@@ -247,10 +265,53 @@ func TestApprovalNotifierWithoutLink(t *testing.T) {
 		ExpiresAt: time.Now().Add(time.Minute),
 	})
 	msg := ntfy.last(t)
-	if _, ok := msg["click"]; ok {
-		t.Errorf("message has a link: %v", msg)
+	if msg.Link != "" {
+		t.Errorf("message has a link: %+v", msg)
 	}
-	if body, _ := msg["message"].(string); !strings.Contains(body, "in Hearth") {
-		t.Errorf("body = %q", body)
+	if !strings.Contains(msg.Body, "in Hearth") {
+		t.Errorf("body = %q", msg.Body)
+	}
+}
+
+// Approval links go to the channel approval_notify picks, and to no other:
+// a channel an automation sends to never gets one, nor does the channel a
+// test-send goes to. The link can only deny: approving through it is
+// refused, the action still held.
+func TestApprovalLinkOnlyToThePickedChannel(t *testing.T) {
+	f, pol, ntfy := linkFixture(t, time.Minute)
+	secret, runs, done := holdExec(t, pol, ntfy)
+	// The family channel, also a notifier plugin's, was sent nothing.
+	if got := ntfy.sent("family"); len(got) != 0 {
+		t.Fatalf("a channel not picked for approvals got %+v", got)
+	}
+	// What else goes out to it carries no link: a test-send, as an
+	// automation's notify does (automation.notify sends Send's title and
+	// message only).
+	cookie := registrySession(t, f)
+	if resp := f.do(t, http.MethodPost, "/api/v1/notify/channels/family/test", "", cookie); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("test-send = %d %s", resp.StatusCode, resp.body)
+	}
+	for _, m := range ntfy.sent("family") {
+		if m.Link != "" || strings.Contains(m.Body, "approve") {
+			t.Errorf("family was sent %+v: an approval link", m)
+		}
+	}
+	if len(ntfy.sent("phone")) != 1 {
+		t.Errorf("phone got %d messages, want the one approval", len(ntfy.sent("phone")))
+	}
+	resp := f.do(t, http.MethodPost, "/api/v1/approval-link/approve", tokenBody(secret), nil)
+	if resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "signin_required" {
+		t.Fatalf("approve by link = %d %s, want 403 signin_required", resp.StatusCode, resp.body)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("the action was decided by an approve link: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if resp := f.do(t, http.MethodPost, "/api/v1/approval-link/deny", tokenBody(secret), nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("deny = %d %s", resp.StatusCode, resp.body)
+	}
+	if err := <-done; !errors.Is(err, policy.ErrDenied) || runs() != 0 {
+		t.Fatalf("held action = %v, runs %d; want denied", err, runs())
 	}
 }

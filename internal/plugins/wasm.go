@@ -599,21 +599,19 @@ func (p *plugin) httpAllowed(hostport string) bool {
 
 // hostGrant reports whether the plugin's grants allow hostport, and
 // whether only a static host does: the dial is then checked by the address
-// it reaches (dialguard.go). A host an instance's setting grants, an admin
-// typed: it is not checked, even when the manifest names it too.
+// it reaches (dialguard.go). A host only an instance's setting grants, an
+// admin typed, is not checked. A host the manifest names stays static even
+// when a setting names it too: a setting cannot take the check off a fixed
+// grant.
 func (p *plugin) hostGrant(hostport string) (allowed, static bool) {
-	if slices.Contains(p.instanceHosts(), hostport) {
-		return true, false
-	}
-	if p.m.Host.HTTP == nil {
-		return false, false
-	}
-	for _, a := range p.m.Host.HTTP.Allow {
-		if n, err := allowedHost(a); err == nil && n == hostport {
-			return true, true
+	if p.m.Host.HTTP != nil {
+		for _, a := range p.m.Host.HTTP.Allow {
+			if n, err := allowedHost(a); err == nil && n == hostport {
+				return true, true
+			}
 		}
 	}
-	return false, false
+	return slices.Contains(p.instanceHosts(), hostport), false
 }
 
 // instanceHosts are the hosts the settings of the plugin's instances grant,

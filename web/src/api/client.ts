@@ -481,7 +481,10 @@ export interface KubeActionResult {
 /** A notification channel configured on the hub; see /api/v1/notify. */
 export interface NotifyChannel {
   name: string;
-  type: 'ntfy' | 'telegram';
+  type: 'plugin';
+  /** The notifier plugin and its instance the channel sends through. */
+  plugin?: string;
+  instance?: string;
 }
 
 export type ActionClass = 'read' | 'safe' | 'dangerous';

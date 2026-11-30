@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formBody, formFields, initialForm, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
+import { formBody, formFields, initialForm, plainHTTPFields, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
 
 const schema = {
   type: 'object',
@@ -101,4 +101,18 @@ test("the hub's refusal lands next to its field", () => {
     message: 'the plugin runs one instance, and has it',
   });
   assert.deepEqual(serverFieldError('denied by policy', schema), { message: 'denied by policy' });
+});
+
+test('a URL setting of plain http:// is named for the review: its secrets cross unencrypted', () => {
+  const tg = {
+    type: 'object',
+    properties: {
+      api_url: { type: 'string', format: 'url', title: 'Bot API URL' },
+      url: { type: 'string', format: 'url', title: 'Server URL' },
+      name: { type: 'string', title: 'Name' },
+    },
+  };
+  assert.deepEqual(plainHTTPFields({ api_url: 'HTTP://botapi.lan:8081', url: 'https://ntfy.sh', name: 'http://x' }, tg), ['Bot API URL']);
+  assert.deepEqual(plainHTTPFields({ url: 'https://ntfy.sh' }, tg), []);
+  assert.deepEqual(plainHTTPFields({ other: 'http://x' }, undefined), []);
 });

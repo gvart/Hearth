@@ -108,6 +108,26 @@ test('a host granted by a setting is disclosed everywhere, never as no network',
   assert.deepEqual(settingReach(entry({ permissions: ['net:setting:url'] })), ['url']);
 });
 
+// Telegram: a fixed host, and a Bot API server an admin may set instead.
+const telegram = entry({
+  http_allow: ['api.telegram.org:443'],
+  permissions: ['net:setting:api_url', 'notify:send'],
+  settings_schema: { type: 'object', properties: { api_url: { type: 'string', format: 'url', title: 'Bot API URL' } } },
+  risk: { level: 'medium', reasons: ['reaches internet hosts: api.telegram.org:443', 'reaches the host you set in api_url'] },
+});
+
+test('a fixed host and a set address are both disclosed, by name', () => {
+  assert.deepEqual(accessLines(telegram).slice(0, 2), [
+    'Make HTTP requests to api.telegram.org:443',
+    'Make HTTP requests to the address you set as Bot API URL, once you set it up',
+  ]);
+  assert.equal(accessSummary(telegram), 'Network: api.telegram.org:443, the address set as Bot API URL');
+  assert.equal(riskOf(telegram).words, 'Sandboxed. May reach api.telegram.org:443 and the address you set as Bot API URL over HTTP; no files.');
+  assert.match(mayReach(telegram), /api\.telegram\.org:443; the address you set as Bot API URL, none set yet/i);
+  // Many hosts are counted, not listed, in the words.
+  assert.match(riskOf(entry({ http_allow: ['a:1', 'b:2', 'c:3'] })).words, /May reach 3 hosts it names over HTTP/);
+});
+
 test('the risk level is the hub’s; the UI computes one only for an entry without it', () => {
   assert.equal(riskOf(lamp).level, 'medium');
   assert.equal(riskOf(lamp).label, 'Medium risk');
