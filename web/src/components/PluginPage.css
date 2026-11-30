@@ -271,10 +271,13 @@
     text-align: right;
   }
 
+  /* A column's title wraps between words only (never Releas/e); its value takes the rest and may wrap anywhere */
   .pv-table td[data-label]:not(:first-child)::before {
     content: attr(data-label);
     color: var(--muted);
     text-align: left;
+    overflow-wrap: normal;
+    word-break: keep-all;
   }
 
   table.pv-table.devices.network td.pv-row-actions {
