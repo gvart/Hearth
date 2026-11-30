@@ -1134,7 +1134,12 @@ UniFi (`plugins/unifi`, row 9 of the plan) followed OPNsense's shape and settled
 - **Every `Set-Cookie` reaches a plugin.** The `http` host function hands a header's first value
   only; a classic login sets two cookies, the session one not always first. `Set-Cookie` now carries
   every cookie of the answer, one a line (a header line holds no newline), in the WASM host function
-  and the exec SDK alike; every other header is unchanged.
+  and the exec SDK alike; every other header is unchanged. A change of the `pkg/sdk` contract:
+  `HTTPResponse.Header["Set-Cookie"]` held the first cookie, and now holds all of them joined by
+  `\n`, so a login that sets several is usable at all. A plugin that copies it into a `Cookie` header
+  must split it on `\n` and keep each `name=value` (as UniFi's `cookieHeader` does): copied whole,
+  the request fails, as `net/http` refuses a header value with a newline, rather than injecting a
+  header. With one cookie, nothing changes.
 - **A manifest may raise the http answer cap.** An http call reads 1 MiB; `permissions.http_response`
   raises it up to 8 MiB (more is refused at install), an `http_response:<size>` atom that grows like
   `kv`, shown in the install review. A site's client list is about 2 KiB a client, so UniFi asks for
