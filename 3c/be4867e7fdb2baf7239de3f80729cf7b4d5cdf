@@ -1,0 +1,77 @@
+.github/workflows/ci.yml
+  s_18b57982fdff93::t_eff9e5a3623a97 157-161
+.github/workflows/release.yml
+  s_18b57982fdff93::t_1d74f117564753 119-134,151-152,174-175
+.goreleaser.yaml
+  s_18b57982fdff93::t_2298c14fbde95e 19-21,24-25,96-98,101,115-118,187-188,191
+CLAUDE.md
+  s_18b57982fdff93::t_67ef1534597b3d 87-88
+Dockerfile
+  s_18b57982fdff93::t_890cd0280a6b73 11-17
+Taskfile.yml
+  s_18b57982fdff93::t_46890d76802377 116-119,123,130
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_c9769705a2dd56 97-99,213-216,390-398,409
+cmd/hearth/plugin.go
+  s_18b57982fdff93::t_72b9ef77a0e14e 174,188
+cmd/hearth/plugin_registry.go
+  s_18b57982fdff93::t_9190345967545c 76-82,85,89-92,123,158-161,163,422,534,685,693,785,874
+deploy/install.sh
+  s_18b57982fdff93::t_0e7bbda6a5b2d8 36-42,347-354,364,378,440,477-538,975-980
+deploy/test/install-e2e-inner.sh
+  s_18b57982fdff93::t_7a9495e5357959 235-237,342-363,415-417
+deploy/test/install-e2e.sh
+  s_18b57982fdff93::t_424a7f63ee5001 41-46
+docs/beszel.md
+  s_18b57982fdff93::t_8fa454bd13ed93 14-16
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_da3e47e1098e6a 1003,1009-1058,1094-1096
+docs/getting-started.md
+  s_18b57982fdff93::t_840cfd3a2c24dc 32-34,38-43,45
+docs/notifications.md
+  s_18b57982fdff93::t_886bcae60a005f 8-9
+docs/plugins.md
+  s_18b57982fdff93::t_9679247536d8aa 1171-1208,1211-1212,1215-1220,1222-1225,1229-1238,1245-1246,1264-1265
+docs/threat-model.md
+  s_18b57982fdff93::t_c55a9143526fe3 175
+internal/hub/pluginbundle_test.go
+  s_18b57982fdff93::t_14fd174ae10ecf 19,211-214,230-292
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_3f7064d75c38e8 92-95,406-408
+internal/plugins/archive.go
+  s_18b57982fdff93::t_a187d5254e0321 1-333
+internal/plugins/archive_test.go
+  s_18b57982fdff93::t_436624081a4f7d 1-485
+internal/plugins/bundle.go
+  s_18b57982fdff93::t_28e2745e2464c7 12-13,20-31,37-38,45-47,50-58,61-65,67,70-114,167-173,221-229,231-232,237-241
+internal/plugins/bundle_test.go
+  s_18b57982fdff93::t_3983104b86e151 210-212,214,225-227,229-232,235-239
+internal/plugins/cmd/official/main.go
+  s_18b57982fdff93::t_a38f01b53a948e 6-8,15-23,58-64,67-73,88-89,94-95,105-106,108-110,120-122,134-137,156-164,246-250,271-274,295-332,379-392,396-411,414,416,420-445,447
+internal/plugins/registry_change.go
+  s_18b57982fdff93::t_c1226a7d4c6931 251-258,285-288
+internal/plugins/sources.go
+  s_18b57982fdff93::t_b7120f87326b42 35-40,42
+internal/plugins/sync.go
+  s_18b57982fdff93::t_fa76a00010233c 320-322
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_3d058093192896 60-64
+web/src/components/PluginBrowse.tsx
+  s_18b57982fdff93::t_cdde9590e7532f 82,100-107,109-114,131,137-139,150-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3cbe4867e7fdb2baf7239de3f80729cf7b4d5cdf",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
