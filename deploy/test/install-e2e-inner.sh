@@ -342,7 +342,8 @@ cmp "$HUB_UNIT" /deploy/systemd/hearth-hub.service || fail "hub unit differs fro
 # The hub gets the release's official plugins archive, checked.
 PLUGINS=hearth-plugins_0.0.0-e2e.tar.gz
 SRV_PLUGINS=/srv/releases/v0.0.0-e2e/$PLUGINS
-grep -q "checksum OK: $PLUGINS" /tmp/install4.log && grep -q "installed $PLUGINS to $HUB_DATA/plugins-bundle" /tmp/install4.log || fail "the hub did not get the plugins archive"
+grep -q "checksum OK: $PLUGINS" /tmp/install4.log || fail "the hub did not get the plugins archive: not checked"
+grep -q "installed $PLUGINS to $HUB_DATA/plugins-bundle" /tmp/install4.log || fail "the hub did not get the plugins archive"
 cmp "$HUB_DATA/plugins-bundle/$PLUGINS" "$SRV_PLUGINS" || fail "the hub's plugins archive differs from the release's"
 # A re-run on the hub replaces another release's archive.
 echo old >"$HUB_DATA/plugins-bundle/hearth-plugins_0.0.0-old.tar.gz"
@@ -411,7 +412,8 @@ grep -q "already enrolled" /tmp/install7.log || fail "--make-hub re-enrolled the
 grep -q "This device becomes a hub" /tmp/install7.log || fail "--make-hub did not make the device a hub"
 [ "$(stat -c %a "$HUB_DATA/join")" = 600 ] || fail "join file mode is $(stat -c %a "$HUB_DATA/join" 2>&1), want 600"
 grep -qF -- "$JOIN" "$HUB_DATA/join" || fail "the join file does not hold the page's join token"
-grep -q "checksum OK: $PLUGINS" /tmp/install7.log && grep -q "installed $PLUGINS to $HUB_DATA/plugins-bundle" /tmp/install7.log || fail "--make-hub: no plugins archive"
+grep -q "checksum OK: $PLUGINS" /tmp/install7.log || fail "--make-hub: no plugins archive: not checked"
+grep -q "installed $PLUGINS to $HUB_DATA/plugins-bundle" /tmp/install7.log || fail "--make-hub: no plugins archive"
 cmp "$HUB_DATA/plugins-bundle/$PLUGINS" "$SRV_PLUGINS" || fail "--make-hub: the plugins archive differs from the release's"
 cmp "$HUB_UNIT" /deploy/systemd/hearth-hub.service || fail "hub unit differs from deploy/systemd"
 [ -f "$UNIT" ] || fail "no agent unit next to the hub's"
