@@ -1,0 +1,29 @@
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_d2314af4d60f7b 293
+internal/plugins/conns.go
+  s_18b57982fdff93::t_1847daa1120d88 42-47
+  s_18b57982fdff93::t_f2292ff2234cfa 136-141
+  s_18b57982fdff93::t_cb28fc0e148c0c 219-220
+internal/plugins/official_esphome_test.go
+  s_18b57982fdff93::t_42ab71a2f17edb 161-168
+  s_18b57982fdff93::t_1f8d9d59837a3a 1-160,169-255
+internal/plugins/conns_test.go
+  s_18b57982fdff93::t_d89d88aa1b1a12 8,11
+  s_18b57982fdff93::t_3bb1bac19cea27 68-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "43d3d848b6fda427391fe2408fba0641f11cef1c",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
