@@ -55,7 +55,7 @@ export const tips: Record<TipId, TipText> = {
   platforms: {
     about: "platforms",
     lines: [
-      "A platform is something Hearth reads through its own API: a Kubernetes cluster, a Proxmox server, an ESPHome device, an OpenWrt router, an OPNsense firewall or a UniFi controller.",
+      "A platform is something Hearth reads through its own API: a Kubernetes cluster, a Proxmox server, an ESPHome device, an OPNsense firewall, a UniFi controller, or what a plugin adds, such as an OpenWrt router or a Pi-hole.",
       "Nothing is installed there, and Hearth changes something only when you ask it to.",
       "An ESPHome device is read-only unless you allow calls. OpenWrt, OPNsense and UniFi clients name the hosts discovery finds.",
     ],

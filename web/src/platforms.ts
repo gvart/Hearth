@@ -6,13 +6,12 @@ import type { Plugin } from './api/plugins.ts';
 import type { PluginView } from './api/pluginviews.ts';
 import { parseUI, pluginPageHash } from './pluginui.ts';
 
-export type PlatformKind = 'kubernetes' | 'proxmox' | 'esphome' | 'openwrt' | 'opnsense' | 'unifi';
+export type PlatformKind = 'kubernetes' | 'proxmox' | 'esphome' | 'opnsense' | 'unifi';
 
 export const kindLabel: Record<PlatformKind, string> = {
   kubernetes: 'Kubernetes cluster',
   proxmox: 'Proxmox server',
   esphome: 'ESPHome device',
-  openwrt: 'OpenWrt router',
   opnsense: 'OPNsense firewall',
   unifi: 'UniFi controller',
 };
@@ -61,15 +60,6 @@ interface ESPDevice {
   control: boolean;
 }
 
-interface Router {
-  id: string;
-  name: string;
-  url: string;
-  state: 'connecting' | 'connected' | 'unavailable';
-  error: string;
-  clients: number;
-}
-
 interface Firewall {
   id: string;
   name: string;
@@ -115,7 +105,7 @@ export function platformOfHash(hash: string): { kind: PlatformKind; id: string }
     return undefined;
   }
   const [kind, id, ...rest] = hash.slice(prefix.length).split('/');
-  if ((kind !== 'kubernetes' && kind !== 'proxmox' && kind !== 'esphome' && kind !== 'openwrt' && kind !== 'opnsense' && kind !== 'unifi') || !id || rest.length > 0) {
+  if ((kind !== 'kubernetes' && kind !== 'proxmox' && kind !== 'esphome' && kind !== 'opnsense' && kind !== 'unifi') || !id || rest.length > 0) {
     return undefined;
   }
   try {
@@ -134,7 +124,6 @@ export function platformCards(
   clusters: Cluster[],
   servers: Server[],
   devices: ESPDevice[] = [],
-  routers: Router[] = [],
   firewalls: Firewall[] = [],
   controllers: Controller[] = [],
 ): PlatformCard[] {
@@ -173,18 +162,6 @@ export function platformCards(
         line: `${count(d.entities, 'entity', 'entities')} · ${d.control ? 'calls allowed' : 'read-only'}`,
         error: d.error,
         hash: platformHash('esphome', d.id),
-      }),
-    ),
-    ...routers.map(
-      (r): PlatformCard => ({
-        kind: 'openwrt',
-        id: r.id,
-        name: r.name,
-        address: r.url,
-        state: r.state === 'unavailable' ? 'unreachable' : r.state,
-        line: count(r.clients, 'client'),
-        error: r.error,
-        hash: platformHash('openwrt', r.id),
       }),
     ),
     ...firewalls.map(

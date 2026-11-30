@@ -12,7 +12,6 @@ import {
   useNetworkScan,
   useRunbookRuns,
 } from '../api/hooks.ts';
-import { useOpenWrtRouters } from '../api/openwrt.ts';
 import { useOPNsenseFirewalls } from '../api/opnsense.ts';
 import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
@@ -80,7 +79,6 @@ export function HomePage() {
     useKubeClusters(),
     useProxmoxServers(),
     useESPHomeDevices(),
-    useOpenWrtRouters(),
     useOPNsenseFirewalls(),
     useUniFiControllers(),
   ];
