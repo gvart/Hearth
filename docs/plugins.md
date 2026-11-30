@@ -136,8 +136,15 @@ right mode for every manifest.
 
 A command runs through policy as `plugin.command.read`, `plugin.command.safe` or
 `plugin.command.dangerous`, after the class its manifest declares. The audit entry's target is
-`<plugin>/<command>`. Its detail holds the plugin, its version, the command and the device, never
-the command's arguments, which may hold secrets.
+`<plugin>/<command>`. Its detail holds the plugin, its version, the command and the device. The
+command's arguments may hold secrets, so they stay out, except those its manifest lists under
+`audit` (manifest v2): those go in the detail as `args`, so the audit log and a held approval (the
+**Approvals** page, the approval link and its notification) name what the command is for, such as
+the guest a stop is for, before it runs. An audited argument must be one the command declares, a
+string, number or integer, and not `secret: true`, `writeOnly: true`, `format: password` or named
+like a credential (`password`, `token`, `key`, `secret`...): a manifest that lists another is
+refused at install. An audited string is clipped to 128 bytes; a value that is not a string or a
+number is left out.
 
 | Action | Class | Actors |
 | --- | --- | --- |
@@ -751,12 +758,14 @@ commands:
     actors: [web]             # of web, automation, mcp; default all three
     dry_run: true
     args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}
+    audit: [vmid]             # args recorded in the audit and shown on an approval; never a secret
 ```
 
 Unknown fields are refused, and so are a `default` or a `format` on a secret field, a `net: setting:`
 that names a secret field or a field that is not a `url` or `hostport` string, and a `url` with
-credentials in it. A command's `actors` are enforced before policy: any other actor is denied, and
-audited. `permissions`, `actors` and `dry_run` are for hub plugins: a device plugin's manifest with
+credentials in it, and an `audit` argument that is not a declared, non-secret string or number (see
+[Commands and policy](#commands-and-policy)). A command's `actors` are enforced before policy: any
+other actor is denied, and audited. `permissions`, `actors`, `dry_run` and `audit` are for hub plugins: a device plugin's manifest with
 one is refused.
 
 The hub turns the manifest into **permission atoms**, shown in the review, the registry API

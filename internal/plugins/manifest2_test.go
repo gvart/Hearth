@@ -3,6 +3,8 @@
 package plugins
 
 import (
+	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -110,6 +112,24 @@ func TestParseManifestV2Refuses(t *testing.T) {
 		{"unknown event", "events: [device.online, device.offline]", "events: [audit.read]", "permissions.events"},
 		{"bad devices", "devices: read", "devices: write", "permissions.devices"},
 		{"bad actor", "actors: [web]", "actors: [guest]", "actors"},
+		{"audit of no arg", "actors: [web]\n", "actors: [web]\n    audit: [nope]\n", "not one of its args"},
+		{
+			"audit of a secret arg", "args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}",
+			"args: {type: object, properties: {vmid: {type: integer}, pw: {type: string, secret: true}}}\n    audit: [pw]", "may hold a secret",
+		},
+		{
+			"audit of a write-only arg", "args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}",
+			"args: {type: object, properties: {vmid: {type: integer}, x: {type: string, writeOnly: true}}}\n    audit: [x]", "may hold a secret",
+		},
+		{
+			"audit of a token-named arg", "args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}",
+			"args: {type: object, properties: {vmid: {type: integer}, api_token: {type: string}}}\n    audit: [api_token]", "may hold a secret",
+		},
+		{
+			"audit of an object arg", "args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}",
+			"args: {type: object, properties: {vmid: {type: integer}, opts: {type: object}}}\n    audit: [opts]", "string, number or integer",
+		},
+		{"audit twice", "actors: [web]\n", "actors: [web]\n    audit: [vmid, vmid]\n", "each once"},
 		{"bad class", "class: dangerous", "class: scary", "class"},
 		{"exec memory", "runtime: wasm\nmodule: pve.wasm", "runtime: exec\nmodule: pve", "for a wasm plugin"},
 		{"not a wasm module", "module: pve.wasm", "module: pve", ".wasm"},
@@ -132,6 +152,41 @@ func TestParseManifestV2Refuses(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// A command's audit list names the args the hub records; the others, and
+// values that are not a string or number, stay out.
+func TestCommandAuditArgs(t *testing.T) {
+	m, err := ParseManifestV2([]byte(strings.Replace(proxmoxManifest,
+		"args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}",
+		"args: {type: object, properties: {vmid: {type: integer}, name: {type: string}, note: {type: string}}, required: [vmid]}\n    audit: [vmid, name]", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.Entry().Commands[0]
+	if !slices.Equal(c.Audit, []string{"vmid", "name"}) {
+		t.Fatalf("audit = %v", c.Audit)
+	}
+	long := strings.Repeat("é", maxAuditArgLen) // two bytes each: clipped on a rune boundary
+	for _, tt := range []struct {
+		args string
+		want map[string]any
+	}{
+		{`{"vmid":101,"name":"web","note":"s3cret"}`, map[string]any{"vmid": 101.0, "name": "web"}},
+		{`{"vmid":101}`, map[string]any{"vmid": 101.0}},
+		{`{"vmid":{"x":1},"name":["a"]}`, nil},
+		{`{"note":"s3cret"}`, nil},
+		{`not json`, nil},
+		{``, nil},
+		{`{"name":"` + long + `"}`, map[string]any{"name": strings.Repeat("é", maxAuditArgLen/2)}},
+	} {
+		if got := c.auditArgs(json.RawMessage(tt.args)); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("auditArgs(%s) = %v, want %v", tt.args, got, tt.want)
+		}
+	}
+	if got := (CommandSpec{}).auditArgs(json.RawMessage(`{"vmid":1}`)); got != nil {
+		t.Errorf("no audit list: %v", got)
 	}
 }
 
@@ -275,7 +330,7 @@ func TestDeviceManifestRefusesPermissions(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "hub plugin") {
 		t.Fatalf("err = %v", err)
 	}
-	for _, cmd := range []string{"{name: x, class: read, actors: [web]}", "{name: x, class: read, dry_run: true}"} {
+	for _, cmd := range []string{"{name: x, class: read, actors: [web]}", "{name: x, class: read, dry_run: true}", "{name: x, class: read, audit: [x]}"} {
 		_, err := ParseManifest([]byte("protocol: 1\nname: x\nversion: 1.0.0\ncapabilities: [command]\ncommands:\n  - " + cmd + "\n"))
 		if err == nil || !strings.Contains(err.Error(), "hub plugin") {
 			t.Errorf("%s: err = %v", cmd, err)

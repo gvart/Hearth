@@ -79,7 +79,11 @@ openssl x509 -in /etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256
 
 If the node serves a custom certificate, use `/etc/pve/local/pveproxy-ssl.pem` instead. In a cluster,
 each node has its own certificate: pin the one whose address you typed. A certificate from a public
-CA (such as one issued through ACME) needs no fingerprint. The plugin cannot turn the check off: the
+CA (such as one issued through ACME) needs no fingerprint. The fingerprint pins that one
+certificate, not a CA: when the node's certificate is renewed (`pvecm updatecerts`, a new
+`pveproxy-ssl.pem`, an ACME renewal of a pinned certificate), the reads fail closed, with the
+server unavailable, until you pin the new fingerprint. Trusting a private CA, such as
+`pve-root-ca.pem`, is tracked in [issue 504](https://github.com/gvart/hearth/issues/504). The plugin cannot turn the check off: the
 hub makes the connection. Changing the fingerprint trusts another server, so the form asks for the
 token again: a saved one is cleared rather than sent to a server it was not typed for.
 
@@ -161,8 +165,10 @@ Nodes themselves cannot be rebooted or shut down from Hearth.
 | `stop`    | dangerous | web                  |
 | `reboot`  | dangerous | web                  |
 
-Each is `plugin.command.<class>` in the audit log, target `proxmox/<command>`; the guest a command
-named is in its result. Its network calls are the `plugin.host.call` decisions of its `http` host
+Each is `plugin.command.<class>` in the audit log, target `proxmox/<command>`. A start, stop or
+reboot records the guest it is for (its VMID, kind and name, the `args` the manifest lists under
+`audit`) in the audit entry, and a held stop or reboot shows them on its approval, so the approver
+sees which guest it is before it runs; the node it ran on is in the result. Its network calls are the `plugin.host.call` decisions of its `http` host
 function, allowed only to the host and port of its **Server URL**, and rolled up into one
 `plugin.host.net` audit entry per hour; a call to any other host, or to the server with a certificate
 that is not the one pinned, is denied and audited at once. Turning it on, its settings and removing it

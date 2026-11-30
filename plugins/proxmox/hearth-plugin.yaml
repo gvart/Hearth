@@ -64,6 +64,8 @@ commands:
         vmid: {type: integer, minimum: 1}
         kind: {type: string, enum: [qemu, lxc]}
         name: {type: string, maxLength: 255}
+    # Recorded in the audit log and shown on a held approval: the guest it is for.
+    audit: [vmid, kind, name]
   - name: stop
     class: dangerous
     actors: [web]
@@ -75,6 +77,8 @@ commands:
         vmid: {type: integer, minimum: 1}
         kind: {type: string, enum: [qemu, lxc]}
         name: {type: string, maxLength: 255}
+    # Recorded in the audit log and shown on a held approval: the guest it is for.
+    audit: [vmid, kind, name]
   - name: reboot
     class: dangerous
     actors: [web]
@@ -86,6 +90,8 @@ commands:
         vmid: {type: integer, minimum: 1}
         kind: {type: string, enum: [qemu, lxc]}
         name: {type: string, maxLength: 255}
+    # Recorded in the audit log and shown on a held approval: the guest it is for.
+    audit: [vmid, kind, name]
 ui:
   nav: {label: Proxmox, icon: server}
   pages:

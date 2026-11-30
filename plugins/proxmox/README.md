@@ -17,8 +17,9 @@ is installed on the server.
 Print the fingerprint on the node whose address you typed:
 `openssl x509 -in /etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256` (or `pveproxy-ssl.pem`
 if the node serves a certificate of its own). With it, Hearth checks that certificate and nothing
-else, so `https://` works without a CA and without turning checks off. Plain `http://` is refused:
-the token goes with every request.
+else, so `https://` works without a CA and without turning checks off. It pins that certificate,
+not a CA: when the node renews it, Hearth stops reading the server until you pin the new one.
+Plain `http://` is refused: the token goes with every request.
 :::
 
 ### A token with only what it needs

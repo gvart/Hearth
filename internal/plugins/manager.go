@@ -385,7 +385,8 @@ type CommandResult struct {
 // policy: the action is plugin.command.<class>, of the class the plugin's
 // manifest declares for the command. A command the manifest does not
 // declare is denied, and audited as a denied dangerous command. Policy
-// errors match policy.ErrDenied. The arguments are not audited: they may
+// errors match policy.ErrDenied. Only the arguments the command's manifest
+// lists under audit are audited, and shown on its approval: the others may
 // hold secrets.
 func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, req CommandRequest) (CommandResult, error) {
 	p, man, master, err := m.route(name, req)
@@ -408,11 +409,17 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 	if req.DryRun {
 		preq.Detail["dry_run"] = true
 	}
+	spec, _ := man.command(req.Command)
+	if args := spec.auditArgs(req.Args); args != nil {
+		// Only the arguments the manifest names for the audit, such as the
+		// guest a stop is for: the approver sees them before it runs.
+		preq.Detail["args"] = args
+	}
 	if !declared {
 		preq.Precheck = func(context.Context) error {
 			return fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 		}
-	} else if spec, _ := man.command(req.Command); !spec.AllowsActor(actorKind) {
+	} else if !spec.AllowsActor(actorKind) {
 		// The manifest names who may run it: any other actor is denied
 		// before policy runs, and audited.
 		preq.Precheck = func(context.Context) error {

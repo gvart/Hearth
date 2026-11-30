@@ -118,8 +118,8 @@ func ParseManifest(b []byte) (Manifest, error) {
 	}
 	for _, c := range m.Commands {
 		// Not enforced on a device's commands: refused, not ignored.
-		if len(c.Actors) > 0 || c.DryRun {
-			return Manifest{}, fmt.Errorf("plugin manifest: command %s: actors and dry_run are for a hub plugin", c.Name)
+		if len(c.Actors) > 0 || c.DryRun || len(c.Audit) > 0 {
+			return Manifest{}, fmt.Errorf("plugin manifest: command %s: actors, dry_run and audit are for a hub plugin", c.Name)
 		}
 	}
 	if m.Runtime != "" && m.Runtime != RuntimeExec {

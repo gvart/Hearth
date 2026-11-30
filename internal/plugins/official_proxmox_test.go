@@ -145,12 +145,19 @@ func TestOfficialProxmoxPlugin(t *testing.T) {
 	if got := r.mock.Posts(); len(got) != 0 {
 		t.Fatalf("a denied action reached the server: %v", got)
 	}
-	res, err = r.command(t, policy.ActorWeb, "start", map[string]any{"vmid": 101, "kind": "qemu", "name": "backup-vm"})
+	res, err = r.command(t, policy.ActorWeb, "start", map[string]any{"vmid": 101, "kind": "qemu", "name": "backup-vm", "note": "unlisted-arg"})
 	if err != nil || r.mock.GuestStatus(101) != "running" || !strings.HasPrefix(res.Output, "Proxmox accepted the start of rack/qemu/101") {
 		t.Errorf("start = %+v, %v", res, err)
 	}
-	if len(r.audit.find(string(policy.PluginCommandSafe), policy.Allow)) == 0 {
-		t.Error("the start was not audited as a safe command")
+	starts := r.audit.find(string(policy.PluginCommandSafe), policy.Allow)
+	if len(starts) == 0 {
+		t.Fatal("the start was not audited as a safe command")
+	}
+	// The audit names the guest, from the args the manifest lists for it;
+	// an arg it does not list stays out.
+	if d := string(starts[len(starts)-1].Detail); !strings.Contains(d, `"args":{"kind":"qemu","name":"backup-vm","vmid":101}`) ||
+		strings.Contains(d, "unlisted-arg") {
+		t.Errorf("start audit detail = %s", d)
 	}
 	if s := status(m, "proxmox"); s.State != StateRunning {
 		t.Errorf("state %s (%s): the plugin was stopped", s.State, s.Error)
@@ -231,6 +238,10 @@ func TestOfficialProxmoxStopHeldForApproval(t *testing.T) {
 	a := held()
 	if a.Action != string(policy.PluginCommandDangerous) || a.Target != "proxmox/stop" {
 		t.Errorf("held = %+v", a)
+	}
+	// The approver sees which guest it is for before it runs.
+	if d := string(a.Detail); !strings.Contains(d, `"args":{"kind":"qemu","name":"home-assistant","vmid":100}`) {
+		t.Errorf("held detail = %s, want the guest", d)
 	}
 	if got := r.mock.Posts(); len(got) != 0 {
 		t.Fatalf("a held stop reached the server: %v", got)
