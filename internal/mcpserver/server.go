@@ -72,8 +72,8 @@ type Config struct {
 	// DevicePlugins are the exec plugins on devices; nil offers no tool of
 	// them.
 	DevicePlugins DevicePlugins
-	// Metrics reads device metrics from Prometheus or the hub's built-in
-	// metrics; nil when the hub has neither.
+	// Metrics reads device metrics from a metrics-source plugin (such as
+	// Prometheus) or the hub's built-in metrics; nil when the hub has neither.
 	Metrics automation.Metrics
 	// AutomationsDir is where apply_automation writes automation files,
 	// when AutomationDocs is nil.

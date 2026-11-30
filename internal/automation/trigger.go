@@ -37,13 +37,15 @@ type DeviceEvents interface {
 	WatchDevices(ctx context.Context, fn func(DeviceEvent)) error
 }
 
-// Metrics reads current metric values for the metric trigger: the hub's
-// Prometheus.
+// Metrics reads current metric values for the metric trigger: from the
+// metrics-source plugin that has the device (such as Prometheus), else the
+// hub's own metrics.
 type Metrics interface {
 	// DeviceMetric returns the current value of metric (cpu, memory or disk,
 	// in percent) of the device with this id, name or hostname.
 	DeviceMetric(ctx context.Context, device, metric string) (float64, error)
-	// Query evaluates PromQL now and returns the value of each series.
+	// Query evaluates a query of the metrics-source plugin's own language
+	// (PromQL) now and returns the value of each series.
 	Query(ctx context.Context, promql string) ([]float64, error)
 }
 

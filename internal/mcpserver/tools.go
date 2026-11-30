@@ -64,7 +64,7 @@ func (s *session) tools() []tool {
 			"Get one device with all its facts: CPU, memory, disks, network interfaces, agent version and capability ceiling (what it lets the hub restart or run).",
 			s.getDevice),
 		newTool(policy.Read, "device_metrics",
-			"Read a device's current CPU, memory and root disk usage, in percent, from Prometheus (node-exporter) when the hub has one, else from the metrics the device's agent sends.",
+			"Read a device's current CPU, memory and root disk usage, in percent, from the metrics-source plugin that has the device (such as Prometheus, from node-exporter), else from the metrics the device's agent sends.",
 			s.deviceMetrics),
 		newTool(policy.Read, "plan_automation",
 			"Validate an automation (YAML) and describe what it would do: its triggers, conditions, and each action with its policy class. Nothing runs.",

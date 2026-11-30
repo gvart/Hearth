@@ -268,6 +268,10 @@ it your NetAlertX's API URL and token: the devices it knows, with their names, j
 NetAlertX itself shows as a device counting the devices online and new (see
 [NetAlertX](netalertx.md)).
 
+Run Prometheus with node-exporter? Turn on its official plugin in **Platforms → Connect platform →
+Prometheus** and give it your Prometheus's URL: a device's charts and metric triggers then read the
+node-exporter target that is that device, by its address or name (see [Prometheus](prometheus.md)).
+
 ## 7. Let the laptop go
 
 A hub on your laptop stops when the laptop sleeps. Add **at least two** hub-capable Linux devices

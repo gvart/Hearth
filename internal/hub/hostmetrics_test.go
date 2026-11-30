@@ -50,7 +50,6 @@ func TestRecordMetrics(t *testing.T) {
 }
 
 func TestDeviceMetricsBuiltin(t *testing.T) {
-	prom := fakePrometheus(t)
 	tests := []struct {
 		name       string
 		withProm   bool
@@ -66,17 +65,13 @@ func TestDeviceMetricsBuiltin(t *testing.T) {
 		{"no data", false, "?names=temperature", http.StatusOK, sourceBuiltin, metricsNoData, nil},
 		{"unknown name", false, "?names=cpu,bogus", http.StatusBadRequest, "", "", nil},
 		{"bad source", false, "?source=influx", http.StatusBadRequest, "", "", nil},
-		{"prometheus by default when configured", true, "", http.StatusOK, sourcePrometheus, metricsOK, []string{"cpu", "memory", "disk"}},
-		{"prometheus names", true, "?names=disk", http.StatusOK, sourcePrometheus, metricsOK, []string{"disk"}},
-		{"builtin on request", true, "?source=builtin", http.StatusOK, sourceBuiltin, metricsOK, []string{"cpu", "memory"}},
+		{"builtin on request", false, "?source=builtin", http.StatusOK, sourceBuiltin, metricsOK, []string{"cpu", "memory"}},
+		{"old prometheus source", false, "?source=prometheus", http.StatusBadRequest, "", "", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ms := newMetricsStore(t)
 			opts := []func(*Config){func(c *Config) { c.Metrics = ms }}
-			if tt.withProm {
-				opts = append(opts, withPrometheus(t, prom.URL))
-			}
 			f := newAPIFixture(t, true, opts...)
 			addDevice(t, f.st, "pi", "raspberrypi", "192.168.2.131/24")
 			now := time.Now()
@@ -186,7 +181,7 @@ func TestAutomationMetricsBuiltin(t *testing.T) {
 	if err := ms.Write(t.Context(), "d1", time.Now(), []metrics.Sample{{Name: "cpu", Value: 93.5}}); err != nil {
 		t.Fatal(err)
 	}
-	m := AutomationMetrics(st, nil, ms, nil)
+	m := AutomationMetrics(st, PluginMetricsSources{}, ms, nil)
 	for _, ref := range []string{"d1", "RaspberryPi"} {
 		if v, err := m.DeviceMetric(t.Context(), ref, "cpu"); err != nil || v != 93.5 {
 			t.Errorf("DeviceMetric(%s, cpu) = %v, %v; want 93.5", ref, v, err)
@@ -198,7 +193,7 @@ func TestAutomationMetricsBuiltin(t *testing.T) {
 	if _, err := m.DeviceMetric(t.Context(), "nas", "cpu"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("unknown device: err = %v, want ErrNotFound", err)
 	}
-	if _, err := m.Query(t.Context(), "up"); !errors.Is(err, errNoPromQL) {
-		t.Errorf("Query: err = %v, want errNoPromQL", err)
+	if _, err := m.Query(t.Context(), "up"); !errors.Is(err, errNoQuerySource) {
+		t.Errorf("Query: err = %v, want errNoQuerySource", err)
 	}
 }

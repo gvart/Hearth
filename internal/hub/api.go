@@ -28,7 +28,6 @@ import (
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/openwrt"
 	"github.com/gvart/hearth/internal/integrations/opnsense"
-	"github.com/gvart/hearth/internal/integrations/prometheus"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/metrics"
@@ -86,7 +85,7 @@ func newAPI(cfg Config) *api {
 	a := &api{
 		store: cfg.Store, policy: cfg.Policy, registry: reg, log: cfg.Log, now: time.Now, keepalive: sseKeepalive,
 		ca: cfg.CA, agentHosts: cfg.AgentHosts, agentPort: agentPort, httpPort: httpPort, ready: cfg.Ready, readyWait: readyWait,
-		prom:            cfg.Prometheus,
+		metricsSources:  cfg.MetricsSources,
 		netEdges:        cfg.NetEdges,
 		talos:           cfg.Talos,
 		tailnet:         cfg.Tailnet,
@@ -288,8 +287,8 @@ type api struct {
 	verifyPassword PasswordVerifier
 	// logins rate-limits login attempts per client address.
 	logins *loginLimiter
-	// prom is Config.Prometheus; nil when no Prometheus is configured.
-	prom *prometheus.Reader
+	// metricsSources is Config.MetricsSources.
+	metricsSources PluginMetricsSources
 	// talos is Config.Talos; nil when no talosconfig is configured.
 	talos TalosSnapshotter
 	// tailnet is Config.Tailnet.

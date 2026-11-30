@@ -40,7 +40,7 @@ var DraftTriggers = []StepRef{
 	{Type: "metric", Does: "a metric stays above or below a threshold", Fields: []FieldRef{
 		{"device", "device id, name or hostname; use with metric"},
 		{"metric", "cpu, memory or disk (root filesystem), in percent"},
-		{"query", "a PromQL query, instead of device and metric (needs Prometheus)"},
+		{"query", "a PromQL query, instead of device and metric (needs the Prometheus plugin)"},
 		{"above", "a number"},
 		{"below", "a number"},
 		{"for", "a duration, such as 5m: how long it must stay past the threshold"},

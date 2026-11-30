@@ -933,6 +933,43 @@ The notifiers, ntfy and Telegram (`plugins/ntfy`, `plugins/telegram`), settled t
   thirds of the gate.
 - **Telemetry** reports nothing new: notifications were never in it.
 
+Prometheus (`plugins/prometheus`, row 5 of the plan) settled these:
+- **The core path is generic.** `hub.PluginMetricsSources` asks a running plugin of kind
+  `metrics-source` for a Hearth device's metrics when one of its devices links to it by its link keys
+  (the first by plugin, instance and device ID), then falls back to the built-in metrics. Device
+  charts, metric triggers and MCP `device_metrics` go through it; a plugin of another kind is never
+  asked, whatever its devices link to. That makes `linked_device` decide one read, not only display:
+  `plugins.md` and the threat model say so. The linked listing is kept 5 seconds, read without the
+  request's cancellation.
+- **One device per node-exporter target.** The plugin reads `node_uname_info` at each discover (an
+  error keeps the last read's targets, so their devices stay claimed and say unreachable) and links
+  each by `ip` (the instance host) and `hostname` (the node name). The old matching preferred the
+  node name over an address; with link keys an address that names exactly one device comes first.
+  Device IDs come from the instance label (`10.0.0.5-9100`), with a hash when taken or too long; at
+  most 256 targets in all, the rest counted in `status`.
+- **`metrics.query` grew a `query` field** (PromQL), in `pkg/sdk` too, for the metric trigger's
+  `query`: it goes to the one metrics-source instance set up, and fails with two or more.
+- **Within the host-call budget.** A chart is one `query_range` call (the three series marked by
+  `label_replace` and joined with `or`), a trigger one instant query; calls are spaced 150 ms from
+  the end of one to the start of the next; a Prometheus that did not answer is not asked again for
+  15 s, checked again when a queued call's turn comes. A test sends 40 chart reads at once to the real
+  module (at least 31 answered, the rest refused as busy, never 10 calls in a second) and queues reads
+  behind a Prometheus that never answers: one 10 s wait, no restart.
+- **A discover has a budget.** A read of targets starts only in the first 10 s of a discover, so a
+  discover ends within about 20 s (that and one read the hub's http timeout ends), under the hub's
+  30 s, however many Prometheus servers stall; those not read in time are unavailable until the next
+  discover, and those whose last read failed go last, so a stalled one holds up no other once tried.
+  With N stalled servers set up before the first discover, the others' targets show after up to N
+  discovers. A test runs four stalled servers sorted before a healthy one: no restart.
+- **Credentials are secrets.** A URL with `user:pass@` is refused; a username setting with a
+  password secret, or a bearer token secret, instead.
+- **Removed:** `internal/integrations/prometheus`, `--prometheus-url` and `HEARTH_PROMETHEUS_URL`,
+  the Integrations card, `?source=prometheus` (now `plugin`) and the `no_target` status: a device no
+  target links to is charted from the built-in metrics. No tables, policy actions or routes of its own
+  existed. AI explain reads the built-in metrics only, before and after.
+- **Measured** (Go 1.26.6): the module is 6.23 MB, 1.74 MB gzipped; the bundle of seven (hello, beszel, netalertx, ntfy, pihole, prometheus and telegram) is 11.18 MB gzipped, of the 15 MB gate.
+- **Telemetry** still reports `prometheus`, now when the store holds an instance of the plugin.
+
 The sixth, the AI providers (`plugins/openai`, `plugins/anthropic`), settled these:
 - **Core keeps everything but the HTTP clients:** prompts, redaction, policy, audit and which
   features ask. `ai.yaml` names a `plugin` and an `instance`; the hub asks it through the generic
