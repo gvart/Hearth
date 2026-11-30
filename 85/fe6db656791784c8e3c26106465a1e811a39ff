@@ -1,0 +1,91 @@
+plugins/proxmox/client.go
+  s_18b57982fdff93::t_f98e756b6c9deb 1-263
+web/test/pluginui.test.mjs
+  s_18b57982fdff93::t_3f60b8725a2bd2 334-338,340-353
+  s_18b57982fdff93::t_abc3e13c730a0e 339
+web/src/tips.ts
+  s_18b57982fdff93::t_6a6b64a40479d3 58
+internal/store/carotation_test.go
+  s_18b57982fdff93::t_98b13d1b73b001 104-105,108,123-124
+plugins/proxmox/read.go
+  s_18b57982fdff93::t_84f81395c86a10 1-265
+internal/store/carotation.go
+  s_18b57982fdff93::t_2f81aeb2fcbbe9 329-330,409
+internal/store/version_test.go
+  s_18b57982fdff93::t_98b13d1b73b001 838
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_835c758c106975 147-159
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_6ae32ff68ada06 66,70-71,80,87,94
+  s_18b57982fdff93::t_6a6b64a40479d3 147
+web/src/nav.ts
+  s_18b57982fdff93::t_6a6b64a40479d3 112-113,116-121
+plugins/proxmox/pvemock/pvemock.go
+  s_18b57982fdff93::t_1bce405e80646d 1-265
+internal/store/migrations/00051_drop_proxmox_servers.sql
+  s_18b57982fdff93::t_e61aa3e2136ebe 1-20
+web/src/components/IntegrationsPage.tsx
+  s_18b57982fdff93::t_cbf8fb8861f660 55,64
+web/test/platforms.test.mjs
+  s_18b57982fdff93::t_6944fe25dba2a6 11-13,18-19,25,28,34,40-41,45,61-62,66
+plugins/proxmox/README.md
+  s_18b57982fdff93::t_093274fc681508 1-80
+docs/proxmox.md
+  s_18b57982fdff93::t_d4574fb9153bbf 125-126
+  s_18b57982fdff93::t_94e4b9d1097fbd 3,6-9,11-14,16-18,20,22-24,34-74,81-124,127-144,146-183,185-187
+cmd/hearth/hub_cluster.go
+  s_18b57982fdff93::t_89e300bfe97a8e 344-348
+internal/hub/panels_test.go
+  s_18b57982fdff93::t_42d740bc386fd5 136,139
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_6944fe25dba2a6 93,98-102
+internal/plugins/official_proxmox_test.go
+  s_18b57982fdff93::t_1b7c1029c0f4b8 1-264
+plugins/proxmox/proxmox_test.go
+  s_18b57982fdff93::t_bbedb696791def 339,626,631
+  s_18b57982fdff93::t_55cdf8bdf0935b 1-338,340-625,627-630,632-669
+web/test/integrations.test.mjs
+  s_18b57982fdff93::t_6944fe25dba2a6 47,52
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_5ac5df500dbef0 200
+internal/store/store.go
+  s_18b57982fdff93::t_886144e05fb1b6 46-48,168-170,176-177,179-181,187-197,223-226
+  s_18b57982fdff93::t_74b2e3377b4c7a 227
+internal/store/version.go
+  s_18b57982fdff93::t_886144e05fb1b6 152-153
+internal/store/proxmoxdrop_test.go
+  s_18b57982fdff93::t_c16cd7d0381b2a 1-130
+cmd/hearth/carotation.go
+  s_18b57982fdff93::t_89e300bfe97a8e 72,77,125
+internal/store/telemetry.go
+  s_18b57982fdff93::t_2f81aeb2fcbbe9 157-158,171-172,175-177,190-191,193
+internal/store/partition.go
+  s_18b57982fdff93::t_2f81aeb2fcbbe9 454
+plugins/proxmox/hearth-plugin.yaml
+  s_18b57982fdff93::t_3efdd3dc7428e5 1-148
+internal/store/store_test.go
+  s_18b57982fdff93::t_3b57cfe001ff33 86
+plugins/proxmox/main.go
+  s_18b57982fdff93::t_80f9287e75c21a 1-505,507-625
+  s_18b57982fdff93::t_171a71e86c7353 506
+web/test/pluginreadme.test.mjs
+  s_18b57982fdff93::t_6944fe25dba2a6 174
+web/src/platforms.ts
+  s_18b57982fdff93::t_eaa98db38d8d84 9,87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "85fe6db656791784c8e3c26106465a1e811a39ff",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
