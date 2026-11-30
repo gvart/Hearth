@@ -1,0 +1,22 @@
+internal/plugins/pins_test.go
+  s_18b57982fdff93::t_01a587be48e19b 52
+plugins/openwrt/openwrt_test.go
+  s_18b57982fdff93::t_01a587be48e19b 324
+  s_18b57982fdff93::t_a0ea8a11f8e5fb 283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "249c2aed49a68c46f726597dee27e39df2bc9673",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
