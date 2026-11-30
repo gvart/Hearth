@@ -50,8 +50,8 @@ restart a service or run a command. Hearth's automations can: a check fails, the
 the systemd unit or Docker container, and ntfy or Telegram tells you it did.
 
 **Together.** Run both. Beszel for history and graphs, Hearth for the automations that respond.
-Hearth can [read Beszel](beszel.md): the systems it monitors, with their status and current CPU,
-memory and disk use, show on Hearth's Devices page, linked to the devices Hearth knows.
+Hearth's official [Beszel plugin](beszel.md) reads the systems it monitors: their status and current
+CPU, memory and disk use show as devices in Hearth, linked to the devices Hearth knows.
 
 ## Komodo
 

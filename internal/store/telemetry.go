@@ -157,15 +157,16 @@ type TelemetryCounts struct {
 	Devices        int
 	KubeClusters   int
 	ProxmoxServers int
-	// PiholeInstances and NetAlertXInstances are the instances of the
-	// official Pi-hole and NetAlertX plugins.
+	// PiholeInstances, NetAlertXInstances and BeszelInstances are the
+	// instances of the official Pi-hole, NetAlertX and Beszel plugins.
 	PiholeInstances    int
 	NetAlertXInstances int
+	BeszelInstances    int
 }
 
 // Counts counts devices, adopted Kubernetes clusters, Proxmox servers and
-// the instances of the Pi-hole and NetAlertX plugins. It needs schema 47,
-// which an enabled setting implies on a hub of this version.
+// the instances of the Pi-hole, NetAlertX and Beszel plugins. It needs
+// schema 47, which an enabled setting implies on a hub of this version.
 func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 	var c TelemetryCounts
 	if err := r.s.db.QueryRowContext(ctx, `SELECT
@@ -173,8 +174,9 @@ func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 		(SELECT COUNT(*) FROM kube_clusters),
 		(SELECT COUNT(*) FROM proxmox_servers),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'pihole'),
-		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'netalertx')`).Scan(&c.Devices, &c.KubeClusters, &c.ProxmoxServers,
-		&c.PiholeInstances, &c.NetAlertXInstances); err != nil {
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'netalertx'),
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'beszel')`).Scan(&c.Devices, &c.KubeClusters, &c.ProxmoxServers,
+		&c.PiholeInstances, &c.NetAlertXInstances, &c.BeszelInstances); err != nil {
 		return TelemetryCounts{}, fmt.Errorf("count for telemetry: %w", err)
 	}
 	return c, nil

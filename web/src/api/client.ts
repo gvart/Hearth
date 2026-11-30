@@ -314,29 +314,6 @@ export type NetworkHostKind = 'router' | 'printer' | 'media' | 'phone' | 'comput
 
 export type NetworkHostState = '' | 'known' | 'ignored' | 'adopted';
 
-export type BeszelSystemStatus = 'up' | 'down' | 'paused' | 'pending';
-
-/** A system a Beszel hub monitors, as the hub last read it; see /api/v1/beszel/systems. */
-export interface BeszelSystem {
-  id: string;
-  name: string;
-  /** The IP address or hostname Beszel reaches the system's agent at. */
-  host: string;
-  status: BeszelSystemStatus;
-  /** Percent in use; disk is the root filesystem. */
-  cpu: number;
-  memory: number;
-  disk: number;
-  /** Seconds. */
-  uptime: number;
-  agent_version: string;
-  /** The enrolled device this system is; empty if none. */
-  device_id: string;
-  device_name: string;
-  /** The network host this system is, when it is no enrolled device; empty if none. */
-  network_mac: string;
-}
-
 /** A Talos system service (apid, etcd, kubelet, ...). */
 export interface TalosService {
   id: string;
@@ -376,15 +353,6 @@ export interface TalosNodes {
   error?: string;
   read_at: string | null;
   nodes: TalosNode[];
-}
-
-export interface BeszelSystems {
-  status: 'not_configured' | 'connecting' | 'ok' | 'unavailable';
-  /** Why the last read failed. */
-  error?: string;
-  /** When the last read that succeeded finished; null if none has. */
-  read_at: string | null;
-  systems: BeszelSystem[];
 }
 
 /** A Kubernetes cluster adopted through a kubeconfig; see /api/v1/kube. */
@@ -870,7 +838,6 @@ export const api = {
   },
   devices: async () => (await request<{ devices: Device[] }>('GET', '/devices')).devices,
   networkHosts: async () => (await request<{ hosts: NetworkHost[] }>('GET', '/network/hosts')).hosts,
-  beszelSystems: () => request<BeszelSystems>('GET', '/beszel/systems'),
   talosNodes: () => request<TalosNodes>('GET', '/talos/nodes'),
   deviceMetrics: (id: string, range: MetricsRange = '1h') =>
     request<DeviceMetrics>('GET', `/devices/${encodeURIComponent(id)}/metrics?range=${encodeURIComponent(range)}`),

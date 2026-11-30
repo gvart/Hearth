@@ -19,7 +19,7 @@ the doc that explains it and the code that does it. The rules themselves are in 
 | Admin password and sessions | argon2id hash and session rows on masters | Full control of the UI and API |
 | MCP tokens, dashboard tokens, panel share links, approval links | SHA-256 hashes in the store | Bearer credentials, each with a narrow scope |
 | Enrollment and join tokens | hashed in the store, plus an owner record in the creating master's data dir | Enrol a device; a hub-eligible token or a master join token leads to the CA key |
-| Integration credentials | kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi, hub plugin secrets (such as the Pi-hole app password, the NetAlertX API token, and the ntfy and Telegram tokens): sealed in the store. Beszel, Talos, MQTT bridge: files on the hub host | Access to the systems Hearth adopts |
+| Integration credentials | kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi, hub plugin secrets (such as the Pi-hole app password, the NetAlertX API token, the Beszel password, and the ntfy and Telegram tokens): sealed in the store. Talos, MQTT bridge: files on the hub host | Access to the systems Hearth adopts |
 | Configuration documents | policy, automations, runbooks, notifications in the replicated store | Decide what is allowed and what runs automatically |
 | Audit log | sharded rows in the store, spooled in `audit-spool` while replicas are down | The record of every decision |
 | Backups | `.hbk` files, local or in an S3 bucket | Hold every credential of the hub, and the CA key unless left out |
@@ -189,7 +189,7 @@ what the hub may ask, not what the program does.
 
 | | Threat | Mitigation | Reference |
 | --- | --- | --- | --- |
-| I | Leaking integration credentials from the database | Kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi and plugin instance secrets (the ntfy and Telegram credentials among them) are sealed with AES-256-GCM under keys derived (HKDF, one per purpose) from the hub CA key, which is never in the store, and are never logged, served or audited. A leak of the database alone does not expose them; a leak of the database and the CA key does | [security.md](security.md#integrations), `internal/seal/seal.go`, `internal/hubconfig/docs.go` |
+| I | Leaking integration credentials from the database | Kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi and plugin instance secrets (such as the Beszel plugin's password, and the ntfy and Telegram credentials) are sealed with AES-256-GCM under keys derived (HKDF, one per purpose) from the hub CA key, which is never in the store, and are never logged, served or audited. A leak of the database alone does not expose them; a leak of the database and the CA key does | [security.md](security.md#integrations), `internal/seal/seal.go`, `internal/hubconfig/docs.go` |
 | E | A kubeconfig running programs on the hub | `exec` and `auth-provider` credential plugins and `tokenFile` are refused | [kubernetes.md](kubernetes.md) |
 | S | A man in the middle on an integration | Proxmox, OPNsense and UniFi verify TLS against a CA, a pinned fingerprint or system roots. OpenWrt over plain http sends the password in the clear (documented) | [security.md](security.md#integrations) |
 | E | Over-privileged integration accounts | Read-only by default; each write is a policy decision. The account's own role on the remote system is the ceiling (read-only talosconfig, Beszel read-only user) | [talos.md](talos.md), [beszel.md](beszel.md) |
@@ -274,7 +274,7 @@ Open issues and documented gaps, as of v0.0.1-rc.12:
 - **Bearer links.** Panel share links and approval links are credentials anyone holding them can use
   within their scope.
 - **MQTT traffic is not audited.** The clients file is the rule; refused connections are logged.
-- **Credentials kept as files.** The Beszel and MQTT bridge passwords and the talosconfig are
+- **Credentials kept as files.** The MQTT bridge password and the talosconfig are
   files on the hub host (permission-checked where the docs say so), not sealed in the store.
 - **Automation and runbook files are stored as written**, not sealed. Secrets in them are readable by
   anyone with the store.

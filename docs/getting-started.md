@@ -383,6 +383,9 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
   with the hub), give it your topic or bot, and add a channel under **Notifications**: automations
   tell your phone what happened, and held actions arrive with a link to deny them.
 - [Prometheus](prometheus.md) and [Kubernetes](kubernetes.md): bring in what you already run.
+- [Beszel](beszel.md): run Beszel? Turn on its official plugin in **Platforms → Connect platform →
+  Beszel** with its URL and a read-only user: the systems it monitors show next to your devices,
+  with their status and use, and an automation can react to one going down.
 - [Explain with AI](ai.md): optional, off by default. Point **Settings, AI** at a local Ollama (or
   Anthropic) and a device page's **Explain** asks it what is wrong, from redacted evidence you can read
   first. It never runs anything. Do something once in a terminal opened with **Record for a runbook**,

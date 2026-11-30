@@ -1094,6 +1094,8 @@ The built-in integrations move there one by one. Today there are:
 - [`netalertx`](netalertx.md): the devices a NetAlertX knows feed network discovery, and each
   NetAlertX is a device with how many devices it knows, how many are online and how many are new.
   It replaced the hub's `--netalertx-*` flags.
+- [`beszel`](beszel.md): the systems a Beszel hub monitors, each a device with its status and CPU,
+  memory and disk use, linked to your devices. It replaced the hub's `--beszel-*` flags.
 - `hello`, a placeholder that reports one device saying hello. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.
 
@@ -1106,7 +1108,7 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, netalertx, ntfy, pihole and telegram, tier official, from bundled
+hearth plugin search                 # hello, beszel, netalertx, ntfy, pihole and telegram, tier official, from bundled
 hearth plugin install pihole         # no download
 ```
 

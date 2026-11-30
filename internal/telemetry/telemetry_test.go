@@ -235,6 +235,18 @@ func TestPayloadKeys(t *testing.T) {
 	if err := f.st.KubeClusters().Add(ctx, store.KubeCluster{ID: "k", Name: "secret-cluster", Sealed: []byte{1}, CreatedAt: f.now}); err != nil {
 		t.Fatal(err)
 	}
+	// An instance of the official Beszel plugin: named, never its name.
+	if err := f.st.PluginInstalls().Set(ctx, store.PluginInstall{
+		Name: "beszel", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "ab",
+		Entry: []byte(`{}`), InstalledAt: f.now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.PluginInstances().Set(ctx, store.PluginInstance{
+		Plugin: "beszel", Instance: "secret-beszel", Settings: []byte(`{"url":"http://secret.lan:8090"}`),
+	}, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	f.answer(t, true)
 	s := f.sender(Config{
 		Endpoint: c.srv.URL, Client: c.srv.Client(),
@@ -262,7 +274,7 @@ func TestPayloadKeys(t *testing.T) {
 	set, _ := f.st.Telemetry().Get(ctx)
 	want := Payload{
 		InstallID: set.InstallID, Version: "v0.1.0", OS: runtime.GOOS, Arch: runtime.GOARCH,
-		Devices: "1-5", Integrations: []string{Kubernetes, PiHole, Prometheus, Talos},
+		Devices: "1-5", Integrations: []string{Beszel, Kubernetes, PiHole, Prometheus, Talos},
 	}
 	var p Payload
 	if err := json.Unmarshal(body, &p); err != nil {
