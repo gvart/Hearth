@@ -1,0 +1,45 @@
+internal/plugins/device.go
+  s_18b57982fdff93::t_e70f58c72370f8 121-122
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_1a010b5447765d 115-132
+  s_18b57982fdff93::t_814e171e06176f 158-192
+  s_18b57982fdff93::t_2eada4af4c4905 333
+  s_18b57982fdff93::t_14fa2bf6c7aeb1 6-7
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_ddb5e8b782a1bf 723-766
+  s_18b57982fdff93::t_d41ff5d3056163 391
+internal/plugins/manager.go
+  s_18b57982fdff93::t_82867fa38ff13d 412-417,422
+  s_18b57982fdff93::t_a11cff744cca9a 388-389
+plugins/proxmox/hearth-plugin.yaml
+  s_18b57982fdff93::t_903b46bd15f764 67-68,80-81,93-94
+docs/proxmox.md
+  s_18b57982fdff93::t_85217baaf78f85 82-85,168-171
+  s_18b57982fdff93::t_76ae849b6f43da 86
+plugins/proxmox/README.md
+  s_18b57982fdff93::t_85217baaf78f85 20-22
+docs/plugins.md
+  s_18b57982fdff93::t_35a881acc290e6 139-147,761,766-768
+internal/plugins/manifest.go
+  s_18b57982fdff93::t_f23043e755c2c2 193-232,234-251
+  s_18b57982fdff93::t_43c938714d6493 26,233
+internal/plugins/official_proxmox_test.go
+  s_18b57982fdff93::t_0fcf456ff277f9 148,152-160,242-244
+  s_18b57982fdff93::t_31842ce6999487 245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7f665aeab92711fdfd52e7a67543eb1b8937f8c1",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
