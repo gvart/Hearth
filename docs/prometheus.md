@@ -92,6 +92,12 @@ its requests 150 ms apart, under the hub's 10 host calls a second, and a Prometh
 answer is not asked again for 15 seconds: the charts say it is unreachable meanwhile. A device no
 target links to is charted from the built-in metrics.
 
+Reads of targets start only in the first 10 seconds of each minute's discover, so Prometheus servers
+that do not answer never hold the plugin up long enough for the hub to restart it. One that did not
+answer is read last; one not read in time is **unavailable** until the next discover, and keeps the
+targets of its last read. With several that do not answer, the others' targets can take a few
+minutes to show after a hub start.
+
 The plugin's page lists its targets; its commands `status`, `targets` and `target` (class `read`)
 read them from the page, automations (`plugin_command`) or MCP. Each `http` call is audited as every
 plugin's are (one `plugin.host.net` entry per host and hour), each command as `plugin.command.read`.

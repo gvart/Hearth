@@ -270,3 +270,87 @@ func TestOfficialPrometheusPlugin(t *testing.T) {
 		}
 	}
 }
+
+// Four Prometheus servers that never answer, sorted before the one that
+// does, with the hub's timings and a discover every 2 s: each discover
+// ends well within the hub's 30 s wait (the plugin is never restarted for
+// a discover that did not answer), the stalled ones are tried one a
+// discover and marked unavailable, and the lab's targets show once they
+// have been.
+func TestOfficialPrometheusStalledDiscover(t *testing.T) {
+	const token = "prom-token-0123"
+	srv := httptest.NewServer(&fakePrometheusAPI{token: token})
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	hang := make(chan struct{})
+	stall := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	t.Cleanup(func() { close(hang); stall.Close() })
+	su, _ := url.Parse(stall.URL)
+
+	dir := tempDir(t)
+	b, err := os.ReadFile(filepath.Join("..", "..", "plugins", "prometheus", RepoManifestAsset))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mv2, err := ParseManifestV2(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(buildWasm(t, "../../plugins/prometheus"), filepath.Join(dir, mv2.Module)); err != nil {
+		t.Fatal(err)
+	}
+	man := mv2.Entry().RuntimeManifest(dir, mv2.Module)
+	stuck, _ := json.Marshal(map[string]string{"url": stall.URL})
+	for _, id := range []string{"a1", "a2", "a3", "a4"} {
+		man.Instances = append(man.Instances, RunInstance{ID: id, Settings: stuck, Hosts: []string{su.Host}})
+	}
+	lab, _ := json.Marshal(map[string]string{"url": srv.URL})
+	man.Instances = append(man.Instances, RunInstance{ID: "lab", Settings: lab, Hosts: []string{u.Host}, Secrets: []string{"token"}, SecretsDigest: "1"})
+
+	opts := v2Options()
+	opts.PingEvery, opts.ReplyTimeout, opts.CommandTimeout = 200*time.Millisecond, 10*time.Second, 30*time.Second
+	opts.DiscoverEvery = 2 * time.Second
+	m, err := New(Config{
+		Policy: policy.NewWithConfig(&memAudit{}, nil, policy.Config{}), Options: opts,
+		Log: slog.New(slog.NewTextHandler(&syncBuffer{}, nil)),
+		Secrets: func(context.Context, string, string) (map[string]string, error) {
+			return map[string]string{"token": token}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = m.Run(ctx)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	if errs := m.Reconcile([]Manifest{man}); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+
+	// One stalled server a discover (about 10 s each), then the lab.
+	deadline := time.Now().Add(100 * time.Second)
+	for len(status(m, "prometheus").Devices) != 2 {
+		if s := status(m, "prometheus"); s.Restarts != 0 {
+			t.Fatalf("restarted %d times (%s): a discover outlasted the hub's wait", s.Restarts, s.Error)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no lab targets after 100 s: %+v", status(m, "prometheus"))
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	// A discover more, with the lab first and a stalled one tried again.
+	time.Sleep(15 * time.Second)
+	if s := status(m, "prometheus"); s.State != StateRunning || s.Restarts != 0 || len(s.Devices) != 2 {
+		t.Errorf("state %s, %d restarts (%s), %d devices", s.State, s.Restarts, s.Error, len(s.Devices))
+	}
+	for _, id := range []string{"a1", "a4"} {
+		res, err := m.Command(t.Context(), policy.ActorWeb, "x", "prometheus", CommandRequest{Command: "status", Instance: id})
+		if err != nil || !strings.Contains(res.Output, "unavailable") && !strings.Contains(string(res.Data), "unavailable") {
+			t.Errorf("status of stalled %s = %+v, %v", id, res, err)
+		}
+	}
+}

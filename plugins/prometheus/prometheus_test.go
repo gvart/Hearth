@@ -466,3 +466,53 @@ func TestCommands(t *testing.T) {
 		t.Error("an unknown command ran")
 	}
 }
+
+// Prometheus servers that never answer cannot make a discover outlast its
+// budget: reads start only in its first startBy, so a discover ends within
+// startBy and one stalled read. Those that failed go last, so the one that
+// answers is read once each stalled one has been tried, and every discover
+// after; a stalled one is then not asked again while it is down.
+func TestDiscoverBudget(t *testing.T) {
+	const stallFor = 300 * time.Millisecond
+	lab := serve(t, &fakeProm{targets: labTargets}) + "/prom/"
+	var stalled atomic.Int32
+	pr := newPlugin(func(ctx context.Context, req sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+		if strings.Contains(req.URL, "stalled") {
+			stalled.Add(1)
+			time.Sleep(stallFor) // the hub's http timeout, shortened
+			return sdk.HTTPResponse{}, errors.New("timeout")
+		}
+		return sdk.HTTP(ctx, req)
+	})
+	pr.pace, pr.startBy = noPace(), 100*time.Millisecond
+	for _, id := range []string{"a1", "a2", "a3", "a4", "lab"} {
+		u := "http://stalled-" + id + ":9090"
+		if id == "lab" {
+			u = lab
+		}
+		b, _ := json.Marshal(map[string]string{"url": u})
+		if err := pr.configure(t.Context(), sdk.Instance{ID: id, Settings: b}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 6; i++ {
+		start := time.Now()
+		devs, err := pr.discover(t.Context())
+		if took := time.Since(start); err != nil || took > pr.startBy+stallFor+200*time.Millisecond {
+			t.Fatalf("discover %d took %v: %v; want under its budget", i, took, err)
+		}
+		// Discovers 1 to 4 each try one stalled server; the 5th reads the lab.
+		if got, want := len(devs), map[bool]int{true: 4, false: 0}[i >= 5]; got != want {
+			t.Errorf("discover %d: %d devices; want %d", i, got, want)
+		}
+	}
+	if n := stalled.Load(); n != 4 {
+		t.Errorf("%d stalled reads; want each stalled server tried once", n)
+	}
+	for _, id := range []string{"a1", "a4"} {
+		res, _ := pr.handle(t.Context(), sdk.Command{Name: "status", Instance: id})
+		if d := res.Data.(map[string]any); d["state"] != stateUnavailable {
+			t.Errorf("status of stalled %s = %+v", id, d)
+		}
+	}
+}

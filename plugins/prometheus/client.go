@@ -39,16 +39,23 @@ type doer func(ctx context.Context, req sdk.HTTPRequest) (sdk.HTTPResponse, erro
 
 // pacer runs calls one at a time, at least gap after the previous one
 // ended, across every instance: they share the module and its host-call
-// budget.
+// budget. A call waiting its turn gives up when its context ends.
 type pacer struct {
-	mu   sync.Mutex
+	once sync.Once
+	// turn holds a token while a call runs.
+	turn chan struct{}
 	gap  time.Duration
 	last time.Time
 }
 
 func (p *pacer) do(ctx context.Context, f func() error) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.once.Do(func() { p.turn = make(chan struct{}, 1) })
+	select {
+	case p.turn <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-p.turn }()
 	if d := time.Until(p.last.Add(p.gap)); d > 0 {
 		t := time.NewTimer(d)
 		defer t.Stop()
@@ -158,7 +165,9 @@ type apiSeries struct {
 
 // post sends one form POST, paced, and parses the answer. A Prometheus that
 // did not answer is not asked again for downFor: the error is returned at
-// once meanwhile.
+// once meanwhile. ctx bounds the wait for its turn; a call once started
+// runs to its end, which the hub's http timeout bounds, so that one that
+// times out marks its Prometheus down. Waiting gives ctx's error.
 func (c *client) post(ctx context.Context, path string, v url.Values) ([]series, error) {
 	if err := c.down(); err != nil {
 		return nil, err
@@ -173,19 +182,21 @@ func (c *client) post(ctx context.Context, path string, v url.Values) ([]series,
 	}
 	var resp sdk.HTTPResponse
 	var down error
+	started := false
 	err := c.pace.do(ctx, func() error {
 		// Again once its turn came: the read before may have found it down.
 		if down = c.down(); down != nil {
 			return nil
 		}
+		started = true
 		var err error
-		resp, err = c.do(ctx, req)
+		resp, err = c.do(context.WithoutCancel(ctx), req)
 		return err
 	})
 	switch {
 	case down != nil:
 		return nil, down
-	case ctx.Err() != nil && err != nil:
+	case !started && err != nil:
 		return nil, err
 	}
 	if err != nil {

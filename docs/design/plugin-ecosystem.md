@@ -920,8 +920,14 @@ Prometheus (`plugins/prometheus`, row 5 of the plan) settled these:
   `label_replace` and joined with `or`), a trigger one instant query; calls are spaced 150 ms from
   the end of one to the start of the next; a Prometheus that did not answer is not asked again for
   15 s, checked again when a queued call's turn comes. A test sends 40 chart reads at once to the real
-  module (32 answered, the rest refused as busy, never 10 calls in a second) and queues reads behind
-  a Prometheus that never answers: one 10 s wait, no restart.
+  module (at least 31 answered, the rest refused as busy, never 10 calls in a second) and queues reads
+  behind a Prometheus that never answers: one 10 s wait, no restart.
+- **A discover has a budget.** A read of targets starts only in the first 10 s of a discover, so a
+  discover ends within about 20 s (that and one read the hub's http timeout ends), under the hub's
+  30 s, however many Prometheus servers stall; those not read in time are unavailable until the next
+  discover, and those whose last read failed go last, so a stalled one holds up no other once tried.
+  With N stalled servers set up before the first discover, the others' targets show after up to N
+  discovers. A test runs four stalled servers sorted before a healthy one: no restart.
 - **Credentials are secrets.** A URL with `user:pass@` is refused; a username setting with a
   password secret, or a bearer token secret, instead.
 - **Removed:** `internal/integrations/prometheus`, `--prometheus-url` and `HEARTH_PROMETHEUS_URL`,

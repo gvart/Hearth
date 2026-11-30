@@ -54,6 +54,11 @@ const (
 	// maxQueryAnswer bounds the answer to a PromQL query, under the 256 KiB
 	// the hub takes as a request's result.
 	maxQueryAnswer = 240 << 10
+	// discoverStartBy is how long into a discover a read of targets may
+	// still start. A read started by then ends within the hub's 10 s http
+	// timeout, so a discover takes about 20 s at most, under the 30 s the
+	// hub waits for it, however many Prometheus servers do not answer.
+	discoverStartBy = 10 * time.Second
 )
 
 // prometheus is the plugin: its instances, by ID.
@@ -61,6 +66,8 @@ type prometheus struct {
 	p    *sdk.Plugin
 	do   doer
 	pace *pacer
+	// startBy is discoverStartBy; tests shorten it.
+	startBy time.Duration
 
 	mu        sync.Mutex
 	instances map[string]*instance
@@ -91,10 +98,12 @@ type instance struct {
 	read    bool
 	// err is why the last read failed.
 	err error
+	// failed is whether the last read that was tried failed.
+	failed bool
 }
 
 func newPlugin(do doer) *prometheus {
-	pr := &prometheus{do: do, pace: &pacer{gap: callGap}, instances: map[string]*instance{}, shown: map[string]shownTarget{}}
+	pr := &prometheus{do: do, pace: &pacer{gap: callGap}, startBy: discoverStartBy, instances: map[string]*instance{}, shown: map[string]shownTarget{}}
 	pr.p = &sdk.Plugin{
 		Name: "prometheus", Version: version,
 		Configure: pr.configure, Discover: pr.discover, Handle: pr.handle, HandleMetricsQuery: pr.metricsQuery,
@@ -170,13 +179,46 @@ func (in *instance) refresh(ctx context.Context) {
 	if in.c == nil {
 		return
 	}
+	if ctx.Err() != nil {
+		in.notRead()
+		return
+	}
 	ts, err := in.c.readTargets(ctx)
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		// Its turn did not come in time.
+		in.notRead()
+		return
+	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	in.read, in.err = true, err
+	in.read, in.err, in.failed = true, err, err != nil
 	if err == nil {
 		in.targets, in.readAt = ts, time.Now().UTC()
 	}
+}
+
+// notRead marks in unavailable until the next discover: others that did
+// not answer took its time. It keeps the targets of its last read.
+func (in *instance) notRead() {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.read = true
+	in.err = errors.New("not read: Prometheus servers that did not answer took the time a discover has to start its reads")
+}
+
+// rank orders reads in a discover: those whose last read succeeded
+// first, then those not read yet or not read in time, then those whose
+// last read failed.
+func (in *instance) rank() int {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	switch {
+	case in.failed:
+		return 2
+	case in.read && in.err == nil:
+		return 0
+	}
+	return 1
 }
 
 // state is how in's reads go.
@@ -194,9 +236,22 @@ func (in *instance) state() string {
 // One that cannot be read keeps the targets of its last read, so that the
 // devices they chart for stay linked and say it is unreachable; an error
 // would end the plugin.
+//
+// Reads start only in its first discoverStartBy, and those whose last read
+// failed go last, so that a Prometheus that does not answer holds up no
+// other once known; one not read in time is unavailable until the next
+// discover.
 func (pr *prometheus) discover(ctx context.Context) ([]sdk.Device, error) {
-	for _, in := range pr.sorted() {
-		in.refresh(ctx)
+	start, cancel := context.WithTimeout(ctx, pr.startBy)
+	defer cancel()
+	list := pr.sorted()
+	rank := map[*instance]int{}
+	for _, in := range list {
+		rank[in] = in.rank()
+	}
+	slices.SortStableFunc(list, func(a, b *instance) int { return rank[a] - rank[b] })
+	for _, in := range list {
+		in.refresh(start)
 	}
 	return pr.devices(), nil
 }
