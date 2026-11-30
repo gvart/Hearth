@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -195,7 +196,7 @@ func (b *Bundle) archivePath(release string) (string, os.FileInfo, error) {
 		}
 		p := c
 		if fi.IsDir() {
-			p = c + string(os.PathSeparator) + ArchiveName(release)
+			p = filepath.Join(c, ArchiveName(release))
 			if fi, err = os.Stat(p); err != nil {
 				continue
 			}

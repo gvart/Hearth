@@ -11,8 +11,9 @@ only reads: it changes nothing in Beszel and installs nothing on your systems.
 
 ![The Beszel plugin's page: the reads, and a table of the systems with their use](images/beszel-systems.png)
 
-The plugin is bundled with the hub: turning it on needs no download and works on a hub with no
-internet access (see [Official plugins](plugins.md#official-plugins)).
+The plugin ships with each release, in its plugins archive, which hub installs and the Docker image
+include: turning it on needs no download and works on a hub with no internet access (see
+[Official plugins](plugins.md#official-plugins)).
 
 ## Turn it on
 

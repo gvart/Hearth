@@ -5,7 +5,8 @@ description: Phone notifications through ntfy or a Telegram bot, from automation
 
 Hearth sends phone notifications through [ntfy](https://ntfy.sh) or a Telegram bot, so you need no
 Hearth app. Each provider is an official [hub plugin](plugins.md#official-plugins) of kind
-`notifier`, bundled with every hub: **ntfy** and **Telegram**. An **instance** of the plugin is one
+`notifier`, shipped with every release: **ntfy**, built into the binary, and **Telegram**, in the
+[plugins archive](plugins.md#official-plugins) that hub installs include. An **instance** of the plugin is one
 ntfy topic or one Telegram chat, with its server and tokens in the instance's settings (sealed, never
 shown again). A **channel** is a name that sends through one instance. Automations, approvals, the
 web UI and the audit log name channels only: no token, topic or chat id ever leaves the plugin's
