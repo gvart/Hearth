@@ -33,6 +33,13 @@
 # hub service (hearth-hub.service, or dev.hearth.hub on macOS) next to the
 # agent. A re-run with --agent-only stops and removes that service.
 #
+# A device that becomes a hub (either way, or a re-run on one) also gets the
+# release's official plugins archive, hearth-plugins_<version>.tar.gz,
+# checked against checksums.txt like the binary, into
+# /var/lib/hearth/hub/plugins-bundle: the official plugins the binary does
+# not build in, which the hub then turns on with no network. A plain agent
+# install never downloads it.
+#
 # What the hub may do on the device (logs, Docker, a terminal...) is turned on
 # and off from the device's page in the web UI. --local-ceiling (or
 # HEARTH_LOCAL_CEILING=1) opts the device out: its agent then ignores what
@@ -456,6 +463,39 @@ download() {
 
 	tar -xzf "$TMP/$asset" -C "$TMP" hearth || die "could not extract hearth from $asset"
 	"$TMP/hearth" version >/dev/null 2>&1 || die "the downloaded binary does not run on this machine ($OS/$ARCH)"
+}
+
+# download_plugins puts the release's official plugins archive into the hub's
+# plugins dir, checked against $TMP/checksums.txt (which download verified),
+# replacing any other release's. The hub checks every module in it against
+# the SHA-256 its binary pins. A release or a hub's --assets-dir without one
+# leaves the hub without the plugins it holds; a checksum mismatch stops.
+download_plugins() {
+	if [ -n "$VERSION" ]; then
+		passet=hearth-plugins_${VERSION#v}.tar.gz
+	else
+		passet=$(awk '{ n = $2; sub(/^\*/, "", n); if (n ~ /^hearth-plugins_.*\.tar\.gz$/) { print n; exit } }' "$TMP/checksums.txt")
+	fi
+	want=$(awk -v f="$passet" '{ n = $2; sub(/^\*/, "", n); if (n == f) { print $1; exit } }' "$TMP/checksums.txt")
+	if [ -z "$passet" ] || [ -z "$want" ]; then
+		warn "this release has no official plugins archive in checksums.txt: the hub offers only the plugins built into it"
+		return
+	fi
+	say "downloading $passet (official plugins, for the hub)"
+	if ! fetch "$base/$passet" "$TMP/$passet"; then
+		warn "could not download $base/$passet: the hub offers only the plugins built into it until it is in $HUB_DATA_DIR/plugins-bundle"
+		return
+	fi
+	got=$(sha256_of "$TMP/$passet")
+	if [ "$got" != "$want" ]; then
+		die "checksum mismatch for $passet (expected $want, got $got); the services were not (re)started"
+	fi
+	as_root mkdir -p "$HUB_DATA_DIR/plugins-bundle"
+	as_root find "$HUB_DATA_DIR/plugins-bundle" -maxdepth 1 -name 'hearth-plugins_*.tar.gz' ! -name "$passet" -exec rm -f {} \;
+	as_root cp "$TMP/$passet" "$HUB_DATA_DIR/plugins-bundle/$passet.new"
+	as_root chmod 0644 "$HUB_DATA_DIR/plugins-bundle/$passet.new"
+	as_root mv -f "$HUB_DATA_DIR/plugins-bundle/$passet.new" "$HUB_DATA_DIR/plugins-bundle/$passet"
+	say "checksum OK: installed $passet to $HUB_DATA_DIR/plugins-bundle"
 }
 
 install_binary() {
@@ -892,6 +932,9 @@ main() {
 		fi
 	fi
 
+	if is_hub; then
+		download_plugins
+	fi
 	install_service
 	say "done: this device should show up in the hub UI within seconds"
 }

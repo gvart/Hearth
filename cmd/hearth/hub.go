@@ -94,6 +94,9 @@ type hubOptions struct {
 	// pluginRefresh is how often the plugin indexes are read again for
 	// revocations: a duration, or off.
 	pluginRefresh string
+	// pluginsBundle is the plugins archive, or the directory holding it;
+	// empty looks in <data-dir>/plugins-bundle and next to the executable.
+	pluginsBundle string
 	// backup schedules encrypted backups to an S3-compatible bucket.
 	backup    scheduledBackupOptions
 	cluster   clusterOptions
@@ -207,6 +210,10 @@ func newHubCmd() *cobra.Command {
 	cmd.Flags().StringVar(&opts.pluginRefresh, "plugin-index-refresh", envOr("HEARTH_PLUGIN_INDEX_REFRESH", "12h"),
 		"how often one master reads the plugin indexes again, while a plugin from one is installed, to apply their "+
 			"revocations: a duration, or off (env HEARTH_PLUGIN_INDEX_REFRESH; see docs/plugins.md)")
+	cmd.Flags().StringVar(&opts.pluginsBundle, "plugins-bundle", os.Getenv(pluginsBundleEnv),
+		"the release's official plugins archive (hearth-plugins_<version>.tar.gz), or the directory holding it "+
+			"(env "+pluginsBundleEnv+"; default <data-dir>/"+plugins.ArchiveDirName+", then the directory of the hearth "+
+			"executable; see docs/plugins.md)")
 	addBackupFlags(cmd, &opts.backup)
 	addTelemetryFlags(cmd, &opts.telemetry)
 	addMQTTFlags(cmd, &opts.mqtt)
@@ -380,7 +387,15 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	// programs in the data dir; a master lacking a module fetches it from
 	// the master that installed it.
 	pluginBlobs := hub.NewPluginBlobs(opts.dataDir)
-	registryPlugins := newRegistrySync(opts.dataDir, st, pluginMgr, log)
+	// The official plugins of this release: a few built in, the rest in
+	// the plugins archive, which is read only when a plugin is turned on.
+	pluginBundle := plugins.HubBundle(opts.pluginsBundle, opts.dataDir)
+	if p, err := pluginBundle.Archive(); err != nil {
+		log.InfoContext(ctx, "official plugins outside the binary are not available offline", "reason", err)
+	} else {
+		log.InfoContext(ctx, "official plugins archive found", "path", p)
+	}
+	registryPlugins := newRegistrySync(opts.dataDir, st, pluginMgr, pluginBundle, log)
 	registryPlugins.Master, registryPlugins.Self, registryPlugins.Fetcher = node.IsMaster, node.ID(), pluginBlobs
 	// A master that dies hands its plugin instances over at once.
 	mastersChanged, stopMastersChanged := node.Masters().Subscribe()
@@ -391,7 +406,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if err := registryPlugins.Declare(ctx); err != nil {
 		log.WarnContext(ctx, "installed plugins' commands not read: they are dangerous until the plugins start", "err", err)
 	}
-	pluginSources := &plugins.Sources{Builtin: plugins.BuiltinRegistries(), Store: st, BrowseCache: plugins.BrowseCacheFor}
+	pluginSources := &plugins.Sources{Builtin: plugins.BuiltinRegistries(pluginBundle), Store: st, BrowseCache: plugins.BrowseCacheFor}
 	pluginRefresher := &plugins.Refresher{
 		Sources: pluginSources, Installs: registryPlugins.Installs, Policy: pol, Revoked: registryPlugins.Revoked,
 		Changed: registryPlugins.Sync, Log: log.With("component", "plugin-refresh"),

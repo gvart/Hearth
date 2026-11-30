@@ -29,11 +29,20 @@ VERSION=0.0.1-rc.13
 PLATFORM=darwin_arm64
 curl -fsSLO "https://github.com/gvart/hearth/releases/download/v${VERSION}/hearth_${VERSION}_${PLATFORM}.tar.gz"
 tar -xzf "hearth_${VERSION}_${PLATFORM}.tar.gz" hearth
+# The official plugins (Pi-hole, Prometheus, Beszel, NetAlertX, Telegram...): kept next to hearth,
+# the hub turns them on with no network. Same version as the binary.
+curl -fsSLO "https://github.com/gvart/hearth/releases/download/v${VERSION}/hearth-plugins_${VERSION}.tar.gz"
 ./hearth version
 ```
 
+The plugins archive is for the hub only: devices never need it, and the installer fetches it by
+itself for a device that becomes a hub. Leave it as it is, next to `hearth` (the hub reads it
+there, checking every plugin in it against its own list), or put it in the hub's data dir under
+`plugins-bundle/`. Without it the hub works, but offers only ntfy offline
+([plugins](plugins.md#official-plugins)).
+
 If you would rather run the hub in Docker, skip this step and use the image
-(`ghcr.io/gvart/hearth:v0.0.1-rc.13`) in the next one.
+(`ghcr.io/gvart/hearth:v0.0.1-rc.13`, the plugins archive included) in the next one.
 
 ## 2. Start the hub
 

@@ -132,7 +132,8 @@ jobs:
       # The official plugin index (docs/plugins.md, "Official plugins"): signed
       # with the official key, held only in this environment, by a signer of
       # the standard library only. The goreleaser job ran npm, so nothing it
-      # built is signed as it is: the modules and the index are rebuilt here
+      # built is signed as it is: the modules, the index and the plugins
+      # archive (whose modules the hubs pin) are rebuilt here
       # from the tag with Go alone and must match the release byte for byte,
       # and every hub archive must carry the key this environment names
       # (vars.HEARTH_OFFICIAL_INDEX_KEY of the release environment, which
@@ -154,13 +155,14 @@ jobs:
           fi
           rel="$RUNNER_TEMP/release" out="$RUNNER_TEMP/rebuilt"
           mkdir "$RUNNER_TEMP/bundle"
-          go run ./internal/plugins/cmd/official build -bundle "$RUNNER_TEMP/bundle" -release "$out" \
+          go run ./internal/plugins/cmd/official build -version "${TAG#v}" -bundle "$RUNNER_TEMP/bundle" \
+            -archive "$RUNNER_TEMP/archive" -release "$out" \
             -base-url "https://github.com/gvart/hearth/releases/download/$TAG" -serial "$(git log -1 --format=%ct)"
           if ! cmp -s "$out/official-index.json" "$rel/official-index.json"; then
             echo "::error::official-index.json of the release differs from the one rebuilt from $TAG: not signed"
             exit 1
           fi
-          for m in "$out"/hearth-plugin-*.wasm; do
+          for m in "$out"/hearth-plugin-*.wasm "$RUNNER_TEMP/archive/hearth-plugins_${TAG#v}.tar.gz"; do
             if ! cmp -s "$m" "$rel/$(basename "$m")"; then
               echo "::error::$(basename "$m") of the release differs from the one rebuilt from $TAG: not signed"
               exit 1

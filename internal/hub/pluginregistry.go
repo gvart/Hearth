@@ -89,6 +89,10 @@ type RegistryEntryJSON struct {
 	SecretFields   []string                `json:"secret_fields"`
 	// Example marks a plugin that only shows how plugins work.
 	Example bool `json:"example,omitempty"`
+	// Unavailable is why an official plugin of this release cannot be
+	// turned on: it is in the plugins archive, which this hub does not have
+	// or refused. On an entry of Available only.
+	Unavailable string `json:"unavailable,omitempty"`
 }
 
 func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
@@ -389,6 +393,9 @@ func (a *api) getPluginRegistry(w http.ResponseWriter, r *http.Request) {
 			j.Digest = plugins.ChangeDigest(e, j.Tier, plugins.KindIndex, reg.ID(), "", "")
 			for _, v := range f.Index.Versions(e.Name) {
 				j.Versions = append(j.Versions, v.Version)
+			}
+			if err := reg.Unavailable(e); err != nil {
+				j.Unavailable = err.Error()
 			}
 			out.Available = append(out.Available, j)
 		}

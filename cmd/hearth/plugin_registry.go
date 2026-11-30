@@ -73,17 +73,23 @@ func parseRefresh(s string) (time.Duration, error) {
 	return d, nil
 }
 
-// newRegistrySync runs the hub plugins installed in st on mgr, on a master.
-func newRegistrySync(dataDir string, st *store.Store, mgr *plugins.Manager, log *slog.Logger) *plugins.RegistrySync {
+// pluginsBundleEnv names the plugins archive, or the directory holding it,
+// as --plugins-bundle does.
+const pluginsBundleEnv = "HEARTH_PLUGINS_BUNDLE"
+
+// newRegistrySync runs the hub plugins installed in st on mgr, on a master,
+// taking official modules from bundle first.
+func newRegistrySync(dataDir string, st *store.Store, mgr *plugins.Manager, bundle *plugins.Bundle, log *slog.Logger) *plugins.RegistrySync {
 	return &plugins.RegistrySync{
 		Installs: plugins.Installs{Store: st}, Cache: plugins.NewModuleCache(dataDir), DataDir: dataDir, Manager: mgr,
-		Revoked: &plugins.RevokedSet{}, Bundle: plugins.DefaultBundle(), Log: log.With("component", "plugins"),
+		Revoked: &plugins.RevokedSet{}, Bundle: bundle, Log: log.With("component", "plugins"),
 	}
 }
 
-// cliSources are the indexes, as the hub reads them.
-func cliSources(st *store.Store) *plugins.Sources {
-	return &plugins.Sources{Builtin: plugins.BuiltinRegistries(), Store: st}
+// cliSources are the indexes, as the hub of dataDir reads them: its
+// plugins archive is where HEARTH_PLUGINS_BUNDLE says, or the default.
+func cliSources(st *store.Store, dataDir string) *plugins.Sources {
+	return &plugins.Sources{Builtin: plugins.BuiltinRegistries(plugins.HubBundle(os.Getenv(pluginsBundleEnv), dataDir)), Store: st}
 }
 
 // pluginHolder is the node id of this hub, which holds what it installs:
@@ -114,7 +120,7 @@ func newPluginSearchCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
-			fetched, err := cliSources(st).FetchAll(ctx)
+			fetched, err := cliSources(st, dataDir).FetchAll(ctx)
 			if err != nil {
 				return err
 			}
@@ -145,8 +151,12 @@ func newPluginSearchCmd() *cobra.Command {
 						continue
 					}
 					n++
+					desc := e.Description
+					if f.Registry.Unavailable(e) != nil {
+						desc = "(not available offline: install the plugins archive) " + desc
+					}
 					_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", e.Name, e.Version, f.Registry.TierName(), f.Registry.ID(),
-						hostAccess(e.Host), e.Description)
+						hostAccess(e.Host), desc)
 				}
 			}
 			if err := tw.Flush(); err != nil {
@@ -405,7 +415,7 @@ func runRegistryChange(cmd *cobra.Command, f registryChangeFlags, action policy.
 		return err
 	}
 	defer st.Close()
-	p := plugins.Planner{Installs: plugins.Installs{Store: st}, Sources: cliSources(st), DataDir: f.dataDir}
+	p := plugins.Planner{Installs: plugins.Installs{Store: st}, Sources: cliSources(st, f.dataDir), DataDir: f.dataDir}
 	var c plugins.Change
 	switch {
 	case action == policy.PluginRegistryUpdate:
@@ -517,7 +527,7 @@ func newPluginSettingsCmd() *cobra.Command {
 				return err
 			}
 			defer db.Close()
-			p := plugins.Planner{Installs: plugins.Installs{Store: db}, Sources: cliSources(db), DataDir: dataDir}
+			p := plugins.Planner{Installs: plugins.Installs{Store: db}, Sources: cliSources(db, dataDir), DataDir: dataDir}
 			in, ok, err := p.Installs.Get(ctx, args[0])
 			if err != nil {
 				return err
@@ -668,7 +678,7 @@ func newPluginReloadCmd() *cobra.Command {
 
 // listInstalled prints the hub plugins installed in st, and the updates
 // their indexes offer.
-func listInstalled(ctx context.Context, out io.Writer, st *store.Store) error {
+func listInstalled(ctx context.Context, out io.Writer, st *store.Store, dataDir string) error {
 	list, err := plugins.Installs{Store: st}.List(ctx)
 	if err != nil {
 		return err
@@ -676,7 +686,7 @@ func listInstalled(ctx context.Context, out io.Writer, st *store.Store) error {
 	if len(list) == 0 {
 		return nil
 	}
-	src := cliSources(st)
+	src := cliSources(st, dataDir)
 	updates := map[string]string{}
 	var notes []string
 	fetched := map[string]bool{}
@@ -768,7 +778,7 @@ func newIndexAddCmd() *cobra.Command {
 				return err
 			}
 			defer db.Close()
-			if err := cliSources(db).CanAdd(ctx, reg.Source); err != nil {
+			if err := cliSources(db, dataDir).CanAdd(ctx, reg.Source); err != nil {
 				return err
 			}
 			idx, err := reg.Fetch(ctx)
@@ -857,7 +867,7 @@ func newIndexListCmd() *cobra.Command {
 				return err
 			}
 			defer db.Close()
-			list, err := cliSources(db).Registries(ctx)
+			list, err := cliSources(db, dataDir).Registries(ctx)
 			if err != nil {
 				return err
 			}

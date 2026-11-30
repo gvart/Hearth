@@ -232,6 +232,9 @@ cmp "$UNIT" /deploy/systemd/hearth-agent.service || fail "unit differs from depl
 grep -q "stays an agent, not a hub" /tmp/install1.log || fail "installer did not say the device stays an agent"
 [ ! -e /var/lib/hearth/hub/join ] || fail "a join file without a hub-eligible token"
 [ ! -e /etc/systemd/system/hearth-hub.service ] || fail "a hub unit without a hub to run"
+# A plain agent never downloads the hub's plugins archive.
+! grep -q "hearth-plugins" /tmp/install1.log || fail "a plain agent install downloaded the plugins archive"
+[ ! -e /var/lib/hearth/hub/plugins-bundle ] || fail "a plain agent install has a plugins dir"
 start_agent
 wait_for 10 device_online || fail "device not online within 10 s"
 t_online=$(ms)
@@ -336,6 +339,23 @@ grep -q "This device becomes a hub (.*master.*)" /tmp/install4.log || fail "a ca
 ! grep -qF -- "$TOKEN" "$HUB_DATA/join" || fail "the join file holds the enrollment token"
 cmp "$HUB_UNIT" /deploy/systemd/hearth-hub.service || fail "hub unit differs from deploy/systemd"
 [ -f "$UNIT" ] || fail "no agent unit next to the hub's"
+# The hub gets the release's official plugins archive, checked.
+PLUGINS=hearth-plugins_0.0.0-e2e.tar.gz
+SRV_PLUGINS=/srv/releases/v0.0.0-e2e/$PLUGINS
+grep -q "checksum OK: installed $PLUGINS to $HUB_DATA/plugins-bundle" /tmp/install4.log || fail "the hub did not get the plugins archive"
+cmp "$HUB_DATA/plugins-bundle/$PLUGINS" "$SRV_PLUGINS" || fail "the hub's plugins archive differs from the release's"
+# A re-run on the hub replaces another release's archive.
+echo old >"$HUB_DATA/plugins-bundle/hearth-plugins_0.0.0-old.tar.gz"
+sh /deploy/install.sh >/tmp/install4c.log 2>&1 || fail "re-run on the hub failed: $(cat /tmp/install4c.log)"
+[ ! -e "$HUB_DATA/plugins-bundle/hearth-plugins_0.0.0-old.tar.gz" ] || fail "re-run kept another release's plugins archive"
+cmp "$HUB_DATA/plugins-bundle/$PLUGINS" "$SRV_PLUGINS" || fail "re-run: the plugins archive differs"
+# A tampered archive stops the installer and leaves the hub's as it was.
+cp "$SRV_PLUGINS" /tmp/plugins.good
+echo tampered >>"$SRV_PLUGINS"
+expect_fail "tampered plugins archive" "checksum mismatch for $PLUGINS" sh /deploy/install.sh
+cmp "$HUB_DATA/plugins-bundle/$PLUGINS" /tmp/plugins.good || fail "a tampered plugins archive replaced the hub's"
+mv /tmp/plugins.good "$SRV_PLUGINS"
+pass "the hub's plugins archive: checked, replaces another release's, a tampered one refused"
 # A re-run with --agent-only takes the hub's service away, not its data.
 sh /deploy/install.sh --agent-only 2>&1 | tee /tmp/install4b.log
 grep -q "agent-only: stopped and removed the hub service" /tmp/install4b.log || fail "--agent-only re-run kept the hub"
@@ -387,6 +407,8 @@ grep -q "already enrolled" /tmp/install7.log || fail "--make-hub re-enrolled the
 grep -q "This device becomes a hub" /tmp/install7.log || fail "--make-hub did not make the device a hub"
 [ "$(stat -c %a "$HUB_DATA/join")" = 600 ] || fail "join file mode is $(stat -c %a "$HUB_DATA/join" 2>&1), want 600"
 grep -qF -- "$JOIN" "$HUB_DATA/join" || fail "the join file does not hold the page's join token"
+grep -q "checksum OK: installed $PLUGINS to $HUB_DATA/plugins-bundle" /tmp/install7.log || fail "--make-hub: no plugins archive"
+cmp "$HUB_DATA/plugins-bundle/$PLUGINS" "$SRV_PLUGINS" || fail "--make-hub: the plugins archive differs from the release's"
 cmp "$HUB_UNIT" /deploy/systemd/hearth-hub.service || fail "hub unit differs from deploy/systemd"
 [ -f "$UNIT" ] || fail "no agent unit next to the hub's"
 # Make agent-only: the page shows this re-run, which takes the hub's service away.

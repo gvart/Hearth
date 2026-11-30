@@ -3,21 +3,24 @@
 // Command official builds and checks the official plugins of
 // plugins/ (plugin-ecosystem.md §5, docs/plugins.md "Official plugins"):
 //
-//	go run ./internal/plugins/cmd/official build                 # the hub's bundle (task plugins:build)
-//	go run ./internal/plugins/cmd/official build -release DIR -base-url URL -serial N
-//	go run ./internal/plugins/cmd/official size                  # the 15 MB gate (task plugins:size)
+//	go run ./internal/plugins/cmd/official build                 # the bundle and the archive (task plugins:build)
+//	go run ./internal/plugins/cmd/official build -version V -release DIR -base-url URL -serial N
+//	go run ./internal/plugins/cmd/official size                  # the size gates (task plugins:size)
 //	go run ./internal/plugins/cmd/official verify -key PUB DIR/official-index.json
 //	go run ./internal/plugins/cmd/official check DIR             # sign with a throwaway key, then verify
 //
 // build compiles each plugins/<name> once (GOOS=wasip1 GOARCH=wasm, -trimpath,
 // no VCS stamp: the same source and Go give the same bytes), refuses one that
 // imports anything of this repo but pkg/, and writes the same modules to the
-// bundle the hub embeds (internal/plugins/bundled/modules, gzipped, with its
-// index) and, with -release, as release assets next to official-index.json,
-// unsigned: the release workflow's sign job signs it (internal/plugins/cmd/signindex)
-// with the key only its protected environment holds. check signs it with a
-// throwaway key and verifies it, for `task release:snapshot`. It is not part
-// of the hearth binary.
+// bundle the hub embeds (internal/plugins/bundled/modules: the index of every
+// official plugin, the release it is for, and the core plugins' modules,
+// gzipped), to the plugins archive of the release (hearth-plugins_<version>.tar.gz,
+// every other module, which the bundle's index pins) and, with -release, as
+// release assets next to official-index.json, unsigned: the release workflow's
+// sign job signs it (internal/plugins/cmd/signindex) with the key only its
+// protected environment holds. check signs it with a throwaway key and
+// verifies it, and reads the archive as a hub would, for `task
+// release:snapshot`. It is not part of the hearth binary.
 package main
 
 import (
@@ -52,9 +55,21 @@ const (
 	indexFile = "official-index.json"
 	// module is the repo's module path.
 	module = "github.com/gvart/hearth"
-	// gateMB is the size gate of the bundle (owner decision 4).
-	gateMB = 15
+	// gateMB is the size gate of the modules built into the binary, which
+	// every agent downloads too (owner decision 4, then the plugins
+	// archive): the core plugins and room for one or two more.
+	gateMB = 5
+	// archiveGateMB is the size gate of the plugins archive, which only
+	// hubs download.
+	archiveGateMB = 60
 )
+
+// core are the official plugins built into the binary, whose modules every
+// agent carries too: what a hub with no plugins archive still offers. ntfy
+// alone, a notifier that works on a LAN with no internet, so automations
+// can still tell someone. Every other plugin, new ones too, goes in the
+// plugins archive.
+var core = []string{"ntfy"}
 
 func main() {
 	if err := run(context.Background(), os.Args[1:]); err != nil {
@@ -70,11 +85,14 @@ func run(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	src := fs.String("plugins", "plugins", "the official plugins' directory")
 	bundle := fs.String("bundle", "internal/plugins/bundled/modules", "where build writes the hub's bundle")
+	archive := fs.String("archive", "build/plugins-archive", "where build writes the plugins archive")
+	version := fs.String("version", "dev", "build: the release the bundle and the archive are for, as the archive's name has it")
 	release := fs.String("release", "", "where build writes the release assets and "+indexFile)
 	baseURL := fs.String("base-url", "", "the release's download URL, which the index's module URLs start with")
 	serial := fs.Int64("serial", 0, "the official index's serial, rising with every release (the commit's Unix time)")
 	valid := fs.Duration("valid", 30*24*time.Hour, "how long the official index is valid")
-	maxMB := fs.Int64("max-mb", gateMB, "size: the most the gzipped bundle may hold, in MB")
+	maxMB := fs.Int64("max-mb", gateMB, "size: the most the gzipped modules built in may hold, in MB")
+	archiveMaxMB := fs.Int64("archive-max-mb", archiveGateMB, "size: the most the plugins archive may hold, in MB")
 	key := fs.String("key", "", "verify: the official index's public key, base64")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
@@ -84,13 +102,12 @@ func run(ctx context.Context, args []string) error {
 		if *release != "" && (*baseURL == "" || *serial <= 0) {
 			return errors.New("build -release: -base-url and a -serial above 0 are required")
 		}
-		return build(ctx, *src, *bundle, *release, *baseURL, *serial, *valid)
-	case "size":
-		dir := *bundle
-		if fs.NArg() == 1 {
-			dir = fs.Arg(0)
+		if *version == "" || strings.ContainsAny(*version, "/\\ \n*") {
+			return errors.New("build: -version must name a release")
 		}
-		return size(dir, *maxMB)
+		return build(ctx, *src, *bundle, *archive, *version, *release, *baseURL, *serial, *valid)
+	case "size":
+		return size(*bundle, *archive, *maxMB, *archiveMaxMB)
 	case "verify":
 		if fs.NArg() != 1 || *key == "" {
 			return errors.New("verify: -key and the index are required")
@@ -99,6 +116,9 @@ func run(ctx context.Context, args []string) error {
 	case "check":
 		if fs.NArg() != 1 {
 			return errors.New("check: name the release directory")
+		}
+		if err := checkArchive(*bundle, *archive); err != nil {
+			return err
 		}
 		return check(ctx, filepath.Join(fs.Arg(0), indexFile))
 	}
@@ -111,9 +131,10 @@ type built struct {
 	module []byte
 }
 
-// build builds every plugin of src once and writes the bundle and, if
-// release is set, the release assets and the unsigned official index.
-func build(ctx context.Context, src, bundle, release, baseURL string, serial int64, valid time.Duration) error {
+// build builds every plugin of src once and writes the bundle, the plugins
+// archive of version and, if release is set, the release assets and the
+// unsigned official index.
+func build(ctx context.Context, src, bundle, archive, version, release, baseURL string, serial int64, valid time.Duration) error {
 	dirs, err := os.ReadDir(src)
 	if err != nil {
 		return err
@@ -132,7 +153,15 @@ func build(ctx context.Context, src, bundle, release, baseURL string, serial int
 		}
 		out = append(out, b)
 	}
-	if err := writeBundle(bundle, out); err != nil {
+	for _, c := range core {
+		if !slices.ContainsFunc(out, func(b built) bool { return b.entry.Name == c }) {
+			return fmt.Errorf("core plugin %s is not in %s", c, src)
+		}
+	}
+	if err := writeBundle(bundle, version, out); err != nil {
+		return err
+	}
+	if err := writeArchive(archive, version, out); err != nil {
 		return err
 	}
 	if release != "" {
@@ -204,10 +233,11 @@ func sum(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// writeBundle replaces the bundle in dir: each module gzipped as
-// <name>.wasm.gz, and its index. Nothing in it depends on the time, so the
-// same build writes the same bytes.
-func writeBundle(dir string, list []built) error {
+// writeBundle replaces the bundle in dir: the index of every plugin of
+// list, the release they are for, and each core module gzipped as
+// <name>.wasm.gz. Nothing in it depends on the time, so the same build
+// writes the same bytes.
+func writeBundle(dir, version string, list []built) error {
 	old, err := os.ReadDir(dir)
 	if err != nil {
 		return err
@@ -228,6 +258,10 @@ func writeBundle(dir string, list []built) error {
 	for _, b := range list {
 		e := b.entry
 		e.URL = e.Name + ".wasm"
+		idx.Plugins = append(idx.Plugins, e)
+		if !slices.Contains(core, e.Name) {
+			continue // in the plugins archive
+		}
 		var buf bytes.Buffer
 		zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 		if err != nil {
@@ -243,13 +277,49 @@ func writeBundle(dir string, list []built) error {
 			return err
 		}
 		total += buf.Len()
-		idx.Plugins = append(idx.Plugins, e)
 		fmt.Printf("bundled %s %s: %d bytes, %d gzipped, sha256 %s\n", e.Name, e.Version, len(b.module), buf.Len(), e.SHA256)
 	}
 	if err := writeIndex(filepath.Join(dir, plugins.BundleIndexFile), idx); err != nil {
 		return err
 	}
-	fmt.Printf("wrote the bundle to %s: %d plugins, %d bytes gzipped\n", dir, len(list), total)
+	if err := os.WriteFile(filepath.Join(dir, plugins.BundleReleaseFile), []byte(version+"\n"), 0o644); err != nil { //nolint:gosec // embedded in the binary
+		return err
+	}
+	fmt.Printf("wrote the bundle of release %s to %s: %d plugins pinned, %d built in, %d bytes gzipped\n",
+		version, dir, len(list), len(core), total)
+	return nil
+}
+
+// writeArchive replaces the plugins archive in dir with the one of version:
+// the modules of list that are not core.
+func writeArchive(dir, version string, list []built) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // a release asset
+		return err
+	}
+	old, err := filepath.Glob(filepath.Join(dir, plugins.ArchiveName("*")))
+	if err != nil {
+		return err
+	}
+	for _, f := range old {
+		if err := os.Remove(f); err != nil { //nolint:gosec // an older archive this tool wrote
+			return err
+		}
+	}
+	mods := map[string][]byte{}
+	for _, b := range list {
+		if !slices.Contains(core, b.entry.Name) {
+			mods[b.entry.Name+".wasm"] = b.module
+		}
+	}
+	var buf bytes.Buffer
+	if err := plugins.WriteArchive(&buf, version, mods); err != nil {
+		return err
+	}
+	p := filepath.Join(dir, plugins.ArchiveName(version))
+	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil { //nolint:gosec // a release asset
+		return err
+	}
+	fmt.Printf("wrote the plugins archive %s: %d plugins, %d bytes\n", p, len(mods), buf.Len())
 	return nil
 }
 
@@ -296,27 +366,75 @@ func writeIndex(p string, idx plugins.Index) error {
 	return os.WriteFile(p, b, 0o644) //nolint:gosec // published
 }
 
-// size checks the gzipped modules of the bundle in dir against the gate:
-// they are what the hub binary, and so each release archive, grows by.
-func size(dir string, maxMB int64) error {
-	files, err := filepath.Glob(filepath.Join(dir, "*.gz"))
+// size checks the gzipped modules built into the bundle in dir against
+// their gate (they are what the hearth binary, and so every agent's
+// download, grows by), and the plugins archive in archive against its own.
+func size(dir, archive string, maxMB, archiveMaxMB int64) error {
+	n, total, err := sizeOf(filepath.Join(dir, "*.gz"))
 	if err != nil {
 		return err
 	}
+	fmt.Printf("official plugins built in: %d modules, %d bytes gzipped (%.1f MB of the %d MB gate)\n",
+		n, total, float64(total)/1e6, maxMB)
+	if total > maxMB*1000*1000 {
+		return fmt.Errorf("the modules built in are over the %d MB gate: move a plugin out of core in internal/plugins/cmd/official, into the plugins archive (plugin-ecosystem.md §5)", maxMB)
+	}
+	n, total, err = sizeOf(filepath.Join(archive, plugins.ArchiveName("*")))
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("%s holds %d plugins archives, not one: run build", archive, n)
+	}
+	fmt.Printf("plugins archive: %d bytes (%.1f MB of the %d MB gate)\n", total, float64(total)/1e6, archiveMaxMB)
+	if total > archiveMaxMB*1000*1000 {
+		return fmt.Errorf("the plugins archive is over the %d MB gate", archiveMaxMB)
+	}
+	return nil
+}
+
+// sizeOf is how many files match pattern, and their bytes.
+func sizeOf(pattern string) (int, int64, error) {
+	files, err := filepath.Glob(pattern)
+	if err != nil {
+		return 0, 0, err
+	}
 	var total int64
 	for _, f := range files {
-		fi, err := os.Stat(f) //nolint:gosec // a module of the bundle
+		fi, err := os.Stat(f) //nolint:gosec // a file the build wrote
 		if err != nil {
-			return err
+			return 0, 0, err
 		}
 		total += fi.Size()
 	}
-	limit := maxMB * 1000 * 1000
-	fmt.Printf("bundled official plugins: %d modules, %d bytes gzipped (%.1f MB of the %d MB gate)\n",
-		len(files), total, float64(total)/1e6, maxMB)
-	if total > limit {
-		return fmt.Errorf("the bundle is over the %d MB gate: ship the modules as a separate hearth-plugins archive instead of embedding them (plugin-ecosystem.md §5, decision 4)", maxMB)
+	return len(files), total, nil
+}
+
+// checkArchive reads the plugins archive in archive as a hub with the
+// bundle in dir would: every plugin the bundle pins must be available, from
+// the binary or the archive, and match its pin.
+func checkArchive(dir, archive string) error {
+	b := plugins.NewBundle(os.DirFS(dir), archive)
+	idx, err := b.Index()
+	if err != nil {
+		return err
 	}
+	if idx == nil {
+		return fmt.Errorf("%s holds no bundle: run build", dir)
+	}
+	for _, e := range idx.Plugins {
+		if err := b.Available(e); err != nil {
+			return err
+		}
+		if _, err := b.Module(e.SHA256); err != nil {
+			return err
+		}
+	}
+	p, err := b.Archive()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s holds every module the bundle pins and nothing else: %d plugins\n", p, len(idx.Plugins))
 	return nil
 }
 

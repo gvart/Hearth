@@ -207,10 +207,11 @@ func TestBundledPluginOffline(t *testing.T) {
 }
 
 // TestEmbeddedBundle checks the bundle built into this binary, if `task
-// plugins:build` made one: an official index whose every module is there
-// and matches its SHA-256.
+// plugins:build` made one: an official index whose every module is built
+// in, or in the plugins archive the same build wrote, and matches its
+// SHA-256.
 func TestEmbeddedBundle(t *testing.T) {
-	b := DefaultBundle()
+	b := HubBundle(filepath.Join("..", "..", "build", "plugins-archive"), "")
 	idx, err := b.Index()
 	if err != nil {
 		t.Fatal(err)
@@ -220,6 +221,9 @@ func TestEmbeddedBundle(t *testing.T) {
 	}
 	if b.Registry() == nil {
 		t.Fatal("the bundle is no index")
+	}
+	if !b.embedded(IndexEntry{URL: "ntfy.wasm"}) {
+		t.Error("the core plugin ntfy is not built in")
 	}
 	for _, e := range idx.Plugins {
 		if _, err := b.Module(e.SHA256); err != nil {

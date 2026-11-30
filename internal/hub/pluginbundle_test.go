@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -207,7 +208,10 @@ func TestSuggestedPlugins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := plugins.NewBundle(fstest.MapFS{plugins.BundleIndexFile: {Data: idx}})
+	// Both built in (the modules' bytes are never read here).
+	b := plugins.NewBundle(fstest.MapFS{
+		plugins.BundleIndexFile: {Data: idx}, plain.URL + ".gz": {Data: []byte{}}, example.URL + ".gz": {Data: []byte{}},
+	})
 	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withBundle(b, &noNetwork{}, t.TempDir()))
 	cookie := registrySession(t, f)
 	got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie))
@@ -221,5 +225,68 @@ func TestSuggestedPlugins(t *testing.T) {
 	}
 	if got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie)); len(got.Suggested) != 0 {
 		t.Fatalf("an installed plugin suggested: %+v", got.Suggested)
+	}
+}
+
+// An official plugin of the release's plugins archive, on a hub without
+// the archive: listed as not available offline, not suggested, and its
+// install refused with the reason; once the archive is in the hub's
+// plugins dir, available and suggested, with no restart.
+func TestArchivedPluginUnavailable(t *testing.T) {
+	mod := []byte("\x00asm\x01\x00\x00\x00archived")
+	s := sha256.Sum256(mod)
+	e := plugins.IndexEntry{
+		Name: "zz-archived", Version: "1.0.0", Runtime: plugins.RuntimeWasm, URL: "zz-archived.wasm",
+		SHA256: hex.EncodeToString(s[:]), Capabilities: []string{plugins.CapDiscover},
+	}
+	idx, err := json.Marshal(plugins.Index{
+		Format: plugins.IndexFormat, Serial: 1, Tier: plugins.TierOfficial, Plugins: []plugins.IndexEntry{e},
+		IssuedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Expires: time.Date(2126, 1, 1, 0, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	b := plugins.NewBundle(fstest.MapFS{plugins.BundleIndexFile: {Data: idx}, plugins.BundleReleaseFile: {Data: []byte("1.0.0\n")}}, dir)
+	f := newAPIFixture(t, true, withPolicy(policy.Config{}), withBundle(b, &noNetwork{}, t.TempDir()))
+	f.api.argon = testArgon
+	cookie := registrySession(t, f)
+
+	available := func() RegistryEntryJSON {
+		t.Helper()
+		reg := decode[PluginRegistryJSON](t, f.do(t, http.MethodGet, "/api/v1/plugin-registry", "", cookie))
+		for _, a := range reg.Available {
+			if a.Name == e.Name {
+				return a
+			}
+		}
+		t.Fatalf("%s not listed: %+v", e.Name, reg.Available)
+		return RegistryEntryJSON{}
+	}
+	if a := available(); !strings.Contains(a.Unavailable, "not available offline") || !strings.Contains(a.Unavailable, plugins.ArchiveName("1.0.0")) {
+		t.Fatalf("unavailable = %q", a.Unavailable)
+	}
+	if got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie)); len(got.Suggested) != 0 {
+		t.Fatalf("a plugin not available suggested: %+v", got.Suggested)
+	}
+	digest := plugins.ChangeDigest(e, plugins.TierOfficial, plugins.KindIndex, plugins.BundledIndex, "", "")
+	body := fmt.Sprintf(`{"name":%q,"version":%q,"sha256":%q,"digest":%q,"index":"bundled"}`, e.Name, e.Version, e.SHA256, digest)
+	resp := f.do(t, http.MethodPost, "/api/v1/plugin-registry/install", body, cookie)
+	if resp.StatusCode == http.StatusCreated || !bytes.Contains(resp.body, []byte("not available offline")) {
+		t.Fatalf("install without the archive = %d %s", resp.StatusCode, resp.body)
+	}
+
+	var archive bytes.Buffer
+	if err := plugins.WriteArchive(&archive, "1.0.0", map[string][]byte{e.URL: mod}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, plugins.ArchiveName("1.0.0")), archive.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if a := available(); a.Unavailable != "" {
+		t.Fatalf("with the archive, unavailable = %q", a.Unavailable)
+	}
+	if got := decode[suggestions](t, f.do(t, http.MethodGet, "/api/v1/plugins", "", cookie)); len(got.Suggested) != 1 {
+		t.Fatalf("with the archive, suggested %+v", got.Suggested)
 	}
 }
