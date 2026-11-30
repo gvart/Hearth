@@ -369,14 +369,6 @@ const (
 	// DeviceRemove removes a Device Protocol device: its MQTT user from the
 	// hub's clients file and broker, then its row in the registry.
 	DeviceRemove Action = "device.remove"
-	// OpenWrtRouterAdd adopts an OpenWrt router: the hub stores its URL and
-	// rpcd login, sealed, and starts reading it through ubus.
-	OpenWrtRouterAdd Action = "openwrt.router.add"
-	// OpenWrtRouterRemove forgets an adopted OpenWrt router and its login.
-	OpenWrtRouterRemove Action = "openwrt.router.remove"
-	// OpenWrtDNSRestart restarts dnsmasq on an OpenWrt router: its DNS and
-	// DHCP server.
-	OpenWrtDNSRestart Action = "openwrt.dnsmasq.restart"
 	// OPNsenseFirewallAdd adopts an OPNsense firewall: the hub stores its URL
 	// and API key, sealed, and starts reading it through its REST API.
 	OPNsenseFirewallAdd Action = "opnsense.firewall.add"
@@ -809,13 +801,6 @@ var rules = map[Action]rule{
 	// and cuts the device off for good: it cannot log in again until an
 	// operator gives it a user anew.
 	DeviceRemove: {class: Dangerous, actors: []string{ActorWeb}},
-	// Adopting an OpenWrt router hands the hub its login; the hub only reads
-	// with it, except for openwrt.dnsmasq.restart, decided on its own.
-	OpenWrtRouterAdd:    {class: Safe, actors: []string{ActorWeb}},
-	OpenWrtRouterRemove: {class: Safe, actors: []string{ActorWeb}},
-	// A restart drops every DNS lookup and DHCP answer of the network for a
-	// moment, and fails it outright on a broken configuration.
-	OpenWrtDNSRestart: {class: Dangerous, actors: []string{ActorWeb}},
 	// Adopting an OPNsense firewall hands the hub an API key; the hub only
 	// reads with it, except for opnsense.unbound.restart, decided on its own.
 	OPNsenseFirewallAdd:    {class: Safe, actors: []string{ActorWeb}},

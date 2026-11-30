@@ -29,7 +29,6 @@ var readsExempt = map[string]string{
 	"remove_kube_cluster":    "a missed row is refused with not found, retried; the delete is a tombstone",
 	"remove_proxmox_server":  "a missed row is refused with not found, retried; the delete is a tombstone",
 	"remove_esphome_device":  "a missed row is refused with not found, retried; the delete is a tombstone",
-	"remove_openwrt_router":  "a missed row is refused with not found, retried; the delete is a tombstone",
 	// OPNsense firewalls (#364).
 	"remove_opnsense_firewall": "a missed row is refused with not found, retried; the delete is a tombstone",
 	// UniFi controllers (#365).

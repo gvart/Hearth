@@ -37,12 +37,13 @@ const (
 	PiHole     = "pihole"
 	NetAlertX  = "netalertx"
 	Beszel     = "beszel"
+	OpenWrt    = "openwrt"
 	DHCP       = "dhcp"
 	Discovery  = "discovery"
 	Talos      = "talos"
 )
 
-var allowed = []string{Beszel, DHCP, Discovery, Kubernetes, NetAlertX, PiHole, Prometheus, Proxmox, Talos}
+var allowed = []string{Beszel, DHCP, Discovery, Kubernetes, NetAlertX, OpenWrt, PiHole, Prometheus, Proxmox, Talos}
 
 // Payload is everything sent, and nothing else may be. Its JSON keys are the
 // collector's whole schema.
@@ -93,7 +94,7 @@ type Config struct {
 	Leader  Leader
 	Version string
 	// Integrations names the integrations the hub's flags turn on; Kubernetes,
-	// Proxmox, Pi-hole, NetAlertX, Beszel and Prometheus (their official
+	// Proxmox, Pi-hole, NetAlertX, Beszel, Prometheus and OpenWrt (their official
 	// plugins) are added when the store holds any.
 	Integrations []string
 	// Client sends the payload; nil uses a client with a short timeout.
@@ -209,6 +210,9 @@ func (s *Sender) payload(ctx context.Context, installID string) (Payload, error)
 	}
 	if c.PrometheusInstances > 0 {
 		names = append(names, Prometheus)
+	}
+	if c.OpenWrtInstances > 0 {
+		names = append(names, OpenWrt)
 	}
 	return Payload{
 		InstallID:    installID,

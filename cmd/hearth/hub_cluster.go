@@ -331,6 +331,11 @@ func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.Role
 		_ = ln.Close()
 		return nil, nil, nil, err
 	}
+	if dropped := st.DroppedOpenWrtRouters(); len(dropped) > 0 {
+		// Said once: the next start finds no table to drop.
+		log.WarnContext(ctx, "the built-in OpenWrt routers are gone: add each again as an instance of the OpenWrt plugin (docs/openwrt.md)",
+			"routers", dropped)
+	}
 	if err := node.Bind(ctx, st); err != nil {
 		_ = ln.Close()
 		_ = st.Close()

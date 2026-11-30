@@ -14,7 +14,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/openwrt"
 	"github.com/gvart/hearth/internal/integrations/opnsense"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/unifi"
@@ -72,12 +71,12 @@ func newServerCert(ctx context.Context, ca *pki.CA, hosts []string, epoch string
 }
 
 // hubSealers seal secrets in the store with keys derived from the hub CA
-// key, which every hub of a cluster holds: kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense and UniFi connections,
+// key, which every hub of a cluster holds: kubeconfigs, Proxmox, ESPHome, OPNsense and UniFi connections,
 // runbook runs' files, the notify configuration document, the audit keys of earlier CAs and the secrets of hub plugin
 // instances. During a hub CA
 // rotation they open with either CA's key and seal with the one the hub serves.
 type hubSealers struct {
-	kube, proxmox, runbook, notify, esphome, openwrt, opnsense, unifi, audit *seal.Sealer
+	kube, proxmox, runbook, notify, esphome, opnsense, unifi, audit *seal.Sealer
 	// plugin seals the secrets of hub plugin instances.
 	plugin *seal.Sealer
 }
@@ -101,9 +100,6 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 		return nil, err
 	}
 	if s.esphome, err = seal.New(keys[0], esphome.SealInfo); err != nil {
-		return nil, err
-	}
-	if s.openwrt, err = seal.New(keys[0], openwrt.SealInfo); err != nil {
 		return nil, err
 	}
 	if s.opnsense, err = seal.New(keys[0], opnsense.SealInfo); err != nil {
@@ -134,7 +130,7 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 }
 
 func (s *hubSealers) rekey(keys [][]byte) error {
-	for _, sealer := range []*seal.Sealer{s.kube, s.proxmox, s.runbook, s.notify, s.esphome, s.openwrt, s.opnsense, s.unifi, s.audit, s.plugin} {
+	for _, sealer := range []*seal.Sealer{s.kube, s.proxmox, s.runbook, s.notify, s.esphome, s.opnsense, s.unifi, s.audit, s.plugin} {
 		if err := sealer.SetSecrets(keys...); err != nil {
 			return err
 		}
@@ -153,8 +149,6 @@ func (s *hubSealers) reseal(_ context.Context, secrets []store.SealedSecret) ([]
 			sealer = s.proxmox
 		case store.SealedESPHomeDevices:
 			sealer = s.esphome
-		case store.SealedOpenWrtRouters:
-			sealer = s.openwrt
 		case store.SealedOPNsenseFirewalls:
 			sealer = s.opnsense
 		case store.SealedUniFiControllers:

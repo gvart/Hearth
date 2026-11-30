@@ -1,0 +1,115 @@
+# The official OpenWrt plugin (docs/openwrt.md): built by `task plugins:build`, shipped in the
+# plugins archive and suggested under Platforms → Connect platform. It reads OpenWrt routers through
+# ubus over HTTP (uhttpd's /ubus, with an rpcd login): their system info, interface counters and
+# clients, which feed network discovery. It reaches only the router URL an admin types into an
+# instance's settings, its certificate pinned by a fingerprint when one is set. Restarting dnsmasq is
+# its only command that changes the router, and it is dangerous.
+manifest: 2
+name: openwrt
+version: 0.1.0
+runtime: wasm
+module: openwrt.wasm
+memory: 32
+description: Your OpenWrt routers' clients in network discovery, with their system info, interface traffic and a dnsmasq restart.
+kinds: [integration, discovery-source]
+instances: many
+permissions:
+  # The router URL an admin types in is the only host it may reach; a fingerprint typed in pins
+  # that host's certificate.
+  net:
+    - setting: url
+      fingerprint: fingerprint
+  inventory: write
+settings:
+  type: object
+  required: [url, username, password]
+  properties:
+    url:
+      type: string
+      format: url
+      title: Router URL
+      description: "Its web server (LuCI's address), such as https://192.168.1.1. Over http:// the password crosses the network unencrypted: use https:// with a fingerprint where you can."
+    username:
+      type: string
+      title: Username
+      description: The rpcd login Hearth uses, such as hearth (see the About tab for a read-only one).
+    password:
+      type: string
+      secret: true
+      title: Password
+      description: That login's password. Sealed on the hub, sent only to the router.
+    fingerprint:
+      type: string
+      title: Certificate fingerprint
+      description: "For an https:// URL with the router's own (self-signed) certificate: its SHA-256 fingerprint, as AA:BB:… Empty checks the certificate against the system's roots."
+commands:
+  - name: status
+    class: read
+    description: The router's system info and how its reads go
+  - name: clients
+    class: read
+    description: The router's clients (DHCP leases and Wi-Fi), as last read
+  - name: interfaces
+    class: read
+    description: The router's network interfaces and their traffic, as last read
+  - name: router
+    class: read
+    description: One router, as last read
+  - name: restart_dnsmasq
+    class: dangerous
+    description: Restart dnsmasq, the router's DNS and DHCP server
+ui:
+  nav: {label: OpenWrt, icon: network}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Routers
+          view: devices
+          columns:
+            - {field: name, title: Name, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: model, title: Model}
+            - {field: release, title: Release}
+            - {field: clients, title: Clients, format: number}
+          row_actions:
+            - {command: restart_dnsmasq, label: Restart dnsmasq, when: {field: status, is: online}}
+    - id: clients
+      title: Clients
+      sections:
+        - type: table
+          title: Clients
+          view: clients
+          poll: 60s
+          columns:
+            - {field: name, title: Name}
+            - {field: ip, title: Address}
+            - {field: mac, title: MAC}
+            - {field: via, title: Via}
+            - {field: lease, title: Lease}
+            - {field: signal, title: Signal (dBm), format: number}
+    - id: interfaces
+      title: Interfaces
+      sections:
+        - type: table
+          title: Interfaces
+          view: interfaces
+          poll: 60s
+          columns:
+            - {field: name, title: Name}
+            - {field: up, title: State, format: status}
+            - {field: type, title: Type}
+            - {field: mac, title: MAC}
+            - {field: rx_bytes, title: Received, format: bytes}
+            - {field: tx_bytes, title: Sent, format: bytes}
+            - {field: errors, title: Errors, format: number}
+  device_panels:
+    - match: {plugin_device: true}
+      title: OpenWrt
+      sections:
+        - type: card
+          view: router
+          actions:
+            - {command: restart_dnsmasq, label: Restart dnsmasq}

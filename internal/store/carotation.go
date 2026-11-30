@@ -334,8 +334,6 @@ const (
 	SealedConfigDocs = "config_docs"
 	// SealedESPHomeDevices holds the ESPHome devices' connections.
 	SealedESPHomeDevices = "esphome_devices"
-	// SealedOpenWrtRouters holds the OpenWrt routers' connections.
-	SealedOpenWrtRouters = "openwrt_routers"
 	// SealedOPNsenseFirewalls holds the OPNsense firewalls' connections.
 	SealedOPNsenseFirewalls = "opnsense_firewalls"
 	// SealedUniFiControllers holds the UniFi controllers' connections.
@@ -351,7 +349,6 @@ var sealedColumns = map[string]string{
 	SealedRunbookRuns:    "source",
 	SealedConfigDocs:     "content",
 	SealedESPHomeDevices: "connection",
-	SealedOpenWrtRouters: "connection",
 	// OPNsense firewalls (#364).
 	SealedOPNsenseFirewalls: "connection",
 	// UniFi controllers (#365).
@@ -365,7 +362,7 @@ var sealedColumns = map[string]string{
 var (
 	sealedWhere = map[string]string{SealedConfigDocs: ` AND kind IN ('` + ConfigNotify + `', '` + ConfigAI + `')`}
 	sealedSince = map[string]int64{
-		SealedConfigDocs: configDocsSchema, SealedESPHomeDevices: esphomeDevicesSchema, SealedOpenWrtRouters: openwrtRoutersSchema,
+		SealedConfigDocs: configDocsSchema, SealedESPHomeDevices: esphomeDevicesSchema,
 		SealedOPNsenseFirewalls: opnsenseFirewallsSchema,
 		SealedAuditKeys:         auditChainSchema,
 		SealedUniFiControllers:  unifiControllersSchema,
@@ -417,7 +414,7 @@ type sealedQuerier interface {
 
 func readSealed(ctx context.Context, q sealedQuerier) ([]SealedSecret, error) {
 	return readSealedTables(ctx, q, SealedKubeClusters, SealedProxmoxServers, SealedRunbookRuns, SealedConfigDocs,
-		SealedESPHomeDevices, SealedOpenWrtRouters, SealedOPNsenseFirewalls, SealedUniFiControllers, SealedAuditKeys,
+		SealedESPHomeDevices, SealedOPNsenseFirewalls, SealedUniFiControllers, SealedAuditKeys,
 		SealedPluginSecrets)
 }
 

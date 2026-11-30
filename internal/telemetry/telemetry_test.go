@@ -247,6 +247,18 @@ func TestPayloadKeys(t *testing.T) {
 	}, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
+	// And of the official OpenWrt plugin.
+	if err := f.st.PluginInstalls().Set(ctx, store.PluginInstall{
+		Name: "openwrt", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "cd",
+		Entry: []byte(`{}`), InstalledAt: f.now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.PluginInstances().Set(ctx, store.PluginInstance{
+		Plugin: "openwrt", Instance: "secret-router", Settings: []byte(`{"url":"https://secret.lan"}`),
+	}, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	f.answer(t, true)
 	s := f.sender(Config{
 		Endpoint: c.srv.URL, Client: c.srv.Client(),
@@ -274,7 +286,7 @@ func TestPayloadKeys(t *testing.T) {
 	set, _ := f.st.Telemetry().Get(ctx)
 	want := Payload{
 		InstallID: set.InstallID, Version: "v0.1.0", OS: runtime.GOOS, Arch: runtime.GOARCH,
-		Devices: "1-5", Integrations: []string{Beszel, Kubernetes, PiHole, Prometheus, Talos},
+		Devices: "1-5", Integrations: []string{Beszel, Kubernetes, OpenWrt, PiHole, Prometheus, Talos},
 	}
 	var p Payload
 	if err := json.Unmarshal(body, &p); err != nil {
