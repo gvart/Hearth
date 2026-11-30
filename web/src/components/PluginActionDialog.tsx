@@ -77,6 +77,11 @@ export function ActionDialog({
             </span>
           </div>
           <p>{p.spec.description || `Sends ${p.spec.name} to the plugin.`}</p>
+          {p.req.args ? (
+            <p className="muted small">
+              With <span className="mono">{JSON.stringify(p.req.args)}</span>
+            </p>
+          ) : null}
         </section>
         {state === 'running' ? (
           <div className="warn-box pv-waiting" role="status">
