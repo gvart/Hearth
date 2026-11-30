@@ -123,8 +123,8 @@ the admin password entered again, audited. What it does and does not protect aga
   rotate.
 - Backups taken before the finish with the CA key still hold the old key. Destroy them if its leak is
   why you rotate.
-- A leaked database also leaked the Kubernetes, Proxmox, ESPHome, OpenWrt, OPNsense and UniFi credentials and the plugin instance
-  secrets (the ntfy and Telegram tokens among them) sealed in it, whatever the key: rotate them at their source.
+- A leaked database also leaked the Kubernetes, Proxmox, ESPHome, OPNsense and UniFi credentials and the plugin instance
+  secrets (the ntfy and Telegram tokens and OpenWrt passwords among them) sealed in it, whatever the key: rotate them at their source.
 - Enrollment and join tokens created before the finish stop working.
 - A cluster of one can also replace its CA without a rotation: delete `ca.crt` and `ca.key` and enroll
   every agent again.
@@ -366,7 +366,8 @@ does.
   call) is checked by the address it connects to, so a name that rebinds cannot reach loopback,
   link-local (cloud metadata), unspecified or multicast addresses, or the hub's own listening ports;
   a refusal is audited. Hosts an admin typed into an instance's settings are not checked. The hub does TLS itself (system
-  roots, a CA or a pinned certificate; never unchecked), caps a plugin at 16 connections of 8 MiB/s
+  roots, a CA, or a certificate pinned by the plugin or, for `http`, by the admin in an instance's
+  settings; never unchecked), caps a plugin at 16 connections of 8 MiB/s
   each way, and closes them all when the plugin stops. The error of a failed `http` call names its
   host, never its URL.
 - A protocol 2 plugin's host functions beyond the network (key/value store, inventory, metrics,
@@ -425,11 +426,13 @@ does.
   dangerous, web session only, which asks for the admin password again) and audited, with the
   command's name but not its params. Removing one (`device.remove`, dangerous, the same way) takes
   its user out of the hub's MQTT clients file and broker, and is audited.
-- **OpenWrt**: the rpcd login is sealed with AES-256-GCM under a key of its own, and never logged,
-  served or audited; so is the session ID. https is verified against the system roots or a pinned
-  fingerprint; plain http sends the password in the clear. Hearth only reads, but for restarting
-  dnsmasq (`openwrt.dnsmasq.restart`, dangerous), which asks for the admin password again. The
-  router's rpcd ACL is the ceiling. See [OpenWrt](openwrt.md).
+- **OpenWrt** (the official plugin): the rpcd password is a plugin instance secret, sealed and never
+  logged, served or audited; the session ID stays in the plugin's memory. The plugin reaches only
+  the router URL an admin typed in; https is verified by the hub against the system roots or the
+  certificate the admin pinned ([Certificate pins](plugins.md#certificate-pins)); plain http sends
+  the password in the clear. It only reads, but for restarting dnsmasq (`restart_dnsmasq`,
+  `plugin.command.dangerous`, web UI only). The router's rpcd ACL is the ceiling. See
+  [OpenWrt](openwrt.md).
 - **OPNsense**: the API key and secret are sealed with AES-256-GCM under a key of their own, and never
   logged, served or audited. Only https: the certificate is verified against the system roots or a
   pinned fingerprint. Hearth only reads, but for restarting Unbound (`opnsense.unbound.restart`,

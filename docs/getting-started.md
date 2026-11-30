@@ -29,7 +29,7 @@ VERSION=0.0.1-rc.13
 PLATFORM=darwin_arm64
 curl -fsSLO "https://github.com/gvart/hearth/releases/download/v${VERSION}/hearth_${VERSION}_${PLATFORM}.tar.gz"
 tar -xzf "hearth_${VERSION}_${PLATFORM}.tar.gz" hearth
-# The official plugins (Pi-hole, Prometheus, Beszel, NetAlertX, Telegram...): kept next to hearth,
+# The official plugins (Pi-hole, Prometheus, Beszel, NetAlertX, OpenWrt, Telegram...): kept next to hearth,
 # the hub turns them on with no network. Same version as the binary.
 curl -fsSLO "https://github.com/gvart/hearth/releases/download/v${VERSION}/hearth-plugins_${VERSION}.tar.gz"
 ./hearth version
@@ -399,6 +399,10 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
 - [Beszel](beszel.md): run Beszel? Turn on its official plugin in **Platforms → Connect platform →
   Beszel** with its URL and a read-only user: the systems it monitors show next to your devices,
   with their status and use, and an automation can react to one going down.
+- [OpenWrt](openwrt.md): run OpenWrt? Turn on its official plugin in **Platforms → Connect
+  platform → OpenWrt** with the router's URL, an rpcd login and, for its self-signed certificate,
+  the fingerprint: its clients name the hosts under **On your network**, next to its system info and
+  interface traffic.
 - [Explain with AI](ai.md): optional, off by default. Set up the official **OpenAI-compatible**
   plugin for a local Ollama (or **Anthropic**) under **Platforms → Connect platform**, pick it in
   **Settings, AI**, and a device page's **Explain** asks it what is wrong, from redacted evidence you

@@ -58,7 +58,7 @@ not read shows under **Not read**; the rest still works.
 | `clients` | read | Its clients: DHCP leases and Wi-Fi associations |
 | `interfaces` | read | Its network interfaces and their traffic |
 | `router` | read | One router, as last read |
-| `restart_dnsmasq` | dangerous | Restarts dnsmasq, the router's DNS and DHCP server |
+| `restart_dnsmasq` | dangerous, web UI only | Restarts dnsmasq, the router's DNS and DHCP server |
 
 :command[Read the router now]{name=status}
 

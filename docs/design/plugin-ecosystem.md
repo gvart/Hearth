@@ -1056,6 +1056,43 @@ and offline hubs still work. Settled:
   modules built in stay 1.53 MB of the 5 MB gate, about 12.7 MB less than all nine, and the archive
   of the other eight is 12.7 MB of the 60 MB gate.
 
+OpenWrt (`plugins/openwrt`, row 7 of the plan, the first extraction into the archive) settled these:
+- **Certificate pins, set by the admin.** A `net: setting:` grant may name a `fingerprint:` field:
+  a string setting (not a secret) holding the SHA-256 of the leaf certificate's DER, hex with or
+  without colons. The hub, not the plugin, pins: for that instance's exact `host:port`, an `https`
+  call checks the leaf against the pin in constant time instead of against the system roots; any
+  other host still gets the roots. The pin comes from the instance's settings, so creating or
+  changing it is `plugin.instance.create`/`update` with the password again; a plugin cannot set,
+  widen or skip it (no `insecure` mode), and the grant check and dial guard run first. A mismatch is
+  a refused `plugin.host.call`, audited at once. A pin on a non-https URL, or one that is not 64 hex
+  digits, is refused when the instance is saved; a stored one that does not read pins the host to
+  nothing (fail closed). It is the atom `net:pin:<field>`. SHA-256 of the leaf, not of the SPKI: it
+  is what `openssl x509 -fingerprint -sha256` prints and what the built-in OpenWrt, OPNsense and
+  UniFi took, so a router's old fingerprint is typed again unchanged.
+- **The table is dropped, not carried.** Migration 00049 drops `openwrt_routers` with its sealed
+  logins (pre-1.0, no shims); the open that runs it reads the routers' names first and the hub logs
+  them once, asking to add each again as an instance. In a cluster each hub runs it on its own
+  store; `Merge` leaves out rows of a dropped table (`droppedTables`) instead of refusing the
+  batch, so a member still on the old binary does not make the upgraded ones error-loop, and an
+  upgraded one writes none. Backups and config export carry no table that is gone. An older member's
+  `AddOpenWrtRouter` op is refused by an upgraded one as unknown.
+- **Parity.** Kept: system info, interfaces, clients (leases and Wi-Fi), clients feeding discovery
+  under the `openwrt` source, re-login once on an expired session, remembered ACL denials, missing
+  packages listed rather than failing, a refused redirect, the restart as dangerous and for the web
+  UI only (`actors: [web]`), the http warning. Changed: reads every minute and on demand instead of
+  every 15 s (the plugin pages poll); the restart's re-auth is now policy's for `plugin.command.dangerous`
+  (`dangerous: confirm` holds it), not a password prompt of its own; the restart whose answer does
+  not come back is `OutcomeUnknown`. Dropped: the router's own platform page and dialog (the plugin's
+  pages, About tab and settings form instead), the `openwrt.router.add`/`remove` and
+  `openwrt.dnsmasq.restart` actions, `/api/v1/openwrt`.
+- **Within the budgets.** Calls are spaced 150 ms; a discover starts router reads only in its first
+  10 s, failed routers last (as Prometheus); a hosts answer reuses a read under 2 minutes old, else
+  reads within 15 s; answers and view data are trimmed under 240 KiB of the 256 KiB result cap.
+- **Telemetry** reports `openwrt` when the store holds an instance of the plugin: new, as the
+  built-in routers were never reported.
+- **Measured** (Go 1.26.6): the module is 5.74 MB, 1.59 MB gzipped; the archive of nine (all but
+  `ntfy`) is 14.36 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note

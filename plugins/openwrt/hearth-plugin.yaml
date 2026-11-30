@@ -57,6 +57,8 @@ commands:
     description: One router, as last read
   - name: restart_dnsmasq
     class: dangerous
+    # As before the plugin: an admin of the web UI only, never an automation or an MCP client.
+    actors: [web]
     description: Restart dnsmasq, the router's DNS and DHCP server
 ui:
   nav: {label: OpenWrt, icon: network}

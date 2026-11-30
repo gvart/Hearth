@@ -106,10 +106,12 @@ func TestOfficialOpenWrtPlugin(t *testing.T) {
 	if err != nil || !strings.Contains(res.Output, "gateway") {
 		t.Errorf("status = %+v, %v", res, err)
 	}
-	// Restarting dnsmasq is dangerous: an automation may not, under the
-	// default policy; an admin may.
-	if _, err := m.Command(t.Context(), policy.ActorAutomation, "a", "openwrt", CommandRequest{Command: "restart_dnsmasq", Instance: "gw"}); !errors.Is(err, policy.ErrDenied) {
-		t.Errorf("an automation's restart_dnsmasq: err = %v, want ErrDenied", err)
+	// Restarting dnsmasq is dangerous and for the web UI only: neither an
+	// automation nor an MCP client may; an admin may.
+	for _, actor := range []string{policy.ActorAutomation, policy.ActorMCP} {
+		if _, err := m.Command(t.Context(), actor, "a", "openwrt", CommandRequest{Command: "restart_dnsmasq", Instance: "gw"}); !errors.Is(err, policy.ErrDenied) {
+			t.Errorf("%s restart_dnsmasq: err = %v, want ErrDenied", actor, err)
+		}
 	}
 	if mock.Restarts() != 0 {
 		t.Fatal("a denied restart reached the router")
