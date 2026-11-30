@@ -186,6 +186,15 @@ func legacyNames(ctx context.Context, db *sql.DB, table string) ([]string, error
 		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n); err != nil || n == 0 {
 		return nil, err
 	}
+	// A table from before migration 00027 has no _deleted column (none of
+	// its rows is a tombstone): read every row.
+	if err := db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = '_deleted'`, table).Scan(&n); err != nil {
+		return nil, fmt.Errorf("read the %s to drop: %w", table, err)
+	}
+	if n == 0 {
+		query = strings.Replace(query, " WHERE _deleted = 0", "", 1)
+	}
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("read the %s to drop: %w", table, err)

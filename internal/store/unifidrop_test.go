@@ -102,3 +102,44 @@ func TestLegacyNamesOnlyDroppedTables(t *testing.T) {
 		t.Errorf("legacyNames of a dropped table = %v, %v; want none, gone", got, err)
 	}
 }
+
+// A database from before migration 00027 has no _deleted column: Open
+// migrates it all the way, and a dropped table without the column (as one
+// from before 00027 would be) has every row read, none refused.
+func TestLegacyNamesBeforeVersionedRows(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "hearth.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.newMigrator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 26); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE unifi_controllers (id TEXT PRIMARY KEY, name TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO unifi_controllers (id, name) VALUES ('f1', 'edge'), ('f2', 'branch')`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := legacyNames(ctx, s.db, "unifi_controllers"); err != nil || !slices.Equal(got, []string{"branch", "edge"}) {
+		t.Errorf("legacyNames before 00027 = %v, %v; want both names", got, err)
+	}
+	if _, err := s.db.ExecContext(ctx, `DROP TABLE unifi_controllers`); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+
+	s, err = Open(ctx, path)
+	if err != nil {
+		t.Fatalf("open a database at schema 26: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if got := s.DroppedUniFiControllers(); len(got) != 0 {
+		t.Errorf("dropped %v, want none", got)
+	}
+}
