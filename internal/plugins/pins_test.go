@@ -49,7 +49,7 @@ func TestHTTPCertificatePins(t *testing.T) {
 		_, _ = w.Write([]byte("ok"))
 	}))
 	t.Cleanup(srv.Close)
-	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	other := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	t.Cleanup(other.Close)
 	get := func(p *plugin, u string) error {
 		_, err := call(t, p, hostHTTP, map[string]any{"url": u})

@@ -280,7 +280,7 @@ func TestRedirectToHTTPS(t *testing.T) {
 	t.Cleanup(srv.Close)
 	// sdk.HTTP follows no redirect in WASM; outside, a plain client would:
 	// answer the redirect as the hub does.
-	do := func(ctx context.Context, req sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	do := func(context.Context, sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return sdk.HTTPResponse{Status: http.StatusMovedPermanently}, nil
 	}
 	c, err := newClient(srv.URL, "root", "x", do, noPace())
@@ -321,7 +321,7 @@ func TestSettings(t *testing.T) {
 		{"http://192.168.1.1:8080/ubus", "hearth", "pw", "http://192.168.1.1:8080"},
 		{"https://[fd00::1]", "hearth", "pw", "https://[fd00::1]:443"},
 		{"ftp://192.168.1.1", "hearth", "pw", ""},
-		{"http://root:pw@192.168.1.1", "hearth", "pw", ""}, //nolint:gosec // a URL that must be refused
+		{"http://root:pw@192.168.1.1", "hearth", "pw", ""},
 		{"http://192.168.1.1/admin", "hearth", "pw", ""},
 		{"http://192.168.1.1?x=1", "hearth", "pw", ""},
 		{"http://192.168.1.1", "a b", "pw", ""},
