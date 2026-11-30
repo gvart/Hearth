@@ -1025,7 +1025,8 @@ A dial is decided by policy and audited (`plugin.host.call`, with the `host:port
 server name and ALPN);
 so is the end of every connection, closed by the plugin or the hub, with its duration and the bytes
 that went each way. Reads and writes are not decided one by one: the dial granted them. A plugin
-holds at most 16 connections, each carrying at most 8 MiB a second each way; a dial times out after
+holds at most 16 connections an instance (one module serves every instance of an `instances: many`
+plugin, so 16 times its instances, at most 256), each carrying at most 8 MiB a second each way; a dial times out after
 10 seconds, and an idle connection is closed after 5 minutes. A module may call `read`, and `write`,
 2,000 times a second each; past that they answer -4 until the next second, so read and write in
 large chunks (the SDK buffers its reads). Every connection ends when the plugin stops or restarts.
@@ -1214,6 +1215,11 @@ The built-in integrations move there one by one. Today there are:
   clients and its health, its clients feeding network discovery, and restarting an access point as a
   dangerous command for the web UI only; its certificate pinned by the admin. It replaced the
   built-in UniFi controllers.
+- [`esphome`](esphome.md): an instance per ESPHome device, read through its native API on TCP 6053,
+  encrypted with Noise (the device's API encryption key, a sealed secret) over a connection the hub
+  holds: a device with its sensors, binary sensors, switches, buttons and text sensors, live, a page
+  of its entities, and turning a switch on or off or pressing a button as a safe command for the web
+  UI only, on a device added with calls allowed. It replaced the built-in ESPHome devices.
 - `hello`, a placeholder that reports one device saying hello, and the example of every README
   block. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.
@@ -1260,7 +1266,7 @@ other (`plugin.registry.install`, dangerous, the password again, audited with `t
 against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # anthropic, beszel, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, telegram, unifi: tier official, from bundled
+hearth plugin search                 # anthropic, beszel, esphome, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, telegram, unifi: tier official, from bundled
 hearth plugin install pihole         # no download: from the plugins archive
 ```
 

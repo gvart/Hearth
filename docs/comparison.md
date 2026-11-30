@@ -163,7 +163,7 @@ On `main`, Hearth has:
 - device charts and metric triggers from an existing Prometheus, read-only, through its official plugin ([Prometheus](prometheus.md));
 - Kubernetes adopted through a kubeconfig, with nothing installed in the cluster: nodes, workloads,
   pods, events, pod logs, and day-two actions ([Kubernetes](kubernetes.md)); Proxmox VE guests
-  ([Proxmox](proxmox.md)); and, as a first slice tested only against fakes, ESPHome devices,
+  ([Proxmox](proxmox.md)); and, as official plugins tested only against fakes so far, ESPHome devices,
   OpenWrt routers, OPNsense firewalls and UniFi controllers, which Hearth changes only when you ask,
   through policy
   ([ESPHome](esphome.md), [OpenWrt](openwrt.md), [OPNsense](opnsense.md), [UniFi](unifi.md));

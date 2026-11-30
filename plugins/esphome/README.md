@@ -35,7 +35,7 @@ host name is refused. Network discovery still finds ESPHome devices by their mDN
 | --- | --- | --- |
 | `status` | read | The device's state, entities, encryption and whether it takes calls |
 | `entities` | read | Its entities and their states, as last sent |
-| `info` | read | What the device says of itself (name, model, MAC, ESPHome version) |
+| `info` | read | What the device says of itself (name, board, MAC, ESPHome version) |
 | `call` | safe, web UI only | Turns a switch on or off, or presses a button (`{"entity": "switch.relay", "action": "on"}`) |
 
 :command[Read the device now]{name=status}

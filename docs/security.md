@@ -123,8 +123,8 @@ the admin password entered again, audited. What it does and does not protect aga
   rotate.
 - Backups taken before the finish with the CA key still hold the old key. Destroy them if its leak is
   why you rotate.
-- A leaked database also leaked the Kubernetes, Proxmox and ESPHome credentials and the plugin instance
-  secrets (the ntfy and Telegram tokens, OpenWrt passwords, OPNsense API keys and UniFi logins among them) sealed in it, whatever the key: rotate them at their source.
+- A leaked database also leaked the Kubernetes and Proxmox credentials and the plugin instance
+  secrets (the ntfy and Telegram tokens, OpenWrt passwords, OPNsense API keys, UniFi logins and ESPHome encryption keys among them) sealed in it, whatever the key: rotate them at their source.
 - Enrollment and join tokens created before the finish stop working.
 - A cluster of one can also replace its CA without a rotation: delete `ca.crt` and `ca.key` and enroll
   every agent again.
@@ -419,9 +419,11 @@ does.
 - **Proxmox VE**: API tokens only, sealed with AES-256-GCM under a key of their own. TLS is always
   verified, against a configured CA, a pinned certificate fingerprint or the system roots. Starting a
   guest is safe; stopping and rebooting one are dangerous. See [Proxmox VE](proxmox.md).
-- **ESPHome**: API encryption keys (and legacy passwords) are sealed with AES-256-GCM under a key of
-  their own, and never logged, served or audited. A device is read-only unless it was adopted with
-  calls allowed; each switch or button call is a policy decision (`esphome.call`, safe) and audited.
+- **ESPHome** (an official plugin): API encryption keys (and legacy passwords) are plugin instance
+  secrets, sealed with AES-256-GCM, never logged, served or audited, and cleared when the address
+  changes. The plugin reaches only the address an admin typed, over a connection the hub holds; the
+  Noise handshake runs in its sandbox. A device is read-only unless it was added with calls allowed;
+  each switch or button call is a policy decision (`plugin.command.safe`, web UI only) and audited.
   See [ESPHome](esphome.md).
 - **Device Protocol devices**: a device that joins over MQTT ([Device Protocol](spec/device-protocol-v1.md))
   logs in with a user of its own and may publish only to its own topics under `hearth/v1/`; no MQTT
