@@ -1,0 +1,120 @@
+# The official OPNsense plugin (docs/opnsense.md): built by `task plugins:build`, shipped in the
+# plugins archive and suggested under Platforms → Connect platform. It reads OPNsense firewalls
+# through their REST API, with an API key and secret over https: their system info, firmware status,
+# DHCP leases (ISC, Kea, Dnsmasq), ARP and NDP tables and interface counters; the clients feed
+# network discovery. It reaches only the firewall URL an admin types into an instance's settings, its
+# certificate pinned by a fingerprint when one is set. Restarting Unbound is its only command that
+# changes the firewall, and it is dangerous.
+manifest: 2
+name: opnsense
+version: 0.1.0
+runtime: wasm
+module: opnsense.wasm
+memory: 32
+description: Your OPNsense firewalls' clients in network discovery, with their DHCP leases, ARP table, interface traffic, firmware status and an Unbound restart.
+kinds: [integration, discovery-source]
+instances: many
+permissions:
+  # The firewall URL an admin types in is the only host it may reach; a fingerprint typed in pins
+  # that host's certificate.
+  net:
+    - setting: url
+      fingerprint: fingerprint
+  inventory: write
+settings:
+  type: object
+  required: [url, key, secret]
+  properties:
+    url:
+      type: string
+      format: url
+      title: Firewall URL
+      description: "Its web GUI, such as https://192.168.1.1 (with :port if not on 443). https only: the API key goes with every request."
+    key:
+      type: string
+      secret: true
+      title: API key
+      description: The key of an API key of the firewall user Hearth uses (see the About tab for one with limited privileges).
+    secret:
+      type: string
+      secret: true
+      title: API secret
+      description: That key's secret. Both are sealed on the hub and sent only to the firewall.
+    fingerprint:
+      type: string
+      title: Certificate fingerprint
+      description: "For the firewall's own (self-signed) certificate: its SHA-256 fingerprint, as AA:BB:… Empty checks the certificate against the system's roots."
+commands:
+  - name: status
+    class: read
+    description: The firewall's system info, firmware status and how its reads go
+  - name: clients
+    class: read
+    description: The firewall's clients (DHCP leases, ARP and NDP tables), as last read
+  - name: interfaces
+    class: read
+    description: The firewall's interfaces and their traffic, as last read
+  - name: firewall
+    class: read
+    description: One firewall, as last read
+  - name: restart_unbound
+    class: dangerous
+    # As before the plugin: an admin of the web UI only, never an automation or an MCP client.
+    actors: [web]
+    description: Restart Unbound, the firewall's DNS resolver
+ui:
+  nav: {label: OPNsense, icon: router}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Firewalls
+          view: devices
+          columns:
+            - {field: name, title: Name, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: version, title: Version}
+            - {field: firmware, title: Firmware}
+            - {field: clients, title: Clients, format: number}
+          row_actions:
+            - {command: restart_unbound, label: Restart Unbound, when: {field: status, is: online}}
+    - id: clients
+      title: Clients
+      sections:
+        - type: table
+          title: Clients
+          view: clients
+          poll: 60s
+          columns:
+            - {field: name, title: Name}
+            - {field: ip, title: Address}
+            - {field: ipv6, title: IPv6}
+            - {field: mac, title: MAC}
+            - {field: vendor, title: Vendor}
+            - {field: interface, title: Interface}
+            - {field: via, title: Via}
+            - {field: lease, title: Lease}
+    - id: interfaces
+      title: Interfaces
+      sections:
+        - type: table
+          title: Interfaces
+          view: interfaces
+          poll: 60s
+          columns:
+            - {field: name, title: Name}
+            - {field: key, title: Key}
+            - {field: device, title: Device}
+            - {field: rx_bytes, title: Received, format: bytes}
+            - {field: tx_bytes, title: Sent, format: bytes}
+            - {field: errors, title: Errors, format: number}
+  device_panels:
+    - match: {plugin_device: true}
+      title: OPNsense
+      sections:
+        - type: card
+          view: firewall
+          actions:
+            - {command: restart_unbound, label: Restart Unbound}

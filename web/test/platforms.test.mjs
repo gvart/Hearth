@@ -56,25 +56,12 @@ test('an ESPHome device is a platform card, read-only unless calls are allowed',
   assert.deepEqual(platformOfHash('#/integrations/esphome/e1'), { kind: 'esphome', id: 'e1' });
   // OpenWrt routers are the OpenWrt plugin's now: no built-in platform page.
   assert.equal(platformOfHash('#/integrations/openwrt/o1'), undefined);
-});
-
-test('an OPNsense firewall is a platform card counting its clients', () => {
-  const cards = platformCards([], [], [], [
-    { id: 'f1', name: 'edge', url: 'https://192.168.1.1:443', state: 'connected', error: '', clients: 6 },
-    { id: 'f2', name: 'lab', url: 'https://10.0.0.1:443', state: 'unavailable', error: 'the firewall refused the API key or secret', clients: 0 },
-  ]);
-  assert.deepEqual(
-    cards.map((c) => [c.name, c.state, c.line, c.hash]),
-    [
-      ['lab', 'unreachable', '0 clients', '#/integrations/opnsense/f2'],
-      ['edge', 'connected', '6 clients', '#/integrations/opnsense/f1'],
-    ],
-  );
-  assert.deepEqual(platformOfHash('#/integrations/opnsense/f1'), { kind: 'opnsense', id: 'f1' });
+  // Nor OPNsense firewalls, the OPNsense plugin's.
+  assert.equal(platformOfHash('#/integrations/opnsense/f1'), undefined);
 });
 
 test('a UniFi controller is a platform card counting its devices and clients', () => {
-  const cards = platformCards([], [], [], [], [
+  const cards = platformCards([], [], [], [
     { id: 'u1', name: 'home', url: 'https://192.168.1.1:443', state: 'connected', error: '', devices: 4, clients: 1 },
   ]);
   assert.deepEqual(

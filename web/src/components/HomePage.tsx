@@ -12,7 +12,6 @@ import {
   useNetworkScan,
   useRunbookRuns,
 } from '../api/hooks.ts';
-import { useOPNsenseFirewalls } from '../api/opnsense.ts';
 import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
@@ -79,7 +78,6 @@ export function HomePage() {
     useKubeClusters(),
     useProxmoxServers(),
     useESPHomeDevices(),
-    useOPNsenseFirewalls(),
     useUniFiControllers(),
   ];
   // And the platforms hub plugins provide, such as Pi-hole, once set up.

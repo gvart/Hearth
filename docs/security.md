@@ -123,8 +123,8 @@ the admin password entered again, audited. What it does and does not protect aga
   rotate.
 - Backups taken before the finish with the CA key still hold the old key. Destroy them if its leak is
   why you rotate.
-- A leaked database also leaked the Kubernetes, Proxmox, ESPHome, OPNsense and UniFi credentials and the plugin instance
-  secrets (the ntfy and Telegram tokens and OpenWrt passwords among them) sealed in it, whatever the key: rotate them at their source.
+- A leaked database also leaked the Kubernetes, Proxmox, ESPHome and UniFi credentials and the plugin instance
+  secrets (the ntfy and Telegram tokens, OpenWrt passwords and OPNsense API keys among them) sealed in it, whatever the key: rotate them at their source.
 - Enrollment and join tokens created before the finish stop working.
 - A cluster of one can also replace its CA without a rotation: delete `ca.crt` and `ca.key` and enroll
   every agent again.
@@ -436,11 +436,13 @@ does.
   the password in the clear. It only reads, but for restarting dnsmasq (`restart_dnsmasq`,
   `plugin.command.dangerous`, web UI only). The router's rpcd ACL is the ceiling. See
   [OpenWrt](openwrt.md).
-- **OPNsense**: the API key and secret are sealed with AES-256-GCM under a key of their own, and never
-  logged, served or audited. Only https: the certificate is verified against the system roots or a
-  pinned fingerprint. Hearth only reads, but for restarting Unbound (`opnsense.unbound.restart`,
-  dangerous), which asks for the admin password again. The key's user privileges are the ceiling. See
-  [OPNsense](opnsense.md).
+- **OPNsense** (the official plugin): the API key and secret are plugin instance secrets, sealed and
+  never logged, served or audited. The plugin reaches only the firewall URL an admin typed in, over
+  https only (it refuses an `http://` URL before sending anything); the hub verifies the certificate
+  against the system roots or the certificate the admin pinned
+  ([Certificate pins](plugins.md#certificate-pins)). It only reads, but for restarting Unbound
+  (`restart_unbound`, `plugin.command.dangerous`, web UI only). The key's user privileges are the
+  ceiling. See [OPNsense](opnsense.md).
 - **UniFi**: the API key or local login is sealed with AES-256-GCM under a key of its own, and never
   logged, served or audited; so are the session cookie and the CSRF token. The controller is reached
   over https only, verified against the system roots or a pinned fingerprint. Hearth only reads, but

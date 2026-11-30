@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package opnsense
+package main
 
 import (
 	"cmp"
@@ -13,8 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/gvart/hearth/internal/discovery"
+	"unicode"
 )
 
 const (
@@ -22,6 +21,8 @@ const (
 	maxFieldLength = 255
 	// maxEntries caps the clients, interfaces or table rows of one read.
 	maxEntries = 4096
+	// maxNameLength caps an interface's key.
+	maxNameLength = 63
 )
 
 // The API endpoints Hearth reads, in the snake_case form OPNsense's ACLs
@@ -239,9 +240,9 @@ func (c *client) read(ctx context.Context) (reading, error) {
 	if err := c.get(ctx, pathSystemInfo, &info); err != nil {
 		return reading{}, err
 	}
-	r.system.Hostname = clip(info.Name)
+	r.system.Hostname = clipField(info.Name)
 	for _, v := range info.Versions[:min(len(info.Versions), 8)] {
-		r.system.Versions = append(r.system.Versions, clip(v))
+		r.system.Versions = append(r.system.Versions, clipField(v))
 	}
 	// part reads one optional part, and fails the read only on what is no
 	// refusal: the firewall gone, an answer of the wrong form.
@@ -258,7 +259,7 @@ func (c *client) read(ctx context.Context) (reading, error) {
 	if ok, err := part("uptime and load", pathSystemTime, &tm); err != nil {
 		return reading{}, err
 	} else if ok {
-		r.system.Uptime, r.system.Load = clip(tm.Uptime), clip(tm.LoadAvg)
+		r.system.Uptime, r.system.Load = clipField(tm.Uptime), clipField(tm.LoadAvg)
 	}
 	var res resourcesReply
 	if ok, err := part("memory", pathResources, &res); err != nil {
@@ -271,8 +272,8 @@ func (c *client) read(ctx context.Context) (reading, error) {
 		return reading{}, err
 	} else if ok {
 		r.firmware = Firmware{
-			Product: clip(fw.Product.Name), Version: clip(fw.Product.Version), Latest: clip(fw.Product.Latest),
-			Status: clip(fw.Status), Message: clip(fw.StatusMsg),
+			Product: clipField(fw.Product.Name), Version: clipField(fw.Product.Version), Latest: clipField(fw.Product.Latest),
+			Status: clipField(fw.Status), Message: clipField(fw.StatusMsg),
 		}
 	}
 	var traffic trafficReply
@@ -322,11 +323,11 @@ func (c *client) read(ctx context.Context) (reading, error) {
 				cl.IP = ip.String()
 			}
 			if cl.Hostname == "" {
-				cl.Hostname = clip(strings.TrimSuffix(strings.TrimSpace(a.Hostname), "."))
+				cl.Hostname = clipField(strings.TrimSuffix(strings.TrimSpace(a.Hostname), "."))
 			}
-			cl.Vendor = clip(a.Manufacturer)
+			cl.Vendor = clipField(a.Manufacturer)
 			if cl.Interface == "" {
-				cl.Interface = clip(a.IntfDescr)
+				cl.Interface = clipField(a.IntfDescr)
 			}
 		}
 	}
@@ -345,10 +346,10 @@ func (c *client) read(ctx context.Context) (reading, error) {
 		if cl := get(mac); cl != nil && len(cl.IPv6) < maxIPv6PerHost && !slices.Contains(cl.IPv6, ip.String()) {
 			cl.IPv6 = append(cl.IPv6, ip.String())
 			if cl.Vendor == "" {
-				cl.Vendor = clip(n.Manufacturer)
+				cl.Vendor = clipField(n.Manufacturer)
 			}
 			if cl.Interface == "" {
-				cl.Interface = clip(n.IntfDescr)
+				cl.Interface = clipField(n.IntfDescr)
 			}
 		}
 	}
@@ -402,10 +403,10 @@ func (c *client) readLeases(ctx context.Context, r *reading, get func(string) *C
 			if src.name != leaseSourceISC && l.Expire > 0 {
 				cl.LeaseEnds = int64(l.Expire)
 			}
-			if name := clip(strings.TrimSuffix(strings.TrimSpace(l.Hostname), ".")); name != "*" {
+			if name := clipField(strings.TrimSuffix(strings.TrimSpace(l.Hostname), ".")); name != "*" {
 				cl.Hostname = name
 			}
-			cl.Interface = clip(l.IfDescr)
+			cl.Interface = clipField(l.IfDescr)
 		}
 	}
 	switch {
@@ -448,7 +449,7 @@ func interfaces(t trafficReply) []Interface {
 			continue
 		}
 		out = append(out, Interface{
-			Name: clip(name), Description: clip(d.Name), Device: clip(d.Device),
+			Name: clipField(name), Description: clipField(d.Name), Device: clipField(d.Device),
 			RxBytes: max(int64(d.RxBytes), 0), TxBytes: max(int64(d.TxBytes), 0),
 			RxPackets: max(int64(d.RxPackets), 0), TxPackets: max(int64(d.TxPackets), 0),
 			RxErrors: max(int64(d.RxErrors), 0), TxErrors: max(int64(d.TxErrors), 0),
@@ -468,4 +469,18 @@ func hostMAC(mac string) (string, bool) {
 	return hw.String(), true
 }
 
-func clip(s string) string { return discovery.ClipText(s, maxFieldLength) }
+func clipField(s string) string { return clip(s, maxFieldLength) }
+
+// validName reports whether s is a name to show: 1 to 63 printable
+// characters.
+func validName(s string) bool {
+	if s == "" || len(s) > maxNameLength {
+		return false
+	}
+	for _, r := range s {
+		if !unicode.IsPrint(r) {
+			return false
+		}
+	}
+	return true
+}
