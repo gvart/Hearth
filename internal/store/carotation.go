@@ -359,9 +359,9 @@ var (
 	sealedWhere = map[string]string{SealedConfigDocs: ` AND kind IN ('` + ConfigNotify + `', '` + ConfigAI + `')`}
 	sealedSince = map[string]int64{
 		SealedConfigDocs: configDocsSchema, SealedESPHomeDevices: esphomeDevicesSchema,
-		SealedAuditKeys:         auditChainSchema,
-		SealedUniFiControllers:  unifiControllersSchema,
-		SealedPluginSecrets:     pluginInstancesSchema,
+		SealedAuditKeys:        auditChainSchema,
+		SealedUniFiControllers: unifiControllersSchema,
+		SealedPluginSecrets:    pluginInstancesSchema,
 	}
 )
 
