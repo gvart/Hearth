@@ -5,6 +5,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -16,7 +17,8 @@ import (
 // README.md of its package and the images under docs/ it shows, which the
 // package's digest pins (internal/plugins/docs.go). The web UI renders the
 // README sanitized, with no HTML and no plugin code. Each read is
-// plugin.readme, read, web only, decided and audited per file.
+// plugin.readme, read, web only: the README's read is decided and audited,
+// each image it shows decided only.
 //
 //	GET /api/v1/plugins/{name}/readme
 //	GET /api/v1/plugins/{name}/files/{digest}/{path...}
@@ -42,26 +44,46 @@ func (a *api) pluginReadmeRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/plugins/{name}/files/{digest}/{path...}", a.auth(a.getPluginFile))
 }
 
-// pluginDocs decides and audits reading file of plugin name's package, and
-// reads its docs.
-func (a *api) pluginDocs(r *http.Request, name, file string) (*plugins.Docs, string, error) {
+// readmeRequest is reading plugin name's README, or file of its package.
+func readmeRequest(r *http.Request, name, file string) policy.Request {
+	return policy.Request{
+		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.PluginReadme, Target: "plugin:" + name,
+		Detail: map[string]any{"file": file},
+	}
+}
+
+// readDocs reads plugin name's docs.
+func (a *api) readDocs(ctx context.Context, name string) (*plugins.Docs, string, error) {
+	if a.registryPlugins == nil {
+		return nil, "", plugins.ErrNotInstalled
+	}
+	return a.registryPlugins.Docs(ctx, name)
+}
+
+// pluginDocs decides and audits reading plugin name's README, once per
+// view of it, and reads its docs.
+func (a *api) pluginDocs(r *http.Request, name string) (*plugins.Docs, string, error) {
 	var (
 		docs   *plugins.Docs
 		digest string
 	)
-	req := policy.Request{
-		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.PluginReadme, Target: "plugin:" + name,
-		Detail: map[string]any{"file": file},
-	}
-	err := a.policy.Do(r.Context(), req, func(ctx context.Context) error {
-		if a.registryPlugins == nil {
-			return plugins.ErrNotInstalled
-		}
+	err := a.policy.Do(r.Context(), readmeRequest(r, name, plugins.ReadmeFile), func(ctx context.Context) error {
 		var err error
-		docs, digest, err = a.registryPlugins.Docs(ctx, name)
+		docs, digest, err = a.readDocs(ctx, name)
 		return err
 	})
 	return docs, digest, err
+}
+
+// pluginImage decides reading an image of plugin name's package, the
+// README's audited read covering it: decided on its own, but not audited
+// once per image the README shows.
+func (a *api) pluginImage(r *http.Request, name, file string) (*plugins.Docs, string, error) {
+	if decision, reason := a.policy.Check(readmeRequest(r, name, file)); decision != policy.Allow {
+		// Confirm too: an image is no action to ask about.
+		return nil, "", fmt.Errorf("read %s of plugin %s (%s): %w", file, name, reason, policy.ErrDenied)
+	}
+	return a.readDocs(r.Context(), name)
 }
 
 // writeDocsError answers why a plugin's docs cannot be shown: never a
@@ -83,7 +105,7 @@ func (a *api) writeDocsError(w http.ResponseWriter, r *http.Request, err error) 
 
 func (a *api) getPluginReadme(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	docs, digest, err := a.pluginDocs(r, name, plugins.ReadmeFile)
+	docs, digest, err := a.pluginDocs(r, name)
 	if err != nil {
 		a.writeDocsError(w, r, err)
 		return
@@ -93,7 +115,7 @@ func (a *api) getPluginReadme(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) getPluginFile(w http.ResponseWriter, r *http.Request) {
 	name, file := r.PathValue("name"), r.PathValue("path")
-	docs, digest, err := a.pluginDocs(r, name, file)
+	docs, digest, err := a.pluginImage(r, name, file)
 	if err != nil {
 		a.writeDocsError(w, r, err)
 		return

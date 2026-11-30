@@ -45,7 +45,7 @@ func readmeEntry(t *testing.T, reg *testRegistry) plugins.IndexEntry {
 }
 
 // An installed plugin's README and the images of its package are served,
-// each read decided and audited as plugin.readme; an image is served only
+// decided as plugin.readme, the README audited; an image is served only
 // by its package's digest, only if the package holds it, as an image that
 // runs nothing; and a policy that denies reads refuses both.
 func TestPluginReadme(t *testing.T) {
@@ -89,9 +89,16 @@ func TestPluginReadme(t *testing.T) {
 			t.Fatalf("%s = %d %s", p, resp.StatusCode, resp.body)
 		}
 	}
+	// Audited once per README read (before the install, and after), not
+	// once per image it shows.
 	reads := auditOf(t, f, policy.PluginReadme)
-	if len(reads) < 3 || reads[0].Decision != policy.Allow {
+	if len(reads) != 2 || reads[0].Decision != policy.Allow {
 		t.Fatalf("audit = %+v", reads)
+	}
+	for _, e := range reads {
+		if !strings.Contains(string(e.Detail), `"README.md"`) {
+			t.Fatalf("an image read audited: %s", e.Detail)
+		}
 	}
 	// Signed out: nothing.
 	if resp := f.do(t, http.MethodGet, "/api/v1/plugins/lamp/readme", "", nil); resp.StatusCode != http.StatusUnauthorized {
@@ -100,7 +107,7 @@ func TestPluginReadme(t *testing.T) {
 }
 
 // A policy that denies reads from the web UI refuses the README and its
-// images, audited.
+// images; the README read audited.
 func TestPluginReadmeDenied(t *testing.T) {
 	reg := newTestRegistry(t)
 	e := readmeEntry(t, reg)
@@ -116,7 +123,8 @@ func TestPluginReadmeDenied(t *testing.T) {
 			t.Fatalf("%s = %d %s", p, resp.StatusCode, resp.body)
 		}
 	}
-	if got := auditOf(t, f, policy.PluginReadme); len(got) != 2 || got[0].Decision != policy.Deny {
+	// The README's denial is audited; an image is refused by the same decision, unaudited.
+	if got := auditOf(t, f, policy.PluginReadme); len(got) != 1 || got[0].Decision != policy.Deny {
 		t.Fatalf("audit = %+v", got)
 	}
 }

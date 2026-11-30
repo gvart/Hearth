@@ -346,7 +346,8 @@ const (
 	// them: one decision per page load, not per poll.
 	PluginView Action = "plugin.view"
 	// PluginReadme reads an installed hub plugin's README, or an image of
-	// its package, to show on its page: one decision per file read.
+	// its package, to show on its page: the README read decided and audited,
+	// each image decided only.
 	PluginReadme Action = "plugin.readme"
 	// DevicePluginCommandRead, DevicePluginCommandSafe and
 	// DevicePluginCommandDangerous run a command of an exec plugin on a

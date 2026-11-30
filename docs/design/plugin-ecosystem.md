@@ -264,7 +264,7 @@ ui: {...}                     # §4
 | `plugin.instance.create`, `plugin.instance.update` | dangerous | `admin`, `web` | password again: it stores credentials and grants the hosts typed into `net: setting:` fields. Changing such a field is a new grant and is shown as one. Today's `kube.cluster.add` and `proxmox.server.add` are safe; this is stricter on purpose |
 | `plugin.instance.remove` | safe | `admin`, `web` | |
 | `plugin.view` | read | `web`, `mcp`, `guest` (panels) | one decision per page load or MCP call, not per poll; audited as other reads are |
-| `plugin.readme` | read | `web` | the README of an installed plugin's package, or one of its images, by digest; one decision per file |
+| `plugin.readme` | read | `web` | the README of an installed plugin's package, or one of its images, by digest; audited once per README read, each image decided only |
 | `plugin.stream` | read, or the class a section declares | `web`, `mcp` | log-style streams, as `kube.pod.logs` (read) today |
 | `plugin.index.add` / `plugin.index.remove` | dangerous / safe | `admin`, `web` | |
 | `plugin.revoke` | dangerous | `hub` (fixed) | the hub stopping a revoked plugin |

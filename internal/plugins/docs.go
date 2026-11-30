@@ -396,6 +396,12 @@ func (r *RegistrySync) Docs(ctx context.Context, name string) (*Docs, string, er
 		if in.Holder != "" && r.Self != "" && in.Holder != r.Self {
 			return nil, "", fmt.Errorf("drop-in %s: on hub %s: %w", name, in.Holder, ErrDocsElsewhere)
 		}
+		// Kept by the digest enabled: the docs read once it matched, not
+		// the directory again on every image.
+		key := "drop-in:" + name + ":" + in.Digest
+		if d, ok := r.docs.get(key); ok {
+			return d.docs, in.Digest, d.err
+		}
 		docs, derr := ReadDocsDir(filepath.Join(DropInsDir(r.DataDir), name))
 		// Checked after the read: what was read is what the digest pins.
 		d := loadDropIn(r.DataDir, name, &r.hashes)
@@ -405,6 +411,7 @@ func (r *RegistrySync) Docs(ctx context.Context, name string) (*Docs, string, er
 		case d.Digest != in.Digest:
 			return nil, "", fmt.Errorf("drop-in %s: %w", name, ErrChangedOnDisk)
 		}
+		r.docs.put(key, docs, derr)
 		return docs, in.Digest, derr
 	}
 	sum := in.Entry.SHA256
@@ -422,8 +429,8 @@ func (r *RegistrySync) Docs(ctx context.Context, name string) (*Docs, string, er
 	return docs, sum, err
 }
 
-// docsCache keeps the docs read of a few modules, by SHA-256: a module's
-// docs never change.
+// docsCache keeps the docs read of a few packages, by a module's SHA-256 or a
+// drop-in's enabled digest: what a digest pins never changes.
 type docsCache struct {
 	mu sync.Mutex
 	m  map[string]cachedDocs
