@@ -130,7 +130,7 @@ func TestNewClient(t *testing.T) {
 		{url: "prometheus:9090", want: "want http(s)"},
 		{url: "ftp://x", want: "want http(s)"},
 		{url: "http://", want: "want http(s)"},
-		{url: "http://u:p@x:9090", want: "no user"},
+		{url: "http://u:p@x:9090", want: "no user"}, //nolint:gosec // G101: a URL with credentials, refused
 		{url: "http://x?a=b", want: "no user"},
 		{url: "http://x", user: "u", token: "t", want: "not both"},
 	} {
