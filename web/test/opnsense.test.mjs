@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clientVia, firmwareLine, isPlainHTTP, leaseLeft } from '../src/opnsense.ts';
+import { clientVia, firmwareLine, isPlainHTTP, leaseLeft, validFingerprint } from '../src/opnsense.ts';
 
 test('clientVia names where a client was learned', () => {
   assert.equal(clientVia({ lease: true, lease_source: 'dnsmasq', arp: true, ipv6: ['fd00::23'] }), 'Dnsmasq lease · ARP · NDP');
@@ -36,4 +36,11 @@ test('isPlainHTTP spots a URL Hearth refuses', () => {
   assert.equal(isPlainHTTP('http://192.168.1.1'), true);
   assert.equal(isPlainHTTP(' HTTP://opnsense.lan'), true);
   assert.equal(isPlainHTTP('https://opnsense.lan'), false);
+});
+
+test('validFingerprint checks a SHA-256 fingerprint', () => {
+  assert.equal(validFingerprint(''), true);
+  assert.equal(validFingerprint('ab'.repeat(32)), true);
+  assert.equal(validFingerprint(Array(32).fill('AB').join(':')), true);
+  assert.equal(validFingerprint('AB:CD'), false);
 });

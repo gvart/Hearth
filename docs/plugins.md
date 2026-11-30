@@ -387,7 +387,7 @@ stops or moves to another master (a hub that crashes loses the hour under way).
 | `http` | `host.http.allow`, or (protocol 2) a host an instance's `net: setting:` field grants: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>","timeout_seconds":0}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB (1 MiB for a plugin of kind `llm`) | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB |
 
 An `http` call takes no proxy and follows no redirect (a redirect is returned as it is), dials
-only an allowed host, and times out after 10 seconds (a plugin of kind `llm` may name up to 3600 in `timeout_seconds`, for a slow model). Its audit entry holds the method and the
+only an allowed host, checks an https host's certificate against the system's roots or the pin an admin set for it (see [Certificate pins](#certificate-pins)), and times out after 10 seconds (a plugin of kind `llm` may name up to 3600 in `timeout_seconds`, for a slow model). Its audit entry holds the method and the
 `host:port`, never the path, the query or the body, which may hold secrets; nor does the error of a
 call that failed. Protocol 2 adds the connection functions (see [Connections](#connections)) and
 the functions below. Each takes `instance`: one of the plugin's instances this master runs (it
@@ -543,9 +543,13 @@ The official plugins' names (such as `proxmox`, `pihole`, `talos`, `kubernetes`)
 whatever their case, and so is every name the official index lists: a community or custom plugin
 with one of them is refused (409 `reserved_name`).
 
-This build has no official or community key compiled in yet: until a release has them, those two
-indexes are off, and only the [bundled official plugins](#official-plugins), the indexes you add,
-GitHub releases and drop-ins install.
+The community key is compiled into every build. The official key is linked in when a release is
+built (from the repository variable `HEARTH_OFFICIAL_INDEX_KEY`): a build without it reads no
+official index, and only the [bundled official plugins](#official-plugins), the community index, the
+indexes you add, GitHub releases and drop-ins install. Until the community index is first published,
+Browse and Sources show it as **not published yet**, not as an error. Set
+`HEARTH_BUILTIN_PLUGIN_INDEXES=off` for a hub, and for the `hearth plugin` commands, that must read
+neither built-in index (an offline hub): bundled plugins and your own indexes still install.
 
 ### Indexes
 
@@ -623,9 +627,10 @@ In the web UI, **Settings → Plugins** has four tabs next to **Device plugins**
 
 Every plugin carries a badge: **Official**, **Community** or **Custom** (red: not reviewed by anyone);
 hover it for who vouches for it. The risk is read from what the plugin may do: *Low* (sandboxed, no
-network), *Medium* (sandboxed, may reach the hosts shown), *High* (a program on the hub host). In a build
-without the official and community keys, Browse and Sources say so, and only your own indexes, GitHub
-releases and drop-ins install.
+network), *Medium* (sandboxed, may reach the hosts shown), *High* (a program on the hub host). With no
+built-in index (`HEARTH_BUILTIN_PLUGIN_INDEXES=off`), Browse and Sources say so, and only your own
+indexes, GitHub releases and drop-ins install; a built-in index not published yet shows as **not
+published yet**.
 
  On a master's host, as the hub's user
 (`sudo -u hearth`):
@@ -725,6 +730,7 @@ instances: many               # one (the default) or many: one per configured co
 permissions:
   net:
     - setting: url            # the host:port typed into this settings field, per instance
+      fingerprint: cert_sha256  # optional: a settings field pinning that host's certificate
     - host: api.example.com:443
   inventory: write            # report devices and entities
   metrics: write
@@ -738,6 +744,7 @@ settings:                     # an instance's settings: a JSON Schema subset
   properties:
     url:   {type: string, format: url, title: Server URL}
     token: {type: string, secret: true, title: API token}
+    cert_sha256: {type: string, title: Certificate SHA-256}
 commands:
   - name: guest_stop
     class: dangerous
@@ -754,7 +761,7 @@ one is refused.
 
 The hub turns the manifest into **permission atoms**, shown in the review, the registry API
 (`permissions`) and every audit entry: `runtime:exec`, `net:<host>:<port>`, `net:setting:<field>`,
-`inventory:write`, `metrics:write`, `devices:read`, `notify:send`, `events:<name>`, `kv:<size>`,
+`net:pin:<field>`, `inventory:write`, `metrics:write`, `devices:read`, `notify:send`, `events:<name>`, `kv:<size>`,
 `memory:<n>MiB`, `command:<name>:<class>` and `kind:<kind>` (a kind changes what core asks the plugin and, for `llm`, its http limits). A permission **grew** when an atom is new, `kv` or
 `memory` is larger, a command's class went up, or more actors may run a command. One dropped or
 lowered never asks.
@@ -794,7 +801,7 @@ starts with none: it never takes over the instances, or the secrets, of an earli
 A field with `secret: true` is sealed on its own with AES-GCM, with a key derived from the hub CA key
 (purpose `hearth plugin secret v1`) and the instance and field as associated data. The API never
 answers a secret: an instance lists its secret fields as `set` or `unset`, and a secret is replaced by
-sending a new value; one left out of an update keeps its value, unless the update changes the hosts the instance reaches: then every secret not sent again is cleared, so none goes to a host it was not typed for (the review lists them, with `hosts_changed`). Secrets are never logged, audited
+sending a new value; one left out of an update keeps its value, unless the update changes the hosts the instance reaches, or a [certificate pin](#certificate-pins): then every secret not sent again is cleared, so none goes to a host, or a server, it was not typed for (the review lists them, with `hosts_changed` or `pins_changed`). Secrets are never logged, audited
 (the audit names the fields set or cleared, never a value) or exported in clear. Storage-only
 members hold ciphertext only, and a hub CA rotation re-seals them. The plugin gets its secrets, and no
 one else's, when it is configured.
@@ -811,6 +818,40 @@ number holding a secret becomes the string `[secret]`, and a device or entity wh
 dropped. A stderr line cut short keeps no part of a secret. A hub
 that cannot open an instance's secrets (no hub CA key) does not start the plugin; one that cannot
 read its instances for a moment keeps it running as it is.
+
+### Certificate pins
+
+A router or firewall often serves https with its own self-signed certificate, which no CA vouches
+for. Rather than let a plugin turn checks off, a `net: setting:` grant may name a `fingerprint:`
+field of the settings, where an admin types the certificate's SHA-256 fingerprint:
+
+- **What is pinned:** the SHA-256 of the leaf certificate (its DER), as
+  `openssl x509 -noout -fingerprint -sha256` prints it: 64 hex digits, with or without colons, any
+  case. Not the public key: a new certificate needs the new fingerprint typed in.
+- **Where:** only for that instance's exact `host:port`, the one its URL setting grants, and only
+  for `https`. Pinning replaces the check against the system's roots for that host alone; it grants
+  no host, and every other host the plugin may reach is checked against the roots. The grant check
+  and the dial guard run first, as for any call.
+- **Who sets it:** the admin, as a setting: creating or changing it is `plugin.instance.create` or
+  `plugin.instance.update`, with the password again. The hub does the TLS handshake and compares the
+  leaf with the pin in constant time; a plugin cannot set, widen or skip a pin, and there is no
+  setting that turns verification off. The field must be a plain string (not a secret), and it is
+  the permission atom `net:pin:<field>`.
+- **Refused:** saving a pin that is not 64 hex digits, or one on a URL that is not `https`. A
+  certificate that is not the one pinned fails the call as a denied `plugin.host.call`, audited at
+  once with the host; a stored pin that does not read (written by an older hub) pins the host to
+  nothing, so its calls fail rather than fall back to the roots.
+- **TLS only:** a pinned `host:port` is reached over https only. A plain `http://` call to it (such
+  as `http://router:443/`, which would send the login in the clear) is refused as a denied
+  `plugin.host.call`, audited at once.
+- **A changed pin is a change of trust.** Setting, changing or removing a pin trusts another server
+  on the same address, so, like an update that reaches another host, it clears the instance's
+  secrets not sent again (the review's `pins_changed` names the hosts, and the audit entry's
+  `pins_changed` too). The install review says the plugin may pin a certificate, and the instance
+  review shows each pin as `AA:BB:…` and says **Certificate pin changed for** a host.
+
+The [OpenWrt](openwrt.md) plugin uses it. In the Go SDK, `sdk.HTTP` needs nothing more: the pin is
+the hub's.
 
 ### Pages and panels
 
@@ -1157,6 +1198,10 @@ The built-in integrations move there one by one. Today there are:
 - [`prometheus`](prometheus.md): each node-exporter target of a Prometheus is a device linked to the
   Hearth device it is, and that device's charts, metric triggers and MCP `device_metrics` read
   Prometheus through it (kind `metrics-source`). It replaced the hub's `--prometheus-url` flag.
+- [`openwrt`](openwrt.md): an instance per OpenWrt router, read through ubus: a device with its
+  system info and clients, pages of its clients and interfaces, its clients feeding network
+  discovery, and restarting dnsmasq as a dangerous command; its certificate pinned by the admin
+  (see [Certificate pins](#certificate-pins)). It replaced the built-in OpenWrt routers.
 - `hello`, a placeholder that reports one device saying hello, and the example of every README
   block. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.
@@ -1203,7 +1248,7 @@ other (`plugin.registry.install`, dangerous, the password again, audited with `t
 against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # anthropic, beszel, hello, netalertx, ntfy, openai, pihole, prometheus, telegram: tier official, from bundled
+hearth plugin search                 # anthropic, beszel, hello, netalertx, ntfy, openai, openwrt, pihole, prometheus, telegram: tier official, from bundled
 hearth plugin install pihole         # no download: from the plugins archive
 ```
 
@@ -1359,5 +1404,5 @@ commands only.
 - Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.
-- The official and community keys in a release build (until then, those indexes are off; bundled
-  official plugins work without them); paid plugins.
+- The official key in a release build (until a release links it in, the official index is off;
+  bundled official plugins work without it); paid plugins.

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formBody, formFields, initialForm, plainHTTPFields, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
+import { formBody, formFields, initialForm, pinLines, plainHTTPFields, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
 
 const schema = {
   type: 'object',
@@ -115,4 +115,19 @@ test('a URL setting of plain http:// is named for the review: its secrets cross 
   assert.deepEqual(plainHTTPFields({ api_url: 'HTTP://botapi.lan:8081', url: 'https://ntfy.sh', name: 'http://x' }, tg), ['Bot API URL']);
   assert.deepEqual(plainHTTPFields({ url: 'https://ntfy.sh' }, tg), []);
   assert.deepEqual(plainHTTPFields({ other: 'http://x' }, undefined), []);
+});
+
+test('pinLines says which certificate a save trusts, and when that changes', () => {
+  const fp = Array(32).fill('AB').join(':');
+  assert.deepEqual(pinLines({}), []);
+  assert.deepEqual(pinLines({ pins: { '192.168.1.1:443': fp }, pins_changed: [] }), [
+    `Trusts the certificate of 192.168.1.1:443 with the SHA-256 ${fp}, instead of a CA`,
+  ]);
+  assert.deepEqual(pinLines({ pins: { '192.168.1.1:443': fp }, pins_changed: ['192.168.1.1:443'] }), [
+    `Trusts the certificate of 192.168.1.1:443 with the SHA-256 ${fp}, instead of a CA`,
+    'Certificate pin changed for 192.168.1.1:443',
+  ]);
+  assert.deepEqual(pinLines({ pins: {}, pins_changed: ['192.168.1.1:443'] }), [
+    "Certificate pin removed for 192.168.1.1:443: it is checked against the system's CAs again",
+  ]);
 });

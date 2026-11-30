@@ -113,6 +113,8 @@ export interface PluginIndex {
   warning?: string;
   /** Why it could not be read or trusted. */
   error?: string;
+  /** A built-in index its publisher has not published yet: nothing to read, not an error. */
+  unpublished?: boolean;
   added_by?: string;
 }
 

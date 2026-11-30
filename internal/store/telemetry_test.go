@@ -116,6 +116,21 @@ func TestTelemetryCounts(t *testing.T) {
 	if got, err := s.Telemetry().Counts(ctx); err != nil || got.PrometheusInstances != 1 || got.NetAlertXInstances != 1 {
 		t.Errorf("Counts = %+v, %v; want 1 Prometheus instance", got, err)
 	}
+	// And two of the official OpenWrt plugin.
+	if err := s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "openwrt", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "ef",
+		Entry: []byte(`{}`), InstalledAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"gateway", "attic"} {
+		if err := s.PluginInstances().Set(ctx, PluginInstance{Plugin: "openwrt", Instance: id, Settings: []byte(`{}`), UpdatedAt: time.Now()}, true, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.Telemetry().Counts(ctx); err != nil || got.OpenWrtInstances != 2 || got.PrometheusInstances != 1 {
+		t.Errorf("Counts = %+v, %v; want 2 OpenWrt instances", got, err)
+	}
 }
 
 // Before the schema that added the table the admin has not answered, and no

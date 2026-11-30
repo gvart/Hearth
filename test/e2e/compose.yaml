@@ -19,6 +19,8 @@ services:
     command: [hearth, hub, --data-dir, /var/lib/hearth/hub, --host, hub]
     environment:
       HEARTH_ADMIN_PASSWORD: e2e-admin-password
+      # Tests never reach the network: no built-in plugin index (GitHub).
+      HEARTH_BUILTIN_PLUGIN_INDEXES: "off"
     ports:
       - "127.0.0.1::7080" # API on a random host port: `compose port hub 7080`
     volumes:

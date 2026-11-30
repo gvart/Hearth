@@ -81,6 +81,11 @@ type PluginInstanceReviewJSON struct {
 	// given again are among SecretsCleared, so none goes where it was not
 	// typed for.
 	HostsChanged bool `json:"hosts_changed"`
+	// Pins are the certificate pins it sets, host:port to the fingerprint
+	// (AA:BB:…); PinsChanged the hosts whose pin an update sets, changes
+	// or removes: their secrets not given again are among SecretsCleared.
+	Pins        map[string]string `json:"pins"`
+	PinsChanged []string          `json:"pins_changed"`
 }
 
 func (a *api) pluginInstanceRoutes(mux *http.ServeMux) {
@@ -206,7 +211,7 @@ func (a *api) reviewPluginInstance(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, PluginInstanceReviewJSON{
 		Action: string(c.Action), Settings: c.Settings, Hosts: c.Hosts, HostsAdded: c.Added, SecretsSet: c.SetSecrets,
-		SecretsCleared: c.Cleared, HostsChanged: c.HostsChanged,
+		SecretsCleared: c.Cleared, HostsChanged: c.HostsChanged, Pins: c.Pins, PinsChanged: c.PinsChanged,
 	})
 }
 

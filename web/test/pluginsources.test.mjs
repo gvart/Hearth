@@ -79,6 +79,7 @@ test('an index is usable unless expired or unreadable', () => {
   assert.equal(indexState({}), 'ok');
   assert.equal(indexState({ warning: 'expired' }), 'expired');
   assert.equal(indexState({ error: 'bad signature', warning: 'x' }), 'unreadable');
+  assert.equal(indexState({ unpublished: true }), 'unpublished');
   const ixs = [{ name: 'a', warning: 'expired' }, { name: 'b' }];
   assert.equal(entryInstallable({ index: 'a' }, ixs), false);
   assert.equal(entryInstallable({ index: 'b' }, ixs), true);

@@ -141,6 +141,14 @@ func (t tableSpec) existsAt(v int64) bool { return v >= max(t.since, VersionedSc
 // auditTable is the append-only audit log, merged by mergeAudit.
 const auditTable = "audit_log"
 
+// droppedTables were replicated once and a migration dropped them: a member
+// still on an older binary may send their rows while the cluster upgrades.
+// Merge leaves them out instead of refusing the batch they came in.
+var droppedTables = map[string]bool{
+	// The OpenWrt plugin replaced the built-in routers (migration 00049).
+	"openwrt_routers": true,
+}
+
 // tables are the replicated tables, but the audit log.
 var tables = map[string]tableSpec{
 	// A device's tombstone is a removed Device Protocol device (#406).
@@ -167,9 +175,6 @@ var tables = map[string]tableSpec{
 		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
 	}},
 	"esphome_devices": {pk: []string{"id"}, deletable: true, since: esphomeDevicesSchema, tombstone: func(r row) {
-		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
-	}},
-	"openwrt_routers": {pk: []string{"id"}, deletable: true, since: openwrtRoutersSchema, tombstone: func(r row) {
 		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
 	}},
 	"opnsense_firewalls": {pk: []string{"id"}, deletable: true, since: opnsenseFirewallsSchema, tombstone: func(r row) {

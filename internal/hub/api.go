@@ -26,7 +26,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/openwrt"
 	"github.com/gvart/hearth/internal/integrations/opnsense"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/unifi"
@@ -93,7 +92,6 @@ func newAPI(cfg Config) *api {
 		proxmox:         cfg.Proxmox,
 		esphome:         cfg.ESPHome,
 		protocol:        cfg.DeviceProtocol,
-		openwrt:         cfg.OpenWrt,
 		opnsense:        cfg.OPNsense,
 		unifi:           cfg.UniFi,
 		plugins:         cfg.Plugins,
@@ -198,7 +196,6 @@ func (a *api) routes() http.Handler {
 	a.proxmoxRoutes(mux)
 	a.esphomeRoutes(mux)
 	a.deviceProtocolRoutes(mux)
-	a.openwrtRoutes(mux)
 	a.opnsenseRoutes(mux)
 	a.unifiRoutes(mux)
 	a.pluginRoutes(mux)
@@ -307,8 +304,6 @@ type api struct {
 	// protocol is Config.DeviceProtocol; nil when Device Protocol commands
 	// are not served.
 	protocol *DeviceProtocol
-	// openwrt is Config.OpenWrt; nil when OpenWrt routers are not served.
-	openwrt *openwrt.Manager
 	// opnsense is Config.OPNsense; nil when OPNsense firewalls are not served.
 	opnsense *opnsense.Manager
 	// unifi is Config.UniFi; nil when UniFi controllers are not served.

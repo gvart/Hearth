@@ -102,6 +102,69 @@ func TestPlanInstanceHostChangeClearsSecrets(t *testing.T) {
 	}
 }
 
+// A certificate pin set, changed or removed is a change of whom the
+// instance trusts on the same host:port: the stored secrets not given
+// again are dropped, as for a new host, and the review names the host.
+func TestPlanInstancePinChangeClearsSecrets(t *testing.T) {
+	e := IndexEntry{
+		Name: "router", Instances: InstancesMany,
+		Permissions: &Permissions{Net: []NetGrant{{Setting: "url", Fingerprint: "fingerprint"}}},
+		Schema: &SettingsSchema{Type: "object", Required: []string{"url"}, Properties: map[string]SettingField{
+			"url":         {Type: "string", Format: FormatURL},
+			"fingerprint": {Type: "string"},
+			"password":    {Type: "string", Secret: true},
+		}},
+	}
+	fpA, fpB := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	prevWith := func(fp string) *store.PluginInstance {
+		s, _ := json.Marshal(map[string]string{"url": "https://192.168.1.1", "fingerprint": fp})
+		return &store.PluginInstance{Plugin: "router", Instance: "gw", Settings: s, Hosts: []string{"192.168.1.1:443"}, Secrets: []string{"password"}}
+	}
+	for _, tt := range []struct {
+		name, before, after string
+		password            string
+		changed             bool
+		cleared             []string
+	}{
+		{"same pin", fpA, fpA, "", false, nil},
+		{"same pin, other case and colons", fpA, ShowPin(fpA), "", false, nil},
+		{"pin changed", fpA, fpB, "", true, []string{"password"}},
+		{"pin set", "", fpA, "", true, []string{"password"}},
+		{"pin removed", fpA, "", "", true, []string{"password"}},
+		{"pin changed, password given", fpA, fpB, "a-new-password", true, nil},
+	} {
+		in := map[string]string{"url": `"https://192.168.1.1"`, "fingerprint": `"` + tt.after + `"`}
+		if tt.password != "" {
+			in["password"] = `"` + tt.password + `"`
+		}
+		c, err := PlanInstance(e, "gw", InstanceInput{Settings: raw(in)}, prevWith(tt.before), 1)
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if c.HostsChanged {
+			t.Errorf("%s: hosts changed", tt.name)
+		}
+		if got := len(c.PinsChanged) > 0; got != tt.changed || got && !slices.Equal(c.PinsChanged, []string{"192.168.1.1:443"}) {
+			t.Errorf("%s: pins changed %v", tt.name, c.PinsChanged)
+		}
+		if !slices.Equal(c.Cleared, tt.cleared) && (len(c.Cleared) != 0 || len(tt.cleared) != 0) {
+			t.Errorf("%s: cleared %v, want %v", tt.name, c.Cleared, tt.cleared)
+		}
+		if tt.after != "" && c.Pins["192.168.1.1:443"] != ShowPin(strings.ToLower(strings.ReplaceAll(tt.after, ":", ""))) {
+			t.Errorf("%s: pins %v", tt.name, c.Pins)
+		}
+		if detail := c.Request().Detail; !slices.Equal(detail["pins_changed"].([]string), c.PinsChanged) { //nolint:forcetypeassert // the test's own detail
+			t.Errorf("%s: audit detail %v", tt.name, detail)
+		}
+	}
+	// A required secret is to be given again, and the error says why.
+	e.Schema.Required = []string{"url", "password"}
+	_, err := PlanInstance(e, "gw", InstanceInput{Settings: raw(map[string]string{"url": `"https://192.168.1.1"`, "fingerprint": `"` + fpB + `"`})}, prevWith(fpA), 1)
+	if !errors.Is(err, ErrInstance) || !strings.Contains(err.Error(), "certificate pin of 192.168.1.1:443 changed") {
+		t.Errorf("a required secret after a pin change: %v", err)
+	}
+}
+
 func TestScrubber(t *testing.T) {
 	s := NewScrubber("hunter2-long", "abc", "hunter2-long-and-more", "")
 	got := s.Scrub("token=hunter2-long-and-more x=hunter2-long abc")

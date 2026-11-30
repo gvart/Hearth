@@ -73,6 +73,10 @@ export interface InstanceReview {
   secrets_cleared: string[];
   /** An update that reaches other hosts: the secrets not given again are cleared. */
   hosts_changed: boolean;
+  /** The certificate pins it sets: host:port to the fingerprint, AA:BB:… */
+  pins?: Record<string, string>;
+  /** The hosts whose pin an update sets, changes or removes: the secrets not given again are cleared. */
+  pins_changed?: string[];
 }
 
 const viewsKey = ["plugin-views"] as const;

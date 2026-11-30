@@ -41,7 +41,6 @@ import { PanelsPage } from './PanelsPage.tsx';
 import { PlatformsPage } from './PlatformsPage.tsx';
 import { PluginDevicePage, PluginPage } from './PluginPage.tsx';
 import { ESPHomePage } from './ESPHomePage.tsx';
-import { OpenWrtPage } from './OpenWrtPage.tsx';
 import { OPNsensePage } from './OPNsensePage.tsx';
 import { ProxmoxPage } from './ProxmoxPage.tsx';
 import { UniFiPage } from './UniFiPage.tsx';
@@ -411,8 +410,6 @@ export function Shell() {
               <ProxmoxPage id={platform.id} />
             ) : platform?.kind === 'esphome' ? (
               <ESPHomePage id={platform.id} />
-            ) : platform?.kind === 'openwrt' ? (
-              <OpenWrtPage id={platform.id} />
             ) : platform?.kind === 'opnsense' ? (
               <OPNsensePage id={platform.id} />
             ) : platform?.kind === 'unifi' ? (

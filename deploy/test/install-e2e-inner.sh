@@ -14,6 +14,7 @@ export HEARTH_RELEASE_BASE_URL=http://127.0.0.1:8000/releases
 export HEARTH_LATEST_URL=http://127.0.0.1:8000/latest.json
 export HEARTH_RELEASES_URL=http://127.0.0.1:8000/releases.json
 export HEARTH_SKIP_SERVICE=1 # no systemd in the container; the test runs ExecStart itself
+export HEARTH_BUILTIN_PLUGIN_INDEXES=off # tests never reach the network: no built-in plugin index (GitHub)
 
 ms() { date +%s%3N; }
 log() { printf '\n=== %s\n' "$*"; }

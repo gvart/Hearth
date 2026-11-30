@@ -31,7 +31,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/openwrt"
 	"github.com/gvart/hearth/internal/integrations/opnsense"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/talos"
@@ -416,11 +415,8 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		return err
 	}
 	esp := esphome.NewManager(esphome.Config{Store: st, Sealer: sealers.esphome, Policy: pol, Log: log})
-	owrt := openwrt.NewManager(openwrt.Config{Store: st, Sealer: sealers.openwrt, Policy: pol, Log: log})
-	// The routers' clients feed network discovery; the importer leaves them
-	// out while no router is read.
-	importSources = append(importSources, owrt)
-	// So do the OPNsense firewalls' leases and ARP tables.
+	// The OPNsense firewalls' leases and ARP tables feed network discovery;
+	// the importer leaves them out while none is read.
 	opn := opnsense.NewManager(opnsense.Config{Store: st, Sealer: sealers.opnsense, Policy: pol, Log: log})
 	importSources = append(importSources, opn)
 	// So do the UniFi controllers' clients.
@@ -505,7 +501,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Kube:              kube,
 		Proxmox:           pve,
 		ESPHome:           esp,
-		OpenWrt:           owrt,
 		OPNsense:          opn,
 		UniFi:             ufi,
 		Plugins:           pluginMgr,
@@ -733,8 +728,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	g.Go(func() error { return pve.Run(gctx) })
 	// And keeps a connection to every ESPHome device itself.
 	g.Go(func() error { return esp.Run(gctx) })
-	// And reads the OpenWrt routers itself.
-	g.Go(func() error { return owrt.Run(gctx) })
 	// And the OPNsense firewalls.
 	g.Go(func() error { return opn.Run(gctx) })
 	// And the UniFi controllers.

@@ -65,3 +65,9 @@ export function firmwareLine(f: OPNsenseFirmware): string {
 export function isPlainHTTP(url: string): boolean {
   return url.trim().toLowerCase().startsWith('http://');
 }
+
+/** A SHA-256 fingerprint, as AA:BB:... or plain hex; empty is none. */
+export function validFingerprint(fp: string): boolean {
+  const hex = fp.trim().replaceAll(':', '');
+  return hex === '' || /^[0-9a-fA-F]{64}$/.test(hex);
+}
