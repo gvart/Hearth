@@ -1,0 +1,115 @@
+docs/telemetry.md
+  s_18b57982fdff93::t_50f5762dc2798f 32
+plugins/opnsense/opnsensemock/opnsensemock.go
+  s_18b57982fdff93::t_0d6390729ff1d8 1-290
+cmd/hearth/backup.go
+  s_18b57982fdff93::t_a8777d2a00d436 199
+internal/store/networkhosts.go
+  s_18b57982fdff93::t_0d6390729ff1d8 75-76
+docs/threat-model.md
+  s_18b57982fdff93::t_ee1a2bd53e44ae 22,193,195
+internal/store/migrations/00051_drop_unifi_controllers.sql
+  s_18b57982fdff93::t_5e28d6c5ea64b6 1-20
+internal/store/migrations/00050_drop_opnsense_firewalls.sql
+  s_18b57982fdff93::t_0d6390729ff1d8 1-20
+internal/store/telemetry.go
+  s_18b57982fdff93::t_50f5762dc2798f 168-169,172,176-177,191-192,194
+  s_18b57982fdff93::t_0d6390729ff1d8 170-171,190,193
+internal/store/version.go
+  s_18b57982fdff93::t_d0c8811fecd4ff 152-153
+  s_18b57982fdff93::t_0d6390729ff1d8 150-151
+web/src/components/IntegrationsPage.tsx
+  s_18b57982fdff93::t_6d669a41160147 55
+internal/store/unifidrop_test.go
+  s_18b57982fdff93::t_f50cfff221160f 91-104
+  s_18b57982fdff93::t_193f7fcfccb9e9 1-90
+docs/discovery.md
+  s_18b57982fdff93::t_ee1a2bd53e44ae 158-159
+web/src/platforms.ts
+  s_18b57982fdff93::t_6d669a41160147 9,87
+web/src/tips.ts
+  s_18b57982fdff93::t_0a69d94b52d828 58
+plugins/opnsense/opnsense_test.go
+  s_18b57982fdff93::t_0d6390729ff1d8 1-742
+plugins/opnsense/client.go
+  s_18b57982fdff93::t_0d6390729ff1d8 1-220
+docs/opnsense.md
+  s_18b57982fdff93::t_0d6390729ff1d8 3,6-11,13-17,19-22,52-111,114-120,122-124,131-132,136-178
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_0d6390729ff1d8 1096-1126
+docs/security.md
+  s_18b57982fdff93::t_0d6390729ff1d8 439-445
+  s_18b57982fdff93::t_ee1a2bd53e44ae 126,446-452
+  s_18b57982fdff93::t_fbe147f4f8dedc 127
+internal/plugins/official_opnsense_test.go
+  s_18b57982fdff93::t_0d6390729ff1d8 1-174
+docs/backup.md
+  s_18b57982fdff93::t_ee1a2bd53e44ae 224
+plugins/opnsense/main.go
+  s_18b57982fdff93::t_0d6390729ff1d8 1-680
+plugins/opnsense/read.go
+  s_18b57982fdff93::t_0d6390729ff1d8 1-486
+web/test/pluginreadme.test.mjs
+  s_18b57982fdff93::t_c050c80acb855a 174
+internal/store/store_test.go
+  s_18b57982fdff93::t_4bfb05432ebd6e 86
+docs/plugins.md
+  s_18b57982fdff93::t_ee1a2bd53e44ae 853,1210-1215,1262
+  s_18b57982fdff93::t_0d6390729ff1d8 1205-1209
+internal/discovery/import.go
+  s_18b57982fdff93::t_0d6390729ff1d8 58-59
+internal/store/carotation_test.go
+  s_18b57982fdff93::t_4bfb05432ebd6e 104-105,108,124
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_0d6390729ff1d8 134-146
+  s_18b57982fdff93::t_50f5762dc2798f 147-161
+web/src/components/CommandBar.tsx
+  s_18b57982fdff93::t_6d669a41160147 69
+internal/store/carotation.go
+  s_18b57982fdff93::t_4bfb05432ebd6e 348-349,358-359,407
+web/test/platforms.test.mjs
+  s_18b57982fdff93::t_c050c80acb855a 61-62
+  s_18b57982fdff93::t_0d6390729ff1d8 59-60
+cmd/hearth/carotation.go
+  s_18b57982fdff93::t_4bfb05432ebd6e 72,77,125
+cmd/hearth/hub_cluster.go
+  s_18b57982fdff93::t_0d6390729ff1d8 339-343
+  s_18b57982fdff93::t_193f7fcfccb9e9 344-348
+internal/store/opnsensedrop_test.go
+  s_18b57982fdff93::t_0d6390729ff1d8 1-90
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_0d6390729ff1d8 41,219-220
+  s_18b57982fdff93::t_50f5762dc2798f 42,48,99,221-224
+plugins/opnsense/hearth-plugin.yaml
+  s_18b57982fdff93::t_0d6390729ff1d8 1-120
+internal/telemetry/telemetry_test.go
+  s_18b57982fdff93::t_50f5762dc2798f 274-285,313
+  s_18b57982fdff93::t_0d6390729ff1d8 262-273
+plugins/opnsense/README.md
+  s_18b57982fdff93::t_0d6390729ff1d8 1-76
+docs/getting-started.md
+  s_18b57982fdff93::t_ee1a2bd53e44ae 32,410-413
+  s_18b57982fdff93::t_0d6390729ff1d8 406-409
+internal/store/store.go
+  s_18b57982fdff93::t_d0c8811fecd4ff 46-48,168,176-178,180-182,188,213-217
+  s_18b57982fdff93::t_0d6390729ff1d8 43-45,162-167,175,179,185,190,197,209-212
+  s_18b57982fdff93::t_cb6e8e04631752 218
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_0a69d94b52d828 66,79,86,93,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "be818df8104f36d52ce8fd2e37101eea2f6ac3e0",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
