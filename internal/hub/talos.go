@@ -4,6 +4,8 @@ package hub
 
 import (
 	"net/http"
+	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/gvart/hearth/internal/integrations/talos"
@@ -108,4 +110,37 @@ func (m talosMatcher) match(n talos.Node) TalosNodeJSON {
 		}
 	}
 	return out
+}
+
+// addrKey returns the address a (CIDR suffix ignored) as text if it is an IP
+// address a host can be reached at: not loopback, link-local or unspecified.
+func addrKey(a string) (string, bool) {
+	a, _, _ = strings.Cut(strings.TrimSpace(a), "/")
+	ip, err := netip.ParseAddr(a)
+	if err != nil {
+		return "", false
+	}
+	ip = ip.Unmap()
+	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+		return "", false
+	}
+	return ip.String(), true
+}
+
+// nameKeys returns the lower-case name and its first label (pi5.lan: pi5.lan
+// and pi5), without a trailing dot or .local; none for "" or an IP address.
+func nameKeys(name string) []string {
+	n := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+	n = strings.TrimSuffix(n, ".local")
+	if n == "" || n == "localhost" {
+		return nil
+	}
+	if _, err := netip.ParseAddr(n); err == nil {
+		return nil
+	}
+	short, _, _ := strings.Cut(n, ".")
+	if short == n {
+		return []string{n}
+	}
+	return []string{n, short}
 }

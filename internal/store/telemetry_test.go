@@ -77,8 +77,17 @@ func TestTelemetryCounts(t *testing.T) {
 	if err := s.KubeClusters().Add(ctx, KubeCluster{ID: "k", Name: "lab", Sealed: []byte{1}, CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "beszel", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "ab",
+		Entry: []byte(`{}`), InstalledAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PluginInstances().Set(ctx, PluginInstance{Plugin: "beszel", Instance: "home", Settings: []byte(`{}`)}, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	got, err := s.Telemetry().Counts(ctx)
-	if want := (TelemetryCounts{Devices: 3, KubeClusters: 1}); err != nil || got != want {
+	if want := (TelemetryCounts{Devices: 3, KubeClusters: 1, BeszelInstances: 1}); err != nil || got != want {
 		t.Errorf("Counts = %+v, %v; want %+v", got, err, want)
 	}
 	// An instance of the official NetAlertX plugin counts it.

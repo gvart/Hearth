@@ -1,4 +1,4 @@
-import { useBeszelSystems, useKubeClusters, useNetworkHosts, useTalosNodes } from '../api/hooks.ts';
+import { useKubeClusters, useNetworkHosts, useTalosNodes } from '../api/hooks.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
@@ -41,7 +41,6 @@ export function IntegrationsPage() {
   const opn = useOPNsenseFirewalls();
   const ufi = useUniFiControllers();
   const talos = useTalosNodes();
-  const beszel = useBeszelSystems();
   const plugins = usePlugins();
   const hosts = useNetworkHosts();
   const views = usePluginViews();
@@ -58,12 +57,11 @@ export function IntegrationsPage() {
     opnsense: opn.data,
     unifi: ufi.data,
     talos: talos.data,
-    beszel: beszel.data,
     plugins: plugins.data?.plugins,
     hosts: hosts.data,
   });
   const list = [...fromPlugins, ...builtIn];
-  const loading = [clusters, servers, esp, owrt, opn, ufi, talos, beszel, plugins, hosts].some((q) => q.isPending);
+  const loading = [clusters, servers, esp, owrt, opn, ufi, talos, plugins, hosts].some((q) => q.isPending);
 
   return (
     <main className="content">

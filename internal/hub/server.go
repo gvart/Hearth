@@ -77,9 +77,6 @@ type Config struct {
 	// device's series from first, such as Prometheus. The zero value has
 	// none: charts read the hub's own metrics.
 	MetricsSources PluginMetricsSources
-	// Beszel holds what the hub last read from a Beszel hub. Nil means none
-	// is configured: GET /api/v1/beszel/systems reports not_configured.
-	Beszel BeszelSnapshotter
 	// Talos holds what the hub last read from the Talos API. Nil means no
 	// talosconfig is configured: GET /api/v1/talos/nodes reports
 	// not_configured.

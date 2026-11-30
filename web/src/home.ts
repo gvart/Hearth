@@ -359,7 +359,7 @@ export function firstSteps(state: {
     {
       id: 'integration',
       title: 'Connect what you already run',
-      detail: 'Kubernetes, Proxmox, Pi-hole, ESPHome, OpenWrt, OPNsense or UniFi: Hearth reads it, installs nothing there.',
+      detail: 'Kubernetes, Proxmox, Pi-hole, Beszel, ESPHome, OpenWrt, OPNsense or UniFi: Hearth reads it, installs nothing there.',
       done: platforms > 0,
       href: '#/integrations/connect',
       action: 'Connect',

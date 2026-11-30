@@ -1081,7 +1081,7 @@ Paid plugins and license keys are not part of the registry: a business decision 
 The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
 library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
-The built-in integrations move there one by one. Today there are four:
+The built-in integrations move there one by one. Today there are five:
 
 - [`pihole`](pihole.md): a Pi-hole v6's network table and DHCP leases feed network discovery, and
   each Pi-hole is a device with its blocking state and today's queries, with commands to turn
@@ -1089,6 +1089,8 @@ The built-in integrations move there one by one. Today there are four:
 - [`netalertx`](netalertx.md): the devices a NetAlertX knows feed network discovery, and each
   NetAlertX is a device with how many devices it knows, how many are online and how many are new.
   It replaced the hub's `--netalertx-*` flags.
+- [`beszel`](beszel.md): the systems a Beszel hub monitors, each a device with its status and CPU,
+  memory and disk use, linked to your devices. It replaced the hub's `--beszel-*` flags.
 - [`prometheus`](prometheus.md): each node-exporter target of a Prometheus is a device linked to the
   Hearth device it is, and that device's charts, metric triggers and MCP `device_metrics` read
   Prometheus through it (kind `metrics-source`). It replaced the hub's `--prometheus-url` flag.
@@ -1104,7 +1106,7 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, pihole, netalertx and prometheus, tier official, from bundled
+hearth plugin search                 # hello, pihole, netalertx, beszel and prometheus, tier official, from bundled
 hearth plugin install pihole         # no download
 ```
 
