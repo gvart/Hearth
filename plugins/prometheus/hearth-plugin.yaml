@@ -1,0 +1,72 @@
+# The official Prometheus plugin (docs/prometheus.md): built by `task plugins:build`, bundled into
+# the hub and suggested under Platforms → Connect platform. Each node-exporter target of a
+# Prometheus is a device, linked to the Hearth device it is; device charts, metric triggers and
+# MCP's device_metrics read that device's CPU, memory and disk from it. It reaches only the
+# Prometheus URL an admin types into an instance's settings, and only reads.
+manifest: 2
+name: prometheus
+version: 0.1.0
+runtime: wasm
+module: prometheus.wasm
+memory: 32
+description: Device charts, metric triggers and PromQL from the Prometheus you already run, for every node-exporter target it scrapes.
+kinds: [integration, metrics-source]
+instances: many
+permissions:
+  # The Prometheus URL an admin types in is the only host it may reach.
+  net:
+    - setting: url
+  inventory: write
+settings:
+  type: object
+  required: [url]
+  properties:
+    url:
+      type: string
+      format: url
+      title: Prometheus URL
+      description: "Its web address, with a path prefix if it has one, such as http://prometheus.lan:9090. Over http:// a password or token crosses the network unencrypted: use it on a network you trust only."
+    username:
+      type: string
+      title: Username
+      description: Optional, for basic auth with the password below.
+    password:
+      type: string
+      secret: true
+      title: Password
+      description: Optional, for basic auth. Sealed on the hub, sent only to Prometheus.
+    token:
+      type: string
+      secret: true
+      title: Bearer token
+      description: Optional, instead of a username and password. Sealed on the hub, sent only to Prometheus.
+commands:
+  - name: status
+    class: read
+    description: How the reads of Prometheus go, and how many node-exporter targets it has
+  - name: targets
+    class: read
+    description: The node-exporter targets of the last read
+  - name: target
+    class: read
+    description: One target, with its CPU, memory and disk use now
+ui:
+  nav: {label: Prometheus, icon: activity}
+  pages:
+    - id: targets
+      title: Targets
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Node-exporter targets
+          view: targets
+          poll: 60s
+          columns:
+            - {field: name, title: Node, link: device}
+            - {field: instance, title: Instance}
+            - {field: job, title: Job}
+  device_panels:
+    - match: {plugin_device: true}
+      title: Prometheus
+      sections:
+        - {type: card, view: target}

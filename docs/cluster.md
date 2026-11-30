@@ -459,8 +459,8 @@ let every runbook run finish, or stop it.
   the event happens (the one holding the device's stream, or running the scan), and a manual run on
   the master it is asked of: each event happens on one master, so an automation fires once. Rows
   copied from other members raise no automation events. Each master keeps the
-  [built-in metrics](prometheus.md#built-in-metrics) of the agents streaming to it, so without
-  Prometheus a device metric trigger reads the device's value from the master holding its stream,
+  [built-in metrics](prometheus.md#built-in-metrics) of the agents streaming to it, so for a
+  device no Prometheus target links to, a metric trigger reads the device's value from the master holding its stream,
   over the masters' link; while that master is down there is no value, and the trigger does not fire.
   Network discovery, the DHCP/Pi-hole import,
   scheduled backups, telemetry and the [`hearth.local` announcement](#the-ui-on-any-master) run on

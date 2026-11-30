@@ -4,17 +4,10 @@ package hub
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/gvart/hearth/internal/automation"
-	"github.com/gvart/hearth/internal/integrations/prometheus"
-	"github.com/gvart/hearth/internal/store"
 )
 
 func TestAutomationDevices(t *testing.T) {
@@ -103,53 +96,5 @@ func waitSubscribed(t *testing.T, reg *Registry) {
 			t.Fatal("nobody subscribed")
 		}
 		time.Sleep(time.Millisecond)
-	}
-}
-
-func TestAutomationMetrics(t *testing.T) {
-	if m := AutomationMetrics(newTestStore(t), nil, nil, nil); m != nil {
-		t.Fatalf("metrics without Prometheus = %v, want nil", m)
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		q := r.Form.Get("query")
-		w.Header().Set("Content-Type", "application/json")
-		var result string
-		switch {
-		case q == "node_uname_info":
-			result = `{"metric":{"instance":"192.168.2.131:9100","nodename":"raspberrypi"},"value":[1700000000,"1"]}`
-		case strings.Contains(q, `node_cpu_seconds_total{instance="192.168.2.131:9100"`):
-			result = `{"metric":{},"value":[1700000000,"93.5"]}`
-		case q == `up{job="pihole"}`:
-			result = `{"metric":{"instance":"a"},"value":[1700000000,"1"]},{"metric":{"instance":"b"},"value":[1700000000,"0"]}`
-		}
-		fmt.Fprintf(w, `{"status":"success","data":{"resultType":"vector","result":[%s]}}`, result)
-	}))
-	defer srv.Close()
-	c, err := prometheus.NewClient(srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st := newTestStore(t)
-	addDevice(t, st, "d1", "raspberrypi", "192.168.2.131/24")
-	// Prometheus answers even with the hub's own metrics and the cluster's
-	// masters at hand: those are only for a hub without it.
-	m := AutomationMetrics(st, prometheus.NewReader(c), newMetricsStore(t), NewAgents(st.Devices()))
-
-	for _, ref := range []string{"d1", "raspberrypi", "RaspberryPi"} {
-		v, err := m.DeviceMetric(t.Context(), ref, "cpu")
-		if err != nil || v != 93.5 {
-			t.Errorf("DeviceMetric(%s, cpu) = %v, %v; want 93.5", ref, v, err)
-		}
-	}
-	if _, err := m.DeviceMetric(t.Context(), "nas", "cpu"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("unknown device: err = %v, want ErrNotFound", err)
-	}
-	if _, err := m.DeviceMetric(t.Context(), "d1", "memory"); !errors.Is(err, prometheus.ErrNoData) {
-		t.Errorf("no memory series: err = %v, want ErrNoData", err)
-	}
-	vs, err := m.Query(t.Context(), `up{job="pihole"}`)
-	if err != nil || len(vs) != 2 || vs[0] != 1 || vs[1] != 0 {
-		t.Errorf("Query = %v, %v; want [1 0]", vs, err)
 	}
 }

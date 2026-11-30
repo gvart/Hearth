@@ -1,12 +1,13 @@
 import { useState, type PointerEvent } from 'react';
 import { useDeviceMetrics } from '../api/hooks.ts';
-import type { MetricChart, MetricsRange, MetricsStatus } from '../api/client.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import type { DeviceMetrics, MetricChart, MetricsRange, MetricsStatus } from '../api/client.ts';
 import { formatMetric, formatMetricShort, plotPosition, plotShapes, yDomain, type MetricPoint } from '../metrics.ts';
+import { pluginDeviceHash, pluginLabel } from '../pluginui.ts';
 
 const emptyText: Record<Exclude<MetricsStatus, 'ok'>, string> = {
-  not_configured: 'No Prometheus configured. Start the hub with --prometheus-url to chart node-exporter data.',
-  no_target: 'Prometheus has no node-exporter target for this device.',
-  unreachable: 'Prometheus is unreachable right now.',
+  not_configured: 'This hub keeps no metrics, and no metrics source such as the Prometheus plugin has this device.',
+  unreachable: 'Its metrics source is unreachable right now.',
   no_data: 'No metrics from this device in this range yet.',
 };
 
@@ -16,7 +17,7 @@ const ranges: { value: MetricsRange; label: string }[] = [
   { value: '168h', label: '7 d' },
 ];
 
-/** Charts of a device's metrics, built-in or from Prometheus (node-exporter), or why there are none. */
+/** Charts of a device's metrics, built-in or from a metrics-source plugin such as Prometheus, or why there are none. */
 export function DeviceCharts({ deviceId }: { deviceId: string }) {
   const [range, setRange] = useState<MetricsRange>('1h');
   const { data, isPending, isError, isPlaceholderData } = useDeviceMetrics(deviceId, range);
@@ -43,20 +44,39 @@ export function DeviceCharts({ deviceId }: { deviceId: string }) {
         <p className="muted small">Metrics are unavailable.</p>
       ) : data.status !== 'ok' ? (
         <p className="muted small" title={data.message}>
-          {emptyText[data.status]}
+          {data.source === 'plugin' && data.status === 'unreachable' ? <PluginSource data={data} prefix="Cannot read " /> : emptyText[data.status]}
         </p>
       ) : (
         <div className={isPlaceholderData ? 'metric-charts metric-charts-stale' : 'metric-charts'}>
           {data.charts.map((c) => (
             <Chart key={c.key} chart={c} start={data.start ?? 0} end={data.end ?? 0} />
           ))}
-          {data.source === 'prometheus' ? (
+          {data.source === 'plugin' ? (
             <p className="muted small">
-              From Prometheus · <span className="mono">{data.instance}</span>
+              <PluginSource data={data} prefix="From " />
             </p>
           ) : null}
         </div>
       )}
+    </>
+  );
+}
+
+/** The plugin a device's series come from, by its label, and what it read them of, linked to its device. */
+function PluginSource({ data, prefix }: { data: DeviceMetrics; prefix: string }) {
+  const views = usePluginViews();
+  const name = data.plugin ?? '';
+  const label = pluginLabel(views.data?.plugins ?? [], name);
+  return (
+    <>
+      {prefix}
+      {data.plugin_device ? <a href={pluginDeviceHash(name, data.plugin_device)}>{label}</a> : label}
+      {data.target ? (
+        <>
+          {' · '}
+          <span className="mono">{data.target}</span>
+        </>
+      ) : null}
     </>
   );
 }

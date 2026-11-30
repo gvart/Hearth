@@ -4,12 +4,12 @@ package hub
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/discovery"
-	"github.com/gvart/hearth/internal/integrations/prometheus"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -103,42 +103,51 @@ func (e registryEvents) watchNetwork(ctx context.Context, ch <-chan Event, fn fu
 	}
 }
 
-// AutomationMetrics reads the metric trigger's values from Prometheus, or,
-// when none is configured, a device's values from the hub's own metrics ms
-// (which answer no PromQL). It is nil when there is neither. agents, if not
-// nil, reads the built-in metrics of a device whose agent streams to another
-// master from that master.
-func AutomationMetrics(st *store.Store, prom *prometheus.Reader, ms *metrics.Store, agents *Agents) automation.Metrics {
-	switch {
-	case prom != nil:
-		return promMetrics{devices: st.Devices(), prom: prom}
-	case ms != nil:
-		return builtinMetrics{devices: st.Devices(), metrics: ms, agents: agents}
+// AutomationMetrics reads the metric trigger's values, and MCP's
+// device_metrics: a device's from the metrics-source plugin whose device
+// links to it (src), such as Prometheus, else from the hub's own metrics ms;
+// a query from the one metrics-source plugin instance set up. agents, if
+// not nil, reads the built-in metrics of a device whose agent streams to
+// another master from that master.
+func AutomationMetrics(st *store.Store, src PluginMetricsSources, ms *metrics.Store, agents *Agents) automation.Metrics {
+	m := hubMetrics{devices: st.Devices(), sources: src}
+	if ms != nil {
+		m.builtin = &builtinMetrics{devices: st.Devices(), metrics: ms, agents: agents}
 	}
-	return nil
+	return m
 }
 
-type promMetrics struct {
+// hubMetrics are automation.Metrics over the metrics-source plugins and the
+// hub's own metrics.
+type hubMetrics struct {
 	devices store.Devices
-	prom    *prometheus.Reader
+	sources PluginMetricsSources
+	// builtin is nil when the hub keeps no metrics.
+	builtin *builtinMetrics
 }
+
+// errNoMetrics is a device metric with neither a plugin nor built-in
+// metrics to read it from.
+var errNoMetrics = errors.New("this hub keeps no metrics, and no metrics-source plugin has this device")
 
 // DeviceMetric implements automation.Metrics.
-func (m promMetrics) DeviceMetric(ctx context.Context, device, metric string) (float64, error) {
+func (m hubMetrics) DeviceMetric(ctx context.Context, device, metric string) (float64, error) {
 	d, err := findDevice(ctx, m.devices, device)
 	if err != nil {
 		return 0, err
 	}
-	inst, err := m.prom.Instance(ctx, promDevice(d))
-	if err != nil {
-		return 0, fmt.Errorf("device %s: %w", device, err)
+	if c, ok := m.sources.claim(ctx, d.ID); ok {
+		return m.sources.current(ctx, c, metric)
 	}
-	return m.prom.Current(ctx, inst, metric)
+	if m.builtin == nil {
+		return 0, fmt.Errorf("device %s: %w", device, errNoMetrics)
+	}
+	return m.builtin.deviceMetric(ctx, d, metric)
 }
 
 // Query implements automation.Metrics.
-func (m promMetrics) Query(ctx context.Context, promql string) ([]float64, error) {
-	return m.prom.Values(ctx, promql)
+func (m hubMetrics) Query(ctx context.Context, q string) ([]float64, error) {
+	return m.sources.query(ctx, q)
 }
 
 // findDevice returns the device whose id, name or hostname is ref.

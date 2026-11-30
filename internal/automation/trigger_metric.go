@@ -15,7 +15,8 @@ import (
 const defaultMetricEvery = 30 * time.Second
 
 // metricTrigger fires when a metric has been above or below a threshold for
-// a duration: a device's cpu, memory or disk, or any PromQL query.
+// a duration: a device's cpu, memory or disk, or any PromQL query (to a
+// metrics-source plugin such as Prometheus).
 type metricTrigger struct {
 	device, metric, query string
 	above                 bool
@@ -99,7 +100,7 @@ func (t *metricTrigger) data(v float64) map[string]any {
 
 func (t *metricTrigger) Watch(ctx context.Context, fire FireFunc) error {
 	if t.metrics == nil {
-		return errors.New("metric triggers need a Prometheus: start the hub with --prometheus-url")
+		return errors.New("metric triggers need metrics: the hub's own, or a metrics-source plugin such as Prometheus")
 	}
 	var lastErr string
 	return poller{clock: t.clock, every: t.timing.Every, hold: t.timing.For, bad: func(ctx context.Context) (map[string]any, pollState) {
