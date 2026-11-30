@@ -1,0 +1,20 @@
+internal/cluster/membership.go
+  s_18b57982fdff93::t_dfca1d35dc6b80 532-540
+  s_18b57982fdff93::t_17ba745bcdc59a 517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f5c522d6fb7414d424b09f1a103d7a3305103529",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
