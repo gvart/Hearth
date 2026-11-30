@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/policy"
@@ -313,5 +314,22 @@ func TestApprovalLinkOnlyToThePickedChannel(t *testing.T) {
 	}
 	if err := <-done; !errors.Is(err, policy.ErrDenied) || runs() != 0 {
 		t.Fatalf("held action = %v, runs %d; want denied", err, runs())
+	}
+}
+
+// A plugin command's message names the command, plugin and instance before
+// its args, and cuts a long detail on a rune boundary.
+func TestApprovalMessageArgsLast(t *testing.T) {
+	ap := store.Approval{
+		ActorKind: "web", ActorID: "admin", Action: "plugin.command.dangerous", Class: "dangerous", Target: "proxmox/stop",
+		Detail: json.RawMessage(`{"args":{"kind":"qemu","name":"` + strings.Repeat("é", 200) + `","vmid":100},"command":"stop","instance":"rack","plugin":"proxmox","version":"0.1.0"}`),
+	}
+	body := approvalMessage(ap).Body
+	want := `{"command":"stop","instance":"rack","plugin":"proxmox","version":"0.1.0","args":{"kind":"qemu","name":"éé`
+	if !strings.Contains(body, want) {
+		t.Errorf("body %q does not start its detail with %q", body, want)
+	}
+	if !utf8.ValidString(body) || !strings.Contains(body, "é…") {
+		t.Errorf("body %q is not cut on a rune boundary", body)
 	}
 }
