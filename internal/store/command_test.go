@@ -113,8 +113,6 @@ func allCommands() []Command {
 		RemoveESPHomeDevice{ID: "e1"},
 		AddOPNsenseFirewall{ID: "f1", Name: "edge", Sealed: []byte{6}, CreatedAt: 40},
 		RemoveOPNsenseFirewall{ID: "f1"},
-		AddUniFiController{ID: "u1", Name: "console", Sealed: []byte{6}, CreatedAt: 41},
-		RemoveUniFiController{ID: "u1"},
 		SetDevicePlugin{
 			ID: "p1", Name: "lamp", OS: "linux", Arch: "arm64", Version: "1", SHA256: "ab", Size: 3,
 			Manifest: `{}`, Holder: "hub-a", UploadedAt: 42, UploadedBy: "web/10.0.0.1",
@@ -464,10 +462,6 @@ func runScenario(t *testing.T, s *Store) {
 	must(s.OPNsenseFirewalls().Add(ctx, OPNsenseFirewall{ID: "f2", Name: "lab", Sealed: []byte{2}, CreatedAt: at(5 * time.Hour)}))
 	must(s.OPNsenseFirewalls().Remove(ctx, "f2"))
 	wantErr(s.OPNsenseFirewalls().Remove(ctx, "f2"), ErrNotFound)
-	must(s.UniFiControllers().Add(ctx, UniFiController{ID: "u1", Name: "console", Sealed: []byte{1}, CreatedAt: at(5 * time.Hour)}))
-	must(s.UniFiControllers().Add(ctx, UniFiController{ID: "u2", Name: "office", Sealed: []byte{2}, CreatedAt: at(5 * time.Hour)}))
-	must(s.UniFiControllers().Remove(ctx, "u2"))
-	wantErr(s.UniFiControllers().Remove(ctx, "u2"), ErrNotFound)
 	lamp := DevicePlugin{Name: "lamp", OS: "linux", Arch: "arm64", Version: "1", SHA256: "ab", Size: 3, Manifest: []byte(`{}`), UploadedAt: at(5 * time.Hour)}
 	must(s.DevicePlugins().Set(ctx, lamp))
 	lamp.Arch = "amd64"

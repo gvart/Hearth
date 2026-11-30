@@ -34,7 +34,6 @@ import (
 	"github.com/gvart/hearth/internal/integrations/opnsense"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/talos"
-	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/mcpserver"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
@@ -419,9 +418,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	// the importer leaves them out while none is read.
 	opn := opnsense.NewManager(opnsense.Config{Store: st, Sealer: sealers.opnsense, Policy: pol, Log: log})
 	importSources = append(importSources, opn)
-	// So do the UniFi controllers' clients.
-	ufi := unifi.NewManager(unifi.Config{Store: st, Sealer: sealers.unifi, Policy: pol, Log: log})
-	importSources = append(importSources, ufi)
 	if opts.newDeviceAlerts != "" && !notifier.Has(opts.newDeviceAlerts) {
 		return fmt.Errorf("--new-device-alerts: no notification channel %q (see --notify-config)", opts.newDeviceAlerts)
 	}
@@ -502,7 +498,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Proxmox:           pve,
 		ESPHome:           esp,
 		OPNsense:          opn,
-		UniFi:             ufi,
 		Plugins:           pluginMgr,
 		PluginSources:     pluginSources,
 		PluginRefresher:   pluginRefresher,
@@ -730,8 +725,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	g.Go(func() error { return esp.Run(gctx) })
 	// And the OPNsense firewalls.
 	g.Go(func() error { return opn.Run(gctx) })
-	// And the UniFi controllers.
-	g.Go(func() error { return ufi.Run(gctx) })
 	// And runs the exec plugins itself, if any: commands may reach any hub.
 	g.Go(func() error { return pluginMgr.Run(gctx) })
 	// And the hub plugins installed in the cluster, as they come and go.

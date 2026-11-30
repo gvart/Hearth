@@ -31,8 +31,6 @@ var readsExempt = map[string]string{
 	"remove_esphome_device":  "a missed row is refused with not found, retried; the delete is a tombstone",
 	// OPNsense firewalls (#364).
 	"remove_opnsense_firewall": "a missed row is refused with not found, retried; the delete is a tombstone",
-	// UniFi controllers (#365).
-	"remove_unifi_controller": "a missed row is refused with not found, retried; the delete is a tombstone",
 	// Exec plugins for devices (#223).
 	"remove_device_plugin": "a missed row is refused with not found, retried; the delete is a tombstone",
 	"mark_telemetry_sent":  "telemetry state is soft",
