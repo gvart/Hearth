@@ -1,0 +1,37 @@
+web/src/platforms.ts
+  s_18b57982fdff93::t_404e9418474cfe 9,108
+web/test/opnsense.test.mjs
+  s_18b57982fdff93::t_17569f3ca79e9e 5
+  s_18b57982fdff93::t_7ab69379be5ad2 40-46
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_b212199af513a5 82,97,104,111,174
+web/src/components/IntegrationsPage.tsx
+  s_18b57982fdff93::t_539605a0113eed 61
+web/test/platforms.test.mjs
+  s_18b57982fdff93::t_63dfc0ceee5487 62,77
+  s_18b57982fdff93::t_326e93cd1957b1 57-58
+web/src/opnsense.ts
+  s_18b57982fdff93::t_3d38ed73fe51a5 68-73
+web/src/tips.ts
+  s_18b57982fdff93::t_5f07415eb09ffa 58
+web/test/pluginreadme.test.mjs
+  s_18b57982fdff93::t_c77083183e8c3f 174
+web/src/components/AddOPNsenseDialog.tsx
+  s_18b57982fdff93::t_17569f3ca79e9e 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ec89a4872b8fe7a57a9a07929f1d5a3f9f8d44f5",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
