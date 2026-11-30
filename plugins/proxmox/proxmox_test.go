@@ -528,8 +528,15 @@ func TestActionFollowsAMigration(t *testing.T) {
 
 func TestActionArgs(t *testing.T) {
 	x, mock := oneServer(t)
-	for _, args := range []any{nil, map[string]any{}, map[string]any{"vmid": 0}, map[string]any{"vmid": "100"},
-		map[string]any{"vmid": 100, "kind": "pod"}, map[string]any{"vmid": 999}, map[string]any{"vmid": 999, "kind": "qemu", "name": "x"}} {
+	for _, args := range []any{
+		nil,
+		map[string]any{},
+		map[string]any{"vmid": 0},
+		map[string]any{"vmid": "100"},
+		map[string]any{"vmid": 100, "kind": "pod"},
+		map[string]any{"vmid": 999},
+		map[string]any{"vmid": 999, "kind": "qemu", "name": "x"},
+	} {
 		if _, err := run(t, x, "start", args); err == nil {
 			t.Errorf("start %v: no error", args)
 		}
