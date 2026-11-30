@@ -1013,7 +1013,7 @@ and offline hubs still work. Settled:
   upgrade) gets no new archive: the archived plugins of the new release are not available offline
   until the installer is re-run on it or the archive is put in its plugins dir. A follow-up can let
   the agent fetch it on a device that has a hub.
-- **Measured** (Go 1.26.6, seven plugins): `ntfy` built in, 1.53 MB gzipped (the binary 9.65 MB
+- **Measured** (Go 1.26.6, seven plugins): `ntfy` built in, 1.53 MB gzipped (the linux/amd64 binary 9.6 MB
   smaller than with all seven); the archive of the other six 9.65 MB.
 
 ## Open questions for the owner
