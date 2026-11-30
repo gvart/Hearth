@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,12 +90,32 @@ func TestWriteArchiveReproducible(t *testing.T) {
 	if err := WriteArchive(&x, "1.0.0", mods); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(1100 * time.Millisecond) // a time in the archive would differ now
 	if err := WriteArchive(&y, "1.0.0", mods); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(x.Bytes(), y.Bytes()) {
 		t.Fatal("two archives of the same modules differ")
+	}
+	// No time of writing goes in, so a later build gives the same bytes.
+	zr, err := gzip.NewReader(&x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !zr.ModTime.IsZero() {
+		t.Fatalf("gzip time %v", zr.ModTime)
+	}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.ModTime.Unix() != 0 || !h.AccessTime.IsZero() || !h.ChangeTime.IsZero() {
+			t.Fatalf("%s: times %v %v %v", h.Name, h.ModTime, h.AccessTime, h.ChangeTime)
+		}
 	}
 }
 
