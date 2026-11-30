@@ -267,7 +267,7 @@ func readArchiveEntry(p, file, want string) ([]byte, error) {
 	defer func() { _ = f.Close() }()
 	zr, err := gzip.NewReader(f)
 	if err != nil {
-		return nil, fmt.Errorf("%w: not a gzip file: %v", ErrArchiveRefused, err)
+		return nil, fmt.Errorf("%w: not a gzip file: %w", ErrArchiveRefused, err)
 	}
 	tr := tar.NewReader(zr)
 	for {
@@ -276,14 +276,14 @@ func readArchiveEntry(p, file, want string) ([]byte, error) {
 			return nil, fmt.Errorf("%w: it holds no %s", ErrArchiveRefused, file)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%w: not a tar file: %v", ErrArchiveRefused, err)
+			return nil, fmt.Errorf("%w: not a tar file: %w", ErrArchiveRefused, err)
 		}
 		if h.Name != file || h.Typeflag != tar.TypeReg {
 			continue
 		}
 		mod, err := io.ReadAll(io.LimitReader(tr, MaxProgramSize+1))
 		if err != nil {
-			return nil, fmt.Errorf("%w: read %s: %v", ErrArchiveRefused, file, err)
+			return nil, fmt.Errorf("%w: read %s: %w", ErrArchiveRefused, file, err)
 		}
 		if got := sha256Hex(mod); got != want {
 			return nil, fmt.Errorf("%w: %s has SHA-256 %s, this hub's binary pins %s", ErrArchiveRefused, file, got, want)
