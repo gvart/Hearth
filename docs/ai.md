@@ -87,7 +87,10 @@ model the API picks; if it is still refused, Hearth says the model gave no answe
 
 An API key is a secret field of the instance: sealed in the cluster's store with a key derived from the
 hub CA key, never shown again, never logged or audited, and scrubbed from anything the plugin writes. It
-is only ever sent to the instance's own API. See [plugins.md](plugins.md#instances-and-secrets).
+is only ever sent to the instance's own API. Unlike the built-in providers, a stored key stays when you
+change the instance's API address: the save shows the new host as a new grant and asks for the admin
+password again, so retype or clear the key when you point an instance elsewhere. See
+[plugins.md](plugins.md#instances-and-secrets).
 
 ## Settings
 
@@ -99,7 +102,7 @@ admin password again.
 ```yaml
 plugin: openai                 # the llm plugin: openai or anthropic; absent: AI is off
 instance: ollama               # its instance
-max_tokens: 0                  # bound on an answer (0: 4096)
+max_tokens: 0                  # bound on an answer (0: 4096 for anthropic, the server's own for openai)
 timeout_seconds: 0             # bound on one answer (0: 300, at most 3600)
 max_context_bytes: 0           # bound on the evidence of one question (0: 24576)
 ```
