@@ -22,9 +22,6 @@ func ProxmoxServerID(name string) string { return naturalID("proxmox_servers", [
 // ESPHomeDeviceID is the id of the ESPHome device named name.
 func ESPHomeDeviceID(name string) string { return naturalID("esphome_devices", []byte(name)) }
 
-// OPNsenseFirewallID is the id of the OPNsense firewall named name.
-func OPNsenseFirewallID(name string) string { return naturalID("opnsense_firewalls", []byte(name)) }
-
 // UniFiControllerID is the id of the UniFi controller named name.
 func UniFiControllerID(name string) string { return naturalID("unifi_controllers", []byte(name)) }
 

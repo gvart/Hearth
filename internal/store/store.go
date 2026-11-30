@@ -40,6 +40,9 @@ type Store struct {
 	// droppedOpenWrt are the built-in OpenWrt routers the migration to
 	// schema 49 dropped on this open (DroppedOpenWrtRouters).
 	droppedOpenWrt []string
+	// droppedOPNsense are the built-in OPNsense firewalls the migration to
+	// schema 50 dropped (DroppedOPNsenseFirewalls).
+	droppedOPNsense []string
 	// clock stamps the writes this store accepts, as origin (see Stamp).
 	clock  *hlc.Clock
 	origin string
@@ -153,31 +156,36 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 			return nil
 		}
 	}
-	if s.droppedOpenWrt, err = legacyOpenWrtRouters(ctx, s.db); err != nil {
+	if s.droppedOpenWrt, err = legacyNames(ctx, s.db, "openwrt_routers"); err != nil {
+		return err
+	}
+	if s.droppedOPNsense, err = legacyNames(ctx, s.db, "opnsense_firewalls"); err != nil {
 		return err
 	}
 	_, err = p.Up(ctx)
 	return err
 }
 
-// legacyOpenWrtRouters are the names of the built-in OpenWrt routers the
-// migration to schema 49 drops: none once it ran.
-func legacyOpenWrtRouters(ctx context.Context, db *sql.DB) ([]string, error) {
+// legacyNames are the names in the table of a built-in integration a
+// migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050):
+// none once it ran.
+func legacyNames(ctx context.Context, db *sql.DB, table string) ([]string, error) {
 	var n int
 	if err := db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'openwrt_routers'`).Scan(&n); err != nil || n == 0 {
+		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n); err != nil || n == 0 {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT name FROM openwrt_routers WHERE _deleted = 0 ORDER BY name`)
+	// table is one of the names above, never input.
+	rows, err := db.QueryContext(ctx, `SELECT name FROM `+table+` WHERE _deleted = 0 ORDER BY name`) //nolint:gosec // see above
 	if err != nil {
-		return nil, fmt.Errorf("read the openwrt routers to drop: %w", err)
+		return nil, fmt.Errorf("read the %s to drop: %w", table, err)
 	}
 	defer rows.Close()
 	var names []string
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			return nil, fmt.Errorf("read the openwrt routers to drop: %w", err)
+			return nil, fmt.Errorf("read the %s to drop: %w", table, err)
 		}
 		names = append(names, name)
 	}
@@ -188,6 +196,11 @@ func legacyOpenWrtRouters(ctx context.Context, db *sql.DB) ([]string, error) {
 // open dropped (migration 00049), for the hub to say once that they are to
 // be added again as instances of the OpenWrt plugin.
 func (s *Store) DroppedOpenWrtRouters() []string { return slices.Clone(s.droppedOpenWrt) }
+
+// DroppedOPNsenseFirewalls are the names of the built-in OPNsense firewalls
+// this open dropped (migration 00050), for the hub to say once that they
+// are to be added again as instances of the OPNsense plugin.
+func (s *Store) DroppedOPNsenseFirewalls() []string { return slices.Clone(s.droppedOPNsense) }
 
 // SchemaVersion is the newest schema version of this binary: its newest
 // embedded migration.

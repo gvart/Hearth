@@ -111,8 +111,6 @@ func allCommands() []Command {
 		SetDeviceCeiling{DeviceID: "pi", Ceiling: `{"logs":["docker:*"]}`, UpdatedAt: 37, UpdatedBy: "web/10.0.0.1"},
 		AddESPHomeDevice{ID: "e1", Name: "kitchen", Sealed: []byte{9, 9}, CreatedAt: 38},
 		RemoveESPHomeDevice{ID: "e1"},
-		AddOPNsenseFirewall{ID: "f1", Name: "edge", Sealed: []byte{6}, CreatedAt: 40},
-		RemoveOPNsenseFirewall{ID: "f1"},
 		AddUniFiController{ID: "u1", Name: "console", Sealed: []byte{6}, CreatedAt: 41},
 		RemoveUniFiController{ID: "u1"},
 		SetDevicePlugin{
@@ -460,10 +458,6 @@ func runScenario(t *testing.T, s *Store) {
 	must(s.ESPHomeDevices().Add(ctx, ESPHomeDevice{ID: "e2", Name: "porch", Sealed: []byte{2}, CreatedAt: at(5 * time.Hour)}))
 	must(s.ESPHomeDevices().Remove(ctx, "e2"))
 	wantErr(s.ESPHomeDevices().Remove(ctx, "e2"), ErrNotFound)
-	must(s.OPNsenseFirewalls().Add(ctx, OPNsenseFirewall{ID: "f1", Name: "edge", Sealed: []byte{1}, CreatedAt: at(5 * time.Hour)}))
-	must(s.OPNsenseFirewalls().Add(ctx, OPNsenseFirewall{ID: "f2", Name: "lab", Sealed: []byte{2}, CreatedAt: at(5 * time.Hour)}))
-	must(s.OPNsenseFirewalls().Remove(ctx, "f2"))
-	wantErr(s.OPNsenseFirewalls().Remove(ctx, "f2"), ErrNotFound)
 	must(s.UniFiControllers().Add(ctx, UniFiController{ID: "u1", Name: "console", Sealed: []byte{1}, CreatedAt: at(5 * time.Hour)}))
 	must(s.UniFiControllers().Add(ctx, UniFiController{ID: "u2", Name: "office", Sealed: []byte{2}, CreatedAt: at(5 * time.Hour)}))
 	must(s.UniFiControllers().Remove(ctx, "u2"))

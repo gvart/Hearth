@@ -939,10 +939,6 @@ func DecodeCommand(b []byte) (Command, error) {
 		cmd, err = decodeAs[AddESPHomeDevice](env.Cmd)
 	case RemoveESPHomeDevice{}.Op():
 		cmd, err = decodeAs[RemoveESPHomeDevice](env.Cmd)
-	case AddOPNsenseFirewall{}.Op():
-		cmd, err = decodeAs[AddOPNsenseFirewall](env.Cmd)
-	case RemoveOPNsenseFirewall{}.Op():
-		cmd, err = decodeAs[RemoveOPNsenseFirewall](env.Cmd)
 	case AddUniFiController{}.Op():
 		cmd, err = decodeAs[AddUniFiController](env.Cmd)
 	case RemoveUniFiController{}.Op():
