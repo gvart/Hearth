@@ -62,7 +62,6 @@ export interface IntegrationInputs {
   clusters?: { state: string }[];
   servers?: { state: string }[];
   esphome?: { state: string }[];
-  opnsense?: { state: string }[];
   unifi?: { state: string }[];
   talos?: Read & { nodes: unknown[] };
   plugins?: { state: string }[];
@@ -131,14 +130,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...connected(x.esphome, 'unavailable', 'device', 'Adopt a device on the Platforms page, or from On your network.'),
       where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'esphome.md',
-    },
-    {
-      id: 'opnsense',
-      name: 'OPNsense',
-      gives: 'DHCP leases, the ARP table, interface traffic, system info and firmware status of OPNsense firewalls, through their REST API. Their clients feed discovery.',
-      ...connected(x.opnsense, 'unavailable', 'firewall', 'Connect a firewall on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/integrations' },
-      docs: 'opnsense.md',
     },
     {
       id: 'unifi',
