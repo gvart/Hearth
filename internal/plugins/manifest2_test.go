@@ -71,7 +71,7 @@ func TestParseManifestV2(t *testing.T) {
 		t.Fatalf("command = %+v %s", c, c.Args)
 	}
 	want := []string{
-		"command:guest_stop:dangerous", "devices:read", "events:device.offline", "events:device.online", "inventory:write",
+		"command:guest_stop:dangerous", "devices:read", "events:device.offline", "events:device.online", "inventory:write", "kind:integration",
 		"kv:256KiB", "memory:64MiB", "metrics:write", "net:api.example.com:443", "net:setting:url", "notify:send",
 	}
 	if got := AtomTexts(e.Atoms()); !slices.Equal(got, want) {
