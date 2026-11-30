@@ -113,7 +113,7 @@ test('an entity shows its state from the plugin devices', () => {
 });
 
 test('the official plugins READMEs render, using only their own commands', () => {
-  for (const name of ['hello', 'pihole', 'netalertx', 'beszel']) {
+  for (const name of ['hello', 'pihole', 'netalertx', 'beszel', 'prometheus', 'ntfy', 'telegram']) {
     const md = readFileSync(new URL(`../../plugins/${name}/README.md`, import.meta.url), 'utf8');
     const man = readFileSync(new URL(`../../plugins/${name}/hearth-plugin.yaml`, import.meta.url), 'utf8');
     const html = renderToStaticMarkup(createElement(Markdown, { ...readmeOptions({ plugin: name, digest: 'x', images: [] }), children: md }));
