@@ -73,6 +73,17 @@ func (p *plugin) httpLimits() (body, hostRequest int, timeout time.Duration) {
 	return maxHTTPBody, maxHostRequest, httpTimeout
 }
 
+// hostRequestLimit bounds the request of a call of host function name: an
+// llm plugin's http call may carry a prompt; any other call, kv, inventory
+// or metrics included, keeps maxHostRequest whatever the kind.
+func (p *plugin) hostRequestLimit(name string) int {
+	if name == hostHTTP {
+		_, req, _ := p.httpLimits()
+		return req
+	}
+	return maxHostRequest
+}
+
 // Host functions a manifest may grant.
 const hostHTTP = "http"
 
@@ -368,12 +379,11 @@ func (p *plugin) hostCall(ctx context.Context, inst *wasmInstance, mod api.Modul
 		_ = mod.CloseWithExitCode(ctx, 1)
 		panic(sys.NewExitError(1)) //nolint:forbidigo // wazero's way to end a module from a host function
 	}
-	if _, maxReq, _ := p.httpLimits(); nameLen > 64 || reqLen > uint32(maxReq) { //nolint:gosec // a few MiB
-
+	if nameLen > 64 || reqLen > maxLLMHostRequest {
 		return -1
 	}
 	name, ok := mod.Memory().Read(namePtr, nameLen)
-	if !ok {
+	if !ok || reqLen > uint32(p.hostRequestLimit(string(name))) { //nolint:gosec // a few MiB
 		return -1
 	}
 	req, ok := mod.Memory().Read(reqPtr, reqLen)

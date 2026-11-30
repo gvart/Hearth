@@ -354,4 +354,18 @@ func TestHTTPLimitsByKind(t *testing.T) {
 	if _, req, _ := plain.httpLimits(); req != maxHostRequest {
 		t.Errorf("a plain plugin's host call request bound %d", req)
 	}
+	// The larger request is an llm plugin's http call's only: its kv,
+	// inventory, metrics and other calls keep the bound of every plugin.
+	for _, name := range []string{hostHTTP, hostKVPut, hostInventoryPut, hostMetricsPut, hostNotifySend, hostNetDial} {
+		want := maxHostRequest
+		if name == hostHTTP {
+			want = maxLLMHostRequest
+		}
+		if got := llm.hostRequestLimit(name); got != want {
+			t.Errorf("llm %s: request bound %d, want %d", name, got, want)
+		}
+		if got := plain.hostRequestLimit(name); got != maxHostRequest {
+			t.Errorf("plain %s: request bound %d", name, got)
+		}
+	}
 }

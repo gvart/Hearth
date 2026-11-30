@@ -233,7 +233,7 @@ ui: {...}                     # §4
 ```
 
 - **Permissions are atoms:** `net:host:port`, `net:setting:url`, `inventory:write`, `kv:<size>`,
-  `events:<name>`, `devices:read`, `notify:send`, `metrics:write`, `command:<name>:<class>`, and
+  `events:<name>`, `devices:read`, `notify:send`, `metrics:write`, `command:<name>:<class>`, `kind:<kind>`, and
   `runtime:exec`. **"Grew"** means a new atom, a larger `kv` or `memory`, or a command whose class
   went up. Removed atoms never prompt.
 - **User-supplied endpoints.** A manifest cannot know the user's Pi-hole address, so `net: setting:`

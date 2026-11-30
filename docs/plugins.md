@@ -752,7 +752,7 @@ one is refused.
 The hub turns the manifest into **permission atoms**, shown in the review, the registry API
 (`permissions`) and every audit entry: `runtime:exec`, `net:<host>:<port>`, `net:setting:<field>`,
 `inventory:write`, `metrics:write`, `devices:read`, `notify:send`, `events:<name>`, `kv:<size>`,
-`memory:<n>MiB` and `command:<name>:<class>`. A permission **grew** when an atom is new, `kv` or
+`memory:<n>MiB`, `command:<name>:<class>` and `kind:<kind>` (a kind changes what core asks the plugin and, for `llm`, its http limits). A permission **grew** when an atom is new, `kv` or
 `memory` is larger, a command's class went up, or more actors may run a command. One dropped or
 lowered never asks.
 
