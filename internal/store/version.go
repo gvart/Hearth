@@ -143,14 +143,16 @@ const auditTable = "audit_log"
 
 // droppedTables were replicated once and a migration dropped them: a member
 // still on an older binary may send their rows while the cluster upgrades.
-// Merge leaves them out instead of refusing the batch they came in.
-var droppedTables = map[string]bool{
+// Merge leaves them out instead of refusing the batch they came in. Each
+// maps to the query of the names its rows had (legacyNames): a fixed query
+// per table, as no placeholder can name a table.
+var droppedTables = map[string]string{
 	// The OpenWrt plugin replaced the built-in routers (migration 00049).
-	"openwrt_routers": true,
+	"openwrt_routers": `SELECT name FROM openwrt_routers WHERE _deleted = 0 ORDER BY name`,
 	// The OPNsense plugin replaced the built-in firewalls (migration 00050).
-	"opnsense_firewalls": true,
+	"opnsense_firewalls": `SELECT name FROM opnsense_firewalls WHERE _deleted = 0 ORDER BY name`,
 	// The UniFi plugin replaced the built-in controllers (migration 00051).
-	"unifi_controllers": true,
+	"unifi_controllers": `SELECT name FROM unifi_controllers WHERE _deleted = 0 ORDER BY name`,
 }
 
 // tables are the replicated tables, but the audit log.

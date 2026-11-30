@@ -26,7 +26,10 @@ import (
 // error matching hlc.ErrSkew, before anything is written. Below
 // VersionedSchema Merge fails with ErrSchemaTooOld.
 func (s *Store) Merge(ctx context.Context, muts []Mutation) (err error) {
-	muts = slices.DeleteFunc(slices.Clone(muts), func(m Mutation) bool { return droppedTables[m.Table] })
+	muts = slices.DeleteFunc(slices.Clone(muts), func(m Mutation) bool {
+		_, dropped := droppedTables[m.Table]
+		return dropped
+	})
 	for _, m := range muts {
 		if err := checkMutation(m); err != nil {
 			return fmt.Errorf("merge: %w", err)

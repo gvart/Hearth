@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -58,7 +57,13 @@ var (
 	errUnauthorized = errors.New("unauthorized (401)")
 )
 
-var siteName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+// siteName reports whether s is a site's short name: 1 to 64 letters,
+// digits, - and _.
+func siteName(s string) bool {
+	return s != "" && len(s) <= 64 && !strings.ContainsFunc(s, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_'
+	})
+}
 
 // doer makes an HTTP request: sdk.HTTP, the hub's http host function in
 // WASM.
@@ -116,7 +121,7 @@ func newConn(rawURL, kind, site, key, user, pass string) (conn, error) {
 	if site = strings.TrimSpace(site); site == "" {
 		site = defaultSite
 	}
-	if !siteName.MatchString(site) {
+	if !siteName(site) {
 		return conn{}, errors.New("the site must be its short name, such as default")
 	}
 	c := conn{root: root, kind: kind, site: site, key: strings.TrimSpace(key), user: strings.TrimSpace(user), pass: pass}
