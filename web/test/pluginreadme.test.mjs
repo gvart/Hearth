@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
-import { linkOf, mermaidKind, packagePath, readmeCommand, readmeEntity, readmeOptions, resolveImage } from '../src/pluginreadme.ts';
+import { linkOf, mermaidConfig, mermaidKind, packagePath, readmeCommand, readmeEntity, readmeOptions, resolveImage } from '../src/pluginreadme.ts';
 
 const ctx = { plugin: 'hello', digest: 'abc123', images: ['docs/arch.png'] };
 const render = (md) => renderToStaticMarkup(createElement(Markdown, { ...readmeOptions(ctx), children: md }));
@@ -65,7 +65,46 @@ test('only light diagram types are drawn; others show as code with a note', () =
   for (const [src, kind] of [['mindmap\n  root', 'mindmap'], ['pie title x', 'pie'], ['architecture-beta\n  group a', 'architecture-beta'], ['flowchart-elk TD\nA-->B', 'flowchart-elk'], ['', '']]) {
     const html = render('```mermaid\n' + src + '\n```');
     assert.ok(!html.includes('<hearth-mermaid'), html);
-    assert.match(html, new RegExp(`^<hearth-diagram-off kind="${kind}">`), html);
+    assert.match(html, new RegExp(`^<hearth-diagram-off kind="${kind}" reason="type">`), html);
+  }
+});
+
+test('a diagram cannot restyle itself, or load anything from the web', () => {
+  const css = '* {background-image:url(http://tracker.example/x)}';
+  const drawn = (html) => /<hearth-mermaid>([\s\S]*)<\/hearth-mermaid>/.exec(html)?.[1];
+  // A directive or front matter is taken out before mermaid sees the diagram: no themeCSS, no htmlLabels.
+  for (const src of [
+    `%%{init: {"themeCSS": "${css}", "htmlLabels": true, "flowchart": {"htmlLabels": true}}}%%\nflowchart LR\n  A-->B`,
+    `%%{\n  init: {"themeCSS": "${css}"}\n}%%\nflowchart LR\n  A-->B`,
+    `---\nconfig:\n  themeCSS: "${css}"\n  htmlLabels: true\n---\nflowchart LR\n  A-->B`,
+    `\n\n---\ntitle: x\nconfig:\n  themeVariables:\n    fontFamily: "x;background:url(//t/x)"\n---\nflowchart LR\n  A-->B`,
+  ]) {
+    const body = drawn(render('```mermaid\n' + src + '\n```'));
+    assert.ok(body !== undefined, src);
+    assert.ok(!/url\(|themeCSS|htmlLabels|themeVariables|%%|---/.test(body), body);
+    assert.match(body, /^flowchart LR\n {2}A--&gt;B/);
+  }
+  // In the diagram itself, a URL, CSS that loads or an image node is not drawn at all.
+  for (const src of [
+    'flowchart LR\n  A-->B\n  style A background:url(x)',
+    'flowchart LR\n  classDef c background-image:image-set("x.png" 1x)\n  A:::c',
+    'flowchart LR\n  A["\\75 rl(x)"]',
+    'flowchart LR\n  A@{ img: "https://tracker.example/x.png" }',
+    'flowchart LR\n  A["see http://tracker.example"]',
+    'flowchart LR\n  A["see //tracker.example/x"]',
+    'flowchart LR\n  A-->B\n  click A "https://tracker.example"',
+  ]) {
+    const html = render('```mermaid\n' + src + '\n```');
+    assert.equal(drawn(html), undefined, src);
+    assert.match(html, /^<hearth-diagram-off kind="flowchart" reason="fetch">/, src);
+  }
+  // The config mermaid draws with keeps htmlLabels off and locks every key that takes CSS or HTML.
+  const cfg = mermaidConfig(true, 'Inter');
+  assert.equal(cfg.securityLevel, 'strict');
+  assert.equal(cfg.htmlLabels, false);
+  assert.equal(cfg.flowchart.htmlLabels, false);
+  for (const k of ['themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily', 'flowchart', 'htmlLabels', 'securityLevel', 'secure', 'layout', 'dompurifyConfig']) {
+    assert.ok(cfg.secure.includes(k), k);
   }
 });
 
@@ -133,6 +172,7 @@ test('the official plugins READMEs render, using only their own commands', () =>
     const man = readFileSync(new URL(`../../plugins/${name}/hearth-plugin.yaml`, import.meta.url), 'utf8');
     const html = renderToStaticMarkup(createElement(Markdown, { ...readmeOptions({ plugin: name, digest: 'x', images: [] }), children: md }));
     assert.ok(html.includes('<h1>'), name);
+    assert.ok(!html.includes('<hearth-diagram-off'), `${name}: a diagram Hearth does not draw`);
     for (const m of html.matchAll(/<hearth-command command="([^"]*)"/g)) {
       // hello shows an undeclared one on purpose: it is the example of a button that is off.
       if (name === 'hello' && m[1] === 'reboot') {

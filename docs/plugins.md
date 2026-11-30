@@ -912,7 +912,9 @@ Online: :entity[online]{device=nax}          the entity's live value, from the p
   handlers), loaded only when a README has one, and shown as an image: nothing in it can run.
   Flowchart, sequence, class, state and gantt diagrams only, laid out with dagre; any other type
   shows as its code with a note, since the hub binary every agent downloads leaves the heavy
-  ones (elk, cytoscape, KaTeX) out.
+  ones (elk, cytoscape, KaTeX) out. A diagram's front matter and `%%{init}%%` directives are
+  dropped (they could restyle it), and one that names a URL, an image or CSS that loads is shown
+  as code, not drawn: mermaid puts a diagram in the page while drawing it.
 - **Images** load only from the plugin's package, by relative path (`docs/arch.png`): PNG, JPEG,
   GIF or WebP, checked by their bytes, never SVG. A remote image is never fetched (no tracking
   pixels): its alt text and URL show as a link. A link to the web opens in a new tab
@@ -931,7 +933,7 @@ package over them, or with a path outside it, is refused with the reason.
 **API.** `GET /api/v1/plugins/{name}/readme` answers the installed plugin's README, its package's
 digest and its images; `GET /api/v1/plugins/{name}/files/{digest}/{path}` serves one of those images,
 only by the digest installed and only if the package holds it, with `nosniff` and a sandboxing
-Content-Security-Policy. Each read is `plugin.readme` (read, web only), decided and audited per file.
+Content-Security-Policy. Each read is `plugin.readme` (read, web only): the README read is decided and audited, each image it shows decided only.
 Only installed plugins show a README; Browse does not yet. A drop-in's README is served only by the
 hub whose `plugins.d` holds it, and a module's by a master that holds a copy.
 

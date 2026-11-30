@@ -7,7 +7,7 @@ import Markdown, { type Components } from 'react-markdown';
 import { classLabel } from '../actionclass.ts';
 import type { PluginReadme as Readme } from '../api/pluginviews.ts';
 import { actionRequest, commandInstance, show } from '../pluginui.ts';
-import { callouts, linkOf, maxMermaid, readmeCommand, readmeEntity, readmeOptions, type Callout } from '../pluginreadme.ts';
+import { callouts, linkOf, mermaidConfig, mermaidSource, readmeCommand, readmeEntity, readmeOptions, type Callout } from '../pluginreadme.ts';
 import { token, useTheme } from '../theme.ts';
 import { decisionOf, keyOf, useActionRunner, type Pending, type Runner, type SectionContext } from './pluginActions.tsx';
 import { Button } from './ui/index.tsx';
@@ -40,8 +40,9 @@ export default function PluginReadme({ readme, ctx }: { readme: Readme; ctx: Sec
           <code>{p.children}</code>
         </pre>
         <figcaption className="muted small">
-          {str(p.kind) ? `Hearth does not draw ${str(p.kind)} diagrams` : 'Hearth does not draw this diagram'}: flowchart, sequence,
-          class, state and gantt only.
+          {str(p.reason) === 'fetch'
+            ? 'Not drawn: the diagram names a URL, an image or CSS that could load something from the web.'
+            : `${str(p.kind) ? `Hearth does not draw ${str(p.kind)} diagrams` : 'Hearth does not draw this diagram'}: flowchart, sequence, class, state and gantt only.`}
         </figcaption>
       </figure>
     ),
@@ -178,7 +179,10 @@ function ReadmeCommand({ ctx, runner, name, label, device, args }: { ctx: Sectio
       >
         {busy ? `${text}…` : text}
       </Button>
-      <span className="readme-class muted small">{classLabel(cmd.spec.class)}</span>
+      {/* The command it runs, whatever the README calls the button. */}
+      <span className="readme-class muted small">
+        <span className="mono">{cmd.spec.name}</span> · {classLabel(cmd.spec.class)}
+      </span>
     </span>
   );
 }
@@ -222,20 +226,13 @@ function Mermaid({ source }: { source: string }) {
     void (async () => {
       try {
         const { default: mermaid } = await import('mermaid');
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          htmlLabels: false,
-          flowchart: { htmlLabels: false },
-          // mermaid defaults to elk, which the build leaves out (vite.config.ts): lay out with dagre.
-          layout: 'dagre',
-          state: { layout: 'dagre' },
-          theme: theme === 'dark' ? 'dark' : 'neutral',
-          // An image does not inherit the page's font: name it.
-          fontFamily: token('font-sans'),
-          maxTextSize: maxMermaid,
-        });
-        const { svg } = await mermaid.render(id, source);
+        // Checked again here: only a body with nothing that could load from the web is drawn.
+        const checked = mermaidSource(source);
+        if (!checked.ok) {
+          throw new Error('the diagram is not one Hearth draws');
+        }
+        mermaid.initialize(mermaidConfig(theme === 'dark', token('font-sans')));
+        const { svg } = await mermaid.render(id, checked.source);
         if (!run.live) {
           return;
         }

@@ -35,24 +35,100 @@ export const maxMermaid = 20_000;
  */
 export const mermaidKinds = ['flowchart', 'graph', 'sequenceDiagram', 'classDiagram', 'classDiagram-v2', 'stateDiagram', 'stateDiagram-v2', 'gantt'];
 
-/** A diagram's type: the first word after its front matter, directives and comments. */
+/**
+ * A diagram's source without what could restyle it: its front matter (`config:` takes themeCSS),
+ * its `%%{init: …}%%` directives (themeCSS, htmlLabels) and its comments. Mermaid inserts a
+ * diagram's SVG and styles into the page while drawing it, so CSS from a README could load a
+ * remote URL even though the result is shown as an image. Undefined if its front matter is open.
+ */
+export function mermaidBody(src: string): string | undefined {
+  let lines = src.replace(/%%\{[\s\S]*?\}%%/g, '').split('\n');
+  const first = lines.findIndex((l) => l.trim() !== '');
+  if (first >= 0 && lines[first]?.trim() === '---') {
+    const end = lines.findIndex((l, j) => j > first && l.trim() === '---');
+    if (end < 0) {
+      return undefined;
+    }
+    lines = lines.slice(end + 1);
+  }
+  return lines
+    .filter((l) => !l.trim().startsWith('%%'))
+    .join('\n')
+    .replace(/^(\s*\n)+/, '');
+}
+
+/** A diagram's type: the first word of its body. */
 export function mermaidKind(src: string): string {
-  const lines = src.split('\n');
-  let i = 0;
-  if (lines[0]?.trim() === '---') {
-    i = lines.findIndex((l, j) => j > 0 && l.trim() === '---') + 1;
-    if (i === 0) {
-      return '';
-    }
+  const body = mermaidBody(src) ?? '';
+  const first = body.split('\n').find((l) => l.trim() !== '') ?? '';
+  return /^[A-Za-z][\w-]*/.exec(first.trim())?.[0] ?? '';
+}
+
+/** What, in a diagram's body, could load anything: CSS images and imports, escapes, URLs, image nodes. */
+const mermaidFetches = /url\s*\(|image-set|image\s*\(|cross-fade|@import|\\|https?:|\/\/|\bimg\s*:/i;
+
+/** A README diagram as drawn: its body, or why it shows as code. */
+export type MermaidSource = { ok: true; source: string } | { ok: false; kind: string; reason: string };
+
+/** Checks a README diagram: a light type, and nothing in it that could load from the web. */
+export function mermaidSource(src: string): MermaidSource {
+  const body = mermaidBody(src);
+  const kind = mermaidKind(src);
+  if (body === undefined || !mermaidKinds.includes(kind)) {
+    return { ok: false, kind, reason: 'type' };
   }
-  for (const line of lines.slice(i)) {
-    const t = line.trim();
-    if (t === '' || t.startsWith('%%')) {
-      continue;
-    }
-    return /^[A-Za-z][\w-]*/.exec(t)?.[0] ?? '';
+  if (mermaidFetches.test(body)) {
+    return { ok: false, kind, reason: 'fetch' };
   }
-  return '';
+  return { ok: true, source: body };
+}
+
+/**
+ * How mermaid draws a README diagram: strict, plain SVG text (no HTML labels, no foreignObject),
+ * dagre (the build has no elk), and none of it changeable by the diagram itself: `secure` keeps
+ * every key that takes CSS, HTML or a layout from a directive or front matter that got through.
+ */
+export function mermaidConfig(dark: boolean, fontFamily: string) {
+  return {
+    startOnLoad: false,
+    securityLevel: 'strict' as const,
+    htmlLabels: false,
+    flowchart: { htmlLabels: false },
+    layout: 'dagre',
+    state: { layout: 'dagre' },
+    theme: dark ? ('dark' as const) : ('neutral' as const),
+    // An image does not inherit the page's font: name it.
+    fontFamily,
+    maxTextSize: maxMermaid,
+    secure: [
+      'secure',
+      'securityLevel',
+      'startOnLoad',
+      'maxTextSize',
+      'suppressErrorRendering',
+      'maxEdges',
+      'theme',
+      'themeCSS',
+      'themeVariables',
+      'darkMode',
+      'fontFamily',
+      'altFontFamily',
+      'fontSize',
+      'htmlLabels',
+      'markdownAutoWrap',
+      'flowchart',
+      'sequence',
+      'class',
+      'state',
+      'gantt',
+      'layout',
+      'look',
+      'elk',
+      'handDrawnSeed',
+      'dompurifyConfig',
+      'wrap',
+    ],
+  };
 }
 
 /** The tones of a callout, by directive name. */
@@ -253,13 +329,13 @@ function rehypeHearth(ctx: ReadmeContext) {
           const lang = Array.isArray(cls) ? cls : [];
           if (code?.tagName === 'code' && lang.includes('language-mermaid')) {
             const src = textOf(code);
-            const kind = mermaidKind(src);
-            if (!mermaidKinds.includes(kind)) {
-              kids[i] = el('hearth-diagram-off', { kind }, [{ type: 'text', value: src }]);
+            const m = mermaidSource(src);
+            if (!m.ok) {
+              kids[i] = el('hearth-diagram-off', { kind: m.kind, reason: m.reason }, [{ type: 'text', value: src }]);
               continue;
             }
-            if (src.length <= maxMermaid) {
-              kids[i] = el('hearth-mermaid', {}, [{ type: 'text', value: src }]);
+            if (m.source.length <= maxMermaid) {
+              kids[i] = el('hearth-mermaid', {}, [{ type: 'text', value: m.source }]);
               continue;
             }
           }
@@ -293,7 +369,7 @@ export const readmeSchema = {
     'hearth-callout': ['tone', 'title'],
     'hearth-entity': ['entity', 'device'],
     'hearth-command': ['command', 'label', 'device', 'args'],
-    'hearth-diagram-off': ['kind'],
+    'hearth-diagram-off': ['kind', 'reason'],
     'hearth-remote-image': ['url', 'alt'],
     'hearth-missing-image': ['alt', 'reason'],
   },
