@@ -62,7 +62,6 @@ export interface IntegrationInputs {
   clusters?: { state: string }[];
   servers?: { state: string }[];
   esphome?: { state: string }[];
-  openwrt?: { state: string }[];
   opnsense?: { state: string }[];
   unifi?: { state: string }[];
   talos?: Read & { nodes: unknown[] };
@@ -132,14 +131,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...connected(x.esphome, 'unavailable', 'device', 'Adopt a device on the Platforms page, or from On your network.'),
       where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'esphome.md',
-    },
-    {
-      id: 'openwrt',
-      name: 'OpenWrt',
-      gives: 'Clients (DHCP leases and Wi-Fi), interface traffic and system info of OpenWrt routers, through ubus. Their clients feed discovery.',
-      ...connected(x.openwrt, 'unavailable', 'router', 'Connect a router on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/integrations' },
-      docs: 'openwrt.md',
     },
     {
       id: 'opnsense',

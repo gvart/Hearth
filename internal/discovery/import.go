@@ -55,8 +55,8 @@ type Source interface {
 	Records(ctx context.Context) ([]Record, error)
 }
 
-// IdleSource is a Source that can have nothing to give, such as the OpenWrt
-// routers when none is adopted: an import leaves it out while it is idle,
+// IdleSource is a Source that can have nothing to give, such as the OPNsense
+// firewalls when none is adopted: an import leaves it out while it is idle,
 // and an import of idle sources only neither runs nor is audited.
 type IdleSource interface {
 	Source

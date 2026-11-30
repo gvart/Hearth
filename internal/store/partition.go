@@ -62,7 +62,6 @@ var globalTables = map[string]bool{
 	"kube_clusters":   true,
 	"proxmox_servers": true,
 	"esphome_devices": true,
-	"openwrt_routers": true,
 	// OPNsense firewalls (#364).
 	"opnsense_firewalls": true,
 	// UniFi controllers (#365).
@@ -459,8 +458,6 @@ func RouteOf(cmd Command) (Route, error) {
 		SetTelemetry, MarkTelemetrySent, RecordNetworkScan, SetNetworkHostState, RecordNetworkImport:
 		return global(false)
 	case AddESPHomeDevice, RemoveESPHomeDevice:
-		return global(false)
-	case AddOpenWrtRouter, RemoveOpenWrtRouter:
 		return global(false)
 	case AddOPNsenseFirewall, RemoveOPNsenseFirewall:
 		return global(false)

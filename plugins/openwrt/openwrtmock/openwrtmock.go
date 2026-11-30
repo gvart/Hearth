@@ -11,7 +11,7 @@
 // getDHCPLeases, iwinfo devices and assoclist, and rc init. It has never been
 // compared with a real router.
 //
-// Nothing in the hearth binary imports it.
+// Nothing in the plugin imports it: it serves its tests and a live run.
 package openwrtmock
 
 import (
@@ -103,6 +103,13 @@ func (s *Server) SetPassword(p string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pass = p
+}
+
+// SetLeases replaces the DHCP leases the router answers.
+func (s *Server) SetLeases(leases []map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.leases = leases
 }
 
 // Calls returns every call received so far, logins included.

@@ -39,6 +39,9 @@ var ErrHostCall = errors.New("sdk: host call refused")
 // HTTP makes an HTTP request. In a WASM plugin it is the hub's http host
 // function: the manifest must grant it for the request's host and port
 // (host.http.allow), the hub decides and audits every call, and ctx is
-// checked before the call only. In an exec plugin it is a plain request,
-// with the same limits.
+// checked before the call only. An https host whose certificate an admin
+// pinned in an instance's settings (a permissions.net grant's
+// fingerprint) is checked against that pin, not the system's roots: the
+// plugin cannot set or skip a pin. In an exec plugin it is a plain
+// request, with the same limits, checked against the system's roots.
 func HTTP(ctx context.Context, req HTTPRequest) (HTTPResponse, error) { return doHTTP(ctx, req) }

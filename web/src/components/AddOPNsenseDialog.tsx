@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useAddOPNsenseFirewall, type OPNsenseFirewall } from '../api/opnsense.ts';
-import { validFingerprint } from '../openwrt.ts';
-import { isPlainHTTP } from '../opnsense.ts';
+import { isPlainHTTP, validFingerprint } from '../opnsense.ts';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
 

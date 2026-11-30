@@ -21,6 +21,7 @@ import (
 //	runtime:exec            a process of the hub, outside any sandbox
 //	net:<host>:<port>       a static host
 //	net:setting:<field>     the host:port an admin types into a field
+//	net:pin:<field>         a certificate pin an admin types into a field
 //	inventory:write, metrics:write, devices:read, notify:send
 //	events:<name>
 //	kv:<size>               the instance's key/value store
@@ -79,6 +80,10 @@ func (e IndexEntry) Atoms() []Atom {
 	}
 	for _, g := range p.Net {
 		plain("net:setting:" + g.Setting)
+		if g.Fingerprint != "" {
+			// A pin replaces the chain check of the host it pins.
+			plain("net:pin:" + g.Fingerprint)
+		}
 	}
 	if p.Inventory == "write" || slices.Contains(e.Capabilities, CapDiscover) || slices.Contains(e.Capabilities, CapState) {
 		plain("inventory:write")

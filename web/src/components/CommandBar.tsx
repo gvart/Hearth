@@ -3,7 +3,6 @@ import { useRunbookFiles } from '../api/admin.ts';
 import { useAutomations } from '../api/automations.ts';
 import { useDevices, useKubeClusters, useNetworkScan, useNotifyChannels, useRunbooks } from '../api/hooks.ts';
 import { useESPHomeDevices } from '../api/esphome.ts';
-import { useOpenWrtRouters } from '../api/openwrt.ts';
 import { useOPNsenseFirewalls } from '../api/opnsense.ts';
 import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
@@ -57,7 +56,6 @@ export function CommandBar({
   const clusters = useKubeClusters(typed);
   const servers = useProxmoxServers(typed);
   const esp = useESPHomeDevices(typed);
-  const owrt = useOpenWrtRouters(typed);
   const opn = useOPNsenseFirewalls(typed);
   const ufi = useUniFiControllers(typed);
   const runbooks = useRunbooks(typed);
@@ -76,7 +74,6 @@ export function CommandBar({
           clusters.data ?? [],
           servers.data ?? [],
           esp.data ?? [],
-          owrt.data ?? [],
           opn.data ?? [],
           ufi.data ?? [],
         ).map((p) => ({

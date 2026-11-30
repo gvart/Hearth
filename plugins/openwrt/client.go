@@ -1,38 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package openwrt adopts OpenWrt routers through ubus over HTTP (uhttpd's
-// /ubus JSON-RPC, with an rpcd session login): it reads the router's system
-// info, its interfaces' traffic counters and its clients (DHCP leases and
-// wireless associations), feeds the clients to network discovery, and
-// restarts dnsmasq only through policy (openwrt.dnsmasq.restart, dangerous).
-//
-// The password and the session ID are sealed or held in memory only: they
-// are never logged, put in an error or served by the API.
-package openwrt
+package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
+
+	"github.com/gvart/hearth/pkg/sdk"
 )
 
 const (
-	// requestTimeout bounds one ubus request, from dial to the end of the body.
-	requestTimeout = 10 * time.Second
-	dialTimeout    = 5 * time.Second
-	// maxBody caps a response the hub will read.
-	maxBody = 4 << 20
 	// nullSession is the session ID of an unauthenticated call: the login.
 	nullSession = "00000000000000000000000000000000"
+	// callGap spaces the plugin's http calls, across every instance: the
+	// hub stops a WASM plugin that makes more than 10 host calls in a
+	// second.
+	callGap = 150 * time.Millisecond
+	// maxAnswer is the largest answer the hub's http host function reads.
+	maxAnswer = 1 << 20
 )
 
 // ubus status codes (libubus), as the first element of a call's result.
@@ -51,8 +44,8 @@ const (
 )
 
 var (
-	// ErrBadLogin is returned when the router refuses the username or password.
-	ErrBadLogin = errors.New("the router refused the username or password")
+	// errBadLogin is the router refusing the username or password.
+	errBadLogin = errors.New("the router refused the username or password")
 	// errDenied is a call the login's ACL does not allow.
 	errDenied = errors.New("not allowed by the user's rpcd ACL")
 	// errMissing is an object or method the router does not have: a package
@@ -61,13 +54,47 @@ var (
 	errBadJSON = errors.New("the router's answer is not valid JSON-RPC")
 )
 
+// doer makes an HTTP request: sdk.HTTP, the hub's http host function in
+// WASM.
+type doer func(ctx context.Context, req sdk.HTTPRequest) (sdk.HTTPResponse, error)
+
+// pacer spaces calls at least gap apart, across every instance: they share
+// the module and its host-call budget.
+type pacer struct {
+	mu   sync.Mutex
+	gap  time.Duration
+	last time.Time
+}
+
+func (p *pacer) wait(ctx context.Context) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if d := time.Until(p.last.Add(p.gap)); d > 0 {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-t.C:
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	p.last = time.Now()
+	return nil
+}
+
 // client calls one router's ubus. It logs in on the first call, and again
-// when the router no longer knows its session.
+// when the router no longer knows its session. The password and the
+// session ID are never put in an error.
 type client struct {
-	endpoint string
-	user     string
-	pass     string
-	hc       *http.Client
+	// base is the router's web server, http(s)://host:port; host is its
+	// host:port, for errors.
+	base, host string
+	user, pass string
+	do         doer
+	pace       *pacer
 
 	mu  sync.Mutex
 	sid string
@@ -78,38 +105,54 @@ type client struct {
 	nextID int
 }
 
-func newClient(c Connection) (*client, error) {
-	tlsCfg, err := tlsConfig(c)
+// newClient checks an instance's settings and returns its client.
+func newClient(rawURL, user, pass string, do doer, pace *pacer) (*client, error) {
+	base, err := normalizeURL(rawURL)
 	if err != nil {
 		return nil, err
 	}
-	return &client{
-		endpoint: c.URL + "/ubus",
-		user:     c.Username,
-		pass:     c.Password,
-		hc: &http.Client{
-			Timeout: requestTimeout,
-			// A redirect could carry the password somewhere else.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-			Transport: &http.Transport{
-				DialContext:           (&net.Dialer{Timeout: dialTimeout}).DialContext,
-				TLSClientConfig:       tlsCfg,
-				TLSHandshakeTimeout:   dialTimeout,
-				ResponseHeaderTimeout: requestTimeout,
-				MaxIdleConnsPerHost:   1,
-				IdleConnTimeout:       time.Minute,
-			},
-		},
-	}, nil
+	user = strings.TrimSpace(user)
+	if user == "" || len(user) > 64 || strings.ContainsFunc(user, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return nil, errors.New("the username must be 1 to 64 characters, without spaces")
+	}
+	if pass == "" || len(pass) > 255 {
+		return nil, errors.New("the password must be 1 to 255 characters")
+	}
+	u, _ := url.Parse(base) // normalized: it parses
+	return &client{base: base, host: u.Host, user: user, pass: pass, do: do, pace: pace}, nil
 }
 
-func (c *client) close() { c.hc.CloseIdleConnections() }
+// normalizeURL returns the router's address as http(s)://host:port. A
+// pasted LuCI or ubus address is the same router.
+func normalizeURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "", errors.New("the router URL does not parse")
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return "", errors.New("the router URL must be http(s)://host[:port]")
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("the router URL must be only http(s)://host[:port]: the login is its own settings")
+	}
+	path := strings.Trim(u.Path, "/")
+	if path != "" && path != "ubus" && path != "cgi-bin/luci" {
+		return "", errors.New("the router URL must be only http(s)://host[:port]")
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return u.Scheme + "://" + net.JoinHostPort(u.Hostname(), port), nil
+}
 
 // rpcError is a JSON-RPC error of the ubus handler.
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+func (e *rpcError) Error() string { return fmt.Sprintf("ubus error %d", e.Code) }
 
 // statusError is a ubus call that answered a status other than OK.
 type statusError int
@@ -132,36 +175,36 @@ func (c *client) rawCall(ctx context.Context, sid, object, method string, args a
 	if err != nil {
 		return nil, fmt.Errorf("encode ubus call: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
-	if err != nil {
-		return nil, errors.New("build ubus request")
+	if err := c.pace.wait(ctx); err != nil {
+		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.hc.Do(req)
+	resp, err := c.do(ctx, sdk.HTTPRequest{
+		Method: "POST", URL: c.base + "/ubus", Body: body,
+		Header: map[string]string{"Content-Type": "application/json", "Accept": "application/json"},
+	})
 	if err != nil {
-		return nil, requestError(err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
-	if err != nil {
-		return nil, requestError(err)
+		if strings.Contains(err.Error(), "larger than") {
+			return nil, fmt.Errorf("the router's answer is larger than the %d MiB the hub reads", maxAnswer>>20)
+		}
+		// Its error may name the host, never a body: no password.
+		return nil, fmt.Errorf("cannot reach %s: %w", c.host, err)
 	}
 	switch {
-	case resp.StatusCode >= 300 && resp.StatusCode < 400:
-		if strings.HasPrefix(c.endpoint, "http://") {
+	case resp.Status >= 300 && resp.Status < 400:
+		if strings.HasPrefix(c.base, "http://") {
 			return nil, errors.New("the router redirects to https: use an https:// URL")
 		}
-		return nil, fmt.Errorf("the router answered %d, a redirect", resp.StatusCode)
-	case resp.StatusCode == http.StatusNotFound:
+		return nil, fmt.Errorf("the router answered %d, a redirect", resp.Status)
+	case resp.Status == 404:
 		return nil, errors.New("the router has no /ubus: install uhttpd-mod-ubus (LuCI brings it)")
-	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("the router answered %d", resp.StatusCode)
+	case resp.Status != 200:
+		return nil, fmt.Errorf("the router answered %d", resp.Status)
 	}
 	var env struct {
 		Result []json.RawMessage `json:"result"`
 		Error  *rpcError         `json:"error"`
 	}
-	if err := json.Unmarshal(raw, &env); err != nil {
+	if err := json.Unmarshal(resp.Body, &env); err != nil {
 		return nil, errBadJSON
 	}
 	if env.Error != nil {
@@ -183,24 +226,13 @@ func (c *client) rawCall(ctx context.Context, sid, object, method string, args a
 	return env.Result[1], nil
 }
 
-func (e *rpcError) Error() string { return fmt.Sprintf("ubus error %d", e.Code) }
-
-// requestError drops the URL an http.Client error starts with.
-func requestError(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return ue.Err
-	}
-	return err
-}
-
 // login opens a session and returns its ID.
 func (c *client) login(ctx context.Context) (string, error) {
 	data, err := c.rawCall(ctx, nullSession, "session", "login", map[string]any{"username": c.user, "password": c.pass})
 	var se statusError
 	switch {
 	case errors.As(err, &se) && int(se) == statusPermissionDenied:
-		return "", ErrBadLogin
+		return "", errBadLogin
 	case err != nil:
 		return "", fmt.Errorf("log in: %w", err)
 	}
@@ -309,4 +341,21 @@ func isAccessDenied(err error) bool {
 	}
 	var se statusError
 	return errors.As(err, &se) && int(se) == statusPermissionDenied
+}
+
+// restartDNS restarts dnsmasq: one rc init call.
+func (c *client) restartDNS(ctx context.Context) error {
+	return c.batch().call(ctx, "rc", "init", map[string]any{"name": "dnsmasq", "action": "restart"}, nil)
+}
+
+// clip returns s cut to at most n bytes, never inside a UTF-8 character.
+// A router is not trusted to bound what it sends.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }

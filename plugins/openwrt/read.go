@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package openwrt
+package main
 
 import (
 	"cmp"
@@ -12,15 +12,18 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-
-	"github.com/gvart/hearth/internal/discovery"
+	"unicode"
 )
 
 const (
 	// maxFieldLength caps a name or other text the router reports.
 	maxFieldLength = 255
-	// maxEntries caps the clients, interfaces or radios of one read.
+	// maxEntries caps the clients or interfaces of one read.
 	maxEntries = 4096
+	// maxRadios caps the radios read: each is a call, 150 ms apart.
+	maxRadios = 16
+	// maxNameLength caps an interface or radio name.
+	maxNameLength = 63
 )
 
 // System is what the router says of itself.
@@ -179,9 +182,9 @@ func (c *client) read(ctx context.Context) (reading, error) {
 		return reading{}, err
 	}
 	r.system = System{
-		Hostname: clip(board.Hostname), Model: clip(board.Model), Board: clip(board.Board),
-		Kernel: clip(board.Kernel), Release: clip(strings.TrimSpace(board.Release.Description)),
-		Target: clip(board.Release.Target), Uptime: int64(info.Uptime),
+		Hostname: clipField(board.Hostname), Model: clipField(board.Model), Board: clipField(board.Board),
+		Kernel: clipField(board.Kernel), Release: clipField(strings.TrimSpace(board.Release.Description)),
+		Target: clipField(board.Release.Target), Uptime: int64(info.Uptime),
 		MemTotal: int64(info.Memory.Total), MemAvailable: int64(info.Memory.Available),
 	}
 	if r.system.MemAvailable == 0 {
@@ -228,7 +231,7 @@ func (c *client) read(ctx context.Context) (reading, error) {
 		}
 		if cl := get(mac); cl != nil {
 			cl.IP, cl.Lease, cl.LeaseExpires = ip.String(), true, max(int64(l.Expires), 0)
-			if name := clip(strings.TrimSpace(l.Hostname)); name != "*" {
+			if name := clipField(strings.TrimSpace(l.Hostname)); name != "*" {
 				cl.Hostname = name
 			}
 		}
@@ -241,7 +244,7 @@ func (c *client) read(ctx context.Context) (reading, error) {
 	if err = optional("wireless clients", err); err != nil {
 		return reading{}, err
 	}
-	for _, radio := range radios.Devices[:min(len(radios.Devices), 64)] {
+	for _, radio := range radios.Devices[:min(len(radios.Devices), maxRadios)] {
 		if !validName(radio) {
 			continue
 		}
@@ -288,7 +291,7 @@ func interfaces(devs map[string]deviceStatus) []Interface {
 		mac, _ := hostMAC(d.MAC)
 		s := d.Statistics
 		out = append(out, Interface{
-			Name: name, Type: clip(d.Type), Up: d.Up, Carrier: d.Carrier, MAC: mac,
+			Name: name, Type: clipField(d.Type), Up: d.Up, Carrier: d.Carrier, MAC: mac,
 			RxBytes: int64(s.RxBytes), TxBytes: int64(s.TxBytes), RxPackets: int64(s.RxPackets),
 			TxPackets: int64(s.TxPackets), RxErrors: int64(s.RxErrors), TxErrors: int64(s.TxErrors),
 		})
@@ -307,4 +310,18 @@ func hostMAC(mac string) (string, bool) {
 	return hw.String(), true
 }
 
-func clip(s string) string { return discovery.ClipText(s, maxFieldLength) }
+func clipField(s string) string { return clip(s, maxFieldLength) }
+
+// validName reports whether s is a name to show: 1 to 63 printable
+// characters.
+func validName(s string) bool {
+	if s == "" || len(s) > maxNameLength {
+		return false
+	}
+	for _, r := range s {
+		if !unicode.IsPrint(r) {
+			return false
+		}
+	}
+	return true
+}

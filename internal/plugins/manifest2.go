@@ -99,6 +99,13 @@ type NetGrant struct {
 	Host    string `json:"host,omitempty" yaml:"host,omitempty"`
 	Setting string `json:"setting,omitempty" yaml:"setting,omitempty"`
 	TLS     bool   `json:"tls,omitempty" yaml:"tls,omitempty"`
+	// Fingerprint names a settings field (with Setting, of format url)
+	// that may pin the certificate of the https host Setting grants: the
+	// SHA-256 of its leaf certificate, an admin types in. With one set, the
+	// hub checks that host's certificate against the pin instead of the
+	// system's roots, for every http call to it; the plugin cannot set,
+	// change or skip it.
+	Fingerprint string `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
 }
 
 // IsZero reports whether p grants nothing.
@@ -429,7 +436,23 @@ func (p *Permissions) validate(s *SettingsSchema) []error {
 				errs = append(errs, fmt.Errorf("permissions.net: setting %q is secret: a host it grants would be shown", g.Setting))
 			case f.Type != "string" || (f.Format != FormatURL && f.Format != FormatHostPort):
 				errs = append(errs, fmt.Errorf("permissions.net: setting %q: want a string of format url or hostport", g.Setting))
+			case g.Fingerprint != "" && f.Format != FormatURL:
+				errs = append(errs, fmt.Errorf("permissions.net: fingerprint %q: its setting %q must be of format url", g.Fingerprint, g.Setting))
 			}
+		}
+		if g.Fingerprint == "" {
+			continue
+		}
+		f, ok := s.field(g.Fingerprint)
+		switch {
+		case g.Setting == "":
+			errs = append(errs, fmt.Errorf("permissions.net: fingerprint %q pins the host of a setting: name the setting", g.Fingerprint))
+		case g.Fingerprint == g.Setting:
+			errs = append(errs, fmt.Errorf("permissions.net: fingerprint %q: not its own setting field", g.Fingerprint))
+		case !ok:
+			errs = append(errs, fmt.Errorf("permissions.net: fingerprint %q is not a settings field", g.Fingerprint))
+		case f.Secret || f.Type != "string":
+			errs = append(errs, fmt.Errorf("permissions.net: fingerprint %q: want a string field, not secret", g.Fingerprint))
 		}
 	}
 	for k, v := range map[string]string{"inventory": p.Inventory, "metrics": p.Metrics, "devices": p.Devices, "notify": p.Notify} {

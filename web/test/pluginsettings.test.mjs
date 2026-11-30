@@ -105,3 +105,28 @@ test('accessLines marks every host the operator added', () => {
     'Use up to 64 MiB of memory',
   ]);
 });
+
+test('accessLines says in words which certificate an admin may pin', () => {
+  const e = {
+    name: 'openwrt',
+    version: '0.1.0',
+    runtime: 'wasm',
+    sha256: 'a'.repeat(64),
+    digest: 'b'.repeat(64),
+    memory: 32,
+    capabilities: [],
+    commands: [],
+    http_allow: [],
+    args: [],
+    permissions: ['net:setting:url', 'net:pin:fingerprint'],
+    settings_schema: {
+      type: 'object',
+      properties: { url: { type: 'string', format: 'url', title: 'Router URL' }, fingerprint: { type: 'string', title: 'Certificate fingerprint' } },
+    },
+  };
+  assert.deepEqual(accessLines(e), [
+    'Make HTTP requests to the address you set as Router URL, once you set it up',
+    'Trust the certificate whose SHA-256 you set as Certificate fingerprint for that address, instead of a CA: the hub checks it, the plugin cannot',
+    'Use up to 32 MiB of memory',
+  ]);
+});
