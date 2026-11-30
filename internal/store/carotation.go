@@ -334,8 +334,6 @@ const (
 	SealedConfigDocs = "config_docs"
 	// SealedESPHomeDevices holds the ESPHome devices' connections.
 	SealedESPHomeDevices = "esphome_devices"
-	// SealedUniFiControllers holds the UniFi controllers' connections.
-	SealedUniFiControllers = "unifi_controllers"
 	// SealedAuditKeys holds the audit MAC keys of earlier hub CAs (#387).
 	SealedAuditKeys = "audit_keys"
 )
@@ -347,10 +345,8 @@ var sealedColumns = map[string]string{
 	SealedRunbookRuns:    "source",
 	SealedConfigDocs:     "content",
 	SealedESPHomeDevices: "connection",
-	// UniFi controllers (#365).
-	SealedUniFiControllers: "connection",
-	SealedAuditKeys:        "sealed",
-	SealedPluginSecrets:    "sealed",
+	SealedAuditKeys:      "sealed",
+	SealedPluginSecrets:  "sealed",
 }
 
 // sealedWhere narrows a table of sealedColumns to its sealed rows, and
@@ -359,9 +355,8 @@ var (
 	sealedWhere = map[string]string{SealedConfigDocs: ` AND kind IN ('` + ConfigNotify + `', '` + ConfigAI + `')`}
 	sealedSince = map[string]int64{
 		SealedConfigDocs: configDocsSchema, SealedESPHomeDevices: esphomeDevicesSchema,
-		SealedAuditKeys:        auditChainSchema,
-		SealedUniFiControllers: unifiControllersSchema,
-		SealedPluginSecrets:    pluginInstancesSchema,
+		SealedAuditKeys:     auditChainSchema,
+		SealedPluginSecrets: pluginInstancesSchema,
 	}
 )
 
@@ -409,7 +404,7 @@ type sealedQuerier interface {
 
 func readSealed(ctx context.Context, q sealedQuerier) ([]SealedSecret, error) {
 	return readSealedTables(ctx, q, SealedKubeClusters, SealedProxmoxServers, SealedRunbookRuns, SealedConfigDocs,
-		SealedESPHomeDevices, SealedUniFiControllers, SealedAuditKeys,
+		SealedESPHomeDevices, SealedAuditKeys,
 		SealedPluginSecrets)
 }
 

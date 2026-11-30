@@ -15,7 +15,6 @@ test('with nothing set up, every integration is off or only known on the hub', (
       'kubernetes:off',
       'proxmox:off',
       'esphome:off',
-      'unifi:off',
       'talos:off',
       'plugins:off',
       'dhcp:host',

@@ -58,17 +58,8 @@ test('an ESPHome device is a platform card, read-only unless calls are allowed',
   assert.equal(platformOfHash('#/integrations/openwrt/o1'), undefined);
   // Nor OPNsense firewalls, the OPNsense plugin's.
   assert.equal(platformOfHash('#/integrations/opnsense/f1'), undefined);
-});
-
-test('a UniFi controller is a platform card counting its devices and clients', () => {
-  const cards = platformCards([], [], [], [
-    { id: 'u1', name: 'home', url: 'https://192.168.1.1:443', state: 'connected', error: '', devices: 4, clients: 1 },
-  ]);
-  assert.deepEqual(
-    cards.map((c) => [c.name, c.state, c.line, c.hash]),
-    [['home', 'connected', '4 devices · 1 client', '#/integrations/unifi/u1']],
-  );
-  assert.deepEqual(platformOfHash('#/integrations/unifi/u1'), { kind: 'unifi', id: 'u1' });
+  // Nor UniFi controllers, the UniFi plugin's.
+  assert.equal(platformOfHash('#/integrations/unifi/u1'), undefined);
 });
 
 test('hub plugins that provide an integration are listed next to the built-in platforms', () => {

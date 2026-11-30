@@ -341,6 +341,11 @@ func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.Role
 		log.WarnContext(ctx, "the built-in OPNsense firewalls are gone: add each again as an instance of the OPNsense plugin (docs/opnsense.md)",
 			"firewalls", dropped)
 	}
+	if dropped := st.DroppedUniFiControllers(); len(dropped) > 0 {
+		// Said once, too.
+		log.WarnContext(ctx, "the built-in UniFi controllers are gone: add each again as an instance of the UniFi plugin (docs/unifi.md)",
+			"controllers", dropped)
+	}
 	if err := node.Bind(ctx, st); err != nil {
 		_ = ln.Close()
 		_ = st.Close()

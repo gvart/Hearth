@@ -26,7 +26,9 @@ type HTTPRequest struct {
 // HTTPResponse is the answer to an HTTPRequest. Redirects are not
 // followed: a redirect is a response like any other.
 type HTTPResponse struct {
-	Status int               `json:"status"`
+	Status int `json:"status"`
+	// Header holds each header's first value, but Set-Cookie: every
+	// cookie the answer sets, one a line ("\n").
 	Header map[string]string `json:"header"`
 	// Body is up to 1 MiB: a larger one is an error.
 	Body []byte `json:"body"`

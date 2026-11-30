@@ -94,6 +94,10 @@ export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
     lines.push('Reach nothing outside its sandbox: no network, no files');
   }
   lines.push(`Use up to ${String(e.memory)} MiB of memory`);
+  const answer = (e.permissions ?? []).find((a) => a.startsWith('http_response:'));
+  if (answer) {
+    lines.push(`Read HTTP answers of up to ${answer.slice('http_response:'.length).replace(/(\d)([KM]iB)$/, '$1 $2')}, instead of 1 MiB`);
+  }
   if (e.capabilities.includes('discover') || (e.permissions ?? []).includes('inventory:write')) {
     lines.push('Report devices and their entities to the hub');
   }

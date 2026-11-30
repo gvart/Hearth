@@ -1,0 +1,151 @@
+# The official UniFi plugin (docs/unifi.md): built by `task plugins:build`, shipped in the plugins
+# archive and suggested under Platforms → Connect platform. It reads one site of a UniFi Network
+# controller (a UniFi OS console or a self-hosted Network application) through its API, over https:
+# its gateways, switches and access points, its clients and its WAN health; the clients feed network
+# discovery. It reaches only the controller URL an admin types into an instance's settings, its
+# certificate pinned by a fingerprint when one is set. Restarting an access point is its only command
+# that changes anything, and it is dangerous.
+manifest: 2
+name: unifi
+version: 0.1.0
+runtime: wasm
+module: unifi.wasm
+memory: 96
+description: Your UniFi sites' clients in network discovery, with their gateways, switches, access points, WAN health and an access point restart.
+kinds: [integration, discovery-source]
+instances: many
+permissions:
+  # The controller URL an admin types in is the only host it may reach; a fingerprint typed in pins
+  # that host's certificate.
+  net:
+    - setting: url
+      fingerprint: fingerprint
+  inventory: write
+  # A site's client list runs to about 2 KiB a client: past the 1 MiB an http call reads by default
+  # at a few hundred clients, so its answers may be up to 8 MiB, as the built-in integration read.
+  http_response: 8MiB
+settings:
+  type: object
+  required: [url, kind]
+  properties:
+    url:
+      type: string
+      format: url
+      title: Controller URL
+      description: "https://192.168.1.1 for a console, https://unifi.lan:8443 for a self-hosted controller. https only: the login goes with every read."
+    kind:
+      type: string
+      enum: [unifi_os, classic]
+      default: unifi_os
+      title: Controller
+      description: "unifi_os: a UniFi OS console (Dream Machine, Cloud Gateway, Cloud Key Gen2+, UniFi OS Server). classic: a self-hosted UniFi Network application."
+    site:
+      type: string
+      default: default
+      title: Site
+      description: "The site's short name, as in the address bar: /network/<name>/ on a console, /manage/site/<name>/ self-hosted. default unless you have several."
+    api_key:
+      type: string
+      secret: true
+      title: API key
+      description: "UniFi OS console only: an API key in place of a username and password (clear it for a self-hosted controller). Sealed on the hub, sent only to the controller."
+    username:
+      type: string
+      title: Username
+      description: A local account of the controller (not a UI.com one), such as hearth; empty with an API key. See the About tab for a view-only one.
+    password:
+      type: string
+      secret: true
+      title: Password
+      description: That account's password. Sealed on the hub, sent only to the controller.
+    fingerprint:
+      type: string
+      title: Certificate fingerprint
+      description: "For the controller's own (self-signed) certificate: its SHA-256 fingerprint, as AA:BB:… Empty checks the certificate against the system's roots."
+commands:
+  - name: status
+    class: read
+    description: The site's figures and how its reads go
+  - name: network_devices
+    class: read
+    description: The site's gateways, switches and access points, as last read
+  - name: clients
+    class: read
+    description: The site's connected clients, as last read
+  - name: health
+    class: read
+    description: The site's health (WAN, internet, LAN, Wi-Fi, VPN), as last read
+  - name: controller
+    class: read
+    description: One controller, as last read
+  - name: restart_ap
+    class: dangerous
+    # As before the plugin: an admin of the web UI only, never an automation or an MCP client.
+    actors: [web]
+    description: Restart an access point of the site (its Wi-Fi clients drop off for a minute or two)
+    args:
+      type: object
+      required: [mac]
+      properties:
+        mac: {type: string, title: MAC, description: "The access point's MAC, as aa:bb:cc:dd:ee:ff"}
+ui:
+  nav: {label: UniFi, icon: router}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Health
+          view: health
+          poll: 60s
+          columns:
+            - {field: name, title: Subsystem}
+            - {field: status, title: Status, format: status}
+            - {field: detail, title: Detail}
+        - type: table
+          title: Controllers
+          view: devices
+          columns:
+            - {field: name, title: Name, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: devices, title: Devices, format: number}
+            - {field: clients, title: Clients, format: number}
+            - {field: wan_ip, title: WAN address}
+    - id: devices
+      title: Devices
+      sections:
+        - type: table
+          title: Gateways, switches and access points
+          view: network_devices
+          poll: 60s
+          columns:
+            - {field: name, title: Name}
+            - {field: kind, title: Kind}
+            - {field: model, title: Model}
+            - {field: ip, title: Address}
+            - {field: version, title: Firmware}
+            - {field: state, title: State}
+            - {field: clients, title: Clients, format: number}
+          row_actions:
+            - {command: restart_ap, label: Restart, args: {mac: "{{row.mac}}"}, when: {field: restartable, is: true}}
+    - id: clients
+      title: Clients
+      sections:
+        - type: table
+          title: Clients
+          view: clients
+          poll: 60s
+          columns:
+            - {field: name, title: Name}
+            - {field: ip, title: Address}
+            - {field: mac, title: MAC}
+            - {field: vendor, title: Vendor}
+            - {field: link, title: Connected to}
+            - {field: signal, title: Signal}
+  device_panels:
+    - match: {plugin_device: true}
+      title: UniFi
+      sections:
+        - type: card
+          view: controller

@@ -29,7 +29,7 @@ VERSION=0.0.1-rc.13
 PLATFORM=darwin_arm64
 curl -fsSLO "https://github.com/gvart/hearth/releases/download/v${VERSION}/hearth_${VERSION}_${PLATFORM}.tar.gz"
 tar -xzf "hearth_${VERSION}_${PLATFORM}.tar.gz" hearth
-# The official plugins (Pi-hole, Prometheus, Beszel, NetAlertX, OpenWrt, OPNsense, Telegram...): kept next to hearth,
+# The official plugins (Pi-hole, Prometheus, Beszel, NetAlertX, OpenWrt, OPNsense, UniFi, Telegram...): kept next to hearth,
 # the hub turns them on with no network. Same version as the binary.
 curl -fsSLO "https://github.com/gvart/hearth/releases/download/v${VERSION}/hearth-plugins_${VERSION}.tar.gz"
 ./hearth version
@@ -407,6 +407,10 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
   platform → OPNsense** with the firewall's https URL, an API key and secret and, for the web GUI's
   self-signed certificate, the fingerprint: its leases and ARP table name the hosts under **On your
   network**, next to its firmware status and interface traffic.
+- [UniFi](unifi.md): run UniFi? Turn on its official plugin in **Platforms → Connect platform →
+  UniFi** with the console's or controller's https URL, an API key or a view-only local login and,
+  for its self-signed certificate, the fingerprint: its connected clients name the hosts under **On
+  your network**, next to its access points, switches and WAN health.
 - [Explain with AI](ai.md): optional, off by default. Set up the official **OpenAI-compatible**
   plugin for a local Ollama (or **Anthropic**) under **Platforms → Connect platform**, pick it in
   **Settings, AI**, and a device page's **Explain** asks it what is wrong, from redacted evidence you

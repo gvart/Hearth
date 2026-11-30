@@ -33,7 +33,6 @@ import (
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/talos"
-	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/mcpserver"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
@@ -414,10 +413,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		return err
 	}
 	esp := esphome.NewManager(esphome.Config{Store: st, Sealer: sealers.esphome, Policy: pol, Log: log})
-	// The UniFi controllers' clients feed network discovery; the importer
-	// leaves them out while none is read.
-	ufi := unifi.NewManager(unifi.Config{Store: st, Sealer: sealers.unifi, Policy: pol, Log: log})
-	importSources = append(importSources, ufi)
 	if opts.newDeviceAlerts != "" && !notifier.Has(opts.newDeviceAlerts) {
 		return fmt.Errorf("--new-device-alerts: no notification channel %q (see --notify-config)", opts.newDeviceAlerts)
 	}
@@ -497,7 +492,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Kube:              kube,
 		Proxmox:           pve,
 		ESPHome:           esp,
-		UniFi:             ufi,
 		Plugins:           pluginMgr,
 		PluginSources:     pluginSources,
 		PluginRefresher:   pluginRefresher,
@@ -691,15 +685,14 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Runs: st.AutomationRuns(), Devices: st.Devices(),
 	})
 
-	var importer *discovery.Importer
-	if len(importSources) > 0 {
-		importer = discovery.NewImporter(discovery.ImportConfig{
-			Sources: importSources, Interval: opts.discoverInterval,
-			// And the discovery-source plugins set up, such as Pi-hole.
-			Dynamic: hub.PluginHostSources{Plugins: pluginMgr}.Sources,
-			Hosts:   st.NetworkHosts(), Policy: pol, Log: log.With("component", "network-import"),
-		})
-	}
+	// Always: the discovery-source plugins (Pi-hole, UniFi, ...) come and go
+	// while the hub runs; an import with no source neither runs nor is audited.
+	importer := discovery.NewImporter(discovery.ImportConfig{
+		Sources: importSources, Interval: opts.discoverInterval,
+		// And the discovery-source plugins set up, such as Pi-hole.
+		Dynamic: hub.PluginHostSources{Plugins: pluginMgr}.Sources,
+		Hosts:   st.NetworkHosts(), Policy: pol, Log: log.With("component", "network-import"),
+	})
 
 	// Bound last, after every early return, so Run always closes it.
 	broker, err := newMQTTBroker(ctx, opts, ca, serverCert.Load, st, protocol, log)
@@ -723,8 +716,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	g.Go(func() error { return pve.Run(gctx) })
 	// And keeps a connection to every ESPHome device itself.
 	g.Go(func() error { return esp.Run(gctx) })
-	// And the UniFi controllers.
-	g.Go(func() error { return ufi.Run(gctx) })
 	// And runs the exec plugins itself, if any: commands may reach any hub.
 	g.Go(func() error { return pluginMgr.Run(gctx) })
 	// And the hub plugins installed in the cluster, as they come and go.

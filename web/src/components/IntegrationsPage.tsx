@@ -4,7 +4,6 @@ import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
 import { useESPHomeDevices } from '../api/esphome.ts';
 import { useProxmoxServers } from '../api/proxmox.ts';
-import { useUniFiControllers } from '../api/unifi.ts';
 import { docsURL } from '../docs.ts';
 import {
   integrationSummary,
@@ -35,7 +34,6 @@ export function IntegrationsPage() {
   const clusters = useKubeClusters();
   const servers = useProxmoxServers();
   const esp = useESPHomeDevices();
-  const ufi = useUniFiControllers();
   const talos = useTalosNodes();
   const plugins = usePlugins();
   const hosts = useNetworkHosts();
@@ -49,13 +47,12 @@ export function IntegrationsPage() {
     clusters: clusters.data,
     servers: servers.data,
     esphome: esp.data,
-    unifi: ufi.data,
     talos: talos.data,
     plugins: plugins.data?.plugins,
     hosts: hosts.data,
   });
   const list = [...fromPlugins, ...builtIn];
-  const loading = [clusters, servers, esp, ufi, talos, plugins, hosts].some((q) => q.isPending);
+  const loading = [clusters, servers, esp, talos, plugins, hosts].some((q) => q.isPending);
 
   return (
     <main className="content">

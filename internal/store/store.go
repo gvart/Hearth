@@ -43,6 +43,9 @@ type Store struct {
 	// droppedOPNsense are the built-in OPNsense firewalls the migration to
 	// schema 50 dropped (DroppedOPNsenseFirewalls).
 	droppedOPNsense []string
+	// droppedUniFi are the built-in UniFi controllers the migration to
+	// schema 51 dropped (DroppedUniFiControllers).
+	droppedUniFi []string
 	// clock stamps the writes this store accepts, as origin (see Stamp).
 	clock  *hlc.Clock
 	origin string
@@ -162,21 +165,37 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 	if s.droppedOPNsense, err = legacyNames(ctx, s.db, "opnsense_firewalls"); err != nil {
 		return err
 	}
+	if s.droppedUniFi, err = legacyNames(ctx, s.db, "unifi_controllers"); err != nil {
+		return err
+	}
 	_, err = p.Up(ctx)
 	return err
 }
 
 // legacyNames are the names in the table of a built-in integration a
-// migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050):
-// none once it ran.
+// migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050;
+// unifi_controllers, 00051): none once it ran. table must be one of
+// droppedTables, whose fixed query reads them; no other name is read.
 func legacyNames(ctx context.Context, db *sql.DB, table string) ([]string, error) {
+	query, ok := droppedTables[table]
+	if !ok {
+		return nil, fmt.Errorf("read the names of %q: not a dropped table", table)
+	}
 	var n int
 	if err := db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n); err != nil || n == 0 {
 		return nil, err
 	}
-	// table is one of the names above, never input.
-	rows, err := db.QueryContext(ctx, `SELECT name FROM `+table+` WHERE _deleted = 0 ORDER BY name`) //nolint:gosec // see above
+	// A table from before migration 00027 has no _deleted column (none of
+	// its rows is a tombstone): read every row.
+	if err := db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = '_deleted'`, table).Scan(&n); err != nil {
+		return nil, fmt.Errorf("read the %s to drop: %w", table, err)
+	}
+	if n == 0 {
+		query = strings.Replace(query, " WHERE _deleted = 0", "", 1)
+	}
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("read the %s to drop: %w", table, err)
 	}
@@ -201,6 +220,11 @@ func (s *Store) DroppedOpenWrtRouters() []string { return slices.Clone(s.dropped
 // this open dropped (migration 00050), for the hub to say once that they
 // are to be added again as instances of the OPNsense plugin.
 func (s *Store) DroppedOPNsenseFirewalls() []string { return slices.Clone(s.droppedOPNsense) }
+
+// DroppedUniFiControllers are the names of the built-in UniFi controllers
+// this open dropped (migration 00051), for the hub to say once that they
+// are to be added again as instances of the UniFi plugin.
+func (s *Store) DroppedUniFiControllers() []string { return slices.Clone(s.droppedUniFi) }
 
 // SchemaVersion is the newest schema version of this binary: its newest
 // embedded migration.

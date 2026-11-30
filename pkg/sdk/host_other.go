@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -57,6 +58,10 @@ func doHTTP(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
 	h := make(map[string]string, len(resp.Header))
 	for k := range resp.Header {
 		h[k] = resp.Header.Get(k)
+	}
+	// Every cookie a login sets, one a line: a header line holds no newline.
+	if c := resp.Header.Values("Set-Cookie"); len(c) > 1 {
+		h["Set-Cookie"] = strings.Join(c, "\n")
 	}
 	return HTTPResponse{Status: resp.StatusCode, Header: h, Body: body}, nil
 }

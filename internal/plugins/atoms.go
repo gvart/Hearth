@@ -26,6 +26,7 @@ import (
 //	events:<name>
 //	kv:<size>               the instance's key/value store
 //	memory:<MiB>MiB         a WASM module's memory
+//	http_response:<size>    the largest answer its http calls read, if over 1 MiB
 //	command:<name>:<class>  a command and its policy class
 //	kind:<kind>             a kind it declares: what core asks it, and some
 //	                        limits (an llm plugin's larger http calls)
@@ -103,6 +104,10 @@ func (e IndexEntry) Atoms() []Atom {
 	if p.KV != "" {
 		n, _ := ParseSize(p.KV) // validated
 		add("kv", n, "kv:"+p.KV)
+	}
+	if p.HTTPResponse != "" {
+		n, _ := ParseSize(p.HTTPResponse) // validated
+		add("http_response", n, "http_response:"+p.HTTPResponse)
 	}
 	for _, k := range e.Kinds {
 		plain("kind:" + k)
