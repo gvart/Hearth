@@ -139,6 +139,10 @@ func newPluginSearchCmd() *cobra.Command {
 				if index != "" && f.Registry.ID() != index {
 					continue
 				}
+				if errors.Is(f.Err, plugins.ErrIndexNotPublished) {
+					notes = append(notes, fmt.Sprintf("Index %s is not published yet.", f.Registry.ID()))
+					continue
+				}
 				if f.Err != nil {
 					notes = append(notes, fmt.Sprintf("Cannot read index %s: %v", f.Registry.ID(), f.Err))
 					continue

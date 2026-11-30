@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -381,5 +382,37 @@ func putInstalled(t *testing.T, st plugins.Installs, e plugins.IndexEntry) {
 	}
 	if err := st.Put(t.Context(), in); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestPluginRegistryNotPublished: a built-in index not published yet (404)
+// shows as such on Browse and Sources, not as an error; one read before
+// and gone since is an error.
+func TestPluginRegistryNotPublished(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	f := newAPIFixture(t, true, withPluginRegistry(nil, t.TempDir()), func(c *Config) {
+		c.PluginSources.Builtin = []*plugins.Registry{{
+			Name: plugins.TierCommunity, Tier: plugins.TierCommunity, Source: srv.URL + "/index.json",
+			Keys: []ed25519.PublicKey{newTestRegistry(t).pub},
+		}}
+	})
+	f.api.argon = testArgon
+	cookie := registrySession(t, f)
+	got := decode[PluginRegistryJSON](t, f.do(t, http.MethodGet, "/api/v1/plugin-registry", "", cookie))
+	if got.IndexError != "" || len(got.Indexes) != 1 {
+		t.Fatalf("registry %+v: want one index and no index error", got)
+	}
+	if ix := got.Indexes[0]; !ix.Unpublished || ix.Error != "" || ix.Name != plugins.TierCommunity {
+		t.Fatalf("index %+v: want community, not published, no error", ix)
+	}
+
+	// Read once and gone since: an error, its revocations may be missing.
+	if err := f.st.PluginIndexes().RaiseSerial(t.Context(), srv.URL+"/index.json", plugins.TierCommunity, 7, nil); err != nil {
+		t.Fatal(err)
+	}
+	got = decode[PluginRegistryJSON](t, f.do(t, http.MethodGet, "/api/v1/plugin-registry", "", cookie))
+	if got.IndexError == "" || len(got.Indexes) != 1 || got.Indexes[0].Unpublished || got.Indexes[0].Error == "" {
+		t.Fatalf("registry %+v: want the gone index as an error", got)
 	}
 }

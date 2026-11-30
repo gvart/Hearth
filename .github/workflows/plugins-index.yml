@@ -82,6 +82,11 @@ jobs:
         env:
           HEARTH_PLUGIN_INDEX_SIGNING_KEY: ${{ secrets.HEARTH_COMMUNITY_INDEX_SIGNING_KEY }}
         run: go run ./cmd/hearth plugin index sign "$RUNNER_TEMP/index.json"
+      - name: Verify with the compiled-in key
+        run: |
+          # Hubs read the index only if it verifies with communityIndexKey.
+          key=$(sed -n 's/^const communityIndexKey = "\(.*\)"$/\1/p' internal/plugins/keys.go)
+          go run ./cmd/hearth plugin index verify "$RUNNER_TEMP/index.json" --key "$key"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

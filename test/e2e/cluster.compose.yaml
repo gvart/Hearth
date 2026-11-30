@@ -16,6 +16,8 @@ x-hub: &hub
     HEARTH_ADMIN_PASSWORD: e2e-admin-password
     HEARTH_JOIN_TOKEN: ${HEARTH_JOIN_TOKEN:-}
     HEARTH_REPLICAS: "2"
+    # Tests never reach the network: no built-in plugin index (GitHub).
+    HEARTH_BUILTIN_PLUGIN_INDEXES: "off"
   ports:
     - "127.0.0.1::7080"
   healthcheck:

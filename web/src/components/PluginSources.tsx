@@ -90,6 +90,11 @@ function SourceRow({ index: ix, reg, onDialog }: { index: PluginIndex; reg: Plug
       <td className="small">
         {state === 'ok' ? (
           <Badge tone="ok">Current</Badge>
+        ) : state === 'unpublished' ? (
+          <>
+            <Badge>Not published yet</Badge>
+            <div className="muted">Nothing to read yet: its plugins show once its publisher publishes it.</div>
+          </>
         ) : state === 'expired' ? (
           <>
             <Badge tone="warn">Expired</Badge>
@@ -103,7 +108,7 @@ function SourceRow({ index: ix, reg, onDialog }: { index: PluginIndex; reg: Plug
         )}
       </td>
       <td className="small mono">{ix.serial ?? ''}</td>
-      <td className="small">{state === 'unreadable' ? '' : ix.plugins}</td>
+      <td className="small">{state === 'unreadable' || state === 'unpublished' ? '' : ix.plugins}</td>
       <td>
         <div className="row-actions">
           {ix.builtin ? (

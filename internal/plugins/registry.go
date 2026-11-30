@@ -63,6 +63,10 @@ var (
 	ErrIndexSignature = errors.New("the plugin index's signature does not verify")
 	// ErrRegistryOff is a registry action on a hub with no index configured.
 	ErrRegistryOff = errors.New("no plugin index is configured")
+	// ErrIndexNotPublished is a built-in index whose address answers 404
+	// and that no hub of the cluster has read yet: its publisher has not
+	// published it yet. Not an error to show.
+	ErrIndexNotPublished = errors.New("the plugin index is not published yet")
 	// ErrNotInIndex is a plugin, or a version of one, the index does not list.
 	ErrNotInIndex = errors.New("the plugin index does not list it")
 	// ErrDowngrade is an update to an older version than the installed one.
@@ -541,6 +545,9 @@ func (r *Registry) Fetch(ctx context.Context) (*Index, error) {
 		return idx, err
 	}
 	b, err := r.read(ctx, r.Source, maxIndex)
+	if errors.Is(err, errNotFound) {
+		return nil, fmt.Errorf("read the plugin index: %w", indexNotFound{err})
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read the plugin index: %w", err)
 	}
@@ -642,6 +649,10 @@ func (r *Registry) read(ctx context.Context, loc string, limit int64) ([]byte, e
 		if err != nil {
 			return nil, err
 		}
+		if resp.StatusCode == http.StatusNotFound {
+			_ = resp.Body.Close()
+			return nil, fmt.Errorf("%s: %w", redact(loc), errNotFound)
+		}
 		if resp.StatusCode != http.StatusOK {
 			_ = resp.Body.Close()
 			return nil, fmt.Errorf("%s: %s", redact(loc), resp.Status)
@@ -664,6 +675,14 @@ func (r *Registry) read(ctx context.Context, loc string, limit int64) ([]byte, e
 	}
 	return b, nil
 }
+
+// errNotFound is a location that answered 404 Not Found.
+var errNotFound = errors.New("404 Not Found")
+
+// indexNotFound is an index itself, not its signature, that answered 404.
+type indexNotFound struct{ error }
+
+func (e indexNotFound) Unwrap() error { return e.error }
 
 // redact is a URL as shown in errors: without credentials or a query.
 func redact(loc string) string {
