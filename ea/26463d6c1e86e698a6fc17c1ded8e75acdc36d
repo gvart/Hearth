@@ -1,0 +1,52 @@
+docs/plugins.md
+  s_18b57982fdff93::t_e78ec5e2b144e9 383,386,448,1250-1251
+CLAUDE.md
+  s_18b57982fdff93::t_92fe9b0080f4cd 58
+docs/getting-started.md
+  s_18b57982fdff93::t_097084d3d3c003 386-389
+web/src/ai.ts
+  s_18b57982fdff93::t_21055df54ebe6d 6,18-20,34,38-43,48,52-63,65,67-70,74,76,80,83-89,94
+  s_18b57982fdff93::t_fae28329e03620 4-5,9-14,16-17,23-27,32-33,35-37,44-46
+web/src/components/AISettings.tsx
+  s_18b57982fdff93::t_a35aeefed456ae 11,39,42-44,49-50,57-58,60,67,69,75-78,82-85,90-91,96,100,102,104-105,109-113,121-122,128
+  s_18b57982fdff93::t_21055df54ebe6d 1-9,29-30,51-56,62-66,70-73,79-81,86-89,114-118,123-127,143-148
+docs/ai.md
+  s_18b57982fdff93::t_17a7b01b0a054b 13,21,171-172,241,299
+  s_18b57982fdff93::t_3275e7c350ccf2 23-41,51-57,59,62,66-70,77,79-84,86,88-90,94-97,100-103,107-123
+  s_18b57982fdff93::t_7c3c98132e2ce1 15,242
+  s_18b57982fdff93::t_00c923505ca025 320-321,323-327,329
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_10ffd87cbc8422 903-927
+web/test/ai.test.mjs
+  s_18b57982fdff93::t_21055df54ebe6d 3-14,18-26,29-32,36,38-42,45-59,62-70,73-89,91-94,97,99-102,104
+  s_18b57982fdff93::t_39e954de330fba 16,33-35,37
+web/src/components/RecordingRunbook.tsx
+  s_18b57982fdff93::t_21055df54ebe6d 5-22,25-28,32-34,42-48,51,54,56,78,106,134-137,154-155,164-168,171-175,180-187,204-207,215-216,222-224,238-243,249
+web/src/api/ai.ts
+  s_18b57982fdff93::t_03d0cdc4204b98 10-16,45
+  s_18b57982fdff93::t_21055df54ebe6d 6-9,122-123,131,139-140,142-146,148,150-161,174-175,184-186,217-225
+  s_18b57982fdff93::t_8b13a8acba3fa5 18-21,24-29,33-35,39-44
+  s_18b57982fdff93::t_6e9238a9c79b03 53,73,105
+  s_18b57982fdff93::t_8bedb86d34e5c3 46
+web/src/components/AutomationDraft.tsx
+  s_18b57982fdff93::t_21055df54ebe6d 1-9,11-12,21-27,30,39-40,58,85-90,95,103-105,118-121,124,128-132,135-136,138-145
+web/src/components/DeviceExplain.tsx
+  s_18b57982fdff93::t_21055df54ebe6d 1-6,10,18,33-34,61-64,94-98,100,106-107,113-118,123,131-133,157-165,172-175,178-184,192-193,203,207-208,210-214
+  s_18b57982fdff93::t_0cfd8b8282f2b7 166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ea26463d6c1e86e698a6fc17c1ded8e75acdc36d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
