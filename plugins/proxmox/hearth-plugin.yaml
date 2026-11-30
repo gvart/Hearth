@@ -10,7 +10,7 @@ name: proxmox
 version: 0.1.0
 runtime: wasm
 module: proxmox.wasm
-memory: 64
+memory: 96
 description: Your Proxmox VE nodes as devices, with their VMs, LXC containers and storage, and starting, stopping and rebooting guests.
 kinds: [integration]
 instances: many

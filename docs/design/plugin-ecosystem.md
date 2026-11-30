@@ -1178,7 +1178,7 @@ Proxmox VE (`plugins/proxmox`, row 10 of the plan) followed OPNsense's shape and
   read, which answers while a node is down; a view re-reads when the last read is over 15 s old.
   An entry is a few hundred bytes, so a cluster past about 3,000 of them outgrows the default 1 MiB:
   the manifest asks for `http_response: 8MiB`, which holds the 20,000 entries a read takes, and
-  64 MiB of memory to decode it.
+  96 MiB of memory to decode it, as UniFi.
 - **https with a port.** The token goes with every request, so `http://` is refused before it is
   sent. The URL must name its port: the grant and pin are the host:port typed, and a URL with no port
   means 443, where Proxmox VE does not listen. The built-in CA PEM trust is dropped: a fingerprint pin
