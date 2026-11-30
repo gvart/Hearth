@@ -1,0 +1,39 @@
+docs/opnsense.md
+  s_18b57982fdff93::t_eb7bbe46919965 3,6-11,13-17,19-22,52-111,114-120,122-124,131-132,136-178
+docs/threat-model.md
+  s_18b57982fdff93::t_36e2023f8f33b9 195
+  s_18b57982fdff93::t_a573c0d5349acf 22,193
+docs/backup.md
+  s_18b57982fdff93::t_36e2023f8f33b9 224
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_114408149df2ac 1110-1116
+  s_18b57982fdff93::t_39fc52026f5034 1096-1109,1117-1126
+docs/getting-started.md
+  s_18b57982fdff93::t_13776f86d55648 32
+  s_18b57982fdff93::t_639692683dcf38 406-409
+docs/security.md
+  s_18b57982fdff93::t_370aca319d9e49 439-445
+  s_18b57982fdff93::t_f31187683c3103 126-127
+docs/plugins.md
+  s_18b57982fdff93::t_db3a2cd5ad538a 853
+  s_18b57982fdff93::t_a944f0de3c5f10 1205-1209
+  s_18b57982fdff93::t_0899b9d970b7b0 1256
+docs/telemetry.md
+  s_18b57982fdff93::t_36e2023f8f33b9 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "59e86aa66f6f38d63f5ddd986573503b15ffc167",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
