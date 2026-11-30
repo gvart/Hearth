@@ -900,6 +900,39 @@ The third, Beszel (`plugins/beszel`), settled these:
 - **Measured:** the module is 6.27 MB, 1.76 MB gzipped (Go 1.26.6).
 - **Telemetry** still reports `beszel`, now when the store holds an instance of the plugin.
 
+The notifiers, ntfy and Telegram (`plugins/ntfy`, `plugins/telegram`), settled these:
+- **Core keeps the routing, the providers move.** Channels, the `notify` action, `approval_notify`,
+  `notify.test`, the Notifications page and the 10 s send timeout stay in core; `internal/notify`
+  keeps only `type: plugin` channels, each naming a notifier plugin instance. The built-in
+  `type: ntfy` and `type: telegram` and their fields are gone, with no migration: a document written
+  with one and its settings is refused naming the channel and its plugin; a stored one is skipped
+  (see Upgrade below), and docs say to re-add each channel once. The web editor picks an instance of an
+  installed notifier plugin; the provider forms are the plugins' settings forms.
+- **Approval links stay safe.** Only the channel `approval_notify` picks is sent a link, so only the
+  instance it sends through sees one; a link can only deny. `notify` requests gain `link_label`
+  (additive in `pkg/sdk`), so ntfy keeps its **Review** button. `notify.send` stays usable: what
+  stops a loop is that a notifier plugin may not call it (by its running manifest's kinds), and that
+  `Manager.Notify` refuses a notification whose context says a notifier sent it, or that would go
+  back to its sender. That mark does not cross the master link (`Forwarded` has no field for it):
+  every master enforces the kind rule on its own plugins. `notify.send` is capped at 3 at once, then
+  6 a minute per plugin.
+- **Upgrade.** A stored `notify.yaml` with built-in channels does not stop the hub: those channels
+  are skipped with a warning and listed on the Notifications page, their names still known; the first
+  save from the web UI keeps each one's name and type only, dropping its credentials. A static host a
+  setting also names (`api_url` set to `https://api.telegram.org`) stays static, its dial checked.
+- **Secrets.** The ntfy topic and token, the Telegram bot token and chat id are secret settings. The
+  ntfy plugin reaches only its `url` setting's host; Telegram has a fixed `api.telegram.org:443` grant
+  and an optional `api_url` setting for a self-hosted Bot API server (which is also how its tests reach
+  a local fake: no test ever calls ntfy.sh or api.telegram.org).
+- **Bursts.** Each plugin spaces its http calls 150 ms apart, under the 10 host calls a second limit;
+  15 notifications at once are sent in about 2.3 s. A notifier answering a `notify` after the hub
+  stopped waiting (a slow server) was stopped as sending "a result without the command capability":
+  a late result to a request the hub issued is now dropped, as for any plugin.
+- **Measured** (Go 1.26.6): ntfy 5.39 MB, 1.53 MB gzipped; telegram 5.39 MB, 1.53 MB gzipped; the
+  bundle of six (hello, beszel, netalertx, ntfy, pihole and telegram) is 9.44 MB gzipped, under two
+  thirds of the gate.
+- **Telemetry** reports nothing new: notifications were never in it.
+
 The sixth, the AI providers (`plugins/openai`, `plugins/anthropic`), settled these:
 - **Core keeps everything but the HTTP clients:** prompts, redaction, policy, audit and which
   features ask. `ai.yaml` names a `plugin` and an `instance`; the hub asks it through the generic
@@ -921,9 +954,10 @@ The sixth, the AI providers (`plugins/openai`, `plugins/anthropic`), settled the
   cancel does not abort a call in flight (it ends at the timeout); an instance's settings change or a
   restart fails the completion in flight; `ai_auth`, `ai_not_found` and `ai_rate_limited` are now
   `ai_error` with the reason in the message. Core never streamed, so nothing is lost there.
-- **Measured:** each module is 5.37 MB, 1.52 MB gzipped (Go 1.26.6); the bundle of six is 9.43 MB of
-  the 15 MB gate. With the two notifier plugins and Prometheus still to come it nears the gate: about
-  1.5 MB gzipped each puts it near 14 MB.
+- **Measured:** each module is 5.37 MB, 1.52 MB gzipped (Go 1.26.6); the bundle of eight (with the
+  notifiers) is 12.48 MB of the 15 MB gate. **It nears the gate:** each Go module adds about 1.5 MB
+  gzipped, so Prometheus puts it near 14 MB and the one after that over 15 MB. The extractions after
+  it need smaller modules (TinyGo, or sharing a runtime) or a decision on the gate.
 
 ## Open questions for the owner
 

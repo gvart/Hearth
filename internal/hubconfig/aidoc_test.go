@@ -77,11 +77,11 @@ func TestAIDocSealedAndRoundTrip(t *testing.T) {
 	if err := Validate(legacy, func(*notify.Notifier) automation.Kinds { return automation.Kinds{} }); err != nil {
 		t.Errorf("a configuration next to a legacy ai.yaml: %v", err)
 	}
-	if err := CheckAI(legacy); err == nil || strings.Contains(err.Error(), "SENTINEL") {
-		t.Errorf("CheckAI of a legacy ai.yaml: %v", err)
+	if err := CheckIncoming(legacy); err == nil || strings.Contains(err.Error(), "SENTINEL") {
+		t.Errorf("CheckIncoming of a legacy ai.yaml: %v", err)
 	}
-	if err := CheckAI(docs); err != nil {
-		t.Errorf("CheckAI: %v", err)
+	if err := CheckIncoming(docs); err != nil {
+		t.Errorf("CheckIncoming: %v", err)
 	}
 
 	dir := t.TempDir()

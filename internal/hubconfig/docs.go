@@ -169,6 +169,11 @@ type Set struct {
 // valid, and the policy's approval channel one of notify's; automations
 // and runbooks are only sorted out, their own loaders judge them. No error
 // quotes a notify or ai value: they are credentials.
+//
+// A stored notify document's channels of a type that moved to an official
+// plugin are skipped (notify.ParseStored), not an error, so that an upgraded
+// hub still starts; their names stay known, their sends fail. A document
+// being written is checked by CheckIncoming too.
 func Parse(docs []Doc) (Set, error) {
 	set := Set{Notifier: &notify.Notifier{}}
 	var errs []error
@@ -181,7 +186,7 @@ func Parse(docs []Doc) (Set, error) {
 			}
 			set.Policy = cfg
 		case store.ConfigNotify:
-			n, err := notify.Parse(d.Content)
+			n, err := notify.ParseStored(d.Content)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", d.Name, err))
 				continue
@@ -209,6 +214,28 @@ func Parse(docs []Doc) (Set, error) {
 	return set, errors.Join(errs...)
 }
 
+// CheckIncoming refuses a notify document of incoming, one being written,
+// with a channel of a type that moved to an official plugin that holds
+// settings (credentials): only its name and type may stay, as a save from
+// the web UI keeps them until the channel is added again. It refuses an
+// ai document that names a provider too (ai.ErrLegacy): a stored one is
+// only skipped (Parse).
+func CheckIncoming(incoming []Doc) error {
+	for _, d := range incoming {
+		var err error
+		switch d.Kind {
+		case store.ConfigNotify:
+			err = notify.CheckWritten(d.Content)
+		case store.ConfigAI:
+			_, err = ai.ParseConfig(d.Content)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", d.Name, err)
+		}
+	}
+	return nil
+}
+
 // Validate checks docs, the whole configuration an import would leave, as
 // the hub would load it: Parse, then every automation and runbook with the
 // step types kinds returns for the configuration's notification channels.
@@ -231,20 +258,6 @@ func Validate(docs []Doc, kinds func(*notify.Notifier) automation.Kinds) error {
 		errs = append(errs, rbErrs...)
 	}
 	return errors.Join(errs...)
-}
-
-// CheckAI refuses an ai document of incoming, one being written, that
-// names a provider (ai.ErrLegacy): a stored one is only skipped (Parse).
-func CheckAI(incoming []Doc) error {
-	for _, d := range incoming {
-		if d.Kind != store.ConfigAI {
-			continue
-		}
-		if _, err := ai.ParseConfig(d.Content); err != nil {
-			return fmt.Errorf("%s: %w", d.Name, err)
-		}
-	}
-	return nil
 }
 
 // CheckLockout refuses a policy document of incoming that would deny the

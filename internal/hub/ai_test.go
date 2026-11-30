@@ -229,7 +229,7 @@ func TestAILegacyDoc(t *testing.T) {
 		t.Fatalf("the old key outlived the save: %q", opened)
 	}
 	// Written again through a configuration write: refused.
-	if err := hubconfig.CheckAI([]hubconfig.Doc{{Kind: store.ConfigAI, Name: hubconfig.AIFile, Content: []byte("provider: openai\nbase_url: http://x/v1\nmodel: m\n")}}); err == nil {
+	if err := hubconfig.CheckIncoming([]hubconfig.Doc{{Kind: store.ConfigAI, Name: hubconfig.AIFile, Content: []byte("provider: openai\nbase_url: http://x/v1\nmodel: m\n")}}); err == nil {
 		t.Fatal("a legacy ai.yaml written was accepted")
 	}
 }

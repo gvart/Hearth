@@ -121,7 +121,7 @@ const (
 	// check.
 	KubeNodeReady Action = "kube.node.ready"
 	// AutomationNotify is an automation's notify action: a message to a
-	// notification channel (ntfy, Telegram) configured on the hub.
+	// notification channel configured on the hub (a notifier plugin's).
 	AutomationNotify Action = "automation.notify"
 	// NotifyTest sends a test message to a notification channel from the
 	// web UI.

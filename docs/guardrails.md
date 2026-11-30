@@ -183,11 +183,11 @@ policy back. A policy saved from the web editor is also refused if it would deny
 (`confirm`) instead, or import that policy with `hearth config import` on a hub host. A policy import
 is the most powerful change there is, since it decides every other action.
 
-`notify.yaml` holds credentials: it is sealed (AES-256-GCM, with a key derived from the hub CA key)
-before it enters the store, so the database, the replication log and snapshots hold ciphertext only. It
-is never logged, and no API returns it; the audit entry of an import names documents, never content.
-`hearth config export` writes it in clear, mode 0600, on the hub host only. The web editor of channels
-is write-only: it says whether each field is set, and an empty field keeps the stored value.
+`notify.yaml` names the notifier plugin instance each channel sends through; the servers and tokens
+are those instances' secret settings ([notifications.md](notifications.md)). It is sealed all the same
+(AES-256-GCM, with a key derived from the hub CA key) before it enters the store, so the database, the
+replication log and snapshots hold ciphertext only. The audit entry of an import names documents,
+never content. `hearth config export` writes it in clear, mode 0600, on the hub host only.
 
 On its first start at schema 28, a hub imports its files once: `<data-dir>/policy.yaml`,
 `notify.yaml` (or `--notify-config`), `automations/` (or `--automations-dir`) and `runbooks/` (or
@@ -209,7 +209,9 @@ approval_notify:
 ```
 
 The message says who wants what, on which target, and when it expires, with a **Review** link (on
-ntfy, a button and a tap on the notification). The link opens a page that shows the action, with
+ntfy, a button and a tap on the notification). Only the channel named here gets approval links, and
+so only the notifier plugin instance it sends through: every other channel, and every other
+notification, carries none. The link opens a page that shows the action, with
 **Deny** and **Sign in to approve**: opening it decides nothing, a tap on **Deny** does. Denying
 needs no login: the link is the credential, for that one approval only, and only to deny.
 
