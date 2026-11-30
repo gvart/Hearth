@@ -538,8 +538,8 @@ func (m *Membership) saysLeaving(ml *memberlist.Memberlist) bool {
 	return err == nil && meta.Leaving
 }
 
-// pushLeaving hands this member's state, which says it leaves, to each live
-// peer over a stream (a push/pull), for up to gossipLeaveTimeout. The gossip
+// pushLeaving hands this member's state, which says it leaves, to each peer
+// not known to have left, over a stream (a push/pull), for up to gossipLeaveTimeout. The gossip
 // alone does not do: the leave's dead message, queued right after, takes the
 // place of the leaving metadata in every member's broadcast queue, so a peer
 // that has not had it yet takes the leave for a crash and lists this member
@@ -551,6 +551,13 @@ func (m *Membership) pushLeaving(ml *memberlist.Memberlist) (wait func()) {
 	for id, l := range m.live {
 		if id != m.cfg.NodeID && !m.removed[id] {
 			addrs = append(addrs, l.info.Address)
+		}
+	}
+	// A peer this member took for dead may only be slow, and still list
+	// this member: it gets the leave too.
+	for id, g := range m.gone {
+		if g.State == MemberDead && !m.removed[id] {
+			addrs = append(addrs, g.Address)
 		}
 	}
 	m.mu.Unlock()
