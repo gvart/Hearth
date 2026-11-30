@@ -519,6 +519,45 @@ func TestLeaseLeftAndFirmware(t *testing.T) {
 	if clientVia(Client{Lease: true, LeaseSource: "isc"}) != "ISC DHCP lease" || clientVia(Client{ARP: true}) != "ARP" {
 		t.Error("clientVia")
 	}
+	for _, tc := range []struct {
+		f    Firmware
+		want string
+	}{
+		{f, "25.7.5"},
+		{Firmware{Version: "25.7.4", Status: "upgrade"}, "available"},
+		{Firmware{Version: "25.7.4", Status: "error"}, "check failed"},
+		{Firmware{Version: "25.7.4", Latest: "25.7.4", Status: "none"}, ""},
+	} {
+		if got := updateValue(tc.f); got != tc.want {
+			t.Errorf("updateValue(%+v) = %q, want %q", tc.f, got, tc.want)
+		}
+	}
+}
+
+// The firewall's uptime text is read as seconds, for a short tile; any
+// other form is left as text.
+func TestUptimeSeconds(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want int64
+		ok   bool
+	}{
+		{"12 days, 03:04:05", 12*86400 + 3*3600 + 4*60 + 5, true},
+		{"1 day, 00:10:00", 86400 + 600, true},
+		{"03:04:05", 3*3600 + 4*60 + 5, true},
+		{" 2 days,  23:59:59 ", 2*86400 + 86399, true},
+		{"", 0, false},
+		{"12 weeks, 03:04:05", 0, false},
+		{"-1 days, 03:04:05", 0, false},
+		{"03:04", 0, false},
+		{"03:61:00", 0, false},
+		{"x days, 03:04:05", 0, false},
+	} {
+		got, ok := uptimeSeconds(tc.in)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("uptimeSeconds(%q) = %d, %v, want %d, %v", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
 }
 
 // restart_unbound restarts it once; on a firewall that is unavailable it is

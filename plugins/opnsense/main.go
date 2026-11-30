@@ -347,6 +347,49 @@ func firmwareLine(f Firmware) string {
 	return v
 }
 
+// updateValue is what the update tile shows: the version available, or
+// that the check failed; "" when the firmware is current.
+func updateValue(f Firmware) string {
+	switch f.Status {
+	case "update", "upgrade":
+		if f.Latest != "" && f.Latest != f.Version {
+			return f.Latest
+		}
+		return "available"
+	case "error":
+		return "check failed"
+	}
+	return ""
+}
+
+// uptimeSeconds reads the firewall's uptime, "12 days, 03:04:05",
+// "1 day, 00:10:00" or "03:04:05", as seconds.
+func uptimeSeconds(s string) (int64, bool) {
+	var days int64
+	clock := strings.TrimSpace(s)
+	if before, after, ok := strings.Cut(clock, ","); ok {
+		n, unit, _ := strings.Cut(strings.TrimSpace(before), " ")
+		d, err := strconv.ParseInt(n, 10, 64)
+		if err != nil || d < 0 || d > 1<<20 || (unit != "day" && unit != "days") {
+			return 0, false
+		}
+		days, clock = d, strings.TrimSpace(after)
+	}
+	parts := strings.Split(clock, ":")
+	if len(parts) != 3 {
+		return 0, false
+	}
+	var secs int64
+	for i, p := range parts {
+		v, err := strconv.ParseInt(p, 10, 64)
+		if err != nil || v < 0 || (i > 0 && v > 59) {
+			return 0, false
+		}
+		secs = secs*60 + v
+	}
+	return days*86400 + secs, true
+}
+
 // links are the keys that link a firewall to the Hearth device it is: its
 // URL's address, or its name.
 func links(hostname string) map[string]string {
@@ -485,15 +528,19 @@ func (in *instance) status() sdk.Result {
 	if in.state == stateConnected {
 		s, fw := in.last.system, in.last.firmware
 		stats = append(stats, map[string]any{"label": "Clients", "value": len(in.last.clients), "format": "number"})
-		if line := firmwareLine(fw); line != "" {
-			stat := map[string]any{"label": "Firmware", "value": line}
-			if fw.Status == "update" || fw.Status == "upgrade" {
-				stat["status"] = "warn"
-			}
-			stats = append(stats, stat)
+		// The tiles stay short: the version alone, and an update as a tile
+		// of its own; the Firewalls table has the whole firmware line.
+		if fw.Version != "" {
+			stats = append(stats, map[string]any{"label": "Firmware", "value": fw.Version})
 		}
-		stats = append(stats,
-			map[string]any{"label": "Uptime", "value": s.Uptime},
+		if update := updateValue(fw); update != "" {
+			stats = append(stats, map[string]any{"label": "Update", "value": update, "status": "warn"})
+		}
+		uptime := map[string]any{"label": "Uptime", "value": s.Uptime}
+		if secs, ok := uptimeSeconds(s.Uptime); ok {
+			uptime["value"], uptime["format"] = secs, "duration"
+		}
+		stats = append(stats, uptime,
 			map[string]any{"label": "Load (1 min)", "value": load1(s.Load), "format": "number"},
 			map[string]any{"label": "Memory used", "value": memUsed(s), "format": "percent"},
 		)
