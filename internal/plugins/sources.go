@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -22,7 +23,8 @@ import (
 // read of that index.
 
 // The built-in indexes. Their public keys are compiled in (keys.go); an
-// empty key leaves that index off, and no hub reads it.
+// empty key leaves that index off, and no hub reads it. One not published
+// yet (404) is ErrIndexNotPublished: shown as such, not as an error.
 const (
 	// OfficialIndexURL is published with every release.
 	OfficialIndexURL = "https://github.com/gvart/hearth/releases/latest/download/official-index.json"
@@ -42,8 +44,16 @@ func BuiltinRegistries() []*Registry {
 	return append(out, builtinIndexes()...)
 }
 
+// BuiltinIndexesEnv set to off makes a hub, and the hearth plugin
+// commands, read no built-in index (an offline hub); bundled plugins and the
+// admin's indexes still work. Tests set it: they never reach the network.
+const BuiltinIndexesEnv = "HEARTH_BUILTIN_PLUGIN_INDEXES"
+
 // builtinIndexes are the built-in indexes whose keys are compiled in.
 func builtinIndexes() []*Registry {
+	if os.Getenv(BuiltinIndexesEnv) == "off" {
+		return nil
+	}
 	var out []*Registry
 	for _, b := range []struct{ name, url, key string }{
 		{TierOfficial, OfficialIndexURL, officialIndexKey},
@@ -155,6 +165,9 @@ func (s *Sources) now() time.Time {
 func (s *Sources) Fetch(ctx context.Context, r *Registry) (*Index, string, error) {
 	idx, err := r.Fetch(ctx)
 	if err != nil {
+		if errors.As(err, new(indexNotFound)) && r.TierName() != TierCustom && !r.Bundled() && !s.read(ctx, r) {
+			return nil, "", fmt.Errorf("%w: %w", ErrIndexNotPublished, err)
+		}
 		return nil, "", err
 	}
 	if r.Bundled() {
@@ -200,6 +213,16 @@ func (s *Sources) Fetch(ctx context.Context, r *Registry) (*Index, string, error
 	return idx, warning, nil
 }
 
+// read reports whether the cluster has read r's index before: one gone
+// since is an error, not an index not published yet.
+func (s *Sources) read(ctx context.Context, r *Registry) bool {
+	if s.Store == nil {
+		return false
+	}
+	held, err := s.Store.PluginIndexes().HighestSerial(ctx, r.Source)
+	return err != nil || held > 0
+}
+
 // Expired reports whether idx is past its expiry date.
 func (s *Sources) Expired(idx *Index) bool { return s.now().After(idx.Expires) }
 
@@ -209,8 +232,8 @@ func (s *Sources) FetchAll(ctx context.Context) ([]Fetched, error) {
 }
 
 // Browse reads every index for Browse, reusing a read of one younger than
-// BrowseCache, with its warning; an index that could not be read is read
-// again.
+// BrowseCache, with its warning, or of one not published yet; an index that
+// could not be read is read again.
 func (s *Sources) Browse(ctx context.Context) ([]Fetched, error) {
 	return s.fetchAll(ctx, s.BrowseCache)
 }
@@ -228,7 +251,17 @@ func (s *Sources) fetchAll(ctx context.Context, maxAge time.Duration) ([]Fetched
 			continue
 		}
 		idx, warn, ferr := s.Fetch(ctx, r)
-		out = append(out, Fetched{Registry: r, Index: idx, Warning: warn, Err: ferr})
+		f := Fetched{Registry: r, Index: idx, Warning: warn, Err: ferr}
+		if errors.Is(ferr, ErrIndexNotPublished) {
+			// Not there yet: Browse asks again only after BrowseCache.
+			s.mu.Lock()
+			if s.fetched == nil {
+				s.fetched = map[string]cachedFetch{}
+			}
+			s.fetched[r.Source] = cachedFetch{f: f, at: s.now()}
+			s.mu.Unlock()
+		}
+		out = append(out, f)
 	}
 	return out, err
 }

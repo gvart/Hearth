@@ -382,11 +382,11 @@ export function diffLines(d: PermissionDiff): string[] {
   return lines;
 }
 
-export type IndexState = 'ok' | 'expired' | 'unreadable';
+export type IndexState = 'ok' | 'expired' | 'unreadable' | 'unpublished';
 
 /** Whether an index can be installed from: expired ones are read for revocations only. */
-export function indexState(ix: Pick<PluginIndex, 'warning' | 'error'>): IndexState {
-  return ix.error ? 'unreadable' : ix.warning ? 'expired' : 'ok';
+export function indexState(ix: Pick<PluginIndex, 'warning' | 'error' | 'unpublished'>): IndexState {
+  return ix.unpublished ? 'unpublished' : ix.error ? 'unreadable' : ix.warning ? 'expired' : 'ok';
 }
 
 /** Whether nothing new installs from the index an entry came from. */

@@ -4,6 +4,7 @@ package plugins
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"time"
@@ -74,6 +75,9 @@ func (r *Refresher) Refresh(ctx context.Context) {
 			continue
 		}
 		idx, warn, err := r.Sources.Fetch(ctx, reg)
+		if errors.Is(err, ErrIndexNotPublished) {
+			continue
+		}
 		if err != nil {
 			if r.Log != nil {
 				r.Log.WarnContext(ctx, "plugin index refresh", "index", reg.ID(), "err", err)

@@ -543,9 +543,13 @@ The official plugins' names (such as `proxmox`, `pihole`, `talos`, `kubernetes`)
 whatever their case, and so is every name the official index lists: a community or custom plugin
 with one of them is refused (409 `reserved_name`).
 
-This build has no official or community key compiled in yet: until a release has them, those two
-indexes are off, and only the [bundled official plugins](#official-plugins), the indexes you add,
-GitHub releases and drop-ins install.
+The community key is compiled into every build. The official key is linked in when a release is
+built (from the repository variable `HEARTH_OFFICIAL_INDEX_KEY`): a build without it reads no
+official index, and only the [bundled official plugins](#official-plugins), the community index, the
+indexes you add, GitHub releases and drop-ins install. Until the community index is first published,
+Browse and Sources show it as **not published yet**, not as an error. Set
+`HEARTH_BUILTIN_PLUGIN_INDEXES=off` for a hub, and for the `hearth plugin` commands, that must read
+neither built-in index (an offline hub): bundled plugins and your own indexes still install.
 
 ### Indexes
 
@@ -623,9 +627,10 @@ In the web UI, **Settings → Plugins** has four tabs next to **Device plugins**
 
 Every plugin carries a badge: **Official**, **Community** or **Custom** (red: not reviewed by anyone);
 hover it for who vouches for it. The risk is read from what the plugin may do: *Low* (sandboxed, no
-network), *Medium* (sandboxed, may reach the hosts shown), *High* (a program on the hub host). In a build
-without the official and community keys, Browse and Sources say so, and only your own indexes, GitHub
-releases and drop-ins install.
+network), *Medium* (sandboxed, may reach the hosts shown), *High* (a program on the hub host). With no
+built-in index (`HEARTH_BUILTIN_PLUGIN_INDEXES=off`), Browse and Sources say so, and only your own
+indexes, GitHub releases and drop-ins install; a built-in index not published yet shows as **not
+published yet**.
 
  On a master's host, as the hub's user
 (`sudo -u hearth`):
@@ -1320,5 +1325,5 @@ commands only.
 - Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.
-- The official and community keys in a release build (until then, those indexes are off; bundled
-  official plugins work without them); paid plugins.
+- The official key in a release build (until a release links it in, the official index is off;
+  bundled official plugins work without it); paid plugins.

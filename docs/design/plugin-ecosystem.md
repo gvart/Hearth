@@ -1044,5 +1044,6 @@ The owner's answers to the questions above:
 4. **Size gate:** 15 MB; a separate plugins archive is the fallback.
 5. **Kubernetes:** an official exec plugin if WASM is too heavy.
 6. **Official plugin license:** AGPL-3.0-only.
-7. **Community key:** signed in CI with a key held in a protected GitHub environment.
+7. **Community key:** signed in CI with a key held in a protected GitHub environment (`plugins-index`);
+   its public half is compiled in (`internal/plugins/keys.go`), so every build reads the community index.
 8. **`plugins-index/`:** stays in this repo for now.

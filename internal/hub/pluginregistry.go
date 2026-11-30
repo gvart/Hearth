@@ -168,7 +168,10 @@ type PluginIndexJSON struct {
 	// not be read or trusted.
 	Warning string `json:"warning,omitempty"`
 	Error   string `json:"error,omitempty"`
-	AddedBy string `json:"added_by,omitempty"`
+	// Unpublished is a built-in index its publisher has not published yet
+	// (404): nothing to read, not an error.
+	Unpublished bool   `json:"unpublished,omitempty"`
+	AddedBy     string `json:"added_by,omitempty"`
 }
 
 // DropInJSON is a drop-in directory of plugins.d.
@@ -364,6 +367,12 @@ func (a *api) getPluginRegistry(w http.ResponseWriter, r *http.Request) {
 		}
 		if out.Source == "" {
 			out.Enabled, out.Source = true, reg.Source
+		}
+		if errors.Is(f.Err, plugins.ErrIndexNotPublished) {
+			// Nothing to read yet: shown as such, not as an error.
+			ij.Unpublished = true
+			out.Indexes = append(out.Indexes, ij)
+			continue
 		}
 		if f.Err != nil {
 			ij.Error = f.Err.Error()

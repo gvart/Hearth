@@ -31,8 +31,8 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
           </div>
         }
       >
-        The official and community catalogs are not available in this build yet: it carries no key to check them
-        with, and the hub trusts no catalog it cannot check. You can still install a plugin from a GitHub release,
+        This hub reads no official or community catalog: it is set to read none (HEARTH_BUILTIN_PLUGIN_INDEXES=off),
+        or its build carries no key to check them with, and the hub trusts no catalog it cannot check. You can still install a plugin from a GitHub release,
         or add an index you trust under Sources. <a href={docsURL('plugins.md')}>Read more</a>
       </EmptyState>
     );
@@ -47,7 +47,9 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
           <strong title={ix.url}>{indexLabel(ix.name)}</strong>:{' '}
           {ix.error
             ? `cannot be used. ${ix.error}`
-            : 'expired. Its plugins stay installed, but nothing new installs or updates from it until its publisher signs it again.'}
+            : ix.unpublished
+              ? 'not published yet. Its plugins show here once it is.'
+              : 'expired. Its plugins stay installed, but nothing new installs or updates from it until its publisher signs it again.'}
         </div>
       ))}
       <Card
