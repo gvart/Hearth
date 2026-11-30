@@ -345,6 +345,9 @@ const (
 	// (plugin-ecosystem.md §4), their pages and device panels, to draw
 	// them: one decision per page load, not per poll.
 	PluginView Action = "plugin.view"
+	// PluginReadme reads an installed hub plugin's README, or an image of
+	// its package, to show on its page: one decision per file read.
+	PluginReadme Action = "plugin.readme"
 	// DevicePluginCommandRead, DevicePluginCommandSafe and
 	// DevicePluginCommandDangerous run a command of an exec plugin on a
 	// device, through its agent, of the class the plugin's manifest declares.
@@ -778,6 +781,10 @@ var rules = map[Action]rule{
 	// each section comes from the plugin's inventory, or from a read
 	// command decided on its own.
 	PluginView: {class: Read, actors: []string{ActorWeb}},
+	// A README and its images are files of the package installed, which
+	// its digest pins; the web UI draws them sanitized, and their buttons
+	// are plugin commands, decided on their own.
+	PluginReadme: {class: Read, actors: []string{ActorWeb}},
 	// A device plugin command is as risky as the class its manifest
 	// declares; the device's agent also refuses one above the class its
 	// ceiling allows for the plugin.

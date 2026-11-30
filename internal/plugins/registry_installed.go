@@ -238,6 +238,21 @@ func (c ModuleCache) Has(name, sum string) bool {
 	return err == nil && fi.Mode().IsRegular()
 }
 
+// Module is the module of plugin name, of SHA-256 sum, checked against it.
+func (c ModuleCache) Module(name, sum string) ([]byte, error) {
+	if !idRE().MatchString(name) || !ValidSHA256(sum) {
+		return nil, fmt.Errorf("plugin %s: bad name or SHA-256", name)
+	}
+	b, err := os.ReadFile(filepath.Join(c.releaseDir(name, sum), moduleFile))
+	if err != nil {
+		return nil, err
+	}
+	if s := sha256.Sum256(b); hex.EncodeToString(s[:]) != sum {
+		return nil, fmt.Errorf("plugin %s: its copy is not %s: %w", name, sum, ErrPinMismatch)
+	}
+	return b, nil
+}
+
 // Put keeps module as plugin name's release of SHA-256 sum, which it must
 // be.
 func (c ModuleCache) Put(name, sum string, module []byte) error {
