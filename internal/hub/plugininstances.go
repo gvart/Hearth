@@ -77,6 +77,10 @@ type PluginInstanceReviewJSON struct {
 	// clears: names only.
 	SecretsSet     []string `json:"secrets_set"`
 	SecretsCleared []string `json:"secrets_cleared"`
+	// HostsChanged is an update that reaches other hosts: the secrets not
+	// given again are among SecretsCleared, so none goes where it was not
+	// typed for.
+	HostsChanged bool `json:"hosts_changed"`
 }
 
 func (a *api) pluginInstanceRoutes(mux *http.ServeMux) {
@@ -202,7 +206,7 @@ func (a *api) reviewPluginInstance(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, PluginInstanceReviewJSON{
 		Action: string(c.Action), Settings: c.Settings, Hosts: c.Hosts, HostsAdded: c.Added, SecretsSet: c.SetSecrets,
-		SecretsCleared: c.Cleared,
+		SecretsCleared: c.Cleared, HostsChanged: c.HostsChanged,
 	})
 }
 

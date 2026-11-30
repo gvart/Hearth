@@ -791,7 +791,7 @@ starts with none: it never takes over the instances, or the secrets, of an earli
 A field with `secret: true` is sealed on its own with AES-GCM, with a key derived from the hub CA key
 (purpose `hearth plugin secret v1`) and the instance and field as associated data. The API never
 answers a secret: an instance lists its secret fields as `set` or `unset`, and a secret is replaced by
-sending a new value; one left out of an update keeps its value. Secrets are never logged, audited
+sending a new value; one left out of an update keeps its value, unless the update changes the hosts the instance reaches: then every secret not sent again is cleared, so none goes to a host it was not typed for (the review lists them, with `hosts_changed`). Secrets are never logged, audited
 (the audit names the fields set or cleared, never a value) or exported in clear. Storage-only
 members hold ciphertext only, and a hub CA rotation re-seals them. The plugin gets its secrets, and no
 one else's, when it is configured.

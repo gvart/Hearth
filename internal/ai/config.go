@@ -98,7 +98,8 @@ func (c Config) Validate() error {
 // ErrLegacy is an ai.yaml that names a provider: the provider clients moved
 // to the official llm plugins.
 var ErrLegacy = errors.New("ai.yaml names a provider: the providers moved to the official plugins openai and anthropic; " +
-	"set up an instance of one (Platforms → Connect platform), then pick it under Settings → AI or with `hearth ai set --plugin`")
+	"set up an instance of one (Platforms → Connect platform), then pick it and save under Settings → AI or with `hearth ai set --plugin`: " +
+	"the save replaces ai.yaml, and drops the old API key it still holds")
 
 // legacy are the fields of ai.yaml before the providers moved to plugins.
 type legacy struct {

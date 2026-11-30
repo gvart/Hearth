@@ -991,10 +991,14 @@ The sixth, the AI providers (`plugins/openai`, `plugins/anthropic`), settled the
   cancel does not abort a call in flight (it ends at the timeout); an instance's settings change or a
   restart fails the completion in flight; `ai_auth`, `ai_not_found` and `ai_rate_limited` are now
   `ai_error` with the reason in the message. Core never streamed, so nothing is lost there.
-- **Measured:** each module is 5.37 MB, 1.52 MB gzipped (Go 1.26.6); the bundle of eight (with the
-  notifiers) is 12.48 MB of the 15 MB gate. **It nears the gate:** each Go module adds about 1.5 MB
-  gzipped, so Prometheus puts it near 14 MB and the one after that over 15 MB. The extractions after
-  it need smaller modules (TinyGo, or sharing a runtime) or a decision on the gate.
+- **Measured:** each module is 5.37 MB, 1.52 MB gzipped (Go 1.26.6); the bundle of nine (with the
+  notifiers and Prometheus) is 14.23 MB of the 15 MB gate. **The gate is reached:** each Go module adds
+  about 1.5 MB gzipped, so the next extraction (OpenWrt) does not fit. It needs smaller modules
+  (TinyGo, or sharing a runtime) or a decision on the gate first.
+- **Hardened in review:** a kind is a permission atom (`kind:llm`), so an update that adds one asks
+  for the password; the larger host-call request is an llm plugin's `http` call's only, its other host
+  calls keep 128 KiB; and an instance update that reaches other hosts clears the secrets not given
+  again, for every plugin.
 
 ## Open questions for the owner
 

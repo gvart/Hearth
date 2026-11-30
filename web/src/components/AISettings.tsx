@@ -53,7 +53,9 @@ function AIForm({ stored }: { stored: AIConfig }) {
           OpenAI-compatible server: Ollama, LM Studio, OpenRouter) and{" "}
           <strong>anthropic</strong> plugins.{" "}
           <a href={connectPlatformHash}>Set up an instance</a> with its model
-          and key, then pick it here. The old settings were not kept.
+          and key, then pick it here and save: the save replaces the old
+          ai.yaml, dropping the API key it still holds (sealed). Its settings
+          are not carried over.
         </Banner>
       ) : null}
       <p className="muted small">

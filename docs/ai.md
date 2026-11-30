@@ -35,8 +35,9 @@ as the hub's model. Each instance reaches only its own API: the save shows it as
 > **Moved from the built-in providers.** Before this release the providers were built into the hub, and
 > `ai.yaml` held `provider`, `base_url`, `model` and `api_key`, set with `hearth ai set --provider`.
 > Those are gone. A hub with such an `ai.yaml` still starts, with AI off, a warning in its log and a
-> banner under **Settings, AI**; importing one is refused. Set up an instance as below and pick it: the
-> old settings, the key too, were not kept.
+> banner under **Settings, AI**; importing one is refused. Set up an instance as below, pick it and
+> save: the save replaces the old `ai.yaml` and drops the API key it still holds (sealed until then).
+> Its settings are not carried over.
 
 ### With Ollama (everything stays local)
 
@@ -87,10 +88,9 @@ model the API picks; if it is still refused, Hearth says the model gave no answe
 
 An API key is a secret field of the instance: sealed in the cluster's store with a key derived from the
 hub CA key, never shown again, never logged or audited, and scrubbed from anything the plugin writes. It
-is only ever sent to the instance's own API. Unlike the built-in providers, a stored key stays when you
-change the instance's API address: the save shows the new host as a new grant and asks for the admin
-password again, so retype or clear the key when you point an instance elsewhere. See
-[plugins.md](plugins.md#instances-and-secrets).
+is only ever sent to the instance's own API: change its API address and the stored key is cleared
+unless you enter it again (the review says so), so a key never follows an address it was not typed
+for. See [plugins.md](plugins.md#instances-and-secrets).
 
 ## Settings
 
@@ -167,6 +167,11 @@ replaces with `[REDACTED]`:
 It errs on the side of hiding (`token_count: 5` loses its 5), but it is pattern matching: a secret with no
 recognisable shape or name, in a log line, can get through. Read the preview before you send a log tail to
 a model outside your lab, or use a local model. The count of redacted values is shown with every answer.
+
+In a cluster, the llm instance may run on another master than the hub you ask: the redacted request
+(a terminal transcript, for a runbook draft) then crosses the mutual-TLS link between the masters to
+reach it, and the answer comes back the same way. The master that runs it keeps neither: they are
+never stored, logged or audited there.
 
 ## Policy and audit
 
