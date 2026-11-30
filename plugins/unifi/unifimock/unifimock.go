@@ -25,7 +25,8 @@
 //
 // It has never been compared with a real controller.
 //
-// Nothing in the hearth binary imports it.
+// The UniFi plugin's tests and the hub's run of it use it; nothing in the
+// hearth binary imports it.
 package unifimock
 
 import (
@@ -242,13 +243,16 @@ func (s *Server) login(w http.ResponseWriter, req Request) {
 	s.sessions[session] = csrf
 	s.issued = append(s.issued, session, csrf)
 	s.logins++
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: session, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	if s.kind == UniFiOS {
+		http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: session, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 		w.Header().Set("X-CSRF-Token", csrf)
 		writeJSON(w, http.StatusOK, map[string]any{"unique_id": "u-1", "username": s.user, "isOwner": false})
 		return
 	}
+	// The session cookie second: a client that keeps only the first cookie
+	// has no session.
 	http.SetCookie(w, &http.Cookie{Name: "csrf_token", Value: csrf, Path: "/", Secure: true}) //nolint:gosec // as a classic controller sets it
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: session, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	writeMeta(w, http.StatusOK, "", []any{})
 }
 

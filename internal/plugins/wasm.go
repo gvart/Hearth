@@ -801,5 +801,9 @@ func (p *plugin) doHTTP(ctx context.Context, req *http.Request, timeout time.Dur
 	for k := range resp.Header {
 		h[k] = resp.Header.Get(k)
 	}
+	// Every cookie a login sets, one a line: a header line holds no newline.
+	if c := resp.Header.Values("Set-Cookie"); len(c) > 1 {
+		h["Set-Cookie"] = strings.Join(c, "\n")
+	}
 	return httpResponse{Status: resp.StatusCode, Header: h, Body: body}, nil
 }
