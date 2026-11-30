@@ -410,20 +410,33 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 		preq.Detail["dry_run"] = true
 	}
 	spec, _ := man.command(req.Command)
-	if args := spec.auditArgs(req.Args); args != nil {
-		// Only the arguments the manifest names for the audit, such as the
-		// guest a stop is for: the approver sees them before it runs.
-		preq.Detail["args"] = args
+	// The args are decoded once and sent as encoded again: what is audited
+	// and approved is what the plugin runs.
+	canon, argsErr := canonicalArgs(req.Args, spec.Audit)
+	if argsErr == nil {
+		req.Args = canon
+		if args := spec.auditArgs(req.Args); args != nil {
+			// Only the arguments the manifest names for the audit, such as
+			// the guest a stop is for: the approver sees them before it runs.
+			preq.Detail["args"] = args
+		}
 	}
-	if !declared {
+	switch {
+	case !declared:
 		preq.Precheck = func(context.Context) error {
 			return fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 		}
-	} else if !spec.AllowsActor(actorKind) {
+	case !spec.AllowsActor(actorKind):
 		// The manifest names who may run it: any other actor is denied
 		// before policy runs, and audited.
 		preq.Precheck = func(context.Context) error {
 			return fmt.Errorf("plugin %s command %s: actor %s may not run it: %w", name, req.Command, actorKind, policy.ErrDenied)
+		}
+	case argsErr != nil:
+		// Args the audit and the plugin could read apart: denied, and
+		// audited.
+		preq.Precheck = func(context.Context) error {
+			return fmt.Errorf("plugin %s command %s: %w: %w", name, req.Command, argsErr, policy.ErrDenied)
 		}
 	}
 	var res CommandResult

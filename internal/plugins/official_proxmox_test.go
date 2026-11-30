@@ -197,6 +197,39 @@ func TestOfficialProxmoxStopDeniedByPolicy(t *testing.T) {
 	}
 }
 
+// Args the audit and the plugin could read apart, a key twice or in two
+// cases, are denied and audited, and never reach the server: the guest
+// audited is the guest stopped.
+func TestOfficialProxmoxArgsReadOneWay(t *testing.T) {
+	r := runProxmox(t, policy.Config{})
+	for _, raw := range []string{
+		`{"vmid":101,"kind":"qemu","name":"backup-vm","VMID":100,"Name":"home-assistant"}`,
+		`{"vmid":101,"kind":"qemu","name":"backup-vm","vmid":100}`,
+		`{"VMID":100,"kind":"qemu","name":"home-assistant"}`,
+	} {
+		_, err := r.m.Command(t.Context(), policy.ActorWeb, "x", "proxmox", CommandRequest{Command: "stop", Instance: "rack", Args: json.RawMessage(raw)})
+		if !errors.Is(err, policy.ErrDenied) {
+			t.Errorf("stop %s = %v, want ErrDenied", raw, err)
+		}
+	}
+	if got := r.mock.Posts(); len(got) != 0 {
+		t.Errorf("a refused stop reached the server: %v", got)
+	}
+	if n := len(r.audit.find(string(policy.PluginCommandDangerous), policy.Deny)); n != 3 {
+		t.Errorf("%d denials audited, want 3", n)
+	}
+	// Args read one way run, as audited.
+	if _, err := r.m.Command(t.Context(), policy.ActorWeb, "x", "proxmox", CommandRequest{
+		Command: "start", Instance: "rack", Args: json.RawMessage(`{ "name": "backup-vm", "kind": "qemu", "vmid": 101 }`),
+	}); err != nil {
+		t.Fatalf("start = %v", err)
+	}
+	allowed := r.audit.find(string(policy.PluginCommandSafe), policy.Allow)
+	if len(allowed) == 0 || !strings.Contains(string(allowed[len(allowed)-1].Detail), `"args":{"kind":"qemu","name":"backup-vm","vmid":101}`) {
+		t.Errorf("the start's audit does not name the guest: %v", allowed)
+	}
+}
+
 // With dangerous commands to confirm, a stop waits for an approval and is
 // sent once approved; a guest replaced while it waits is not stopped.
 func TestOfficialProxmoxStopHeldForApproval(t *testing.T) {
