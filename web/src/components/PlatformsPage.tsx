@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import type { KubeCluster } from '../api/client.ts';
 import { useKubeClusters } from '../api/hooks.ts';
 import { useESPHomeDevices, type ESPHomeDevice } from '../api/esphome.ts';
-import { useOPNsenseFirewalls, type OPNsenseFirewall } from '../api/opnsense.ts';
 import { useProxmoxServers, type ProxmoxServer } from '../api/proxmox.ts';
-import { useUniFiControllers, type UniFiController } from '../api/unifi.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { connectPlatformHash, pluginsHash } from '../nav.ts';
@@ -24,9 +22,7 @@ import {
 } from '../platforms.ts';
 import { AddClusterDialog } from './AddClusterDialog.tsx';
 import { AddESPHomeDialog } from './AddESPHomeDialog.tsx';
-import { AddOPNsenseDialog } from './AddOPNsenseDialog.tsx';
 import { AddProxmoxDialog } from './AddProxmoxDialog.tsx';
-import { AddUniFiDialog } from './AddUniFiDialog.tsx';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
 import './PlatformsPage.css';
@@ -58,16 +54,6 @@ const kinds: { kind: PlatformKind; mark: string; needs: string }[] = [
     mark: 'ESP',
     needs: "Give a device's address and API encryption key. Hearth reads its sensors and switches, live.",
   },
-  {
-    kind: 'opnsense',
-    mark: 'OPN',
-    needs: "Give a firewall's URL and an API key. Hearth reads its leases, ARP table and traffic, and feeds discovery.",
-  },
-  {
-    kind: 'unifi',
-    mark: 'UBNT',
-    needs: 'Give a console or controller URL and an API key or local login. Hearth reads its devices, clients and health, and feeds discovery.',
-  },
 ];
 
 /** The names the empty page's buttons use. */
@@ -75,11 +61,9 @@ const shortName: Record<PlatformKind, string> = {
   kubernetes: 'Kubernetes',
   proxmox: 'Proxmox',
   esphome: 'ESPHome',
-  opnsense: 'OPNsense',
-  unifi: 'UniFi',
 };
 
-const mark: Record<PlatformKind, string> = { kubernetes: 'K8S', proxmox: 'PVE', esphome: 'ESP', opnsense: 'OPN', unifi: 'UBNT' };
+const mark: Record<PlatformKind, string> = { kubernetes: 'K8S', proxmox: 'PVE', esphome: 'ESP' };
 
 /**
  * The clusters and servers Hearth reads next to its own devices: Kubernetes
@@ -89,26 +73,24 @@ export function PlatformsPage() {
   const clusters = useKubeClusters();
   const servers = useProxmoxServers();
   const esp = useESPHomeDevices();
-  const opn = useOPNsenseFirewalls();
-  const ufi = useUniFiControllers();
   // The chooser is open while the URL says so (#/platforms/connect), so a link can open it.
   const choosing = useChoosing();
   const [kind, setKind] = useState<PlatformKind | null>(null);
-  const cards = platformCards(clusters.data ?? [], servers.data ?? [], esp.data ?? [], opn.data ?? [], ufi.data ?? []);
+  const cards = platformCards(clusters.data ?? [], servers.data ?? [], esp.data ?? []);
   // Integrations hub plugins provide, from what each declares: next to the built-in ones.
   const views = usePluginViews();
   const runtime = usePlugins();
   const pluginCards = pluginPlatformCards(views.data?.plugins ?? [], runtime.data?.plugins ?? []);
   // Official plugins that come with this hub, not turned on yet.
   const suggested = runtime.data?.suggested ?? [];
-  const loading = clusters.isPending || servers.isPending || esp.isPending || opn.isPending || ufi.isPending;
+  const loading = clusters.isPending || servers.isPending || esp.isPending;
   const close = () => {
     setKind(null);
     if (window.location.hash === connectPlatformHash) {
       window.location.hash = platformsHash;
     }
   };
-  const opened = (k: PlatformKind) => (p: KubeCluster | ProxmoxServer | ESPHomeDevice | OPNsenseFirewall | UniFiController) => {
+  const opened = (k: PlatformKind) => (p: KubeCluster | ProxmoxServer | ESPHomeDevice) => {
     setKind(null);
     window.location.hash = platformHash(k, p.id);
   };
@@ -144,16 +126,6 @@ export function PlatformsPage() {
           Could not load the ESPHome devices: {esp.error.message}
         </div>
       ) : null}
-      {opn.isError ? (
-        <div className="error-box" role="alert">
-          Could not load the OPNsense firewalls: {opn.error.message}
-        </div>
-      ) : null}
-      {ufi.isError ? (
-        <div className="error-box" role="alert">
-          Could not load the UniFi controllers: {ufi.error.message}
-        </div>
-      ) : null}
       {views.data?.partial ? (
         <div className="warn-box" role="status">
           {views.data.partial}
@@ -171,7 +143,7 @@ export function PlatformsPage() {
         </div>
       ) : loading ? (
         <p className="muted">Loading platforms…</p>
-      ) : clusters.isError || servers.isError || esp.isError || opn.isError || ufi.isError ? null : (
+      ) : clusters.isError || servers.isError || esp.isError ? null : (
         <EmptyState
           title="Connect what you already run"
           action={
@@ -200,10 +172,6 @@ export function PlatformsPage() {
         <AddProxmoxDialog onClose={close} onAdded={opened('proxmox')} />
       ) : kind === 'esphome' ? (
         <AddESPHomeDialog onClose={close} onAdded={opened('esphome')} />
-      ) : kind === 'opnsense' ? (
-        <AddOPNsenseDialog onClose={close} onAdded={opened('opnsense')} />
-      ) : kind === 'unifi' ? (
-        <AddUniFiDialog onClose={close} onAdded={opened('unifi')} />
       ) : choosing ? (
         <Modal className="dialog" labelledBy="connect-title" onClose={close}>
           <header className="dialog-head">

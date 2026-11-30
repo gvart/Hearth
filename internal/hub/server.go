@@ -18,7 +18,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/opnsense"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
@@ -104,9 +103,6 @@ type Config struct {
 	// DeviceProtocol serves commands to Device Protocol devices under
 	// /api/v1/devices/{id}/commands. Nil disables it.
 	DeviceProtocol *DeviceProtocol
-	// OPNsense serves adopted OPNsense firewalls under /api/v1/opnsense. Nil
-	// disables it.
-	OPNsense *opnsense.Manager
 	// Plugins serves the hub's exec plugins under /api/v1/plugins. Nil
 	// disables it.
 	Plugins *plugins.Manager

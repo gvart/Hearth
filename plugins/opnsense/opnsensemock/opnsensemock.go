@@ -41,6 +41,8 @@ type Server struct {
 	missing  map[string]bool
 	requests []Request
 	restarts int
+	// arp replaces the default ARP table when set.
+	arp []map[string]any
 }
 
 // New returns a fake firewall with a few clients, accepting key and secret.
@@ -61,6 +63,13 @@ func (s *Server) Remove(path string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.missing[path] = true
+}
+
+// SetARP replaces the ARP table the firewall answers with rows.
+func (s *Server) SetARP(rows []map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.arp = rows
 }
 
 // SetSecret changes the secret the firewall accepts, as when the key is
@@ -207,6 +216,9 @@ func (s *Server) answer(path string) (any, bool) {
 			},
 		}), true
 	case "/api/diagnostics/interface/get_arp":
+		if s.arp != nil {
+			return s.arp, true
+		}
 		return []map[string]any{
 			// The firewall's own LAN address.
 			{

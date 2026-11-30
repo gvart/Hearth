@@ -6,14 +6,12 @@ import type { Plugin } from './api/plugins.ts';
 import type { PluginView } from './api/pluginviews.ts';
 import { parseUI, pluginPageHash } from './pluginui.ts';
 
-export type PlatformKind = 'kubernetes' | 'proxmox' | 'esphome' | 'opnsense' | 'unifi';
+export type PlatformKind = 'kubernetes' | 'proxmox' | 'esphome';
 
 export const kindLabel: Record<PlatformKind, string> = {
   kubernetes: 'Kubernetes cluster',
   proxmox: 'Proxmox server',
   esphome: 'ESPHome device',
-  opnsense: 'OPNsense firewall',
-  unifi: 'UniFi controller',
 };
 
 /** How a platform reads now, whatever its kind calls it. */
@@ -60,25 +58,6 @@ interface ESPDevice {
   control: boolean;
 }
 
-interface Firewall {
-  id: string;
-  name: string;
-  url: string;
-  state: 'connecting' | 'connected' | 'unavailable';
-  error: string;
-  clients: number;
-}
-
-interface Controller {
-  id: string;
-  name: string;
-  url: string;
-  state: 'connecting' | 'connected' | 'unavailable';
-  error: string;
-  devices: number;
-  clients: number;
-}
-
 interface Server {
   id: string;
   name: string;
@@ -105,7 +84,7 @@ export function platformOfHash(hash: string): { kind: PlatformKind; id: string }
     return undefined;
   }
   const [kind, id, ...rest] = hash.slice(prefix.length).split('/');
-  if ((kind !== 'kubernetes' && kind !== 'proxmox' && kind !== 'esphome' && kind !== 'opnsense' && kind !== 'unifi') || !id || rest.length > 0) {
+  if ((kind !== 'kubernetes' && kind !== 'proxmox' && kind !== 'esphome') || !id || rest.length > 0) {
     return undefined;
   }
   try {
@@ -124,8 +103,6 @@ export function platformCards(
   clusters: Cluster[],
   servers: Server[],
   devices: ESPDevice[] = [],
-  firewalls: Firewall[] = [],
-  controllers: Controller[] = [],
 ): PlatformCard[] {
   const cards: PlatformCard[] = [
     ...clusters.map(
@@ -162,30 +139,6 @@ export function platformCards(
         line: `${count(d.entities, 'entity', 'entities')} · ${d.control ? 'calls allowed' : 'read-only'}`,
         error: d.error,
         hash: platformHash('esphome', d.id),
-      }),
-    ),
-    ...firewalls.map(
-      (f): PlatformCard => ({
-        kind: 'opnsense',
-        id: f.id,
-        name: f.name,
-        address: f.url,
-        state: f.state === 'unavailable' ? 'unreachable' : f.state,
-        line: count(f.clients, 'client'),
-        error: f.error,
-        hash: platformHash('opnsense', f.id),
-      }),
-    ),
-    ...controllers.map(
-      (c): PlatformCard => ({
-        kind: 'unifi',
-        id: c.id,
-        name: c.name,
-        address: c.url,
-        state: c.state === 'unavailable' ? 'unreachable' : c.state,
-        line: `${count(c.devices, 'device')} · ${count(c.clients, 'client')}`,
-        error: c.error,
-        hash: platformHash('unifi', c.id),
       }),
     ),
   ];

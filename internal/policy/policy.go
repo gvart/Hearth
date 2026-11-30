@@ -369,14 +369,6 @@ const (
 	// DeviceRemove removes a Device Protocol device: its MQTT user from the
 	// hub's clients file and broker, then its row in the registry.
 	DeviceRemove Action = "device.remove"
-	// OPNsenseFirewallAdd adopts an OPNsense firewall: the hub stores its URL
-	// and API key, sealed, and starts reading it through its REST API.
-	OPNsenseFirewallAdd Action = "opnsense.firewall.add"
-	// OPNsenseFirewallRemove forgets an adopted OPNsense firewall and its key.
-	OPNsenseFirewallRemove Action = "opnsense.firewall.remove"
-	// OPNsenseUnboundRestart restarts Unbound, the DNS resolver of an
-	// OPNsense firewall.
-	OPNsenseUnboundRestart Action = "opnsense.unbound.restart"
 	// AIExplain sends what the hub knows about a device (its facts, metrics,
 	// audit entries and, if asked, a log tail), redacted, to the language
 	// model the operator configured, and returns its explanation.
@@ -793,13 +785,6 @@ var rules = map[Action]rule{
 	// and cuts the device off for good: it cannot log in again until an
 	// operator gives it a user anew.
 	DeviceRemove: {class: Dangerous, actors: []string{ActorWeb}},
-	// Adopting an OPNsense firewall hands the hub an API key; the hub only
-	// reads with it, except for opnsense.unbound.restart, decided on its own.
-	OPNsenseFirewallAdd:    {class: Safe, actors: []string{ActorWeb}},
-	OPNsenseFirewallRemove: {class: Safe, actors: []string{ActorWeb}},
-	// A restart drops every DNS lookup of the network for a moment, and fails
-	// it outright on a broken configuration.
-	OPNsenseUnboundRestart: {class: Dangerous, actors: []string{ActorWeb}},
 	// An explanation only reads: the model's answer is text, and nothing it
 	// suggests runs unless the operator takes it through policy. What it
 	// reads leaves the lab when the model is not local, so every one is

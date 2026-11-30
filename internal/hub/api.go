@@ -26,7 +26,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/opnsense"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
@@ -91,7 +90,6 @@ func newAPI(cfg Config) *api {
 		proxmox:         cfg.Proxmox,
 		esphome:         cfg.ESPHome,
 		protocol:        cfg.DeviceProtocol,
-		opnsense:        cfg.OPNsense,
 		plugins:         cfg.Plugins,
 		pluginSources:   cfg.PluginSources,
 		pluginRefresher: cfg.PluginRefresher,
@@ -194,7 +192,6 @@ func (a *api) routes() http.Handler {
 	a.proxmoxRoutes(mux)
 	a.esphomeRoutes(mux)
 	a.deviceProtocolRoutes(mux)
-	a.opnsenseRoutes(mux)
 	a.pluginRoutes(mux)
 	a.pluginRegistryRoutes(mux)
 	a.pluginInstanceRoutes(mux)
@@ -301,8 +298,6 @@ type api struct {
 	// protocol is Config.DeviceProtocol; nil when Device Protocol commands
 	// are not served.
 	protocol *DeviceProtocol
-	// opnsense is Config.OPNsense; nil when OPNsense firewalls are not served.
-	opnsense *opnsense.Manager
 	// plugins is Config.Plugins; nil when no exec plugin is configured.
 	plugins *plugins.Manager
 	// llms is Config.LLMs, else plugins; nil without either: AI fails.

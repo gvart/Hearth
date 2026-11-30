@@ -62,8 +62,6 @@ var globalTables = map[string]bool{
 	"kube_clusters":   true,
 	"proxmox_servers": true,
 	"esphome_devices": true,
-	// OPNsense firewalls (#364).
-	"opnsense_firewalls": true,
 	// Exec plugins for devices (#223): every master hands them to its agents.
 	"device_plugins": true,
 	// Hub plugins and their sources (plugin-ecosystem.md, P1): every master
@@ -456,8 +454,6 @@ func RouteOf(cmd Command) (Route, error) {
 		SetTelemetry, MarkTelemetrySent, RecordNetworkScan, SetNetworkHostState, RecordNetworkImport:
 		return global(false)
 	case AddESPHomeDevice, RemoveESPHomeDevice:
-		return global(false)
-	case AddOPNsenseFirewall, RemoveOPNsenseFirewall:
 		return global(false)
 	case SetDevicePlugin, RemoveDevicePlugin:
 		return global(false)

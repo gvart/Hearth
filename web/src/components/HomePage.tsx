@@ -12,13 +12,11 @@ import {
   useNetworkScan,
   useRunbookRuns,
 } from '../api/hooks.ts';
-import { useOPNsenseFirewalls } from '../api/opnsense.ts';
 import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
 import { useProxmoxServers } from '../api/proxmox.ts';
-import { useUniFiControllers } from '../api/unifi.ts';
 import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
 import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep } from '../home.ts';
 import { hostKinds } from '../hostkinds.ts';
@@ -79,8 +77,6 @@ export function HomePage() {
     useKubeClusters(),
     useProxmoxServers(),
     useESPHomeDevices(),
-    useOPNsenseFirewalls(),
-    useUniFiControllers(),
   ];
   // And the platforms hub plugins provide, such as Pi-hole, once set up.
   const pluginViews = usePluginViews();
