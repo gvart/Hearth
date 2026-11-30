@@ -985,7 +985,7 @@ and offline hubs still work. Settled:
   `hearth-plugins_<version>.tar.gz`, holds that `release` file and the modules the binary does not
   build in, as `<name>.wasm`, nothing else: no metadata the hub would trust. It is written with no
   time, owner or order of its own, so the sign job rebuilds it from the tag and compares it byte
-  for byte with the modules; `checksums.txt`, and so `checksums.txt.sig` and its Sigstore bundle,
+  for byte, always, before it signs `checksums.txt`; `checksums.txt`, and so `checksums.txt.sig` and its Sigstore bundle,
   cover it.
 - **The hub reads it, nothing extracts it.** `--plugins-bundle` (env `HEARTH_PLUGINS_BUNDLE`) names
   the file or a directory holding it; by default `<data-dir>/plugins-bundle`, then the directory of
@@ -1002,9 +1002,11 @@ and offline hubs still work. Settled:
   the next index listing the plugin, the official one once its key exists. Installed plugins keep
   running from the module cache, or come from the master that installed them.
 - **Who downloads it:** install.sh, only once the device has a hub to run (a hub-eligible token's
-  join, or `--make-hub`), and on every re-run on a hub; it checks it against `checksums.txt`,
-  stops on a mismatch, warns and goes on when the release or a hub's `--assets-dir` has none, and
-  removes another release's. The Docker image copies it to `/usr/share/hearth/plugins`, outside the
+  join, or `--make-hub`), and on every re-run on a hub; it checks it against `checksums.txt`
+  (before installing anything on a re-run or `--make-hub`; after the enrollment, before any service
+  starts, on a first install, which learns only then that it becomes a hub), stops on a mismatch,
+  warns and goes on when the release or a hub's `--assets-dir` has none (the hub runs without it),
+  rejects a name that is not a plain file name, and removes another release's. The Docker image copies it to `/usr/share/hearth/plugins`, outside the
   data volume. A release mirror copies it as any asset `checksums.txt` lists.
 - **Gates:** the modules built in at most 5 MB gzipped (core and room for one or two more), the
   archive at most 60 MB; `task plugins:size` checks both in CI.

@@ -1115,7 +1115,10 @@ Who gets the archive:
 - **[install.sh](getting-started.md)** downloads it, checked against `checksums.txt` like the binary,
   for a device that becomes a hub (a hub-eligible token or `--make-hub`) and on every re-run on a hub,
   into `/var/lib/hearth/hub/plugins-bundle/`, replacing another release's. A plain agent install never
-  downloads it.
+  downloads it. On a re-run or `--make-hub` it is checked before anything is installed; a first
+  install learns it becomes a hub at its enrollment, so it is checked after that, before any service
+  starts. A bad archive stops the installer; a missing one (an older release, a mirror or a hub's
+  `--assets-dir` without it) only warns, since the hub runs without it and it can be put in later.
 - **The Docker image** holds it, in `/usr/share/hearth/plugins` (`HEARTH_PLUGINS_BUNDLE` points there).
 - **A hub you start yourself** finds it in `<data-dir>/plugins-bundle/` or next to the `hearth`
   executable: download `hearth-plugins_<version>.tar.gz` of the same release with the binary
@@ -1191,9 +1194,10 @@ repository, which goreleaser links into the hub (`-X github.com/gvart/hearth/int
 and of the `release` environment, which the sign job trusts. Only a public key is ever in the build.
 
 The goreleaser job runs npm, so the sign job signs nothing it built as it is. With the exact Go
-version that job used, it rebuilds the modules, `official-index.json` and the plugins archive from
-the tag, with Go alone, and refuses to sign unless the release's index, every module and the
-archive match the rebuild byte for byte. It also refuses unless every hub archive carries the key of the `release` environment (found
+version that job used, it rebuilds the modules and `official-index.json` from the tag, with Go
+alone, and refuses to sign unless the release's index and every module match the rebuild byte for
+byte. It rebuilds the plugins archive the same way, always, before it signs `checksums.txt`, and
+stops unless the release's archive matches. It also refuses unless every hub archive carries the key of the `release` environment (found
 as a string, never run), and a seed whose public half is another key.
 
 ## Plugins on devices
