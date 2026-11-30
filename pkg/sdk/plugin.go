@@ -142,7 +142,7 @@ type Plugin struct {
 	HandleNotify       func(ctx context.Context, n Notification) error
 	HandleMetricsQuery func(ctx context.Context, q MetricsQuery) (any, error)
 	HandleHosts        func(ctx context.Context, instance string) ([]NetworkHost, error)
-	HandleComplete     func(ctx context.Context, c Completion) (string, error)
+	HandleComplete     func(ctx context.Context, c Completion) (Answer, error)
 	// HandleEvent gets the events Subscribe asked for.
 	HandleEvent func(ctx context.Context, e Event)
 

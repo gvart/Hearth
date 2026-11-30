@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/metrics"
+	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 	"github.com/gvart/hearth/internal/store"
@@ -49,65 +49,134 @@ func (a *api) aiRoutes(mux *http.ServeMux) {
 	a.aiRunbookRoutes(mux)
 }
 
-// AIConfigJSON is ai.yaml as the web UI and the CLI see it: everything but
-// the API key, of which only whether one is set.
+// LLMs are the plugins AI asks: plugins.Manager. The hub builds and
+// redacts every prompt; an instance of a plugin of kind llm only carries it
+// to the model.
+type LLMs interface {
+	Complete(ctx context.Context, plugin, instance string, c plugins.Completion) (plugins.Answer, error)
+	// Running are the plugins' manifests, with every instance.
+	Running() []plugins.Manifest
+}
+
+// AIChoiceJSON is an instance of a plugin of kind llm that AI may ask.
+type AIChoiceJSON struct {
+	Plugin   string `json:"plugin"`
+	Instance string `json:"instance"`
+	// Hosts are where it sends what it is asked: the hosts its settings
+	// grant, else the ones its manifest names.
+	Hosts []string `json:"hosts"`
+}
+
+// aiChoices are the instances of the plugins of kind llm, sorted.
+func (a *api) aiChoices() []AIChoiceJSON {
+	out := []AIChoiceJSON{}
+	if a.llms == nil {
+		return out
+	}
+	for _, man := range a.llms.Running() {
+		if !slices.Contains(man.Kinds, plugins.PluginKindLLM) {
+			continue
+		}
+		for _, in := range man.Instances {
+			hosts := slices.Clone(in.Hosts)
+			if len(hosts) == 0 {
+				hosts = plugins.HTTPAllow(man.Host)
+			}
+			if hosts == nil {
+				hosts = []string{}
+			}
+			out = append(out, AIChoiceJSON{Plugin: man.Name, Instance: in.ID, Hosts: hosts})
+		}
+	}
+	slices.SortFunc(out, func(x, y AIChoiceJSON) int {
+		return strings.Compare(x.Plugin+"/"+x.Instance, y.Plugin+"/"+y.Instance)
+	})
+	return out
+}
+
+// aiHosts are where cfg's instance sends what it is asked; none if it is
+// not set up.
+func (a *api) aiHosts(cfg ai.Config) []string {
+	for _, c := range a.aiChoices() {
+		if c.Plugin == cfg.Plugin && c.Instance == cfg.Instance {
+			return c.Hosts
+		}
+	}
+	return []string{}
+}
+
+// AIConfigJSON is ai.yaml as the web UI and the CLI see it, and the llm
+// plugin instances it may name.
 type AIConfigJSON struct {
 	Enabled  bool   `json:"enabled"`
-	Provider string `json:"provider"`
-	// BaseURL and Model are the ones in effect, defaults filled in.
-	BaseURL         string `json:"base_url"`
-	Model           string `json:"model"`
-	APIKeySet       bool   `json:"api_key_set"`
-	MaxTokens       int    `json:"max_tokens"`
-	TimeoutSeconds  int    `json:"timeout_seconds"`
-	MaxContextBytes int    `json:"max_context_bytes"`
+	Plugin   string `json:"plugin"`
+	Instance string `json:"instance"`
+	// Hosts are where the instance sends what it is asked.
+	Hosts []string `json:"hosts"`
+	// Missing is an instance ai.yaml names that is not set up (removed, or
+	// its plugin uninstalled): AI fails until another is picked.
+	Missing         bool `json:"missing"`
+	MaxTokens       int  `json:"max_tokens"`
+	TimeoutSeconds  int  `json:"timeout_seconds"`
+	MaxContextBytes int  `json:"max_context_bytes"`
+	// Legacy is a stored ai.yaml that names a provider, from before the
+	// providers moved to plugins: AI is off until an instance is picked.
+	Legacy bool `json:"legacy"`
+	// Choices are the instances of the plugins of kind llm.
+	Choices []AIChoiceJSON `json:"choices"`
 	// Revision is the stored document's, for an edit to name.
 	Revision string `json:"revision"`
 }
 
-func aiConfigJSON(c ai.Config, revision string) AIConfigJSON {
-	return AIConfigJSON{
-		Enabled: c.Enabled(), Provider: c.Provider, BaseURL: c.URL(), Model: c.ModelName(), APIKeySet: c.APIKey != "",
-		MaxTokens: c.MaxTokens, TimeoutSeconds: c.TimeoutSeconds, MaxContextBytes: c.MaxContextBytes, Revision: revision,
+func (a *api) aiConfigJSON(c ai.Config, legacy bool, revision string) AIConfigJSON {
+	out := AIConfigJSON{
+		Enabled: c.Enabled(), Plugin: c.Plugin, Instance: c.Instance, Hosts: []string{},
+		MaxTokens: c.MaxTokens, TimeoutSeconds: c.TimeoutSeconds, MaxContextBytes: c.MaxContextBytes,
+		Legacy: legacy, Choices: a.aiChoices(), Revision: revision,
 	}
+	if c.Enabled() {
+		i := slices.IndexFunc(out.Choices, func(ch AIChoiceJSON) bool { return ch.Plugin == c.Plugin && ch.Instance == c.Instance })
+		if i < 0 {
+			out.Missing = true
+		} else {
+			out.Hosts = out.Choices[i].Hosts
+		}
+	}
+	return out
 }
 
-// storedAI is the stored ai.yaml, parsed, and its revision; off without one.
-func storedAI(current []hubconfig.Doc) (ai.Config, string, error) {
+// storedAI is the stored ai.yaml, parsed, whether it is a legacy one, and
+// its revision; off without one.
+func storedAI(current []hubconfig.Doc) (ai.Config, bool, string, error) {
 	doc, _ := docOf(current, store.ConfigAI, hubconfig.AIFile)
-	c, err := ai.ParseConfig(doc.Content)
+	c, legacy, err := ai.ParseStored(doc.Content)
 	if err != nil {
-		return ai.Config{}, "", configInvalid{errors.New(hubconfig.AIFile + ": the stored file does not load: fix it with `hearth config import`")}
+		return ai.Config{}, false, "", configInvalid{errors.New(hubconfig.AIFile + ": the stored file does not load: fix it with `hearth config import`")}
 	}
-	return c, automation.Revision(doc.Content), nil
+	return c, legacy, automation.Revision(doc.Content), nil
 }
 
-func (a *api) aiConfig(ctx context.Context) (ai.Config, string, error) {
+func (a *api) aiConfig(ctx context.Context) (ai.Config, bool, string, error) {
 	current, err := a.loadConfig(ctx)
 	if err != nil {
-		return ai.Config{}, "", err
+		return ai.Config{}, false, "", err
 	}
 	return storedAI(current)
 }
 
 func (a *api) getAIConfig(w http.ResponseWriter, r *http.Request) {
-	c, rev, err := a.aiConfig(r.Context())
+	c, legacy, rev, err := a.aiConfig(r.Context())
 	if err != nil {
 		a.writeConfigError(w, r, "read the AI settings", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, aiConfigJSON(c, rev))
+	writeJSON(w, http.StatusOK, a.aiConfigJSON(c, legacy, rev))
 }
 
-// aiConfigBody is an edit of ai.yaml. An empty provider turns AI off. An
-// empty api_key keeps the stored one, but only for the same provider and
-// address: a key is never sent anywhere but where it was entered for.
+// aiConfigBody is an edit of ai.yaml. An empty plugin turns AI off.
 type aiConfigBody struct {
-	Provider        string `json:"provider"`
-	BaseURL         string `json:"base_url"`
-	Model           string `json:"model"`
-	APIKey          string `json:"api_key"`
-	ClearAPIKey     bool   `json:"clear_api_key"`
+	Plugin          string `json:"plugin"`
+	Instance        string `json:"instance"`
 	MaxTokens       int    `json:"max_tokens"`
 	TimeoutSeconds  int    `json:"timeout_seconds"`
 	MaxContextBytes int    `json:"max_context_bytes"`
@@ -117,34 +186,33 @@ type aiConfigBody struct {
 
 // putAIConfig writes ai.yaml: sensitive, as config.import by the web actor
 // with the password again, since it decides where the hub sends what it
-// knows. The file is sealed before it is stored; the key is never logged,
-// audited or served.
+// knows. The instance must be one of a plugin of kind llm that is set up.
 func (a *api) putAIConfig(w http.ResponseWriter, r *http.Request) {
 	var body aiConfigBody
-	if !decodeJSON(w, r, maxTokenBody, &body, `{"provider": "openai|anthropic|", "base_url": "...", "model": "...", "api_key": "..."}`) {
+	if !decodeJSON(w, r, maxTokenBody, &body, `{"plugin": "openai|anthropic|", "instance": "...", "max_tokens": 0}`) {
+		return
+	}
+	next := ai.Config{
+		Plugin: strings.TrimSpace(body.Plugin), Instance: strings.TrimSpace(body.Instance), MaxTokens: body.MaxTokens,
+		TimeoutSeconds: body.TimeoutSeconds, MaxContextBytes: body.MaxContextBytes,
+	}
+	if !next.Enabled() {
+		next = ai.Config{}
+	} else if !slices.ContainsFunc(a.aiChoices(), func(c AIChoiceJSON) bool { return c.Plugin == next.Plugin && c.Instance == next.Instance }) {
+		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf(
+			"%s/%s is not an instance of a plugin of kind llm: set one up first (Platforms → Connect platform)", next.Plugin, next.Instance))
 		return
 	}
 	id := store.ConfigDocID(store.ConfigAI, hubconfig.AIFile)
-	next := ai.Config{
-		Provider: body.Provider, BaseURL: strings.TrimSpace(body.BaseURL), Model: strings.TrimSpace(body.Model),
-		APIKey: strings.TrimSpace(body.APIKey), MaxTokens: body.MaxTokens, TimeoutSeconds: body.TimeoutSeconds,
-		MaxContextBytes: body.MaxContextBytes,
-	}
-	keyChanged := next.APIKey != "" || body.ClearAPIKey
+	hosts := a.aiHosts(next)
 	err := a.writeConfig(r, configWrite{
 		build: func(current []hubconfig.Doc) ([]hubconfig.Doc, error) {
-			stored, rev, err := storedAI(current)
+			_, _, rev, err := storedAI(current)
 			if err != nil {
 				return nil, err
 			}
 			if body.Revision != rev {
 				return nil, errConfigChanged
-			}
-			if next.APIKey == "" && !body.ClearAPIKey && stored.Provider == next.Provider && stored.URL() == next.URL() {
-				next.APIKey = stored.APIKey
-			}
-			if !next.Enabled() {
-				next = ai.Config{}
 			}
 			b, err := next.Marshal()
 			if err != nil {
@@ -153,31 +221,118 @@ func (a *api) putAIConfig(w http.ResponseWriter, r *http.Request) {
 			return []hubconfig.Doc{{Kind: store.ConfigAI, Name: hubconfig.AIFile, Content: b}}, nil
 		},
 		sensitive: true, target: id,
-		detail: map[string]any{
-			"documents": []string{id}, "provider": next.Provider, "model": next.ModelName(), "host": hostOf(next.URL()),
-			"api_key_changed": keyChanged,
-		},
+		detail: map[string]any{"documents": []string{id}, "plugin": next.Plugin, "instance": next.Instance, "hosts": hosts},
 	})
 	if err != nil {
 		a.writeConfigError(w, r, "save the AI settings", err)
 		return
 	}
-	c, rev, err := a.aiConfig(r.Context())
+	c, legacy, rev, err := a.aiConfig(r.Context())
 	if err != nil {
 		a.writeConfigError(w, r, "read the AI settings", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, aiConfigJSON(c, rev))
+	writeJSON(w, http.StatusOK, a.aiConfigJSON(c, legacy, rev))
 }
 
-// hostOf is the host of a base URL, for the audit log.
-func hostOf(s string) string {
-	u, err := url.Parse(s)
+// errAIOff refuses a question while AI is off.
+var errAIOff = errors.New("AI is off: pick an instance of an llm plugin first (Settings → AI)")
+
+// aiOn reads the AI settings for a question: false, answered, when they
+// cannot be read or AI is off.
+func (a *api) aiOn(w http.ResponseWriter, r *http.Request) (ai.Config, bool) {
+	cfg, legacy, _, err := a.aiConfig(r.Context())
 	if err != nil {
-		return ""
+		a.writeConfigError(w, r, "read the AI settings", err)
+		return ai.Config{}, false
 	}
-	return u.Host
+	if !cfg.Enabled() {
+		msg := errAIOff.Error()
+		if legacy {
+			msg = ai.ErrLegacy.Error()
+		}
+		writeError(w, http.StatusConflict, "ai_off", msg)
+		return ai.Config{}, false
+	}
+	return cfg, true
 }
+
+// AISentJSON says who a question went to: the llm plugin instance, the
+// hosts it sends to, and the model that answered (once one did).
+type AISentJSON struct {
+	Plugin   string   `json:"plugin"`
+	Instance string   `json:"instance"`
+	Hosts    []string `json:"hosts"`
+	Model    string   `json:"model"`
+}
+
+// Where names who a question went to, as the CLI says it: the plugin
+// instance, the model that answered, the hosts.
+func (s AISentJSON) Where() string {
+	w := s.Plugin + "/" + s.Instance
+	if s.Model != "" {
+		w += " (" + s.Model + ")"
+	}
+	if len(s.Hosts) > 0 {
+		w += " at " + strings.Join(s.Hosts, ", ")
+	}
+	return w
+}
+
+// aiSent is who a question under cfg goes to, and its audit detail.
+func (a *api) aiSent(cfg ai.Config, preview bool) (AISentJSON, map[string]any) {
+	hosts := a.aiHosts(cfg)
+	return AISentJSON{Plugin: cfg.Plugin, Instance: cfg.Instance, Hosts: hosts},
+		map[string]any{"plugin": cfg.Plugin, "instance": cfg.Instance, "hosts": hosts, "preview": preview}
+}
+
+// llmGrace is how much longer than cfg's timeout a question waits: the
+// plugin's own error, which says what failed, comes first.
+const llmGrace = 20 * time.Second
+
+// errLLMTimeout is a model that did not answer within the timeout.
+var errLLMTimeout = errors.New("the model did not answer in time: raise timeout_seconds, or use a smaller model")
+
+// complete asks cfg's llm plugin instance req. req was redacted when it
+// was prepared (ai.Prepare*), and plugins.Manager.Complete redacts it again
+// before it goes to the plugin: nothing unredacted ever reaches one.
+func (a *api) complete(ctx context.Context, cfg ai.Config, req ai.Request) (plugins.Answer, error) {
+	if a.llms == nil {
+		return plugins.Answer{}, fmt.Errorf("plugin %s: %w", cfg.Plugin, plugins.ErrUnavailable)
+	}
+	msgs := make([]plugins.ChatMessage, 0, len(req.Messages)+1)
+	if req.System != "" {
+		msgs = append(msgs, plugins.ChatMessage{Role: "system", Content: req.System})
+	}
+	for _, m := range req.Messages {
+		msgs = append(msgs, plugins.ChatMessage{Role: m.Role, Content: m.Content})
+	}
+	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout()+llmGrace)
+	defer cancel()
+	ans, err := a.llms.Complete(ctx, cfg.Plugin, cfg.Instance, plugins.Completion{
+		Messages: msgs, MaxTokens: req.MaxTokens, TimeoutSeconds: int(cfg.Timeout() / time.Second),
+	})
+	switch {
+	case err == nil && strings.TrimSpace(ans.Text) == "":
+		return plugins.Answer{}, fmt.Errorf("plugin %s: %w", cfg.Plugin, ai.ErrNoAnswer)
+	case err == nil:
+		return ans, nil
+	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() != nil,
+		errors.Is(err, plugins.ErrCommandFailed) && strings.Contains(err.Error(), "did not answer in time"):
+		return plugins.Answer{}, fmt.Errorf("%w (%s)", errLLMTimeout, ai.Redact(err.Error()).Text)
+	}
+	// What the provider said may quote what it was sent: redacted again.
+	return plugins.Answer{}, llmError{msg: ai.Redact(err.Error()).Text, err: err}
+}
+
+// llmError is an llm plugin's error, its text redacted.
+type llmError struct {
+	msg string
+	err error
+}
+
+func (e llmError) Error() string { return e.msg }
+func (e llmError) Unwrap() error { return e.err }
 
 // ExplainRequestJSON asks why a device misbehaves.
 type ExplainRequestJSON struct {
@@ -192,13 +347,10 @@ type ExplainRequestJSON struct {
 
 // ExplainJSON is an explanation, with exactly what was sent for it.
 type ExplainJSON struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	// BaseURL is where it was sent.
-	BaseURL string `json:"base_url"`
+	AISentJSON
 	// Answer is the model's text, shown as plain text; empty for a preview.
 	Answer string `json:"answer"`
-	// Sent is the request as sent to the provider, after redaction.
+	// Sent is the request as sent to the plugin, after redaction.
 	Sent       ai.Request `json:"sent"`
 	SentBytes  int        `json:"sent_bytes"`
 	Redactions int        `json:"redactions"`
@@ -212,14 +364,11 @@ type ExplainJSON struct {
 	OutputTokens int      `json:"output_tokens,omitempty"`
 }
 
-// errAIOff refuses an explanation while AI is off.
-var errAIOff = errors.New("AI is off: set up a provider first")
-
 // explainDevice gathers what the hub knows of a device, redacts it, and asks
 // the configured model what is wrong: ai.explain, a read, decided and
-// audited before anything is gathered. The audit entry names the provider,
-// the model and the sizes, never the question, the evidence or the answer.
-// The model never acts: its answer is text.
+// audited before anything is gathered. The audit entry names the plugin
+// instance, the hosts, the model and the sizes, never the question, the
+// evidence or the answer. The model never acts: its answer is text.
 func (a *api) explainDevice(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var body ExplainRequestJSON
@@ -237,13 +386,8 @@ func (a *api) explainDevice(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cfg, _, err := a.aiConfig(ctx)
-	if err != nil {
-		a.writeConfigError(w, r, "read the AI settings", err)
-		return
-	}
-	if !cfg.Enabled() {
-		writeError(w, http.StatusConflict, "ai_off", errAIOff.Error())
+	cfg, ok := a.aiOn(w, r)
+	if !ok {
 		return
 	}
 	d, err := findDevice(ctx, a.store.Devices(), r.PathValue("id")) // its id, name or hostname
@@ -256,8 +400,8 @@ func (a *api) explainDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	out := ExplainJSON{Provider: cfg.Provider, Model: cfg.ModelName(), BaseURL: cfg.URL(), Preview: body.Preview}
-	detail := map[string]any{"provider": cfg.Provider, "model": cfg.ModelName(), "host": hostOf(cfg.URL()), "preview": body.Preview}
+	sent, detail := a.aiSent(cfg, body.Preview)
+	out := ExplainJSON{AISentJSON: sent, Preview: body.Preview}
 	if len(body.Logs) > 0 {
 		detail["logs"] = body.Logs
 	}
@@ -275,16 +419,12 @@ func (a *api) explainDevice(w http.ResponseWriter, r *http.Request) {
 		if body.Preview {
 			return nil
 		}
-		provider, err := ai.New(cfg)
-		if err != nil {
-			return err
-		}
-		resp, err := provider.Complete(ctx, p.Request)
+		resp, err := a.complete(ctx, cfg, p.Request)
 		if err != nil {
 			return err
 		}
 		out.Answer, out.Model, out.InputTokens, out.OutputTokens = resp.Text, resp.Model, resp.InputTokens, resp.OutputTokens
-		detail["answer_bytes"], detail["input_tokens"], detail["output_tokens"] = len(resp.Text), resp.InputTokens, resp.OutputTokens
+		detail["model"], detail["answer_bytes"], detail["input_tokens"], detail["output_tokens"] = resp.Model, len(resp.Text), resp.InputTokens, resp.OutputTokens
 		return nil
 	})
 	if err != nil {
@@ -300,22 +440,19 @@ func (a *api) explainDevice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// writeExplainError answers a failed explanation. A provider's error names
-// what failed, never the key.
+// writeExplainError answers a failed question. A plugin's error names what
+// failed, never the key: the plugin manager scrubs its secrets.
 func (a *api) writeExplainError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, ai.ErrAuth):
-		writeError(w, http.StatusBadGateway, "ai_auth", err.Error())
-	case errors.Is(err, ai.ErrNotFound):
-		writeError(w, http.StatusBadGateway, "ai_not_found", err.Error())
-	case errors.Is(err, ai.ErrRateLimited):
-		writeError(w, http.StatusBadGateway, "ai_rate_limited", err.Error())
-	case errors.Is(err, ai.ErrUnavailable):
-		writeError(w, http.StatusBadGateway, "ai_unavailable", err.Error())
-	case errors.Is(err, ai.ErrBadRequest), errors.Is(err, ai.ErrNoAnswer):
+	case errors.Is(err, errLLMTimeout):
+		writeError(w, http.StatusGatewayTimeout, "ai_timeout", err.Error())
+	case errors.Is(err, plugins.ErrTooLarge):
+		writeError(w, http.StatusBadRequest, "ai_too_large", err.Error()+": lower max_context_bytes")
+	case errors.Is(err, plugins.ErrCommandFailed), errors.Is(err, ai.ErrNoAnswer):
 		writeError(w, http.StatusBadGateway, "ai_error", err.Error())
-	case errors.Is(err, ai.ErrTimeout):
-		writeError(w, http.StatusGatewayTimeout, "ai_timeout", "the model did not answer in time: raise timeout_seconds, or use a smaller model")
+	case errors.Is(err, plugins.ErrUnavailable), errors.Is(err, plugins.ErrBusy), errors.Is(err, plugins.ErrNotFound),
+		errors.Is(err, plugins.ErrKindNotDeclared), errors.Is(err, plugins.ErrBadRequest):
+		writeError(w, http.StatusBadGateway, "ai_unavailable", err.Error())
 	default:
 		a.writeActionError(w, r, "explain", err)
 	}

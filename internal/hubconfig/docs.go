@@ -156,8 +156,10 @@ func Overlay(current, incoming []Doc) []Doc {
 type Set struct {
 	Policy   policy.Config
 	Notifier *notify.Notifier
-	// AI is ai.yaml: off without one.
-	AI ai.Config
+	// AI is ai.yaml: off without one. AILegacy is a stored ai.yaml that
+	// names a provider: AI is off until an llm plugin instance is picked.
+	AI       ai.Config
+	AILegacy bool
 	// Automations and Runbooks are their documents, by name.
 	Automations []automation.Doc
 	Runbooks    []automation.Doc
@@ -191,11 +193,13 @@ func Parse(docs []Doc) (Set, error) {
 			}
 			set.Notifier = n
 		case store.ConfigAI:
-			cfg, err := ai.ParseConfig(d.Content)
+			// One that names a provider (before the providers moved to
+			// plugins) is AI off, not an error: an upgraded hub still starts.
+			cfg, legacy, err := ai.ParseStored(d.Content)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", d.Name, err))
 			}
-			set.AI = cfg
+			set.AI, set.AILegacy = cfg, legacy
 		case store.ConfigAutomation:
 			set.Automations = append(set.Automations, automation.Doc{Name: d.Name, Content: d.Content})
 		case store.ConfigRunbook:
@@ -213,13 +217,19 @@ func Parse(docs []Doc) (Set, error) {
 // CheckIncoming refuses a notify document of incoming, one being written,
 // with a channel of a type that moved to an official plugin that holds
 // settings (credentials): only its name and type may stay, as a save from
-// the web UI keeps them until the channel is added again.
+// the web UI keeps them until the channel is added again. It refuses an
+// ai document that names a provider too (ai.ErrLegacy): a stored one is
+// only skipped (Parse).
 func CheckIncoming(incoming []Doc) error {
 	for _, d := range incoming {
-		if d.Kind != store.ConfigNotify {
-			continue
+		var err error
+		switch d.Kind {
+		case store.ConfigNotify:
+			err = notify.CheckWritten(d.Content)
+		case store.ConfigAI:
+			_, err = ai.ParseConfig(d.Content)
 		}
-		if err := notify.CheckWritten(d.Content); err != nil {
+		if err != nil {
 			return fmt.Errorf("%s: %w", d.Name, err)
 		}
 	}

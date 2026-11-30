@@ -3,50 +3,40 @@
 package hub
 
 import (
+	"context"
 	"encoding/json"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/gvart/hearth/internal/hubconfig"
+	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
 
-// scriptedModel is an OpenAI-compatible server that answers each call with
-// the next of its answers, and records what it is sent.
+// scriptedModel is an llm plugin as the hub asks one (LLMs) that answers
+// each call with the next of its answers, and records what it is sent, as
+// JSON.
 type scriptedModel struct {
 	mu      sync.Mutex
 	answers []string
 	bodies  []string
 }
 
-func (m *scriptedModel) start(t *testing.T) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		m.mu.Lock()
-		answer := ""
-		if n := len(m.bodies); n < len(m.answers) {
-			answer = m.answers[n]
-		}
-		m.bodies = append(m.bodies, string(b))
-		m.mu.Unlock()
-		resp, _ := json.Marshal(map[string]any{
-			"model":   "llama3.2",
-			"choices": []map[string]any{{"message": map[string]string{"content": answer}, "finish_reason": "stop"}},
-			"usage":   map[string]int{"prompt_tokens": 100, "completion_tokens": 20},
-		})
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(resp)
-	}))
-	t.Cleanup(srv.Close)
-	return srv
+func (m *scriptedModel) Complete(_ context.Context, _, _ string, c plugins.Completion) (plugins.Answer, error) {
+	b, _ := json.Marshal(c)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	answer := ""
+	if n := len(m.bodies); n < len(m.answers) {
+		answer = m.answers[n]
+	}
+	m.bodies = append(m.bodies, string(b))
+	return plugins.Answer{Text: answer, Model: "llama3.2", InputTokens: 100, OutputTokens: 20}, nil
 }
+
+func (*scriptedModel) Running() []plugins.Manifest { return llmManifests() }
 
 func (m *scriptedModel) sent() []string {
 	m.mu.Lock()
@@ -75,8 +65,7 @@ func draftFixture(t *testing.T, model *scriptedModel) (*apiFixture, *http.Cookie
 	f := newConfigFixture(t, policy.Config{})
 	c := sessionCookie(t, f.login(t, testPassword))
 	enrollDevice(t, f.st, "pi4")
-	srv := model.start(t)
-	setAI(t, f, c, map[string]any{"provider": "openai", "base_url": srv.URL + "/v1", "model": "llama3.2"})
+	useModel(t, f, c, model)
 	return f, c
 }
 
@@ -234,15 +223,8 @@ func TestDraftAutomationDenied(t *testing.T) {
 		policy.ActorWeb: {policy.Read: policy.ModeDeny},
 	}})
 	model := &scriptedModel{answers: []string{validDraft}}
-	srv := model.start(t)
-	cfg := []byte("provider: openai\nbase_url: " + srv.URL + "/v1\nmodel: m\n")
-	sealed, err := hubconfig.Seal([]hubconfig.Doc{{Kind: store.ConfigAI, Name: hubconfig.AIFile, Content: cfg}}, testSealer{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.st.ConfigDocs().Put(t.Context(), "test", sealed, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	f.api.llms = model
+	storeAI(t, f.st, "plugin: openai\ninstance: lab\n")
 	c := sessionCookie(t, f.login(t, testPassword))
 	resp := f.do(t, http.MethodPost, "/api/v1/automations/draft", draftBody("log when DNS fails"), c)
 	if resp.StatusCode != http.StatusForbidden {

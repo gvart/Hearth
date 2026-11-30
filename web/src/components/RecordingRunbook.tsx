@@ -2,21 +2,36 @@
 // runbook form, on the terminal once its session ended and on the device's
 // page, and the device's list of recordings.
 
-import { useState } from 'react';
-import { useAIConfig, useDiscardRecording, useDraftRunbook, useRecordings, type Recording } from '../api/ai.ts';
-import type { Device } from '../api/client.ts';
-import { markTerminalLaunch, terminalTransportAllowed } from '../api/terminal.ts';
-import { stashRunbookDraft } from '../runbookdraft.ts';
-import { Tip } from './Tip.tsx';
-import './DeviceExplain.css';
-import './RecordingRunbook.css';
+import { useState } from "react";
+import { aiWhere } from "../ai.ts";
+import {
+  useAIConfig,
+  useDiscardRecording,
+  useDraftRunbook,
+  useRecordings,
+  type Recording,
+} from "../api/ai.ts";
+import type { Device } from "../api/client.ts";
+import {
+  markTerminalLaunch,
+  terminalTransportAllowed,
+} from "../api/terminal.ts";
+import { stashRunbookDraft } from "../runbookdraft.ts";
+import { Tip } from "./Tip.tsx";
+import "./DeviceExplain.css";
+import "./RecordingRunbook.css";
 
 function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function size(bytes: number): string {
-  return bytes < 1024 ? `${String(bytes)} B` : `${String(Math.round(bytes / 1024))} KiB`;
+  return bytes < 1024
+    ? `${String(bytes)} B`
+    : `${String(Math.round(bytes / 1024))} KiB`;
 }
 
 /**
@@ -24,15 +39,21 @@ function size(bytes: number): string {
  * runbook editor, in this tab. Preview shows what would be sent and keeps
  * the recording; a draft deletes it.
  */
-export function MakeRunbook({ device, recording }: { device: string; recording: Recording }) {
+export function MakeRunbook({
+  device,
+  recording,
+}: {
+  device: string;
+  recording: Recording;
+}) {
   const draft = useDraftRunbook(device);
   const discard = useDiscardRecording(device);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState("");
   const [discarded, setDiscarded] = useState(false);
   // A draft the editor could not be handed (no session storage): shown here to copy.
-  const [unstashed, setUnstashed] = useState('');
+  const [unstashed, setUnstashed] = useState("");
   const res = draft.data;
-  const where = res ? `${res.provider} ${res.model} at ${res.base_url}` : '';
+  const where = res ? aiWhere(res) : "";
   const busy = draft.isPending || discard.isPending;
 
   if (discarded) {
@@ -54,7 +75,7 @@ export function MakeRunbook({ device, recording }: { device: string; recording: 
             setUnstashed(d.yaml);
             return;
           }
-          window.location.hash = '#/runbooks/new';
+          window.location.hash = "#/runbooks/new";
         },
       },
     );
@@ -82,7 +103,7 @@ export function MakeRunbook({ device, recording }: { device: string; recording: 
         </label>
         <div className="explain-actions">
           <button className="btn btn-primary" type="submit" disabled={busy}>
-            {draft.isPending ? 'Drafting…' : 'Make a runbook'}
+            {draft.isPending ? "Drafting…" : "Make a runbook"}
           </button>
           <button
             className="btn btn-ghost"
@@ -110,8 +131,10 @@ export function MakeRunbook({ device, recording }: { device: string; recording: 
           </button>
           <span className="muted small">
             {size(recording.bytes)}
-            {recording.full ? ' (full)' : ''}
-            {recording.expires ? ` · deleted at ${clock(recording.expires)} if unused` : ''}
+            {recording.full ? " (full)" : ""}
+            {recording.expires
+              ? ` · deleted at ${clock(recording.expires)} if unused`
+              : ""}
           </span>
         </div>
       </form>
@@ -128,8 +151,8 @@ export function MakeRunbook({ device, recording }: { device: string; recording: 
       {unstashed ? (
         <>
           <p className="error" role="alert">
-            The draft could not be handed to the runbook editor (this browser keeps no session storage): copy it from
-            here into a new runbook.
+            The draft could not be handed to the runbook editor (this browser
+            keeps no session storage): copy it from here into a new runbook.
           </p>
           <pre className="explain-sent">{unstashed}</pre>
         </>
@@ -138,17 +161,30 @@ export function MakeRunbook({ device, recording }: { device: string; recording: 
         <>
           <p className="notice" role="status">
             <span>
-              This is what would be sent to {where}: {res.sent_bytes} bytes, {res.redactions} value
-              {res.redactions === 1 ? '' : 's'} redacted. Nothing has been sent yet. Redaction catches known secret
-              formats only: check the transcript below.
+              This is what would be sent to {where}: {res.sent_bytes} bytes,{" "}
+              {res.redactions} value
+              {res.redactions === 1 ? "" : "s"} redacted. Nothing has been sent
+              yet. Redaction catches known secret formats only: check the
+              transcript below.
             </span>
           </p>
-          {res.truncated.length > 0 ? <p className="muted small">Cut to fit: {res.truncated.join(', ')}.</p> : null}
+          {res.truncated.length > 0 ? (
+            <p className="muted small">
+              Cut to fit: {res.truncated.join(", ")}.
+            </p>
+          ) : null}
           <details className="explain-sent" open>
             <summary>
               What would be sent: {res.sent_bytes} bytes to {where}
             </summary>
-            <pre>{[res.sent.system, ...res.sent.messages.map((m) => `--- ${m.role} ---\n${m.content}`)].join('\n\n')}</pre>
+            <pre>
+              {[
+                res.sent.system,
+                ...res.sent.messages.map(
+                  (m) => `--- ${m.role} ---\n${m.content}`,
+                ),
+              ].join("\n\n")}
+            </pre>
           </details>
         </>
       ) : null}
@@ -165,7 +201,10 @@ export function DeviceRecordings({ device }: { device: string }) {
     return null;
   }
   return (
-    <section className="panel-card card-wide" aria-labelledby="recordings-title">
+    <section
+      className="panel-card card-wide"
+      aria-labelledby="recordings-title"
+    >
       <h2 className="card-label" id="recordings-title">
         Recorded for a runbook <Tip id="airecord" />
       </h2>
@@ -173,14 +212,16 @@ export function DeviceRecordings({ device }: { device: string }) {
         r.ended ? (
           <div key={r.id}>
             <p className="small">
-              Session from {clock(r.started)} to {clock(r.ended)} <span className="mono muted">{r.id}</span>
+              Session from {clock(r.started)} to {clock(r.ended)}{" "}
+              <span className="mono muted">{r.id}</span>
             </p>
             <MakeRunbook device={device} recording={r} />
           </div>
         ) : (
           <p key={r.id} className="small" role="status">
-            <span className="recording-dot" aria-hidden="true" /> A terminal on this device is being recorded for a runbook,
-            since {clock(r.started)} <span className="mono muted">{r.id}</span>
+            <span className="recording-dot" aria-hidden="true" /> A terminal on
+            this device is being recorded for a runbook, since{" "}
+            {clock(r.started)} <span className="mono muted">{r.id}</span>
           </p>
         ),
       )}
@@ -194,13 +235,18 @@ export function DeviceRecordings({ device }: { device: string }) {
  */
 export function RecordTerminalButton({ device }: { device: Device }) {
   const ai = useAIConfig();
-  if (device.status !== 'online' || !device.facts.ceiling?.shell || !terminalTransportAllowed() || ai.data?.enabled !== true) {
+  if (
+    device.status !== "online" ||
+    !device.facts.ceiling?.shell ||
+    !terminalTransportAllowed() ||
+    ai.data?.enabled !== true
+  ) {
     return null;
   }
   return (
     <a
       className="btn btn-ghost"
-      style={{ textDecoration: 'none' }}
+      style={{ textDecoration: "none" }}
       href={`#/terminal/${encodeURIComponent(device.id)}`}
       target="_blank"
       rel="noopener"

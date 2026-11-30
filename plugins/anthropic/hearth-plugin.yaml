@@ -1,0 +1,42 @@
+# The official Anthropic plugin (docs/ai.md): built by `task plugins:build`, bundled into the hub
+# and suggested under Platforms → Connect platform. Each instance is one API key for Anthropic's
+# Messages API. The hub asks it what an AI feature (explain, drafts) needs, its prompt built and
+# redacted by the hub. It reaches api.anthropic.com, or a proxy speaking the same API whose URL an
+# admin types in.
+manifest: 2
+name: anthropic
+version: 0.1.0
+runtime: wasm
+module: anthropic.wasm
+# A prompt and an answer of up to 1 MiB each, as JSON and base64 copies.
+memory: 64
+description: A language model for Hearth's AI features, through Anthropic's Messages API (Claude).
+kinds: [llm]
+instances: many
+permissions:
+  net:
+    # Anthropic's API.
+    - host: api.anthropic.com:443
+    # A proxy that speaks the same API, only if an admin types one in.
+    - setting: base_url
+settings:
+  type: object
+  required: [api_key]
+  properties:
+    api_key:
+      type: string
+      secret: true
+      title: API key
+      description: An Anthropic API key, from console.anthropic.com.
+    model:
+      type: string
+      title: Model
+      default: claude-opus-5-5
+      description: The model id, such as claude-opus-5-5. Leave it empty for claude-opus-5-5.
+    base_url:
+      type: string
+      format: url
+      title: API address
+      description: "Optional. Leave it empty for https://api.anthropic.com; a proxy that speaks the same API otherwise. Over http:// the prompt, the answer and the API key cross the network unencrypted: use it on a network you trust only."
+ui:
+  nav: {label: Anthropic}

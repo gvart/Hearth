@@ -27,8 +27,8 @@ func TestHostCallsAndKinds(t *testing.T) {
 	p.HandleHosts = func(_ context.Context, instance string) ([]NetworkHost, error) {
 		return []NetworkHost{{IP: "10.0.0.9", Name: instance}}, nil
 	}
-	p.HandleComplete = func(_ context.Context, c Completion) (string, error) {
-		return "re: " + c.Messages[0].Content, nil
+	p.HandleComplete = func(_ context.Context, c Completion) (Answer, error) {
+		return Answer{Text: "re: " + c.Messages[0].Content, Model: "m", OutputTokens: 2}, nil
 	}
 	hub, out := serve(t, p)
 	hub.send(t, map[string]any{"type": "hello", "protocol": 2})
@@ -58,7 +58,7 @@ func TestHostCallsAndKinds(t *testing.T) {
 	hub.send(t, map[string]any{"type": "complete", "id": "3", "data": map[string]any{"messages": []map[string]string{{"role": "user", "content": "hi"}}}})
 	if r := out.next(t); r.ID != "3" || !r.OK {
 		t.Errorf("complete result %+v", r)
-	} else if d, _ := json.Marshal(r.Data); string(d) != `{"text":"re: hi"}` {
+	} else if d, _ := json.Marshal(r.Data); string(d) != `{"model":"m","output_tokens":2,"text":"re: hi"}` {
 		t.Errorf("complete data %s", d)
 	}
 	// A kind it has no handler for is answered with an error.

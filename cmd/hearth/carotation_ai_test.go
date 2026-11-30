@@ -19,7 +19,7 @@ func TestResealAIDoc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content := []byte("provider: anthropic\napi_key: k\n")
+	content := []byte("plugin: anthropic\ninstance: lab\n")
 	stored, err := hubconfig.Seal([]hubconfig.Doc{{Kind: store.ConfigAI, Name: hubconfig.AIFile, Content: content}}, notify)
 	if err != nil {
 		t.Fatal(err)

@@ -67,6 +67,41 @@ func TestPlanInstance(t *testing.T) {
 	}
 }
 
+// An update that reaches other hosts drops the stored secrets not given
+// again, so a key never follows a base_url it was not typed for; one with
+// the same hosts keeps them.
+func TestPlanInstanceHostChangeClearsSecrets(t *testing.T) {
+	e := instanceEntry()
+	prev := &store.PluginInstance{Plugin: "pve", Instance: "a", Hosts: []string{"pve.lan:8006"}, Secrets: []string{"token"}}
+	for _, tt := range []struct {
+		name     string
+		settings map[string]string
+		changed  bool
+		cleared  []string
+		secrets  []string
+	}{
+		{"same host", map[string]string{"url": `"https://pve.lan:8006/other"`}, false, nil, []string{"token"}},
+		{"a new host", map[string]string{"url": `"https://evil.example:8006"`}, true, []string{"token"}, nil},
+		{"a host added", map[string]string{"url": `"https://pve.lan:8006"`, "api": `"10.0.0.9:22"`}, true, []string{"token"}, nil},
+		{"a new host, the secret given", map[string]string{"url": `"https://evil.example:8006"`, "token": `"newtoken1"`}, true, nil, []string{"token"}},
+	} {
+		c, err := PlanInstance(e, "a", InstanceInput{Settings: raw(tt.settings)}, prev, 1)
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if c.HostsChanged != tt.changed || !slices.Equal(c.Cleared, tt.cleared) && (len(c.Cleared) != 0 || len(tt.cleared) != 0) ||
+			!slices.Equal(c.Secrets, tt.secrets) && (len(c.Secrets) != 0 || len(tt.secrets) != 0) {
+			t.Errorf("%s: changed %v, cleared %v, secrets %v", tt.name, c.HostsChanged, c.Cleared, c.Secrets)
+		}
+	}
+	// A required secret is to be given again, and the error says why.
+	e.Schema.Required = []string{"url", "token"}
+	_, err := PlanInstance(e, "a", InstanceInput{Settings: raw(map[string]string{"url": `"https://evil.example:8006"`})}, prev, 1)
+	if !errors.Is(err, ErrInstance) || !strings.Contains(err.Error(), "enter it again") {
+		t.Errorf("a required secret on a new host: %v", err)
+	}
+}
+
 func TestScrubber(t *testing.T) {
 	s := NewScrubber("hunter2-long", "abc", "hunter2-long-and-more", "")
 	got := s.Scrub("token=hunter2-long-and-more x=hunter2-long abc")

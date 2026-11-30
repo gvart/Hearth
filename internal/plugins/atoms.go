@@ -26,6 +26,8 @@ import (
 //	kv:<size>               the instance's key/value store
 //	memory:<MiB>MiB         a WASM module's memory
 //	command:<name>:<class>  a command and its policy class
+//	kind:<kind>             a kind it declares: what core asks it, and some
+//	                        limits (an llm plugin's larger http calls)
 
 // Atom is one permission of an entry.
 type Atom struct {
@@ -96,6 +98,9 @@ func (e IndexEntry) Atoms() []Atom {
 	if p.KV != "" {
 		n, _ := ParseSize(p.KV) // validated
 		add("kv", n, "kv:"+p.KV)
+	}
+	for _, k := range e.Kinds {
+		plain("kind:" + k)
 	}
 	for _, c := range e.Commands {
 		add("command:"+c.Name, classLevel[c.Class], "command:"+c.Name+":"+string(c.Class))

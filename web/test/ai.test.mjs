@@ -1,54 +1,107 @@
 // The AI settings form, the Explain card's log field and automation drafts. Run with `npm test` in web/.
 
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
-import { aiEditBody, aiFormReady, draftNotice, parseLogSources } from '../src/ai.ts';
-import { readAutomation } from '../src/automations/model.ts';
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  aiEditBody,
+  aiWhere,
+  choiceKey,
+  draftNotice,
+  hostsText,
+  parseLogSources,
+} from "../src/ai.ts";
+import { readAutomation } from "../src/automations/model.ts";
 
-const form = (patch) => ({ provider: 'openai', base_url: '', model: '', api_key: '', clear_api_key: false, ...patch });
+const bounds = { max_tokens: 1024, timeout_seconds: 600, max_context_bytes: 0 };
 
-test('turning AI off sends only the provider', () => {
-  assert.deepEqual(aiEditBody(form({ provider: '', base_url: 'x' }), 'r1'), { provider: '', revision: 'r1' });
+test("turning AI off sends only the plugin", () => {
+  assert.deepEqual(aiEditBody("", bounds, "r1"), {
+    plugin: "",
+    revision: "r1",
+  });
+  assert.deepEqual(aiEditBody("/x", bounds, "r1"), {
+    plugin: "",
+    revision: "r1",
+  });
 });
 
-test('an edit trims, and clears the key only when no new one is typed', () => {
-  const body = aiEditBody(form({ base_url: ' http://h/v1 ', model: ' m ', api_key: ' k ', clear_api_key: true }), 'r');
-  assert.deepEqual(body, { provider: 'openai', base_url: 'http://h/v1', model: 'm', api_key: 'k', clear_api_key: false, revision: 'r' });
-  assert.equal(aiEditBody(form({ clear_api_key: true }), 'r').clear_api_key, true);
+test("a pick names the instance and keeps the stored bounds", () => {
+  assert.deepEqual(aiEditBody("openai/ollama", bounds, "r"), {
+    plugin: "openai",
+    instance: "ollama",
+    max_tokens: 1024,
+    timeout_seconds: 600,
+    max_context_bytes: 0,
+    revision: "r",
+  });
+  assert.equal(
+    choiceKey({ plugin: "anthropic", instance: "claude" }),
+    "anthropic/claude",
+  );
+  assert.equal(choiceKey({ plugin: "", instance: "" }), "");
 });
 
-test('a form is ready when its provider has what it needs', () => {
-  assert.equal(aiFormReady(form({ provider: '' }), false, false), true);
-  assert.equal(aiFormReady(form({}), false, false), false, 'openai needs an address and a model');
-  assert.equal(aiFormReady(form({ base_url: 'http://h/v1', model: 'm' }), false, false), true, 'no key needed');
-  assert.equal(aiFormReady(form({ provider: 'anthropic' }), false, false), false, 'anthropic needs a key');
-  assert.equal(aiFormReady(form({ provider: 'anthropic' }), true, true), true, 'the stored key, same target');
-  assert.equal(aiFormReady(form({ provider: 'anthropic' }), true, false), false, 'not carried to a new target');
-  assert.equal(aiFormReady(form({ provider: 'anthropic', api_key: 'k' }), false, false), true);
+test("who a question went to", () => {
+  assert.equal(
+    aiWhere({
+      plugin: "openai",
+      instance: "ollama",
+      model: "llama3.2",
+      hosts: ["127.0.0.1:11434"],
+    }),
+    "openai/ollama (llama3.2) at 127.0.0.1:11434",
+  );
+  assert.equal(
+    aiWhere({ plugin: "anthropic", instance: "c", model: "", hosts: [] }),
+    "anthropic/c",
+  );
+  assert.equal(hostsText([]), "no host yet");
 });
 
-test('log sources are manager:name, at most three', () => {
-  assert.deepEqual(parseLogSources(''), { sources: [], error: '' });
-  assert.deepEqual(parseLogSources('systemd:a, docker:b\nsystemd:a'), { sources: ['systemd:a', 'docker:b'], error: '' });
-  assert.match(parseLogSources('nginx').error, /manager:name/);
-  assert.match(parseLogSources('systemd:').error, /manager:name/);
-  assert.match(parseLogSources('a:1,a:2,a:3,a:4').error, /three/);
+test("log sources are manager:name, at most three", () => {
+  assert.deepEqual(parseLogSources(""), { sources: [], error: "" });
+  assert.deepEqual(parseLogSources("systemd:a, docker:b\nsystemd:a"), {
+    sources: ["systemd:a", "docker:b"],
+    error: "",
+  });
+  assert.match(parseLogSources("nginx").error, /manager:name/);
+  assert.match(parseLogSources("systemd:").error, /manager:name/);
+  assert.match(parseLogSources("a:1,a:2,a:3,a:4").error, /three/);
 });
 
-test('a draft says who wrote it and what is left to do', () => {
-  const valid = draftNotice({ model: 'llama3.2', attempts: 1, valid: true, problems: [] });
-  assert.match(valid, /^Drafted by llama3\.2\. Nothing is saved yet\. .*Save\.$/);
-  const fixed = draftNotice({ model: 'm', attempts: 2, valid: false, problems: [{}, {}] });
+test("a draft says who wrote it and what is left to do", () => {
+  const valid = draftNotice({
+    model: "llama3.2",
+    attempts: 1,
+    valid: true,
+    problems: [],
+  });
+  assert.match(
+    valid,
+    /^Drafted by llama3\.2\. Nothing is saved yet\. .*Save\.$/,
+  );
+  const fixed = draftNotice({
+    model: "m",
+    attempts: 2,
+    valid: false,
+    problems: [{}, {}],
+  });
   assert.match(fixed, /\(2 tries\).*2 problems\): fix them/);
-  assert.match(draftNotice({ model: 'm', attempts: 2, valid: false, problems: [{}] }), /1 problem\): fix it/);
+  assert.match(
+    draftNotice({ model: "m", attempts: 2, valid: false, problems: [{}] }),
+    /1 problem\): fix it/,
+  );
 });
 
-test('the draft the model is shown opens in the visual editor', () => {
+test("the draft the model is shown opens in the visual editor", () => {
   // DraftExample in internal/ai/automation.go: the shape a draft takes.
-  const go = readFileSync(new URL('../../internal/ai/automation.go', import.meta.url), 'utf8');
+  const go = readFileSync(
+    new URL("../../internal/ai/automation.go", import.meta.url),
+    "utf8",
+  );
   const example = /const DraftExample = `([\s\S]*?)`/.exec(go)?.[1];
-  assert.ok(example, 'DraftExample found');
+  assert.ok(example, "DraftExample found");
   const read = readAutomation(example);
   assert.equal(read.ok, true, JSON.stringify(read.problems));
 });
