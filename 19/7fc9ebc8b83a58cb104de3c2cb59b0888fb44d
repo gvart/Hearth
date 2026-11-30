@@ -1,0 +1,28 @@
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_bc50346545b9a6 988,1005-1009
+deploy/install.sh
+  s_18b57982fdff93::t_3720e7223ad278 347-354,364,478-500,506-509,522,524-532,534-538,976-979
+  s_18b57982fdff93::t_7170d324e56a29 378,440
+docs/plugins.md
+  s_18b57982fdff93::t_bc50346545b9a6 1118-1121,1197-1200
+deploy/test/install-e2e-inner.sh
+  s_18b57982fdff93::t_e1edfb1f0cc95b 345,352-353,356-358,361,414
+.github/workflows/release.yml
+  s_18b57982fdff93::t_c9fdf763ba90a2 119-134,151-152,181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "197fc9ebc8b83a58cb104de3c2cb59b0888fb44d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
