@@ -265,6 +265,8 @@ func TestOfficialAnthropicPlugin(t *testing.T) {
 // over 1 MiB, and one slower than the completion's timeout, fail with what
 // to change, never cut short; the plugin keeps running.
 func TestOfficialLLMLimits(t *testing.T) {
+	// Mostly waits on timeouts: it waits alongside the others.
+	t.Parallel()
 	fake := &fakeLLM{answer: openAIAnswer}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)

@@ -204,6 +204,8 @@ func TestOfficialBeszelPluginInstances(t *testing.T) {
 // timeout at most: the read fails, says so, and the plugin is not
 // restarted as hung.
 func TestOfficialBeszelPluginHangs(t *testing.T) {
+	// Mostly waits on timeouts: it waits alongside the others.
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("waits for the http host function's timeout")
 	}
