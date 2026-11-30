@@ -347,6 +347,55 @@ func TestArchiveOfAnotherRelease(t *testing.T) {
 	}
 }
 
+// TestArchiveSwappedAfterCheck: a module read after the whole archive was
+// checked is checked against its pin again, so an archive rewritten in place
+// with its size and time kept is still refused.
+func TestArchiveSwappedAfterCheck(t *testing.T) {
+	sb := newSplitBundle(t)
+	dir := tempDir(t)
+	p := sb.writeTestArchive(t, dir)
+	b := NewBundle(sb.fsys, dir)
+	e := sb.archived[0]
+	if _, err := b.Module(e.SHA256); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same bytes with one byte of a module changed: tar keeps the size,
+	// and the gzip is given the length of the original.
+	tampered := map[string][]byte{}
+	for k, v := range sb.modules {
+		tampered[k] = bytes.Clone(v)
+	}
+	tampered[e.URL][len(tampered[e.URL])-1] ^= 1
+	var buf bytes.Buffer
+	if err := WriteArchive(&buf, testRelease, tampered); err != nil {
+		t.Fatal(err)
+	}
+	if int64(buf.Len()) > fi.Size() {
+		t.Skipf("tampered archive is %d bytes, the original %d", buf.Len(), fi.Size())
+	}
+	raw := append(buf.Bytes(), make([]byte, int(fi.Size())-buf.Len())...) // gzip ignores trailing zeros
+	f, err := os.OpenFile(p, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt(raw, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(p, fi.ModTime(), fi.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Module(e.SHA256); !errors.Is(err, ErrArchiveRefused) || !strings.Contains(err.Error(), "SHA-256") {
+		t.Fatalf("module of an archive swapped after its check: %v", err)
+	}
+}
+
 // TestArchiveNotARegularFile: the archive path itself may not be anything but
 // a regular file.
 func TestArchiveNotARegularFile(t *testing.T) {

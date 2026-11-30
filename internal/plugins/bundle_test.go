@@ -226,8 +226,16 @@ func TestEmbeddedBundle(t *testing.T) {
 		t.Error("the core plugin ntfy is not built in")
 	}
 	for _, e := range idx.Plugins {
-		if _, err := b.Module(e.SHA256); err != nil {
+		// Available checks every archived module against its pin, the
+		// archive read once; Module reads it again per module, so only the
+		// built-in ones are read here.
+		if err := b.Available(e); err != nil {
 			t.Errorf("%s %s: %v", e.Name, e.Version, err)
+		}
+		if b.embedded(e) {
+			if _, err := b.Module(e.SHA256); err != nil {
+				t.Errorf("%s %s: %v", e.Name, e.Version, err)
+			}
 		}
 		if e.License != "AGPL-3.0-only" {
 			t.Errorf("%s: license %q, official plugins are AGPL-3.0-only", e.Name, e.License)

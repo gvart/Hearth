@@ -98,11 +98,10 @@ func WriteArchive(w io.Writer, release string, modules map[string][]byte) error 
 
 // readArchive reads the plugins archive r for release, whose modules must be
 // the files of pins (file name to SHA-256), and returns the files it holds,
-// by name to SHA-256, and the module named keep, if set. Every file is read
-// and checked, so a module returned is one of an archive accepted whole.
-func readArchive(r io.Reader, release string, pins map[string]string, keep string) (map[string]string, []byte, error) {
-	refuse := func(format string, a ...any) (map[string]string, []byte, error) {
-		return nil, nil, fmt.Errorf("%w: %s", ErrArchiveRefused, fmt.Sprintf(format, a...))
+// by name to SHA-256. Every file is read and checked.
+func readArchive(r io.Reader, release string, pins map[string]string) (map[string]string, error) {
+	refuse := func(format string, a ...any) (map[string]string, error) {
+		return nil, fmt.Errorf("%w: %s", ErrArchiveRefused, fmt.Sprintf(format, a...))
 	}
 	if release == "" {
 		return refuse("this hub's binary pins no plugins archive")
@@ -113,7 +112,6 @@ func readArchive(r io.Reader, release string, pins map[string]string, keep strin
 	}
 	tr := tar.NewReader(zr)
 	found := map[string]string{}
-	var kept []byte
 	var total int64
 	seenRelease := false
 	for {
@@ -166,22 +164,18 @@ func readArchive(r io.Reader, release string, pins map[string]string, keep strin
 			return refuse("%s has SHA-256 %s, this hub's binary pins %s", name, got, want)
 		}
 		found[name] = want
-		if name == keep {
-			kept = buf.Bytes()
-		}
 	}
 	if !seenRelease {
 		return refuse("it has no %s file", BundleReleaseFile)
 	}
-	return found, kept, nil
+	return found, nil
 }
 
 // archiveState is what a bundle last read of its archive: the file, as it
 // was then, and what it held or why it was refused.
 type archiveState struct {
 	path  string
-	size  int64
-	mod   time.Time
+	fi    os.FileInfo
 	found map[string]string
 	err   error
 }
@@ -226,21 +220,26 @@ func (b *Bundle) archive() (map[string]string, error) {
 	}
 	b.amu.Lock()
 	defer b.amu.Unlock()
-	if s := b.astate; s != nil && s.path == p && s.size == fi.Size() && s.mod.Equal(fi.ModTime()) {
+	if s := b.astate; s != nil && s.path == p && os.SameFile(s.fi, fi) && s.fi.Size() == fi.Size() && s.fi.ModTime().Equal(fi.ModTime()) {
 		return s.found, s.err
 	}
-	found, _, err := b.readArchiveFile(p, release, pins, "")
+	found, err := readArchiveFile(p, release, pins)
 	if err != nil {
 		err = fmt.Errorf("%s: %w", p, err)
 	}
-	b.astate = &archiveState{path: p, size: fi.Size(), mod: fi.ModTime(), found: found, err: err}
+	b.astate = &archiveState{path: p, fi: fi, found: found, err: err}
 	return found, err
 }
 
-// archiveModule reads the module file of the archive, checked with the whole
-// archive again.
+// archiveModule reads the module file of the archive. The archive as a whole
+// is checked once per change of the file (archive); the module read here is
+// checked again against its pin, so a file swapped since is still refused.
 func (b *Bundle) archiveModule(file string) ([]byte, error) {
 	release, pins, err := b.archivePins()
+	if err != nil {
+		return nil, err
+	}
+	found, err := b.archive()
 	if err != nil {
 		return nil, err
 	}
@@ -248,23 +247,58 @@ func (b *Bundle) archiveModule(file string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, mod, err := b.readArchiveFile(p, release, pins, file)
+	if _, ok := found[file]; !ok {
+		return nil, fmt.Errorf("%w: %s holds no %s", ErrNotAvailableOffline, p, file)
+	}
+	mod, err := readArchiveEntry(p, file, pins[file])
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
-	}
-	if mod == nil {
-		return nil, fmt.Errorf("%w: %s holds no %s", ErrNotAvailableOffline, p, file)
 	}
 	return mod, nil
 }
 
-func (b *Bundle) readArchiveFile(p, release string, pins map[string]string, keep string) (map[string]string, []byte, error) {
+// readArchiveEntry reads the module file from the archive at p, which must
+// have SHA-256 want.
+func readArchiveEntry(p, file, want string) ([]byte, error) {
 	f, err := os.Open(p)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return readArchive(f, release, pins, keep)
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, fmt.Errorf("%w: not a gzip file: %v", ErrArchiveRefused, err)
+	}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%w: it holds no %s", ErrArchiveRefused, file)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: not a tar file: %v", ErrArchiveRefused, err)
+		}
+		if h.Name != file || h.Typeflag != tar.TypeReg {
+			continue
+		}
+		mod, err := io.ReadAll(io.LimitReader(tr, MaxProgramSize+1))
+		if err != nil {
+			return nil, fmt.Errorf("%w: read %s: %v", ErrArchiveRefused, file, err)
+		}
+		if got := sha256Hex(mod); got != want {
+			return nil, fmt.Errorf("%w: %s has SHA-256 %s, this hub's binary pins %s", ErrArchiveRefused, file, got, want)
+		}
+		return mod, nil
+	}
+}
+
+func readArchiveFile(p, release string, pins map[string]string) (map[string]string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return readArchive(f, release, pins)
 }
 
 // archivePins are the release the bundle was built for and the modules it
