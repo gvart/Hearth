@@ -82,7 +82,7 @@ func newTest(t *testing.T, dial dialer) *esphome {
 }
 
 // add configures instance id of e for dev, as the hub's configure does.
-func add(t *testing.T, ctx context.Context, e *esphome, id string, set map[string]any, secrets map[string]string) error {
+func add(ctx context.Context, t *testing.T, e *esphome, id string, set map[string]any, secrets map[string]string) error {
 	t.Helper()
 	b, _ := json.Marshal(set)
 	return e.configure(ctx, sdk.Instance{ID: id, Settings: b, Secrets: secrets})
@@ -133,7 +133,7 @@ func TestReadDevice(t *testing.T) {
 			e := newTest(t, nil)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer stop(e, cancel)
-			if err := add(t, ctx, e, "kitchen", map[string]any{"address": dev.Addr()}, map[string]string{"encryption_key": tc.key}); err != nil {
+			if err := add(ctx, t, e, "kitchen", map[string]any{"address": dev.Addr()}, map[string]string{"encryption_key": tc.key}); err != nil {
 				t.Fatal(err)
 			}
 			waitFor(t, "connected", func() bool { s, _ := e.stateOfInstance("kitchen"); return s == stateConnected })
@@ -204,7 +204,7 @@ func TestErrors(t *testing.T) {
 			e := newTest(t, nil)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer stop(e, cancel)
-			cerr := add(t, ctx, e, "kitchen", map[string]any{"address": addr}, map[string]string{"encryption_key": tc.key, "password": tc.pw})
+			cerr := add(ctx, t, e, "kitchen", map[string]any{"address": addr}, map[string]string{"encryption_key": tc.key, "password": tc.pw})
 			if tc.noDevice != (cerr != nil) {
 				t.Errorf("configure = %v", cerr)
 			}
@@ -234,7 +234,7 @@ func TestBackoff(t *testing.T) {
 	e := newTest(t, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer stop(e, cancel)
-	if err := add(t, ctx, e, "kitchen", map[string]any{"address": dev.Addr()}, map[string]string{"encryption_key": otherKey}); err != nil {
+	if err := add(ctx, t, e, "kitchen", map[string]any{"address": dev.Addr()}, map[string]string{"encryption_key": otherKey}); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(10 * fast.retryMin)
@@ -254,7 +254,7 @@ func TestBackoff(t *testing.T) {
 	e2 := newTest(t, func(ctx context.Context, a string) (net.Conn, error) { dials.Add(1); return plainDial(ctx, a) })
 	ctx2, cancel2 := context.WithCancel(t.Context())
 	defer stop(e2, cancel2)
-	_ = add(t, ctx2, e2, "porch", map[string]any{"address": addr}, nil)
+	_ = add(ctx2, t, e2, "porch", map[string]any{"address": addr}, nil)
 	time.Sleep(300 * time.Millisecond)
 	if n := dials.Load(); n < 3 || n > 6 {
 		t.Errorf("%d dials in 300 ms, want a doubling backoff from 20 ms to 200 ms", n)
@@ -271,7 +271,7 @@ func TestDropAndStall(t *testing.T) {
 	e.t.handshake = 150 * time.Millisecond
 	ctx, cancel := context.WithCancel(t.Context())
 	defer stop(e, cancel)
-	if err := add(t, ctx, e, "kitchen", map[string]any{"address": dev.Addr()}, map[string]string{"encryption_key": testKey}); err != nil {
+	if err := add(ctx, t, e, "kitchen", map[string]any{"address": dev.Addr()}, map[string]string{"encryption_key": testKey}); err != nil {
 		t.Fatal(err)
 	}
 	connected := func() bool { s, _ := e.stateOfInstance("kitchen"); return s == stateConnected }
@@ -320,7 +320,7 @@ func TestMalformed(t *testing.T) {
 			e := newTest(t, nil)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer stop(e, cancel)
-			_ = add(t, ctx, e, "kitchen", map[string]any{"address": dev.Addr()}, nil)
+			_ = add(ctx, t, e, "kitchen", map[string]any{"address": dev.Addr()}, nil)
 			waitFor(t, "subscribed", func() bool { return dev.Clients() == 1 })
 			tc.send(dev)
 			waitFor(t, "the protocol error", func() bool { _, r := e.stateOfInstance("kitchen"); return strings.Contains(r, tc.want) })
@@ -337,8 +337,11 @@ func TestMalformed(t *testing.T) {
 		e := newTest(t, nil)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer stop(e, cancel)
-		_ = add(t, ctx, e, "kitchen", map[string]any{"address": dev.Addr()}, nil)
-		waitFor(t, "refused", func() bool { _, r := e.stateOfInstance("kitchen"); return strings.Contains(r, "more than 256 entities") })
+		_ = add(ctx, t, e, "kitchen", map[string]any{"address": dev.Addr()}, nil)
+		waitFor(t, "refused", func() bool {
+			_, r := e.stateOfInstance("kitchen")
+			return strings.Contains(r, "more than 256 entities")
+		})
 	})
 }
 
@@ -357,7 +360,7 @@ func TestEntityLimits(t *testing.T) {
 	e := newTest(t, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer stop(e, cancel)
-	_ = add(t, ctx, e, "kitchen", map[string]any{"address": dev.Addr()}, nil)
+	_ = add(ctx, t, e, "kitchen", map[string]any{"address": dev.Addr()}, nil)
 	waitFor(t, "connected", func() bool { s, _ := e.stateOfInstance("kitchen"); return s == stateConnected })
 	d := e.devices()[0]
 	if len(d.Entities) != 64 {
@@ -385,8 +388,8 @@ func TestCall(t *testing.T) {
 	e := newTest(t, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer stop(e, cancel)
-	_ = add(t, ctx, e, "kitchen", map[string]any{"address": dev.Addr(), "control": true}, map[string]string{"encryption_key": testKey})
-	_ = add(t, ctx, e, "porch", map[string]any{"address": ro.Addr()}, map[string]string{"encryption_key": testKey})
+	_ = add(ctx, t, e, "kitchen", map[string]any{"address": dev.Addr(), "control": true}, map[string]string{"encryption_key": testKey})
+	_ = add(ctx, t, e, "porch", map[string]any{"address": ro.Addr()}, map[string]string{"encryption_key": testKey})
 	for _, id := range []string{"kitchen", "porch"} {
 		waitFor(t, id+" connected", func() bool { s, _ := e.stateOfInstance(id); return s == stateConnected })
 	}
@@ -503,7 +506,7 @@ func TestCallWriteTimeout(t *testing.T) {
 	e.t.keepalive = time.Hour
 	ctx, cancel := context.WithCancel(t.Context())
 	defer stop(e, cancel)
-	_ = add(t, ctx, e, "kitchen", map[string]any{"address": dev.Addr(), "control": true}, nil)
+	_ = add(ctx, t, e, "kitchen", map[string]any{"address": dev.Addr(), "control": true}, nil)
 	waitFor(t, "connected", func() bool { s, _ := e.stateOfInstance("kitchen"); return s == stateConnected })
 	conn.stuck.Store(true)
 	start := time.Now()
@@ -521,7 +524,7 @@ func TestCallWriteTimeout(t *testing.T) {
 func TestDialPacing(t *testing.T) {
 	var mu sync.Mutex
 	var at []time.Time
-	e := newPlugin(func(ctx context.Context, a string) (net.Conn, error) {
+	e := newPlugin(func(context.Context, string) (net.Conn, error) {
 		mu.Lock()
 		at = append(at, time.Now())
 		mu.Unlock()
@@ -531,7 +534,7 @@ func TestDialPacing(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer stop(e, cancel)
 	for i := range 12 {
-		_ = add(t, ctx, e, fmt.Sprintf("d%d", i), map[string]any{"address": fmt.Sprintf("10.0.0.%d:6053", i+1)}, nil)
+		_ = add(ctx, t, e, fmt.Sprintf("d%d", i), map[string]any{"address": fmt.Sprintf("10.0.0.%d:6053", i+1)}, nil)
 	}
 	waitFor(t, "twelve dials", func() bool { mu.Lock(); defer mu.Unlock(); return len(at) >= 12 })
 	mu.Lock()

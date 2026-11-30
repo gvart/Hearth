@@ -638,8 +638,8 @@ func (in *instance) entityRows() sdk.Result {
 		rows = append(rows, map[string]any{
 			"id": en.ID, "name": en.Name, "kind": kindNames[en.Kind], "object_id": en.ObjectID, "state": showState(en),
 			"value":        en.State,
-			"can_turn_on":  live && en.Kind == kindSwitch && !(isBool && on),
-			"can_turn_off": live && en.Kind == kindSwitch && !(isBool && !on),
+			"can_turn_on":  live && en.Kind == kindSwitch && (!isBool || !on),
+			"can_turn_off": live && en.Kind == kindSwitch && (!isBool || on),
 			"can_press":    live && en.Kind == kindButton,
 		})
 	}
@@ -688,9 +688,15 @@ func (in *instance) card() sdk.Result {
 		enc = "Noise (API encryption key)"
 	}
 	for _, f := range []struct{ label, value string }{
-		{"Name", in.info.Name}, {"Friendly name", in.info.FriendlyName}, {"ESPHome", in.info.Version},
-		{"Board", in.info.Model}, {"Manufacturer", in.info.Manufacturer}, {"MAC", in.info.MAC},
-		{"Address", in.addr}, {"Encryption", enc}, {"Calls", map[bool]string{true: "allowed", false: "read-only"}[in.control]},
+		{"Name", in.info.Name},
+		{"Friendly name", in.info.FriendlyName},
+		{"ESPHome", in.info.Version},
+		{"Board", in.info.Model},
+		{"Manufacturer", in.info.Manufacturer},
+		{"MAC", in.info.MAC},
+		{"Address", in.addr},
+		{"Encryption", enc},
+		{"Calls", map[bool]string{true: "allowed", false: "read-only"}[in.control]},
 	} {
 		if f.value != "" {
 			fields = append(fields, map[string]any{"label": f.label, "value": f.value})
