@@ -3,7 +3,7 @@
 // Run with `npm test` in web/.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -167,7 +167,14 @@ test('an entity shows its state from the plugin devices', () => {
 });
 
 test('the official plugins READMEs render, using only their own commands', () => {
-  for (const name of ['hello', 'pihole', 'netalertx', 'beszel', 'prometheus', 'ntfy', 'telegram']) {
+  // Every official plugin ships one.
+  const official = readdirSync(new URL('../../plugins/', import.meta.url), { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(new URL(`../../plugins/${d.name}/hearth-plugin.yaml`, import.meta.url)))
+    .map((d) => d.name);
+  for (const name of ['hello', 'pihole', 'netalertx', 'beszel', 'prometheus', 'ntfy', 'telegram', 'openai', 'anthropic']) {
+    assert.ok(official.includes(name), name);
+  }
+  for (const name of official) {
     const md = readFileSync(new URL(`../../plugins/${name}/README.md`, import.meta.url), 'utf8');
     const man = readFileSync(new URL(`../../plugins/${name}/hearth-plugin.yaml`, import.meta.url), 'utf8');
     const html = renderToStaticMarkup(createElement(Markdown, { ...readmeOptions({ plugin: name, digest: 'x', images: [] }), children: md }));
