@@ -7,6 +7,7 @@ import (
 	"context"
 	crand "crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -95,6 +96,10 @@ type wasmRuntime struct {
 	compiled wazero.CompiledModule
 	sha256   string
 	client   *http.Client
+	// clientPins are the certificate pins client checks (pinsKey): a
+	// change of an instance's pin makes a new client, the old one's
+	// connections closed.
+	clientPins string
 	// cur is the running instance, which host calls are of. One runs at a
 	// time: runOnce waits for an instance to end before it starts another.
 	cur *wasmInstance
@@ -696,36 +701,74 @@ func (p *plugin) hostRaw(inst *wasmInstance, mem api.Memory, write bool, conn in
 	return inst.conns.read(int(conn), b)
 }
 
-// doHTTP makes an allowed http request: no proxy, no redirect, and a dial
-// only to an allowed host, whatever the URL.
+// httpClient is the http host function's client: no proxy, no redirect, a
+// dial only to an allowed host, whatever the URL, and the certificate of a
+// pinned host checked against its pins alone (pins.go); any other https
+// host's against the system's roots.
+func (p *plugin) httpClient(pins map[string][]string) *http.Client {
+	dial := func(ctx context.Context, network, addr string) (net.Conn, string, error) {
+		hostport := strings.ToLower(addr)
+		ok, static := p.hostGrant(hostport)
+		if !ok {
+			return nil, hostport, fmt.Errorf("dial %s: not allowed: %w", addr, policy.ErrDenied)
+		}
+		c, err := p.dialer(static, 5*time.Second).DialContext(ctx, network, addr)
+		if errors.Is(err, errDialRefused) {
+			p.auditRefused(ctx, hostHTTP, hostport, err)
+			return nil, hostport, fmt.Errorf("dial %s: %w: %w", addr, unwrapOp(err), policy.ErrDenied)
+		}
+		return c, hostport, err
+	}
+	return &http.Client{
+		Transport: &http.Transport{
+			Proxy: nil,
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				c, _, err := dial(ctx, network, addr)
+				return c, err
+			},
+			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				c, hostport, err := dial(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				host, _, _ := net.SplitHostPort(hostport)
+				cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
+				if pinned, ok := pins[hostport]; ok {
+					cfg = pinnedTLS(host, pinned)
+				}
+				tc := tls.Client(c, cfg)
+				hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				if err := tc.HandshakeContext(hctx); err != nil {
+					_ = c.Close()
+					if errors.Is(err, errPinMismatch) {
+						// The host is allowed; the certificate it showed is not.
+						p.auditRefused(ctx, hostHTTP, hostport, errPinMismatch)
+						return nil, fmt.Errorf("dial %s: %w: %w", addr, errPinMismatch, policy.ErrDenied)
+					}
+					return nil, err
+				}
+				return tc, nil
+			},
+			MaxIdleConns:    4,
+			IdleConnTimeout: 30 * time.Second,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+// doHTTP makes an allowed http request with httpClient.
 func (p *plugin) doHTTP(ctx context.Context, req *http.Request, timeout time.Duration) (httpResponse, error) {
 	w := p.wasm
 	// The call's own bound, its body read included: the client has none.
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if w.client == nil {
-		w.client = &http.Client{
-			Transport: &http.Transport{
-				Proxy: nil,
-				DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-					hostport := strings.ToLower(addr)
-					ok, static := p.hostGrant(hostport)
-					if !ok {
-						return nil, fmt.Errorf("dial %s: not allowed: %w", addr, policy.ErrDenied)
-					}
-					c, err := p.dialer(static, 5*time.Second).DialContext(ctx, network, addr)
-					if errors.Is(err, errDialRefused) {
-						p.auditRefused(ctx, hostHTTP, hostport, err)
-						return nil, fmt.Errorf("dial %s: %w: %w", addr, unwrapOp(err), policy.ErrDenied)
-					}
-					return c, err
-				},
-				TLSHandshakeTimeout: 5 * time.Second,
-				MaxIdleConns:        4,
-				IdleConnTimeout:     30 * time.Second,
-			},
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	pins := p.pins()
+	if key := pinsKey(pins); w.client == nil || key != w.clientPins {
+		if w.client != nil {
+			w.client.CloseIdleConnections()
 		}
+		w.client, w.clientPins = p.httpClient(pins), key
 	}
 	resp, err := w.client.Do(req.WithContext(callCtx))
 	if err != nil {

@@ -166,6 +166,11 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 	if c.Hosts, err = settingHosts(e, c.Settings); err != nil {
 		return bad("%v", err)
 	}
+	if e.Permissions != nil {
+		if _, err := settingPins(e.Permissions.Net, c.Settings); err != nil {
+			return bad("%v", err)
+		}
+	}
 	for _, h := range c.Hosts {
 		if prev == nil || !slices.Contains(prev.Hosts, h) {
 			c.Added = append(c.Added, h)
