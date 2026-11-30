@@ -61,7 +61,14 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 	fastOptions.wasmCache.once.Do(func() { fastOptions.wasmCache.cache = cache })
-	return m.Run()
+	code := m.Run()
+	// wazero keeps a directory per version: a second one means precompile
+	// filled a cache the tests never read, and they compiled under -race.
+	if ents, _ := filepath.Glob(filepath.Join(wasmCacheDir, "wazero-*")); len(ents) > 1 && code == 0 {
+		fmt.Fprintf(os.Stderr, "precompiled WASM modules missed: %v\n", ents)
+		return 1
+	}
+	return code
 }
 
 // wasmCacheDir is the directory of the tests' compiled WASM modules.
