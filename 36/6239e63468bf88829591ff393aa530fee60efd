@@ -1,0 +1,25 @@
+plugins/opnsense/main.go
+  s_18b57982fdff93::t_cce1b938ec001f 351-355,357-392
+  s_18b57982fdff93::t_d9692f62c73c97 531-536,538-541,543
+  s_18b57982fdff93::t_24f83cb7deed4e 537
+  s_18b57982fdff93::t_745215b0226b32 350,356
+plugins/opnsense/opnsense_test.go
+  s_18b57982fdff93::t_745215b0226b32 526
+  s_18b57982fdff93::t_9788b118a2db27 522-525,527-560
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "366239e63468bf88829591ff393aa530fee60efd",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
