@@ -33,6 +33,13 @@
 # hub service (hearth-hub.service, or dev.hearth.hub on macOS) next to the
 # agent. A re-run with --agent-only stops and removes that service.
 #
+# A device that becomes a hub (either way, or a re-run on one) also gets the
+# release's official plugins archive, hearth-plugins_<version>.tar.gz,
+# checked against checksums.txt like the binary, into
+# /var/lib/hearth/hub/plugins-bundle: the official plugins the binary does
+# not build in, which the hub then turns on with no network. A plain agent
+# install never downloads it.
+#
 # What the hub may do on the device (logs, Docker, a terminal...) is turned on
 # and off from the device's page in the web UI. --local-ceiling (or
 # HEARTH_LOCAL_CEILING=1) opts the device out: its agent then ignores what
@@ -337,6 +344,14 @@ hub_host() {
 	esac
 }
 
+# check_version refuses a release tag that is not a plain name: it goes into
+# URLs and file names.
+check_version() {
+	case $VERSION in
+	*/* | *..* | *\\*) die "refusing the release $VERSION: not a plain tag name" ;;
+	esac
+}
+
 resolve_version() {
 	if [ -z "$VERSION" ] && [ -n "$MIRROR" ]; then
 		die "with a release mirror ($MIRROR), pass --version vX.Y.Z: the latest release is looked up on GitHub"
@@ -346,6 +361,7 @@ resolve_version() {
 		v*) ;;
 		*) VERSION=v$VERSION ;;
 		esac
+		check_version
 		return
 	fi
 	say "looking up the latest release"
@@ -359,6 +375,7 @@ resolve_version() {
 		VERSION=$(tag_name "$TMP/latest.json")
 		[ -n "$VERSION" ] || die "found no release at $RELEASES_URL; pass --version vX.Y.Z"
 	fi
+	check_version
 }
 
 # setup_mirror keeps the release mirror of an earlier install when none is
@@ -420,6 +437,7 @@ verify_signature() {
 # download fetches and verifies the release archive, leaving the binary at $TMP/hearth.
 download() {
 	suffix=_${OS}_${ARCH}.tar.gz
+	[ -z "$VERSION" ] || check_version
 	if [ "$FROM_HUB" = 1 ]; then
 		[ -n "$HUB" ] || die "--from-hub needs --hub to know where the hub is"
 		base=http://$(hub_host):$HUB_HTTP_PORT/download
@@ -456,6 +474,68 @@ download() {
 
 	tar -xzf "$TMP/$asset" -C "$TMP" hearth || die "could not extract hearth from $asset"
 	"$TMP/hearth" version >/dev/null 2>&1 || die "the downloaded binary does not run on this machine ($OS/$ARCH)"
+
+	# A device that has a hub already (a re-run), or is being made one, gets
+	# the plugins archive checked before anything is installed. A first
+	# install learns whether it becomes a hub only from its enrollment: its
+	# archive is fetched after that (main).
+	if [ "$AGENT_ONLY" != 1 ] && { [ -n "$MAKE_HUB" ] || is_hub; }; then
+		fetch_plugins "nothing was installed"
+	fi
+}
+
+# The release's official plugins archive, for a device with a hub to run.
+# A missing archive only warns: an older release, a mirror or a hub's
+# --assets-dir may not have one, and the hub still runs, offering only the
+# plugins built into it (the archive can be put in later). A bad one dies:
+# checksums.txt lists it, so a mismatch means the download was tampered with
+# or broken, and nothing of it is installed.
+PLUGINS_ASSET=
+PLUGINS_FETCHED=0
+
+# fetch_plugins downloads the archive to $TMP and checks it against
+# $TMP/checksums.txt (which download verified); $1 says what a mismatch
+# leaves installed. It sets PLUGINS_ASSET once the archive checks out.
+fetch_plugins() {
+	PLUGINS_FETCHED=1
+	if [ -n "$VERSION" ]; then
+		passet=hearth-plugins_${VERSION#v}.tar.gz
+	else
+		passet=$(awk '{ n = $2; sub(/^\*/, "", n); if (n ~ /^hearth-plugins_.*\.tar\.gz$/) { print n; exit } }' "$TMP/checksums.txt")
+	fi
+	# A plain file name only: it goes into a URL and a path under the hub's data dir.
+	case $passet in
+	*/* | *..* | *\\*) die "refusing the plugins archive name $passet: not a plain file name" ;;
+	esac
+	want=$(awk -v f="$passet" '{ n = $2; sub(/^\*/, "", n); if (n == f) { print $1; exit } }' "$TMP/checksums.txt")
+	if [ -z "$passet" ] || [ -z "$want" ]; then
+		warn "this release has no official plugins archive in checksums.txt: the hub offers only the plugins built into it"
+		return
+	fi
+	say "downloading $passet (official plugins, for the hub)"
+	if ! fetch "$base/$passet" "$TMP/$passet"; then
+		warn "could not download $base/$passet: the hub offers only the plugins built into it until it is in $HUB_DATA_DIR/plugins-bundle"
+		return
+	fi
+	got=$(sha256_of "$TMP/$passet")
+	if [ "$got" != "$want" ]; then
+		die "checksum mismatch for $passet (expected $want, got $got); $1"
+	fi
+	say "checksum OK: $passet"
+	PLUGINS_ASSET=$passet
+}
+
+# install_plugins puts the checked archive into the hub's plugins dir,
+# replacing any other release's. The hub checks every module in it against
+# the SHA-256 its binary pins.
+install_plugins() {
+	[ -n "$PLUGINS_ASSET" ] || return 0
+	as_root mkdir -p "$HUB_DATA_DIR/plugins-bundle"
+	as_root find "$HUB_DATA_DIR/plugins-bundle" -maxdepth 1 -name 'hearth-plugins_*.tar.gz' ! -name "$PLUGINS_ASSET" -exec rm -f {} \;
+	as_root cp "$TMP/$PLUGINS_ASSET" "$HUB_DATA_DIR/plugins-bundle/$PLUGINS_ASSET.new"
+	as_root chmod 0644 "$HUB_DATA_DIR/plugins-bundle/$PLUGINS_ASSET.new"
+	as_root mv -f "$HUB_DATA_DIR/plugins-bundle/$PLUGINS_ASSET.new" "$HUB_DATA_DIR/plugins-bundle/$PLUGINS_ASSET"
+	say "installed $PLUGINS_ASSET to $HUB_DATA_DIR/plugins-bundle"
 }
 
 install_binary() {
@@ -892,6 +972,12 @@ main() {
 		fi
 	fi
 
+	if is_hub; then
+		if [ "$PLUGINS_FETCHED" = 0 ]; then
+			fetch_plugins "this device is enrolled, but no service was (re)started: re-run the installer"
+		fi
+		install_plugins
+	fi
 	install_service
 	say "done: this device should show up in the hub UI within seconds"
 }

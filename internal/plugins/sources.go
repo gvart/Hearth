@@ -30,13 +30,14 @@ const (
 	CommunityIndexURL = "https://github.com/gvart/hearth/releases/download/plugins-index/index.json"
 )
 
-// BuiltinRegistries are the official plugins bundled into the binary, if
-// any (bundle.go), then the built-in indexes whose keys are compiled in. The
-// bundle comes first: an install that names no index takes a bundled plugin
-// from the binary, with no network, before any index is read.
-func BuiltinRegistries() []*Registry {
+// BuiltinRegistries are the official plugins of bundle, the hub's
+// (HubBundle), if any (bundle.go), then the built-in indexes whose keys are
+// compiled in. The bundle comes first: an install that names no index takes
+// a bundled plugin from the binary or the plugins archive, with no network,
+// before any index is read.
+func BuiltinRegistries(bundle *Bundle) []*Registry {
 	var out []*Registry
-	if b := DefaultBundle().Registry(); b != nil {
+	if b := bundle.Registry(); b != nil {
 		out = append(out, b)
 	}
 	return append(out, builtinIndexes()...)
