@@ -150,13 +150,13 @@ test('a view or a button names only commands the plugin declares; a view only a 
   assert.ok(ui.problems.some((p) => /command nope is not one it declares/.test(p)));
 });
 
-test('page ids are checked and unique; settings is the form tab', () => {
-  const ui = parseUI({ pages: [{ id: 'a' }, { id: 'a' }, { id: 'Settings!' }, { id: 'settings' }, null] }, 'lamp', commands);
+test('page ids are checked and unique; settings is the form tab, about the README', () => {
+  const ui = parseUI({ pages: [{ id: 'a' }, { id: 'a' }, { id: 'Settings!' }, { id: 'settings' }, { id: 'about' }, null] }, 'lamp', commands);
   assert.deepEqual(
     ui.pages.map((p) => p.id),
     ['a'],
   );
-  assert.equal(ui.problems.filter((p) => /an id is/.test(p)).length, 4);
+  assert.equal(ui.problems.filter((p) => /an id is/.test(p)).length, 5);
 });
 
 test('a panel matches only the plugin device for now', () => {

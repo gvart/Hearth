@@ -432,8 +432,8 @@ export function parseUI(raw: unknown, pluginName: string, commands: PluginComman
         break;
       }
       const id = isObj(p) ? own(p, 'id') : undefined;
-      if (!isObj(p) || typeof id !== 'string' || !idRE.test(id) || id === 'settings' || seen.has(id)) {
-        problems.push(`${at}: an id is 1-64 lower-case letters, digits, '-' and '_', unique, not settings: dropped`);
+      if (!isObj(p) || typeof id !== 'string' || !idRE.test(id) || id === 'settings' || id === 'about' || seen.has(id)) {
+        problems.push(`${at}: an id is 1-64 lower-case letters, digits, '-' and '_', unique, not settings or about: dropped`);
         continue;
       }
       seen.add(id);
