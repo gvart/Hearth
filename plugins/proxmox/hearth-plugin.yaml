@@ -103,7 +103,7 @@ ui:
             - {field: memory, title: Memory, format: percent}
             - {field: disk, title: Disk, format: percent}
             - {field: running, title: Running, format: number}
-            - {field: uptime, title: Uptime, format: duration}
+            - {field: uptime, title: Uptime}
     - id: guests
       title: Guests
       sections:

@@ -408,7 +408,7 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
   self-signed certificate, the fingerprint: its leases and ARP table name the hosts under **On your
   network**, next to its firmware status and interface traffic.
 - [Proxmox VE](proxmox.md): run Proxmox? Turn on its official plugin in **Platforms → Connect
-  platform → Proxmox VE** with a node's https URL and port, an API token with only the privileges it
+  platform → Proxmox** with a node's https URL and port, an API token with only the privileges it
   needs and, for the node's self-signed certificate, the fingerprint: its nodes show as devices, its
   VMs and containers on its **Guests** page, where you start, stop and reboot them.
 - [Explain with AI](ai.md): optional, off by default. Set up the official **OpenAI-compatible**

@@ -48,7 +48,7 @@ policy says: the token's privileges are the ceiling.
 ## Turn it on
 
 1. In Hearth, open **Platforms → Connect platform** (or **Settings → Plugins → Browse**), pick
-   **Proxmox VE** (Official) and turn it on. That installs it, the dangerous action
+   **Proxmox** (Official) and turn it on. That installs it, the dangerous action
    `plugin.registry.install`, so it asks for your password again.
 2. Fill in its settings, then save:
 
@@ -101,13 +101,13 @@ now**, the `status` command), right after an action, and while a page of it is o
 again when what it shows is more than 15 seconds old. Each read is a single
 `GET /cluster/resources`, which still answers when a node of the cluster is down.
 
-- **Platforms → Proxmox VE**: its **Overview** (the server's state, nodes online, guests running, VMs
+- **Platforms → Proxmox**: its **Overview** (the server's state, nodes online, guests running, VMs
   and containers, and a table of its nodes with their CPU, memory, disk and uptime), **Guests** (every
   VM and LXC container with its node, status, CPU, memory and uptime, and **Start**, **Stop** and
   **Reboot**) and **Storage** (every storage as each node sees it, with its type, content and usage).
   Templates are left out, because they cannot run.
 - **Devices → From plugins**: each node as a device of the plugin, with its status, CPU, memory, root
-  disk, uptime and guest counts as entities; its page shows the node and its guests.
+  disk, uptime (as text, such as `7d 0h`) and guest counts as entities; its page shows the node and its guests.
 
 Each node is linked to the Hearth device it is, if one is enrolled, by its hostname (see
 [Link keys](plugins.md#link-keys)). A read that fails (a wrong token, a server down, a wrong

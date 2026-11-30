@@ -308,7 +308,7 @@ func (in *instance) devices() []sdk.Device {
 			status = nodeStatus(n.Status)
 			if n.Status == "online" {
 				cpu, mem, disk = percent(n.CPU*100), share(n.Mem, n.MaxMem), share(n.Disk, n.MaxDisk)
-				uptime = n.Uptime
+				uptime = uptimeText(n.Uptime)
 			}
 			total, up := in.last.guestsOn(n.Name)
 			guests, running = total, up
@@ -320,7 +320,7 @@ func (in *instance) devices() []sdk.Device {
 			{ID: "cpu", Name: "CPU", Kind: "sensor", Unit: "%", State: cpu},
 			{ID: "memory", Name: "Memory used", Kind: "sensor", Unit: "%", State: mem},
 			{ID: "disk", Name: "Root disk used", Kind: "sensor", Unit: "%", State: disk},
-			{ID: "uptime", Name: "Uptime", Kind: "sensor", Unit: "s", State: uptime},
+			{ID: "uptime", Name: "Uptime", Kind: "text", State: uptime},
 			{ID: "guests", Name: "Guests", Kind: "sensor", State: guests},
 			{ID: "running", Name: "Guests running", Kind: "sensor", State: running},
 			{ID: "error", Name: "Error", Kind: "text", State: errText},
@@ -622,4 +622,20 @@ func (in *instance) nodeCard(device string) (sdk.Result, error) {
 		{"label": "Guests", "value": fmt.Sprintf("%d, %d running", total, running)},
 	}
 	return sdk.Result{Output: n.Name + " is " + nodeStatus(n.Status), Data: map[string]any{"fields": fields}}, nil
+}
+
+// uptimeText is an uptime as a node's table and page show it, such as "7d 0h": an
+// inventory row holds an entity's value as text, so a number of seconds would show as such.
+func uptimeText(secs int64) string {
+	s := max(secs, 0)
+	d, h, m := s/86400, s%86400/3600, s%3600/60
+	switch {
+	case d > 0:
+		return fmt.Sprintf("%dd %dh", d, h)
+	case h > 0:
+		return fmt.Sprintf("%dh %dm", h, m)
+	case m > 0:
+		return fmt.Sprintf("%dm %ds", m, s%60)
+	}
+	return fmt.Sprintf("%ds", s)
 }

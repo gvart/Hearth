@@ -121,7 +121,7 @@ func TestReadsNodesGuestsAndStorage(t *testing.T) {
 		ent[e.ID] = e.State
 	}
 	if ent["status"] != "online" || ent["cpu"] != 12.0 || ent["memory"] != 28.1 || ent["disk"] != 40.0 ||
-		ent["uptime"] != int64(604800) || ent["guests"] != 3 || ent["running"] != 2 || ent["error"] != nil {
+		ent["uptime"] != "7d 0h" || ent["guests"] != 3 || ent["running"] != 2 || ent["error"] != nil {
 		t.Errorf("pve1 = %v", ent)
 	}
 	if devs[0].Links["hostname"] != "pve1" || devs[0].Instance != "rack" {
@@ -523,6 +523,14 @@ func TestActionFollowsAMigration(t *testing.T) {
 	}
 	if got := mock.Posts(); len(got) != 1 || got[0] != "/api2/json/nodes/pve2/qemu/100/status/stop" {
 		t.Errorf("posts = %v", got)
+	}
+}
+
+func TestUptimeText(t *testing.T) {
+	for secs, want := range map[int64]string{-5: "0s", 0: "0s", 59: "59s", 61: "1m 1s", 3660: "1h 1m", 90000: "1d 1h", 604800: "7d 0h"} {
+		if got := uptimeText(secs); got != want {
+			t.Errorf("uptimeText(%d) = %q, want %q", secs, got, want)
+		}
 	}
 }
 
