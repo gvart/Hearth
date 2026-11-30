@@ -147,6 +147,8 @@ const auditTable = "audit_log"
 var droppedTables = map[string]bool{
 	// The OpenWrt plugin replaced the built-in routers (migration 00049).
 	"openwrt_routers": true,
+	// The OPNsense plugin replaced the built-in firewalls (migration 00050).
+	"opnsense_firewalls": true,
 }
 
 // tables are the replicated tables, but the audit log.
@@ -175,9 +177,6 @@ var tables = map[string]tableSpec{
 		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
 	}},
 	"esphome_devices": {pk: []string{"id"}, deletable: true, since: esphomeDevicesSchema, tombstone: func(r row) {
-		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
-	}},
-	"opnsense_firewalls": {pk: []string{"id"}, deletable: true, since: opnsenseFirewallsSchema, tombstone: func(r row) {
 		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
 	}},
 	"unifi_controllers": {pk: []string{"id"}, deletable: true, since: unifiControllersSchema, tombstone: func(r row) {

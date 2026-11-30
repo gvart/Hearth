@@ -850,7 +850,7 @@ field of the settings, where an admin types the certificate's SHA-256 fingerprin
   `pins_changed` too). The install review says the plugin may pin a certificate, and the instance
   review shows each pin as `AA:BB:…` and says **Certificate pin changed for** a host.
 
-The [OpenWrt](openwrt.md) plugin uses it. In the Go SDK, `sdk.HTTP` needs nothing more: the pin is
+The [OpenWrt](openwrt.md) and [OPNsense](opnsense.md) plugins use it. In the Go SDK, `sdk.HTTP` needs nothing more: the pin is
 the hub's.
 
 ### Pages and panels
@@ -1202,6 +1202,11 @@ The built-in integrations move there one by one. Today there are:
   system info and clients, pages of its clients and interfaces, its clients feeding network
   discovery, and restarting dnsmasq as a dangerous command; its certificate pinned by the admin
   (see [Certificate pins](#certificate-pins)). It replaced the built-in OpenWrt routers.
+- [`opnsense`](opnsense.md): an instance per OPNsense firewall, read through its REST API with an
+  API key over https only: a device with its version, firmware status and clients, pages of its
+  clients (DHCP leases, ARP and NDP tables) and interfaces, its clients feeding network discovery,
+  and restarting Unbound as a dangerous command for the web UI only; its certificate pinned by the
+  admin. It replaced the built-in OPNsense firewalls.
 - `hello`, a placeholder that reports one device saying hello, and the example of every README
   block. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.
@@ -1248,7 +1253,7 @@ other (`plugin.registry.install`, dangerous, the password again, audited with `t
 against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # anthropic, beszel, hello, netalertx, ntfy, openai, openwrt, pihole, prometheus, telegram: tier official, from bundled
+hearth plugin search                 # anthropic, beszel, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, telegram: tier official, from bundled
 hearth plugin install pihole         # no download: from the plugins archive
 ```
 

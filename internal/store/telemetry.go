@@ -165,13 +165,15 @@ type TelemetryCounts struct {
 	// PrometheusInstances are the instances of the official Prometheus
 	// plugin.
 	PrometheusInstances int
-	// OpenWrtInstances are the instances of the official OpenWrt plugin.
-	OpenWrtInstances int
+	// OpenWrtInstances and OPNsenseInstances are the instances of the
+	// official OpenWrt and OPNsense plugins.
+	OpenWrtInstances  int
+	OPNsenseInstances int
 }
 
 // Counts counts devices, adopted Kubernetes clusters, Proxmox servers and
-// the instances of the Pi-hole, NetAlertX, Beszel, Prometheus and OpenWrt
-// plugins.
+// the instances of the Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt and
+// OPNsense plugins.
 // It needs schema 47, which an enabled setting implies on a hub of this
 // version.
 func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
@@ -184,8 +186,10 @@ func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'netalertx'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'beszel'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'prometheus'),
-		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'openwrt')`).Scan(&c.Devices, &c.KubeClusters, &c.ProxmoxServers,
-		&c.PiholeInstances, &c.NetAlertXInstances, &c.BeszelInstances, &c.PrometheusInstances, &c.OpenWrtInstances); err != nil {
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'openwrt'),
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'opnsense')`).Scan(&c.Devices, &c.KubeClusters, &c.ProxmoxServers,
+		&c.PiholeInstances, &c.NetAlertXInstances, &c.BeszelInstances, &c.PrometheusInstances, &c.OpenWrtInstances,
+		&c.OPNsenseInstances); err != nil {
 		return TelemetryCounts{}, fmt.Errorf("count for telemetry: %w", err)
 	}
 	return c, nil

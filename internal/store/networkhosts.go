@@ -72,7 +72,8 @@ const (
 	// SourceOpenWrt is the OpenWrt plugin's routers' DHCP leases and wireless
 	// clients.
 	SourceOpenWrt = "openwrt"
-	// SourceOPNsense is an OPNsense firewall's DHCP leases and ARP table.
+	// SourceOPNsense is the OPNsense plugin's firewalls' DHCP leases and ARP
+	// tables.
 	SourceOPNsense = "opnsense"
 	// SourceUniFi is a UniFi controller's connected clients.
 	SourceUniFi = "unifi"

@@ -145,21 +145,23 @@ function StatsSection({ section, ctx }: { section: Extract<Section, { type: 'sta
             return (
               <div key={i} className="pv-stat">
                 <dt className="muted small">{f.label}</dt>
-                <dd className="pv-stat-value" title={shown.compact ? shown.text : undefined}>
+                <dd className="pv-stat-value" title={s.pending ? undefined : shown.text}>
                   {tone ? <span className={`dot ${toneDot[tone]}`} aria-hidden="true" /> : null}
-                  {s.pending ? (
-                    '…'
-                  ) : shown.compact ? (
-                    // A narrow screen shows the short form (152.8K); the full value stays in the title and for screen readers.
-                    <>
-                      <span className="pv-stat-full">{shown.text}</span>
-                      <span className="pv-stat-compact" aria-hidden="true">
-                        {shown.compact}
-                      </span>
-                    </>
-                  ) : (
-                    shown.text
-                  )}
+                  <span className="pv-stat-text">
+                    {s.pending ? (
+                      '…'
+                    ) : shown.compact ? (
+                      // A narrow screen shows the short form (152.8K); the full value stays in the title and for screen readers.
+                      <>
+                        <span className="pv-stat-full">{shown.text}</span>
+                        <span className="pv-stat-compact" aria-hidden="true">
+                          {shown.compact}
+                        </span>
+                      </>
+                    ) : (
+                      shown.text
+                    )}
+                  </span>
                 </dd>
               </div>
             );

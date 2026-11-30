@@ -1093,6 +1093,37 @@ OpenWrt (`plugins/openwrt`, row 7 of the plan, the first extraction into the arc
 - **Measured** (Go 1.26.6): the module is 5.74 MB, 1.59 MB gzipped; the archive of nine (all but
   `ntfy`) is 14.36 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
 
+OPNsense (`plugins/opnsense`, row 8 of the plan) followed OpenWrt's shape and settled these:
+- **https only, both credentials secret.** The API key and secret are both `secret: true` settings
+  (both were sealed before), sent as HTTP basic auth on every request, so the plugin refuses an
+  `http://` URL in `configure` and makes no request; the hub's pin rule refuses plain http to a pinned
+  host anyway. The pin is the same `net: setting: url` + `fingerprint:` grant: a changed pin clears
+  both secrets not sent again.
+- **The table is dropped, not carried.** Migration 00050 drops `opnsense_firewalls` with its sealed
+  keys, as 00049 did the routers: the open reads the firewalls' names first (one helper for both
+  tables) and the hub logs them once; `droppedTables` lists the table so an older member's rows are
+  left out of a merge; an older member's `AddOPNsenseFirewall` op is refused as unknown.
+- **Parity.** Kept: system info, firmware status (as of the firewall's last check, never started),
+  the three lease servers with one read server hiding the others' refusals, the ARP table (the
+  firewall's own permanent entries left out), the NDP table's IPv6 addresses on the clients page
+  only, the interface counters (string counters read as numbers), refused privileges and missing
+  plugins listed as not read while a part that does not answer fails the whole read, a refused
+  redirect, the clients feeding discovery under the `opnsense` source with vendor and
+  seen-at-the-read for ARP hosts, the restart's `{}` POST body and `"OK"` check, the restart as
+  dangerous and for the web UI only (`actors: [web]`). Changed: reads every minute and on demand
+  instead of every 15 s; the hosts answer reads again when the last read is over 2 minutes old
+  instead of serving the cache only; answers are capped at the hub's 1 MiB, not 4 MiB; the lease's
+  time left, how a client is known and the firmware line are worked out by the plugin, not the web UI;
+  the restart's re-auth is policy's (`plugin.command.dangerous`); a restart whose answer does not
+  come back is `OutcomeUnknown`. Dropped: the firewall's own platform page and dialog, the
+  `opnsense.firewall.add`/`remove` and `opnsense.unbound.restart` actions, `/api/v1/opnsense`.
+- **Within the budgets.** About ten GETs a read, 150 ms apart (1.5 s a firewall); a discover starts
+  reads only in its first 10 s, failed firewalls last; answers and views trimmed under 240 KiB.
+- **Already official.** `opnsense` was in `officialNames` since the plan; telemetry reports it when the
+  store holds an instance of the plugin, new, as the built-in firewalls were never reported.
+- **Measured** (Go 1.26.6): the module is 5.77 MB, 1.61 MB gzipped; the archive of ten (all but
+  `ntfy`) is 15.99 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note
