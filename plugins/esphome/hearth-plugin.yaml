@@ -1,0 +1,94 @@
+# The official ESPHome plugin (docs/esphome.md): built by `task plugins:build`, shipped in the plugins
+# archive and suggested under Platforms → Connect platform. Each instance is one ESPHome device, read
+# through its native API on TCP 6053, encrypted with Noise (the device's API encryption key) or in
+# plaintext: its sensors, binary sensors, switches, buttons and text sensors, live, as the device
+# sends them. It reaches only the address an admin types into an instance's settings, over a
+# connection the hub holds. Turning a switch or pressing a button is its only command that changes
+# anything: safe, for the web UI only, and only on a device whose settings allow calls.
+manifest: 2
+name: esphome
+version: 0.1.0
+runtime: wasm
+module: esphome.wasm
+memory: 32
+description: Your ESPHome devices' sensors, binary sensors, switches and buttons, live through their native API, with switch and button calls.
+kinds: [integration]
+instances: many
+permissions:
+  # The device's address an admin types in is the only host it may reach: one connection a device,
+  # held by the hub, with the Noise handshake done in the plugin.
+  net:
+    - setting: address
+  inventory: write
+settings:
+  type: object
+  required: [address]
+  properties:
+    address:
+      type: string
+      format: hostport
+      title: Address
+      description: "The device's IP address and API port, as 192.168.1.50:6053. An IP, not a host name: give the device a fixed address (a DHCP reservation)."
+    encryption_key:
+      type: string
+      secret: true
+      title: API encryption key
+      description: "api: encryption: key: from the device's YAML (base64 of 32 bytes). Leave it empty for a device without encryption. Sealed on the hub, never sent anywhere: it only opens the device's Noise session."
+    password:
+      type: string
+      secret: true
+      title: API password
+      description: "Only for a device without encryption on firmware older than ESPHome 2026.1 that has an api: password:. Prefer an encryption key: a password crosses the network in the clear."
+    control:
+      type: boolean
+      default: false
+      title: Allow switch and button calls
+      description: Off, Hearth only reads the device. On, an admin may turn its switches on and off and press its buttons, each call decided by policy and audited.
+commands:
+  - name: status
+    class: read
+    description: The device's state, entities, encryption and whether it takes calls
+  - name: entities
+    class: read
+    description: The device's entities and their states, as last sent
+  - name: info
+    class: read
+    description: What the device says of itself, and how Hearth reaches it
+  - name: call
+    class: safe
+    # As before the plugin (esphome.call): an admin of the web UI only, never an automation or an MCP
+    # client.
+    actors: [web]
+    description: Turn a switch of the device on or off, or press one of its buttons
+    args:
+      type: object
+      required: [entity, action]
+      properties:
+        entity: {type: string, title: Entity, description: "The entity's id, as switch.relay or button.restart"}
+        action: {type: string, enum: ["on", "off", press], title: Action, description: on or off for a switch, press for a button}
+ui:
+  nav: {label: ESPHome, icon: chip}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Entities
+          view: entities
+          poll: 30s
+          columns:
+            - {field: name, title: Name}
+            - {field: state, title: State}
+            - {field: kind, title: Kind}
+            - {field: id, title: Entity}
+          row_actions:
+            - {command: call, label: Turn on, args: {entity: "{{row.id}}", action: "on"}, when: {field: can_turn_on, is: true}}
+            - {command: call, label: Turn off, args: {entity: "{{row.id}}", action: "off"}, when: {field: can_turn_off, is: true}}
+            - {command: call, label: Press, args: {entity: "{{row.id}}", action: press}, when: {field: can_press, is: true}}
+  device_panels:
+    - match: {plugin_device: true}
+      title: ESPHome
+      sections:
+        - {type: card, view: device}
+        - {type: card, title: Device, view: info}
