@@ -153,6 +153,8 @@ var droppedTables = map[string]string{
 	"opnsense_firewalls": `SELECT name FROM opnsense_firewalls WHERE _deleted = 0 ORDER BY name`,
 	// The UniFi plugin replaced the built-in controllers (migration 00051).
 	"unifi_controllers": `SELECT name FROM unifi_controllers WHERE _deleted = 0 ORDER BY name`,
+	// The ESPHome plugin replaced the built-in devices (migration 00053).
+	"esphome_devices": `SELECT name FROM esphome_devices WHERE _deleted = 0 ORDER BY name`,
 }
 
 // tables are the replicated tables, but the audit log.
@@ -178,9 +180,6 @@ var tables = map[string]tableSpec{
 	"mcp_tokens":     {pk: []string{"name"}, setOnce: []string{"revoked_at"}},
 	"network_hosts":  {pk: []string{"mac"}},
 	"proxmox_servers": {pk: []string{"id"}, deletable: true, tombstone: func(r row) {
-		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
-	}},
-	"esphome_devices": {pk: []string{"id"}, deletable: true, since: esphomeDevicesSchema, tombstone: func(r row) {
 		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
 	}},
 	"runbook_runs": {pk: []string{"id"}, deletable: true, tombstone: func(r row) {

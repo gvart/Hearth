@@ -24,7 +24,6 @@ import (
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub/webui"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/metrics"
@@ -88,7 +87,6 @@ func newAPI(cfg Config) *api {
 		tailnet:         cfg.Tailnet,
 		kube:            cfg.Kube,
 		proxmox:         cfg.Proxmox,
-		esphome:         cfg.ESPHome,
 		protocol:        cfg.DeviceProtocol,
 		plugins:         cfg.Plugins,
 		pluginSources:   cfg.PluginSources,
@@ -190,7 +188,6 @@ func (a *api) routes() http.Handler {
 	mux.Handle("DELETE /api/v1/tokens/{id}", a.auth(a.revokeToken))
 	a.kubeRoutes(mux)
 	a.proxmoxRoutes(mux)
-	a.esphomeRoutes(mux)
 	a.deviceProtocolRoutes(mux)
 	a.pluginRoutes(mux)
 	a.pluginRegistryRoutes(mux)
@@ -293,8 +290,6 @@ type api struct {
 	kube *kubernetes.Manager
 	// proxmox is Config.Proxmox; nil when Proxmox servers are not served.
 	proxmox *proxmox.Manager
-	// esphome is Config.ESPHome; nil when ESPHome devices are not served.
-	esphome *esphome.Manager
 	// protocol is Config.DeviceProtocol; nil when Device Protocol commands
 	// are not served.
 	protocol *DeviceProtocol

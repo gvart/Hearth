@@ -28,7 +28,6 @@ var readsExempt = map[string]string{
 	"update_panel":           "panels are soft: last writer wins",
 	"remove_kube_cluster":    "a missed row is refused with not found, retried; the delete is a tombstone",
 	"remove_proxmox_server":  "a missed row is refused with not found, retried; the delete is a tombstone",
-	"remove_esphome_device":  "a missed row is refused with not found, retried; the delete is a tombstone",
 	// Exec plugins for devices (#223).
 	"remove_device_plugin": "a missed row is refused with not found, retried; the delete is a tombstone",
 	"mark_telemetry_sent":  "telemetry state is soft",

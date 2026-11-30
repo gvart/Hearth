@@ -46,6 +46,9 @@ type Store struct {
 	// droppedUniFi are the built-in UniFi controllers the migration to
 	// schema 51 dropped (DroppedUniFiControllers).
 	droppedUniFi []string
+	// droppedESPHome are the built-in ESPHome devices the migration to
+	// schema 53 dropped (DroppedESPHomeDevices).
+	droppedESPHome []string
 	// clock stamps the writes this store accepts, as origin (see Stamp).
 	clock  *hlc.Clock
 	origin string
@@ -168,13 +171,16 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 	if s.droppedUniFi, err = legacyNames(ctx, s.db, "unifi_controllers"); err != nil {
 		return err
 	}
+	if s.droppedESPHome, err = legacyNames(ctx, s.db, "esphome_devices"); err != nil {
+		return err
+	}
 	_, err = p.Up(ctx)
 	return err
 }
 
 // legacyNames are the names in the table of a built-in integration a
 // migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050;
-// unifi_controllers, 00051): none once it ran. table must be one of
+// unifi_controllers, 00051; esphome_devices, 00053): none once it ran. table must be one of
 // droppedTables, whose fixed query reads them; no other name is read.
 func legacyNames(ctx context.Context, db *sql.DB, table string) ([]string, error) {
 	query, ok := droppedTables[table]
@@ -225,6 +231,11 @@ func (s *Store) DroppedOPNsenseFirewalls() []string { return slices.Clone(s.drop
 // this open dropped (migration 00051), for the hub to say once that they
 // are to be added again as instances of the UniFi plugin.
 func (s *Store) DroppedUniFiControllers() []string { return slices.Clone(s.droppedUniFi) }
+
+// DroppedESPHomeDevices are the names of the built-in ESPHome devices this
+// open dropped (migration 00053), for the hub to say once that they are to
+// be added again as instances of the ESPHome plugin.
+func (s *Store) DroppedESPHomeDevices() []string { return slices.Clone(s.droppedESPHome) }
 
 // SchemaVersion is the newest schema version of this binary: its newest
 // embedded migration.

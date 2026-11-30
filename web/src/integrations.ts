@@ -61,7 +61,6 @@ interface Read {
 export interface IntegrationInputs {
   clusters?: { state: string }[];
   servers?: { state: string }[];
-  esphome?: { state: string }[];
   talos?: Read & { nodes: unknown[] };
   plugins?: { state: string }[];
   hosts?: { sources: string[] }[];
@@ -121,14 +120,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...connected(x.servers, 'unavailable', 'server', 'Connect a server on the Platforms page.'),
       where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'proxmox.md',
-    },
-    {
-      id: 'esphome',
-      name: 'ESPHome',
-      gives: 'Sensors, binary sensors, switches and buttons of ESPHome devices, live, through their native API.',
-      ...connected(x.esphome, 'unavailable', 'device', 'Adopt a device on the Platforms page, or from On your network.'),
-      where: { label: 'Platforms', hash: '#/integrations' },
-      docs: 'esphome.md',
     },
     {
       id: 'talos',

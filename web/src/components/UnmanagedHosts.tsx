@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NetworkHost, NetworkHostSource } from '../api/client.ts';
 import { useAdoptNetworkHost, useDevices, useMarkNetworkHost, useNetworkHosts } from '../api/hooks.ts';
-import { useESPHomeDevices } from '../api/esphome.ts';
 import {
   adoptPrefill,
   hostActionLabels,
@@ -12,14 +11,10 @@ import {
   maxAdoptName,
   validAdoptName,
 } from '../adopt.ts';
-import { adoptedDevice, isESPHomeHost } from '../esphome.ts';
 import { relativeTime } from '../format.ts';
 import { sameSources } from '../networkscan.ts';
 import { hostKinds, hostKindTitle } from '../hostkinds.ts';
-import { platformHash } from '../platforms.ts';
-import { AddESPHomeDialog } from './AddESPHomeDialog.tsx';
 import { Modal } from './Modal.tsx';
-import { buttonClass } from './ui/classes.ts';
 import { Button, FormField } from './ui/index.tsx';
 import { Menu } from './ui/Menu.tsx';
 
@@ -122,15 +117,12 @@ export function TrackDialog({
 
 /**
  * A discovered host's actions: the one that fits it best as a button, the rest in a menu. Track
- * and Connect ESPHome open their own dialogs; Install agent calls onInstall.
+ * opens its own dialog; Install agent calls onInstall.
  */
 export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall: (h: NetworkHost) => void }) {
   const mark = useMarkNetworkHost();
-  const esp = useESPHomeDevices();
-  const [dialog, setDialog] = useState<'track' | 'esphome' | null>(null);
-  const esphome = isESPHomeHost(host);
-  const espAdopted = esphome ? adoptedDevice(host, esp.data ?? [])?.id : undefined;
-  const { primary, more } = hostActions(host, esphome);
+  const [dialog, setDialog] = useState<'track' | null>(null);
+  const { primary, more } = hostActions(host);
   const name = hostName(host);
 
   const run = (a: (typeof more)[number]) => {
@@ -140,9 +132,6 @@ export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall:
         break;
       case 'track':
         setDialog('track');
-        break;
-      case 'esphome':
-        setDialog('esphome');
         break;
       case 'known':
       case 'ignore':
@@ -159,26 +148,16 @@ export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall:
 
   return (
     <span className="host-actions">
-      {primary === 'esphome' && espAdopted ? (
-        <a
-          className={buttonClass('secondary', true)}
-          href={platformHash('esphome', espAdopted)}
-          title="Its sensors and switches, live"
-        >
-          Open in ESPHome
-        </a>
-      ) : (
-        <Button
-          small
-          title={hostActionLabels[primary].hint}
-          aria-label={`${hostActionLabels[primary].label}: ${name}`}
-          onClick={() => {
-            run(primary);
-          }}
-        >
-          {hostActionLabels[primary].label}
-        </Button>
-      )}
+      <Button
+        small
+        title={hostActionLabels[primary].hint}
+        aria-label={`${hostActionLabels[primary].label}: ${name}`}
+        onClick={() => {
+          run(primary);
+        }}
+      >
+        {hostActionLabels[primary].label}
+      </Button>
       <Menu
         label={`More actions for ${name}`}
         items={more.map((a) => ({
@@ -202,28 +181,13 @@ export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall:
             document.body,
           )
         : null}
-      {dialog === 'esphome'
-        ? createPortal(
-            <AddESPHomeDialog
-              initial={{ name: adoptPrefill(host), address: host.ip }}
-              onClose={() => {
-                setDialog(null);
-              }}
-              onAdded={(d) => {
-                setDialog(null);
-                window.location.hash = platformHash('esphome', d.id);
-              }}
-            />,
-            document.body,
-          )
-        : null}
     </span>
   );
 }
 
 /**
  * Hosts network discovery found that have no agent, each with the action that fits it (Install
- * agent, Track or Connect ESPHome) and the rest in a menu. Tracked hosts are listed under Tracked
+ * agent or Track) and the rest in a menu. Tracked hosts are listed under Tracked
  * devices on the Devices page instead. Renders nothing while discovery has found none. note is
  * how the scan started here is going, beside the count ("scanning…", "last scan: 3 new"). The
  * Source column shows only when hosts were found in different ways, or some by another device's

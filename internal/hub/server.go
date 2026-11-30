@@ -16,7 +16,6 @@ import (
 
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/metrics"
@@ -97,9 +96,6 @@ type Config struct {
 	// Proxmox serves adopted Proxmox VE servers under /api/v1/proxmox. Nil
 	// disables it.
 	Proxmox *proxmox.Manager
-	// ESPHome serves adopted ESPHome devices under /api/v1/esphome. Nil
-	// disables it.
-	ESPHome *esphome.Manager
 	// DeviceProtocol serves commands to Device Protocol devices under
 	// /api/v1/devices/{id}/commands. Nil disables it.
 	DeviceProtocol *DeviceProtocol

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useAllAutomationRuns } from '../api/admin.ts';
 import { useAutomations } from '../api/automations.ts';
 import type { NetworkHost } from '../api/client.ts';
-import { useESPHomeDevices } from '../api/esphome.ts';
 import {
   useApprovals,
   useDashboardTokens,
@@ -76,7 +75,6 @@ export function HomePage() {
   const platforms = [
     useKubeClusters(),
     useProxmoxServers(),
-    useESPHomeDevices(),
   ];
   // And the platforms hub plugins provide, such as Pi-hole, once set up.
   const pluginViews = usePluginViews();
