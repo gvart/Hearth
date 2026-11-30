@@ -30,6 +30,8 @@ type tlsStream struct {
 	// ones of a revoked peer can be closed (see closeRevoked).
 	mu    sync.Mutex
 	conns map[*trackedConn]struct{}
+	// closed is set by closeAll: no connection is tracked after it.
+	closed bool
 }
 
 // DialFunc opens a connection to a member's cluster address, for example
@@ -72,7 +74,7 @@ func (s *tlsStream) trackConn(c net.Conn, dialed string) (*trackedConn, error) {
 		_ = c.Close()
 		return nil, errors.New("cluster transport: not a TLS connection")
 	}
-	return s.track(tc, dialed), nil
+	return s.track(tc, dialed)
 }
 
 // Dial opens a mutually authenticated connection to a peer, giving up
@@ -93,7 +95,10 @@ func (s *tlsStream) Dial(ctx context.Context, addr string, timeout time.Duration
 		_ = raw.Close()
 		return nil, err
 	}
-	tc := s.track(c, addr)
+	tc, err := s.track(c, addr)
+	if err != nil {
+		return nil, err
+	}
 	tc.recordPeer() // the handshake is done
 	return tc, nil
 }
@@ -111,13 +116,21 @@ type trackedConn struct {
 	dialed string
 }
 
-func (s *tlsStream) track(c *tls.Conn, dialed string) *trackedConn {
+func (s *tlsStream) track(c *tls.Conn, dialed string) (*trackedConn, error) {
 	tc := &trackedConn{Conn: c, s: s, dialed: dialed}
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		_ = c.Close()
+		return nil, errStreamClosed
+	}
 	s.conns[tc] = struct{}{}
 	s.mu.Unlock()
-	return tc
+	return tc, nil
 }
+
+// errStreamClosed is a connection dialed or accepted after the stream closed.
+var errStreamClosed = errors.New("cluster transport: closed")
 
 // Read records the peer certificate after the handshake, which the first
 // read of an accepted connection performs.

@@ -370,6 +370,17 @@ func (m Manifest) validateRuntime() []error {
 	return errs
 }
 
+// httpResponseLimit is the largest answer the plugin's http calls read:
+// its permissions.http_response (validated), else defaultHTTPResponse.
+func (m Manifest) httpResponseLimit() int64 {
+	if m.Permissions != nil && m.Permissions.HTTPResponse != "" {
+		if n, err := ParseSize(m.Permissions.HTTPResponse); err == nil && n <= maxHTTPResponse {
+			return n
+		}
+	}
+	return defaultHTTPResponse
+}
+
 // wasmMemory is a WASM plugin's memory cap, in MiB.
 func (m Manifest) wasmMemory() int {
 	if m.Memory == 0 {

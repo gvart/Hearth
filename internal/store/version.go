@@ -143,14 +143,18 @@ const auditTable = "audit_log"
 
 // droppedTables were replicated once and a migration dropped them: a member
 // still on an older binary may send their rows while the cluster upgrades.
-// Merge leaves them out instead of refusing the batch they came in.
-var droppedTables = map[string]bool{
+// Merge leaves them out instead of refusing the batch they came in. Each
+// maps to the query of the names its rows had (legacyNames): a fixed query
+// per table, as no placeholder can name a table.
+var droppedTables = map[string]string{
 	// The OpenWrt plugin replaced the built-in routers (migration 00049).
-	"openwrt_routers": true,
+	"openwrt_routers": `SELECT name FROM openwrt_routers WHERE _deleted = 0 ORDER BY name`,
 	// The OPNsense plugin replaced the built-in firewalls (migration 00050).
-	"opnsense_firewalls": true,
+	"opnsense_firewalls": `SELECT name FROM opnsense_firewalls WHERE _deleted = 0 ORDER BY name`,
+	// The UniFi plugin replaced the built-in controllers (migration 00051).
+	"unifi_controllers": `SELECT name FROM unifi_controllers WHERE _deleted = 0 ORDER BY name`,
 	// The Proxmox plugin replaced the built-in servers (migration 00052).
-	"proxmox_servers": true,
+	"proxmox_servers": `SELECT name FROM proxmox_servers WHERE _deleted = 0 ORDER BY name`,
 }
 
 // tables are the replicated tables, but the audit log.
@@ -176,9 +180,6 @@ var tables = map[string]tableSpec{
 	"mcp_tokens":     {pk: []string{"name"}, setOnce: []string{"revoked_at"}},
 	"network_hosts":  {pk: []string{"mac"}},
 	"esphome_devices": {pk: []string{"id"}, deletable: true, since: esphomeDevicesSchema, tombstone: func(r row) {
-		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
-	}},
-	"unifi_controllers": {pk: []string{"id"}, deletable: true, since: unifiControllersSchema, tombstone: func(r row) {
 		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
 	}},
 	"runbook_runs": {pk: []string{"id"}, deletable: true, tombstone: func(r row) {

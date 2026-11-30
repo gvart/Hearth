@@ -26,7 +26,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/pki"
@@ -89,7 +88,6 @@ func newAPI(cfg Config) *api {
 		kube:            cfg.Kube,
 		esphome:         cfg.ESPHome,
 		protocol:        cfg.DeviceProtocol,
-		unifi:           cfg.UniFi,
 		plugins:         cfg.Plugins,
 		pluginSources:   cfg.PluginSources,
 		pluginRefresher: cfg.PluginRefresher,
@@ -191,7 +189,6 @@ func (a *api) routes() http.Handler {
 	a.kubeRoutes(mux)
 	a.esphomeRoutes(mux)
 	a.deviceProtocolRoutes(mux)
-	a.unifiRoutes(mux)
 	a.pluginRoutes(mux)
 	a.pluginRegistryRoutes(mux)
 	a.pluginInstanceRoutes(mux)
@@ -296,8 +293,6 @@ type api struct {
 	// protocol is Config.DeviceProtocol; nil when Device Protocol commands
 	// are not served.
 	protocol *DeviceProtocol
-	// unifi is Config.UniFi; nil when UniFi controllers are not served.
-	unifi *unifi.Manager
 	// plugins is Config.Plugins; nil when no exec plugin is configured.
 	plugins *plugins.Manager
 	// llms is Config.LLMs, else plugins; nil without either: AI fails.

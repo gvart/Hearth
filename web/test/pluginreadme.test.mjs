@@ -171,7 +171,7 @@ test('the official plugins READMEs render, using only their own commands', () =>
   const official = readdirSync(new URL('../../plugins/', import.meta.url), { withFileTypes: true })
     .filter((d) => d.isDirectory() && existsSync(new URL(`../../plugins/${d.name}/hearth-plugin.yaml`, import.meta.url)))
     .map((d) => d.name);
-  for (const name of ['hello', 'pihole', 'netalertx', 'beszel', 'prometheus', 'openwrt', 'opnsense', 'proxmox', 'ntfy', 'telegram', 'openai', 'anthropic']) {
+  for (const name of ['hello', 'pihole', 'netalertx', 'beszel', 'prometheus', 'openwrt', 'opnsense', 'unifi', 'proxmox', 'ntfy', 'telegram', 'openai', 'anthropic']) {
     assert.ok(official.includes(name), name);
   }
   for (const name of official) {

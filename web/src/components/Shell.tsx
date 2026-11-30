@@ -41,7 +41,6 @@ import { PanelsPage } from './PanelsPage.tsx';
 import { PlatformsPage } from './PlatformsPage.tsx';
 import { PluginDevicePage, PluginPage } from './PluginPage.tsx';
 import { ESPHomePage } from './ESPHomePage.tsx';
-import { UniFiPage } from './UniFiPage.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { RunbooksPage } from './RunbooksPage.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
@@ -406,8 +405,6 @@ export function Shell() {
               <KubernetesPage id={platform.id} />
             ) : platform?.kind === 'esphome' ? (
               <ESPHomePage id={platform.id} />
-            ) : platform?.kind === 'unifi' ? (
-              <UniFiPage id={platform.id} />
             ) : (
               <PlatformsPage />
             )

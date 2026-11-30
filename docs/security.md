@@ -123,8 +123,8 @@ the admin password entered again, audited. What it does and does not protect aga
   rotate.
 - Backups taken before the finish with the CA key still hold the old key. Destroy them if its leak is
   why you rotate.
-- A leaked database also leaked the Kubernetes, ESPHome and UniFi credentials and the plugin instance
-  secrets (the ntfy and Telegram tokens, OpenWrt passwords, OPNsense API keys and Proxmox VE API tokens among them) sealed in it, whatever the key: rotate them at their source.
+- A leaked database also leaked the Kubernetes and ESPHome credentials and the plugin instance
+  secrets (the ntfy and Telegram tokens, OpenWrt passwords, OPNsense API keys, UniFi logins and Proxmox VE API tokens among them) sealed in it, whatever the key: rotate them at their source.
 - Enrollment and join tokens created before the finish stop working.
 - A cluster of one can also replace its CA without a rotation: delete `ca.crt` and `ca.key` and enroll
   every agent again.
@@ -447,11 +447,13 @@ does.
   ([Certificate pins](plugins.md#certificate-pins)). It only reads, but for restarting Unbound
   (`restart_unbound`, `plugin.command.dangerous`, web UI only). The key's user privileges are the
   ceiling. See [OPNsense](opnsense.md).
-- **UniFi**: the API key or local login is sealed with AES-256-GCM under a key of its own, and never
-  logged, served or audited; so are the session cookie and the CSRF token. The controller is reached
-  over https only, verified against the system roots or a pinned fingerprint. Hearth only reads, but
-  for restarting an access point (`unifi.ap.restart`, dangerous), which asks for the admin password
-  again. The account's UniFi role is the ceiling. See [UniFi](unifi.md).
+- **UniFi** (the official plugin): the API key or local password is a plugin instance secret, sealed
+  and never logged, served or audited; the session cookie and CSRF token of a login stay in the
+  plugin's memory. The plugin reaches only the controller URL an admin typed in, over https only (it
+  refuses an `http://` URL before sending anything); the hub verifies the certificate against the
+  system roots or the certificate the admin pinned ([Certificate pins](plugins.md#certificate-pins)).
+  It only reads, but for restarting an access point (`restart_ap`, `plugin.command.dangerous`, web UI
+  only). The account's UniFi role is the ceiling. See [UniFi](unifi.md).
 - **AI** (off by default): the model is an instance of the official `openai` or `anthropic` plugin,
   which `ai.yaml` names. Its API key is a sealed secret of the instance, never logged, served or
   audited, and sent only to the instance's own API: an update that points the instance at another

@@ -91,6 +91,9 @@ type Permissions struct {
 	Devices string `json:"devices,omitempty" yaml:"devices,omitempty"`
 	// Notify "send" sends notifications.
 	Notify string `json:"notify,omitempty" yaml:"notify,omitempty"`
+	// HTTPResponse is the largest answer an http call reads, such as 8MiB:
+	// default 1 MiB (defaultHTTPResponse), at most maxHTTPResponse.
+	HTTPResponse string `json:"http_response,omitempty" yaml:"http_response,omitempty"`
 }
 
 // NetGrant is one host a plugin may reach: a static Host, or the host:port
@@ -111,7 +114,7 @@ type NetGrant struct {
 // IsZero reports whether p grants nothing.
 func (p *Permissions) IsZero() bool {
 	return p == nil || (len(p.Net) == 0 && p.Inventory == "" && p.Metrics == "" && p.KV == "" && len(p.Events) == 0 &&
-		p.Devices == "" && p.Notify == "")
+		p.Devices == "" && p.Notify == "" && p.HTTPResponse == "")
 }
 
 // SettingsSchema is an instance's settings: a JSON Schema subset, an object
@@ -465,6 +468,13 @@ func (p *Permissions) validate(s *SettingsSchema) []error {
 	if p.KV != "" {
 		if _, err := ParseSize(p.KV); err != nil {
 			errs = append(errs, fmt.Errorf("permissions.kv: %w", err))
+		}
+	}
+	if p.HTTPResponse != "" {
+		if n, err := ParseSize(p.HTTPResponse); err != nil {
+			errs = append(errs, fmt.Errorf("permissions.http_response: %w", err))
+		} else if n > maxHTTPResponse {
+			errs = append(errs, fmt.Errorf("permissions.http_response: %s is over the most a plugin may read, %d MiB", p.HTTPResponse, maxHTTPResponse>>20))
 		}
 	}
 	for _, ev := range p.Events {

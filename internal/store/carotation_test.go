@@ -98,14 +98,12 @@ func TestCARotations(t *testing.T) {
 	// Sealed secrets of every kind, re-sealed all or none.
 	must(s.KubeClusters().Add(ctx, KubeCluster{ID: "k1", Name: "lab", Sealed: []byte{1}, CreatedAt: now}))
 	must(s.ESPHomeDevices().Add(ctx, ESPHomeDevice{ID: "e1", Name: "kitchen", Sealed: []byte{3}, CreatedAt: now}))
-	must(s.UniFiControllers().Add(ctx, UniFiController{ID: "u1", Name: "console", Sealed: []byte{6}, CreatedAt: now}))
 	sealed, err := rots.Sealed(ctx)
 	must(err)
-	if len(sealed) != 3 || sealed[0].Table != SealedKubeClusters || sealed[1].Table != SealedESPHomeDevices ||
-		sealed[2].Table != SealedUniFiControllers {
+	if len(sealed) != 2 || sealed[0].Table != SealedKubeClusters || sealed[1].Table != SealedESPHomeDevices {
 		t.Fatalf("Sealed = %+v", sealed)
 	}
-	sealed[0].Resealed, sealed[1].Resealed, sealed[2].Resealed = []byte{11}, []byte{13}, []byte{16}
+	sealed[0].Resealed, sealed[1].Resealed = []byte{11}, []byte{13}
 	stale := append([]SealedSecret{}, sealed...)
 	stale[1].Sealed = []byte{9}
 	if err := rots.Reseal(ctx, "new", stale); !errors.Is(err, ErrCARotationConflict) {
@@ -120,8 +118,7 @@ func TestCARotations(t *testing.T) {
 	must(rots.Reseal(ctx, "new", sealed))
 	again, err := rots.Sealed(ctx)
 	must(err)
-	if string(again[0].Sealed) != string([]byte{11}) || string(again[1].Sealed) != string([]byte{13}) ||
-		string(again[2].Sealed) != string([]byte{16}) {
+	if string(again[0].Sealed) != string([]byte{11}) || string(again[1].Sealed) != string([]byte{13}) {
 		t.Errorf("after Reseal: %+v", again)
 	}
 

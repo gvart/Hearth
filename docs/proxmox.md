@@ -118,7 +118,7 @@ Each node is linked to the Hearth device it is, if one is enrolled, by its hostn
 fingerprint) shows the server unavailable and says why, with its nodes offline; its guests are not
 shown while it is unavailable, because what was read earlier may no longer be true.
 
-An answer larger than 1 MiB or with more than 20,000 entries, an answer that is not what Proxmox VE
+An answer larger than 8 MiB or with more than 20,000 entries, an answer that is not what Proxmox VE
 returns, a redirect, or a server that takes more than 10 seconds is refused, not read. A text field
 longer than 255 bytes drops its entry. A table holds what fits in 240 KiB and says how many rows it
 left out.

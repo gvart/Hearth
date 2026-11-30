@@ -23,8 +23,9 @@ const (
 	// hub stops a WASM plugin that makes more than 10 host calls in a
 	// second.
 	callGap = 150 * time.Millisecond
-	// maxAnswer is the largest answer the hub's http host function reads.
-	maxAnswer = 1 << 20
+	// maxAnswer is the largest answer the hub's http host function reads
+	// for this plugin: its manifest's permissions.http_response.
+	maxAnswer = 8 << 20
 	// maxMessage caps the part of an error message taken from the server.
 	maxMessage = 200
 	// statusNodeUnreachable is what Proxmox VE answers when the node it

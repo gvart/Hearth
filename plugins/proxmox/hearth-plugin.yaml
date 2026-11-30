@@ -10,7 +10,7 @@ name: proxmox
 version: 0.1.0
 runtime: wasm
 module: proxmox.wasm
-memory: 32
+memory: 64
 description: Your Proxmox VE nodes as devices, with their VMs, LXC containers and storage, and starting, stopping and rebooting guests.
 kinds: [integration]
 instances: many
@@ -21,6 +21,10 @@ permissions:
     - setting: url
       fingerprint: fingerprint
   inventory: write
+  # /cluster/resources lists every node, guest and storage of a cluster, a few hundred bytes each:
+  # past the 1 MiB an http call reads by default at about 3,000 entries, so its answers may be up
+  # to 8 MiB, which holds the 20,000 entries a read takes.
+  http_response: 8MiB
 settings:
   type: object
   required: [url, token]

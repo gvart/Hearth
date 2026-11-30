@@ -14,7 +14,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/pki"
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/seal"
@@ -69,12 +68,12 @@ func newServerCert(ctx context.Context, ca *pki.CA, hosts []string, epoch string
 }
 
 // hubSealers seal secrets in the store with keys derived from the hub CA
-// key, which every hub of a cluster holds: kubeconfigs, ESPHome and UniFi connections,
+// key, which every hub of a cluster holds: kubeconfigs, ESPHome connections,
 // runbook runs' files, the notify configuration document, the audit keys of earlier CAs and the secrets of hub plugin
 // instances. During a hub CA
 // rotation they open with either CA's key and seal with the one the hub serves.
 type hubSealers struct {
-	kube, runbook, notify, esphome, unifi, audit *seal.Sealer
+	kube, runbook, notify, esphome, audit *seal.Sealer
 	// plugin seals the secrets of hub plugin instances.
 	plugin *seal.Sealer
 }
@@ -95,9 +94,6 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 		return nil, err
 	}
 	if s.esphome, err = seal.New(keys[0], esphome.SealInfo); err != nil {
-		return nil, err
-	}
-	if s.unifi, err = seal.New(keys[0], unifi.SealInfo); err != nil {
 		return nil, err
 	}
 	if s.audit, err = seal.New(keys[0], auditKeySealInfo); err != nil {
@@ -122,7 +118,7 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 }
 
 func (s *hubSealers) rekey(keys [][]byte) error {
-	for _, sealer := range []*seal.Sealer{s.kube, s.runbook, s.notify, s.esphome, s.unifi, s.audit, s.plugin} {
+	for _, sealer := range []*seal.Sealer{s.kube, s.runbook, s.notify, s.esphome, s.audit, s.plugin} {
 		if err := sealer.SetSecrets(keys...); err != nil {
 			return err
 		}
@@ -139,8 +135,6 @@ func (s *hubSealers) reseal(_ context.Context, secrets []store.SealedSecret) ([]
 		switch sec.Table {
 		case store.SealedESPHomeDevices:
 			sealer = s.esphome
-		case store.SealedUniFiControllers:
-			sealer = s.unifi
 		case store.SealedRunbookRuns:
 			sealer, id = s.runbook, automation.RunbookSealID(sec.ID)
 		case store.SealedConfigDocs:

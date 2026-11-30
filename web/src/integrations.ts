@@ -61,7 +61,6 @@ interface Read {
 export interface IntegrationInputs {
   clusters?: { state: string }[];
   esphome?: { state: string }[];
-  unifi?: { state: string }[];
   talos?: Read & { nodes: unknown[] };
   plugins?: { state: string }[];
   hosts?: { sources: string[] }[];
@@ -121,14 +120,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...connected(x.esphome, 'unavailable', 'device', 'Adopt a device on the Platforms page, or from On your network.'),
       where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'esphome.md',
-    },
-    {
-      id: 'unifi',
-      name: 'UniFi',
-      gives: 'Gateways, switches, access points, clients and WAN health of a UniFi Network site. Its clients feed discovery.',
-      ...connected(x.unifi, 'unavailable', 'controller', 'Connect a controller on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/integrations' },
-      docs: 'unifi.md',
     },
     {
       id: 'talos',

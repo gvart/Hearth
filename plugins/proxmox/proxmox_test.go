@@ -413,7 +413,7 @@ func TestLenientNumbers(t *testing.T) {
 
 func TestOversizeAndTimeout(t *testing.T) {
 	x := serveBody(t, append(resourcesBody(0), bytes.Repeat([]byte(" "), maxAnswer)...))
-	if _, err := run(t, x, "status", nil); err == nil || !strings.Contains(err.Error(), "larger than the 1 MiB") {
+	if _, err := run(t, x, "status", nil); err == nil || !strings.Contains(err.Error(), "larger than the 8 MiB") {
 		t.Errorf("oversize: %v", err)
 	}
 	srv, mock := mockServer(t)

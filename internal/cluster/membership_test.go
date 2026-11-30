@@ -177,6 +177,68 @@ func TestMembershipJoinLeaveFail(t *testing.T) {
 		sees(a, map[string]string{"a": MemberAlive, "b": MemberDead, "c": MemberLeft}))
 }
 
+// TestMembershipLeaveWithoutItsGossip: a member that leaves shows as left,
+// not dead, on a peer that its last gossip packets never reach. Its leaving
+// metadata went out only on the gossip, as an alive message that the leave's
+// dead message, queued right after, supersedes in every member's broadcast
+// queue: a peer that had not had it yet took the leave for a crash. Under
+// load that peer was any of them (TestMembershipJoinLeaveFail).
+func TestMembershipLeaveWithoutItsGossip(t *testing.T) {
+	ca := newTestCA(t)
+	a := newTestMember(t, ca, "a", memberOpts{})
+	aAddr, _ := runMember(t, a)
+	c := newTestMember(t, ca, "c", memberOpts{seeds: []string{aAddr}})
+	_, stopC := runMember(t, c)
+	both := map[string]string{"a": MemberAlive, "c": MemberAlive}
+	waitUntil(t, 10*time.Second, "a and c to see each other", func() bool { return sees(a, both)() && sees(c, both)() })
+
+	// From now on c's packets to a are lost; its streams still go through.
+	tr := c.trans.Load()
+	tr.mu.Lock()
+	tr.peers[aAddr] = make(chan []byte, gossipQueueLen)
+	tr.mu.Unlock()
+	stopC()
+	waitUntil(t, 10*time.Second, "a to see c left", sees(a, map[string]string{"a": MemberAlive, "c": MemberLeft}))
+}
+
+// TestMembershipLeaveIsBounded: a leave takes at most gossipLeaveBudget in
+// all, however its steps go: here its announcement waits behind one stuck
+// under way (as a refute leaves UpdateNode waiting its whole timeout, #454),
+// and its pushes go to peers, live and taken for dead, that accept
+// connections but never answer.
+func TestMembershipLeaveIsBounded(t *testing.T) {
+	ca := newTestCA(t)
+	a := newTestMember(t, ca, "a", memberOpts{})
+	aAddr, _ := runMember(t, a)
+	c := newTestMember(t, ca, "c", memberOpts{seeds: []string{aAddr}})
+	// c runs without Run's loop, whose refresh would wait for updateMu too.
+	if _, err := c.start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	c.joinSeeds(t.Context())
+	both := map[string]string{"a": MemberAlive, "c": MemberAlive}
+	waitUntil(t, 10*time.Second, "a and c to see each other", func() bool { return sees(a, both)() && sees(c, both)() })
+
+	c.mu.Lock()
+	c.live["x"] = liveMember{info: MemberInfo{ID: "x", Address: blackhole(t), State: MemberAlive}, joined: time.Now()}
+	c.gone["y"] = MemberInfo{ID: "y", Address: blackhole(t), State: MemberDead}
+	c.mu.Unlock()
+	// An announcement under way holds updateMu past the whole budget.
+	c.updateMu.Lock()
+	release := time.AfterFunc(3*gossipLeaveBudget, c.updateMu.Unlock)
+	t.Cleanup(func() {
+		if release.Stop() {
+			c.updateMu.Unlock()
+		}
+	})
+
+	start := time.Now()
+	c.leave()
+	if d := time.Since(start); d > gossipLeaveBudget+time.Second {
+		t.Errorf("leave took %v, want at most about %v", d, gossipLeaveBudget)
+	}
+}
+
 // TestSetLocalDoesNotWaitForTheGossip: a role change says its new roles at
 // once, and on the gossip soon, without waiting for an announcement under
 // way. A memberlist UpdateNode can wait its whole timeout, 10 s by default:

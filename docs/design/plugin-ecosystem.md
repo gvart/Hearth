@@ -1124,15 +1124,69 @@ OPNsense (`plugins/opnsense`, row 8 of the plan) followed OpenWrt's shape and se
 - **Measured** (Go 1.26.6): the module is 5.77 MB, 1.61 MB gzipped; the archive of ten (all but
   `ntfy`) is 15.99 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
 
+UniFi (`plugins/unifi`, row 9 of the plan) followed OPNsense's shape and settled these:
+- **Sessions live in the plugin.** A UniFi OS console takes an API key (`X-API-KEY`) or a local
+  login (the `TOKEN` cookie and an `X-CSRF-Token` it wants back on a POST, rotated by
+  `X-Updated-Csrf-Token`); a self-hosted controller a local login (`unifises`, next to a
+  `csrf_token` cookie). The plugin keeps the cookies and token in its memory, logs in on the first
+  call and again at most once a read when the controller forgot the session; a 401 right after a
+  login is a refusal. A master that takes an instance over logs in anew.
+- **Every `Set-Cookie` reaches a plugin.** The `http` host function hands a header's first value
+  only; a classic login sets two cookies, the session one not always first. `Set-Cookie` now carries
+  every cookie of the answer, one a line (a header line holds no newline), in the WASM host function
+  and the exec SDK alike; every other header is unchanged. A change of the `pkg/sdk` contract:
+  `HTTPResponse.Header["Set-Cookie"]` held the first cookie, and now holds all of them joined by
+  `\n`, so a login that sets several is usable at all. A plugin that copies it into a `Cookie` header
+  must split it on `\n` and keep each `name=value` (as UniFi's `cookieHeader` does): copied whole,
+  the request fails, as `net/http` refuses a header value with a newline, rather than injecting a
+  header. With one cookie, nothing changes.
+- **A manifest may raise the http answer cap.** An http call reads 1 MiB; `permissions.http_response`
+  raises it up to 8 MiB (more is refused at install), an `http_response:<size>` atom that grows like
+  `kv`, shown in the install review. A site's client list is about 2 KiB a client, so UniFi asks for
+  8 MiB, as the built-in integration read, and 96 MiB of memory to decode it.
+- **The key or the password, both secret.** `api_key` and `password` are `secret: true`; the key
+  stays shown whatever the kind, so a key left from a console is never a hidden secret: a
+  self-hosted controller with one is refused until it is cleared; `required` cannot say "one of", so the plugin checks the old rules in `configure`
+  and refuses an `http://` URL there, before any request.
+- **An argument from a row.** `restart_ap` is the first dangerous command with args: the Devices
+  table's row action sends `{mac: "{{row.mac}}"}` to the page's instance, shown only on an access
+  point (`when: {field: restartable, is: true}`); the plugin restarts only an access point its last
+  read listed, never a gateway or a switch, and refuses anything else without a request.
+- **The table is dropped, not carried.** Migration 00051 drops `unifi_controllers`; `legacyNames`
+  now reads only a table `droppedTables` lists, with that table's fixed query: no name goes into SQL.
+- **Parity.** Kept: both controller kinds and both sign-ins, the site's short name, devices (required)
+  with kind, state, model, firmware and clients; clients with alias over hostname, vendor, uplink,
+  SSID, signal or switch port; health with WAN address, ISP, throughput, latency; a 403 or 404 on
+  clients or health listed as not read; no site, wrong kind and redirect named; the clients feeding
+  discovery under the `unifi` source, seen when the controller last heard of them; the restart as
+  dangerous and for the web UI only. Changed: reads every minute and on demand instead of every
+  15 s; the hosts answer reads again past 2 minutes; the health line and where a
+  client is connected are worked out by the plugin; a restart with no answer is `OutcomeUnknown`.
+  Dropped: the platform page and dialog, `unifi.controller.add`/`remove` and `unifi.ap.restart`,
+  `/api/v1/unifi`.
+- **Within the budgets.** Three GETs a read (four with a login), 150 ms apart; a discover starts
+  reads only in its first 10 s, failed controllers last; answers and views trimmed under 240 KiB.
+- **Already official.** `unifi` was in `officialNames`; telemetry reports it when the store holds an
+  instance, new.
+- **Measured** (Go 1.26.6): the module is 5.78 MB, 1.60 MB gzipped; the archive of eleven (all but
+  `ntfy`) is 17.61 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
+
 Proxmox VE (`plugins/proxmox`, row 10 of the plan) followed OPNsense's shape and settled these:
 - **Nodes are devices, guests are a view.** Each node is a device of the plugin (`<instance>.<node>`),
   linked by hostname; guests and storage are command views, as they were tables of the built-in page
   and guests of a cluster run to the thousands, over `maxDevices`. One `GET /cluster/resources` a
   read, which answers while a node is down; a view re-reads when the last read is over 15 s old.
+  An entry is a few hundred bytes, so a cluster past about 3,000 of them outgrows the default 1 MiB:
+  the manifest asks for `http_response: 8MiB`, which holds the 20,000 entries a read takes, and
+  64 MiB of memory to decode it.
 - **https with a port.** The token goes with every request, so `http://` is refused before it is
   sent. The URL must name its port: the grant and pin are the host:port typed, and a URL with no port
   means 443, where Proxmox VE does not listen. The built-in CA PEM trust is dropped: a fingerprint pin
   or the system roots only (the hub has no CA-PEM trust for plugins yet).
+- **The guest is audited.** A command's manifest may name, under `audit`, arguments that hold no
+  secret (strings and numbers, clipped); they go into the audit entry and the approval, so an
+  approver sees the guest before it runs. start, stop and reboot name `vmid`, `kind` and `name`;
+  UniFi's `restart_ap` names `mac`.
 - **The actions keep their classes and actors.** start safe, stop and reboot dangerous, all three
   `actors: [web]`, as `proxmox.guest.*` were web only. A row action sends the VMID with the kind and
   name the row showed; right before acting, held for approval or not, the plugin reads the guest
@@ -1140,11 +1194,10 @@ Proxmox VE (`plugins/proxmox`, row 10 of the plan) followed OPNsense's shape and
   whose answer does not come back is `OutcomeUnknown`. No dry run: the commands' result already says
   what was sent, and the web UI offers none for plugin commands.
 - **The table is dropped, not carried.** Migration 00052 drops `proxmox_servers` with its sealed
-  tokens, as 00049 and 00050 did; `legacyNames` now reads only tables `droppedTables` lists, and
-  copes with a pre-tombstone (before 00027) table.
+  tokens, as 00049, 00050 and 00051 did, read by its fixed query in `droppedTables`.
 - **Telemetry** reports `proxmox` when the store holds an instance of the plugin, as it did a server.
-- **Measured** (Go 1.26.6): the module is 6.25 MB, 1.72 MB gzipped; the archive of eleven (all but
-  `ntfy`) is 17.73 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
+- **Measured** (Go 1.26.6): the module is 6.25 MB, 1.72 MB gzipped; the archive of twelve (all but
+  `ntfy`) is 19.35 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
 
 ## Open questions for the owner
 

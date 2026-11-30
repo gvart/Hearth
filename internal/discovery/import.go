@@ -55,14 +55,6 @@ type Source interface {
 	Records(ctx context.Context) ([]Record, error)
 }
 
-// IdleSource is a Source that can have nothing to give, such as the UniFi
-// controllers when none is adopted: an import leaves it out while it is idle,
-// and an import of idle sources only neither runs nor is audited.
-type IdleSource interface {
-	Source
-	Idle() bool
-}
-
 // ImportHosts stores import results: store.NetworkHosts.
 type ImportHosts interface {
 	RecordImport(ctx context.Context, at time.Time, hosts []store.ImportedHost) error
@@ -132,11 +124,9 @@ func (im *Importer) Import(ctx context.Context) error {
 		all = append(slices.Clip(all), im.cfg.Dynamic()...)
 	}
 	for _, s := range all {
-		if idle, ok := s.(IdleSource); ok && idle.Idle() {
-			continue
-		}
 		sources, targets = append(sources, s), append(targets, s.Target())
 	}
+	// No source, such as no plugin instance set up yet: no import, no audit.
 	if len(sources) == 0 {
 		return nil
 	}

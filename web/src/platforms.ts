@@ -6,12 +6,11 @@ import type { Plugin } from './api/plugins.ts';
 import type { PluginView } from './api/pluginviews.ts';
 import { parseUI, pluginPageHash } from './pluginui.ts';
 
-export type PlatformKind = 'kubernetes' | 'esphome' | 'unifi';
+export type PlatformKind = 'kubernetes' | 'esphome';
 
 export const kindLabel: Record<PlatformKind, string> = {
   kubernetes: 'Kubernetes cluster',
   esphome: 'ESPHome device',
-  unifi: 'UniFi controller',
 };
 
 /** How a platform reads now, whatever its kind calls it. */
@@ -58,16 +57,6 @@ interface ESPDevice {
   control: boolean;
 }
 
-interface Controller {
-  id: string;
-  name: string;
-  url: string;
-  state: 'connecting' | 'connected' | 'unavailable';
-  error: string;
-  devices: number;
-  clients: number;
-}
-
 /** The Platforms page, under Integrations. */
 export const platformsHash = '#/integrations';
 
@@ -84,7 +73,7 @@ export function platformOfHash(hash: string): { kind: PlatformKind; id: string }
     return undefined;
   }
   const [kind, id, ...rest] = hash.slice(prefix.length).split('/');
-  if ((kind !== 'kubernetes' && kind !== 'esphome' && kind !== 'unifi') || !id || rest.length > 0) {
+  if ((kind !== 'kubernetes' && kind !== 'esphome') || !id || rest.length > 0) {
     return undefined;
   }
   try {
@@ -99,11 +88,7 @@ function count(n: number, one: string, many = `${one}s`): string {
 }
 
 /** Every connected platform as a card: unreachable ones first, then by name. */
-export function platformCards(
-  clusters: Cluster[],
-  devices: ESPDevice[] = [],
-  controllers: Controller[] = [],
-): PlatformCard[] {
+export function platformCards(clusters: Cluster[], devices: ESPDevice[] = []): PlatformCard[] {
   const cards: PlatformCard[] = [
     ...clusters.map(
       (c): PlatformCard => ({
@@ -127,18 +112,6 @@ export function platformCards(
         line: `${count(d.entities, 'entity', 'entities')} · ${d.control ? 'calls allowed' : 'read-only'}`,
         error: d.error,
         hash: platformHash('esphome', d.id),
-      }),
-    ),
-    ...controllers.map(
-      (c): PlatformCard => ({
-        kind: 'unifi',
-        id: c.id,
-        name: c.name,
-        address: c.url,
-        state: c.state === 'unavailable' ? 'unreachable' : c.state,
-        line: `${count(c.devices, 'device')} · ${count(c.clients, 'client')}`,
-        error: c.error,
-        hash: platformHash('unifi', c.id),
       }),
     ),
   ];

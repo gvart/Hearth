@@ -144,9 +144,24 @@ func TestTelemetryCounts(t *testing.T) {
 	if got, err := s.Telemetry().Counts(ctx); err != nil || got.OPNsenseInstances != 1 || got.OpenWrtInstances != 2 {
 		t.Errorf("Counts = %+v, %v; want 1 OPNsense instance", got, err)
 	}
+	// And three of the official UniFi plugin.
+	if err := s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "unifi", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "fb",
+		Entry: []byte(`{}`), InstalledAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"home", "office", "lab"} {
+		if err := s.PluginInstances().Set(ctx, PluginInstance{Plugin: "unifi", Instance: id, Settings: []byte(`{}`), UpdatedAt: time.Now()}, true, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.Telemetry().Counts(ctx); err != nil || got.UniFiInstances != 3 || got.OPNsenseInstances != 1 {
+		t.Errorf("Counts = %+v, %v; want 3 UniFi instances", got, err)
+	}
 	// And one of the official Proxmox plugin.
 	if err := s.PluginInstalls().Set(ctx, PluginInstall{
-		Name: "proxmox", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "fb",
+		Name: "proxmox", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "fc",
 		Entry: []byte(`{}`), InstalledAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
@@ -154,7 +169,7 @@ func TestTelemetryCounts(t *testing.T) {
 	if err := s.PluginInstances().Set(ctx, PluginInstance{Plugin: "proxmox", Instance: "rack", Settings: []byte(`{}`), UpdatedAt: time.Now()}, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Telemetry().Counts(ctx); err != nil || got.ProxmoxInstances != 1 || got.OPNsenseInstances != 1 {
+	if got, err := s.Telemetry().Counts(ctx); err != nil || got.ProxmoxInstances != 1 || got.UniFiInstances != 3 {
 		t.Errorf("Counts = %+v, %v; want 1 Proxmox instance", got, err)
 	}
 }

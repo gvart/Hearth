@@ -9,8 +9,8 @@ const clusters = [
   { id: 'c2', name: 'edge', server: 'https://10.0.9.1:6443', state: 'error', error: 'dial tcp: timeout', nodes: 0, pods: 0 },
 ];
 const devices = [
-  { id: 'e1', name: 'kitchen', address: '192.168.1.40:6053', state: 'connected', error: '', entities: 5, control: false },
-  { id: 'e2', name: 'attic', address: '192.168.1.42:6053', state: 'connecting', error: '', entities: 0, control: false },
+  { id: 'e3', name: 'attic', address: '192.168.1.42:6053', state: 'connecting', error: '', entities: 0, control: false },
+  { id: 'e4', name: 'pantry', address: '192.168.1.43:6053', state: 'connected', error: '', entities: 2, control: false },
 ];
 
 test('platformHash and platformOfHash round-trip, and refuse anything else', () => {
@@ -25,13 +25,12 @@ test('platformCards lists every platform, the unreachable first', () => {
   const cards = platformCards(clusters, devices);
   assert.deepEqual(
     cards.map((c) => `${c.kind}:${c.name}:${c.state}`),
-    ['kubernetes:edge:unreachable', 'esphome:attic:connecting', 'kubernetes:homelab:connected', 'esphome:kitchen:connected'],
+    ['kubernetes:edge:unreachable', 'esphome:attic:connecting', 'kubernetes:homelab:connected', 'esphome:pantry:connected'],
   );
   const homelab = cards.find((c) => c.name === 'homelab');
   assert.equal(homelab.line, '3 nodes · 41 pods');
   assert.equal(homelab.address, 'https://10.0.0.10:6443');
   assert.equal(homelab.hash, '#/integrations/kubernetes/c1');
-  assert.equal(cards.find((c) => c.name === 'kitchen').line, '5 entities · read-only');
   assert.equal(cards[0].error, 'dial tcp: timeout');
 });
 
@@ -58,19 +57,10 @@ test('an ESPHome device is a platform card, read-only unless calls are allowed',
   assert.equal(platformOfHash('#/integrations/openwrt/o1'), undefined);
   // Nor OPNsense firewalls, the OPNsense plugin's.
   assert.equal(platformOfHash('#/integrations/opnsense/f1'), undefined);
+  // Nor UniFi controllers, the UniFi plugin's.
+  assert.equal(platformOfHash('#/integrations/unifi/u1'), undefined);
   // Nor Proxmox VE servers, the Proxmox plugin's.
   assert.equal(platformOfHash('#/integrations/proxmox/s1'), undefined);
-});
-
-test('a UniFi controller is a platform card counting its devices and clients', () => {
-  const cards = platformCards([], [], [
-    { id: 'u1', name: 'home', url: 'https://192.168.1.1:443', state: 'connected', error: '', devices: 4, clients: 1 },
-  ]);
-  assert.deepEqual(
-    cards.map((c) => [c.name, c.state, c.line, c.hash]),
-    [['home', 'connected', '4 devices · 1 client', '#/integrations/unifi/u1']],
-  );
-  assert.deepEqual(platformOfHash('#/integrations/unifi/u1'), { kind: 'unifi', id: 'u1' });
 });
 
 test('hub plugins that provide an integration are listed next to the built-in platforms', () => {

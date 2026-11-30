@@ -357,14 +357,6 @@ const (
 	// DeviceRemove removes a Device Protocol device: its MQTT user from the
 	// hub's clients file and broker, then its row in the registry.
 	DeviceRemove Action = "device.remove"
-	// UniFiControllerAdd adopts a UniFi Network controller: the hub stores its
-	// URL and API key or local login, sealed, and starts reading its site.
-	UniFiControllerAdd Action = "unifi.controller.add"
-	// UniFiControllerRemove forgets an adopted UniFi controller and its
-	// credentials.
-	UniFiControllerRemove Action = "unifi.controller.remove"
-	// UniFiAPRestart restarts an access point of a UniFi site.
-	UniFiAPRestart Action = "unifi.ap.restart"
 	// AIExplain sends what the hub knows about a device (its facts, metrics,
 	// audit entries and, if asked, a log tail), redacted, to the language
 	// model the operator configured, and returns its explanation.
@@ -770,13 +762,6 @@ var rules = map[Action]rule{
 	// and cuts the device off for good: it cannot log in again until an
 	// operator gives it a user anew.
 	DeviceRemove: {class: Dangerous, actors: []string{ActorWeb}},
-	// Adopting a UniFi controller hands the hub its credentials; the hub only
-	// reads with them, except for unifi.ap.restart, decided on its own.
-	UniFiControllerAdd:    {class: Safe, actors: []string{ActorWeb}},
-	UniFiControllerRemove: {class: Safe, actors: []string{ActorWeb}},
-	// A restart drops every Wi-Fi client of the access point for a minute or
-	// two, and one that does not come back leaves its area without Wi-Fi.
-	UniFiAPRestart: {class: Dangerous, actors: []string{ActorWeb}},
 	// An explanation only reads: the model's answer is text, and nothing it
 	// suggests runs unless the operator takes it through policy. What it
 	// reads leaves the lab when the model is not local, so every one is

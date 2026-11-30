@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package unifi
+package main
 
 import (
 	"cmp"
@@ -9,12 +9,10 @@ import (
 	"errors"
 	"math"
 	"net"
-	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
-
-	"github.com/gvart/hearth/internal/discovery"
+	"unicode"
 )
 
 const (
@@ -22,14 +20,23 @@ const (
 	maxFieldLength = 255
 	// maxEntries caps the devices or clients of one read.
 	maxEntries = 4096
+	// maxNameLength caps a health subsystem's name.
+	maxNameLength = 63
+)
+
+// The site's endpoints Hearth reads, under /api/s/<site>.
+const (
+	pathDevices = "/stat/device"
+	pathClients = "/stat/sta"
+	pathHealth  = "/stat/health"
 )
 
 // Device kinds.
 const (
-	DeviceGateway     = "gateway"
-	DeviceSwitch      = "switch"
-	DeviceAccessPoint = "access_point"
-	DeviceOther       = "other"
+	deviceGateway     = "gateway"
+	deviceSwitch      = "switch"
+	deviceAccessPoint = "access_point"
+	deviceOther       = "other"
 )
 
 // Device is a UniFi device the site has adopted.
@@ -104,7 +111,7 @@ type num float64
 // UnmarshalJSON implements json.Unmarshaler.
 func (n *num) UnmarshalJSON(b []byte) error {
 	var f float64
-	if err := json.Unmarshal(b, &f); err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+	if err := json.Unmarshal(b, &f); err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > 1e15 {
 		*n = 0
 		return nil //nolint:nilerr // see above
 	}
@@ -112,42 +119,66 @@ func (n *num) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// text reads a JSON string, or anything else as "": one odd field must not
+// fail the whole read.
+type text string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (t *text) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) != nil {
+		s = ""
+	}
+	*t = text(s)
+	return nil
+}
+
+// flag reads a JSON boolean, or anything else as false.
+type flag bool
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (f *flag) UnmarshalJSON(b []byte) error {
+	var v bool
+	*f = flag(json.Unmarshal(b, &v) == nil && v)
+	return nil
+}
+
 type deviceReply struct {
-	MAC     string `json:"mac"`
-	IP      string `json:"ip"`
-	Name    string `json:"name"`
-	Model   string `json:"model"`
-	Type    string `json:"type"`
-	Version string `json:"version"`
-	State   num    `json:"state"`
-	Uptime  num    `json:"uptime"`
-	NumSta  num    `json:"num_sta"`
+	MAC     text `json:"mac"`
+	IP      text `json:"ip"`
+	Name    text `json:"name"`
+	Model   text `json:"model"`
+	Type    text `json:"type"`
+	Version text `json:"version"`
+	State   num  `json:"state"`
+	Uptime  num  `json:"uptime"`
+	NumSta  num  `json:"num_sta"`
 }
 
 type staReply struct {
-	MAC      string `json:"mac"`
-	IP       string `json:"ip"`
-	Hostname string `json:"hostname"`
-	Name     string `json:"name"`
-	OUI      string `json:"oui"`
-	IsWired  bool   `json:"is_wired"`
-	APMAC    string `json:"ap_mac"`
-	ESSID    string `json:"essid"`
-	Signal   num    `json:"signal"`
-	SwMAC    string `json:"sw_mac"`
-	SwPort   num    `json:"sw_port"`
-	LastSeen num    `json:"last_seen"`
+	MAC      text `json:"mac"`
+	IP       text `json:"ip"`
+	Hostname text `json:"hostname"`
+	Name     text `json:"name"`
+	OUI      text `json:"oui"`
+	IsWired  flag `json:"is_wired"`
+	APMAC    text `json:"ap_mac"`
+	ESSID    text `json:"essid"`
+	Signal   num  `json:"signal"`
+	SwMAC    text `json:"sw_mac"`
+	SwPort   num  `json:"sw_port"`
+	LastSeen num  `json:"last_seen"`
 }
 
 type healthReply struct {
-	Subsystem string `json:"subsystem"`
-	Status    string `json:"status"`
-	WANIP     string `json:"wan_ip"`
-	ISP       string `json:"isp_name"`
-	Latency   num    `json:"latency"`
-	RxRate    num    `json:"rx_bytes-r"`
-	TxRate    num    `json:"tx_bytes-r"`
-	NumUser   num    `json:"num_user"`
+	Subsystem text `json:"subsystem"`
+	Status    text `json:"status"`
+	WANIP     text `json:"wan_ip"`
+	ISP       text `json:"isp_name"`
+	Latency   num  `json:"latency"`
+	RxRate    num  `json:"rx_bytes-r"`
+	TxRate    num  `json:"tx_bytes-r"`
+	NumUser   num  `json:"num_user"`
 }
 
 // deviceStates names the controller's device states.
@@ -160,44 +191,45 @@ var deviceStates = map[int]string{
 func deviceKind(typ string) string {
 	switch typ {
 	case "ugw", "udm", "uxg", "ucg":
-		return DeviceGateway
+		return deviceGateway
 	case "usw":
-		return DeviceSwitch
+		return deviceSwitch
 	case "uap":
-		return DeviceAccessPoint
+		return deviceAccessPoint
 	}
-	return DeviceOther
+	return deviceOther
 }
 
 // read reads the site once. The devices are required; the clients and the
 // health are each listed as missing when the account may not read them.
+// Any other failure fails the whole read.
 func (c *client) read(ctx context.Context) (reading, error) {
 	var r reading
 	b := c.batch()
 	var devs []deviceReply
-	if err := b.call(ctx, http.MethodGet, "/stat/device", nil, &devs); err != nil {
+	if err := b.call(ctx, "GET", pathDevices, nil, &devs); err != nil {
 		return reading{}, err
 	}
 	optional := func(what string, err error) error {
-		if errors.Is(err, errForbidden) || errors.Is(err, errMissing) {
+		if errors.Is(err, errDenied) || errors.Is(err, errMissing) {
 			r.missing = append(r.missing, what+": "+err.Error())
 			return nil
 		}
 		return err
 	}
 	var stas []staReply
-	if err := optional("clients", b.call(ctx, http.MethodGet, "/stat/sta", nil, &stas)); err != nil {
+	if err := optional("clients", b.call(ctx, "GET", pathClients, nil, &stas)); err != nil {
 		return reading{}, err
 	}
 	var health []healthReply
-	if err := optional("health", b.call(ctx, http.MethodGet, "/stat/health", nil, &health)); err != nil {
+	if err := optional("health", b.call(ctx, "GET", pathHealth, nil, &health)); err != nil {
 		return reading{}, err
 	}
 
 	byMAC := map[string]string{}
 	for _, d := range devs[:min(len(devs), maxEntries)] {
-		mac, ok := hostMAC(d.MAC)
-		if !ok {
+		mac, ok := hostMAC(string(d.MAC))
+		if !ok || byMAC[mac] != "" {
 			continue
 		}
 		state, ok := deviceStates[int(d.State)]
@@ -205,13 +237,11 @@ func (c *client) read(ctx context.Context) (reading, error) {
 			state = "unknown"
 		}
 		dev := Device{
-			MAC: mac, IP: ipv4(d.IP), Name: clip(d.Name), Model: clip(d.Model), Type: clip(d.Type),
-			Kind: deviceKind(d.Type), Version: clip(d.Version), State: state,
+			MAC: mac, IP: ipv4(string(d.IP)), Name: clean(string(d.Name)), Model: clean(string(d.Model)), Type: clean(string(d.Type)),
+			Kind: deviceKind(string(d.Type)), Version: clean(string(d.Version)), State: state,
 			Uptime: max(int64(d.Uptime), 0), Clients: max(int(d.NumSta), 0),
 		}
-		if dev.Name == "" {
-			dev.Name = dev.Model
-		}
+		dev.Name = cmp.Or(dev.Name, dev.Model, mac)
 		byMAC[mac] = dev.Name
 		r.devices = append(r.devices, dev)
 	}
@@ -221,21 +251,21 @@ func (c *client) read(ctx context.Context) (reading, error) {
 
 	seen := map[string]bool{}
 	for _, s := range stas[:min(len(stas), maxEntries)] {
-		mac, ok := hostMAC(s.MAC)
+		mac, ok := hostMAC(string(s.MAC))
 		if !ok || seen[mac] {
 			continue
 		}
 		seen[mac] = true
 		cl := Client{
-			MAC: mac, IP: ipv4(s.IP), Hostname: clip(strings.TrimSpace(cmp.Or(s.Name, s.Hostname))), Vendor: clip(s.OUI),
-			Wired: s.IsWired, LastSeen: max(int64(s.LastSeen), 0),
+			MAC: mac, IP: ipv4(string(s.IP)), Hostname: clean(cmp.Or(strings.TrimSpace(string(s.Name)), string(s.Hostname))),
+			Vendor: clean(string(s.OUI)), Wired: bool(s.IsWired), LastSeen: max(int64(s.LastSeen), 0),
 		}
-		uplink := s.APMAC
+		uplink := string(s.APMAC)
 		if s.IsWired {
-			uplink = s.SwMAC
-			cl.Port = max(int(s.SwPort), 0)
+			uplink = string(s.SwMAC)
+			cl.Port = min(max(int(s.SwPort), 0), 1024)
 		} else {
-			cl.SSID, cl.Signal = clip(s.ESSID), int(max(min(int64(s.Signal), 0), -200))
+			cl.SSID, cl.Signal = clean(string(s.ESSID)), int(max(min(int64(s.Signal), 0), -200))
 		}
 		if m, ok := hostMAC(uplink); ok {
 			cl.UplinkMAC, cl.Uplink = m, cmp.Or(byMAC[m], m)
@@ -247,11 +277,12 @@ func (c *client) read(ctx context.Context) (reading, error) {
 	})
 
 	for _, h := range health[:min(len(health), 16)] {
-		if !validName(h.Subsystem) {
+		sub := clean(string(h.Subsystem))
+		if sub == "" || len(sub) > maxNameLength {
 			continue
 		}
 		r.health = append(r.health, Health{
-			Subsystem: clip(h.Subsystem), Status: clip(h.Status), WANIP: ipv4(h.WANIP), ISP: clip(h.ISP),
+			Subsystem: sub, Status: clean(string(h.Status)), WANIP: ipv4(string(h.WANIP)), ISP: clean(string(h.ISP)),
 			LatencyMS: max(int64(h.Latency), 0), RxRate: max(int64(h.RxRate), 0), TxRate: max(int64(h.TxRate), 0),
 			Users: max(int(h.NumUser), 0),
 		})
@@ -262,11 +293,11 @@ func (c *client) read(ctx context.Context) (reading, error) {
 // kindOrder lists gateways first, then switches, then access points.
 func kindOrder(kind string) int {
 	switch kind {
-	case DeviceGateway:
+	case deviceGateway:
 		return 0
-	case DeviceSwitch:
+	case deviceSwitch:
 		return 1
-	case DeviceAccessPoint:
+	case deviceAccessPoint:
 		return 2
 	}
 	return 3
@@ -299,4 +330,14 @@ func ipv4(s string) string {
 	return ip.String()
 }
 
-func clip(s string) string { return discovery.ClipText(s, maxFieldLength) }
+// clean is a text the controller sent, without control characters, trimmed
+// and cut to maxFieldLength.
+func clean(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+	return clip(strings.TrimSpace(s), maxFieldLength)
+}
