@@ -132,6 +132,25 @@ func TestPluginInstanceSecretsNeverShow(t *testing.T) {
 	if open, _ := plugins.OpenSecrets(t.Context(), f.st, sealer, "lamp", "pve1"); open["token"] != secret2 {
 		t.Fatalf("the secret after an update leaving it out = %q", open["token"])
 	}
+	// Another host drops the stored secret: the review says so, and a
+	// required one must be given again. The secret is still the old one.
+	moved := `{"instance":"pve1","settings":{"url":"https://10.0.0.9:8006"}}`
+	if resp := do(http.MethodPost, "/api/v1/plugins/lamp/instances/review", moved, stale); resp.StatusCode != http.StatusBadRequest ||
+		!strings.Contains(string(resp.body), "enter it again") {
+		t.Fatalf("review of a move keeping the secret = %d %s", resp.StatusCode, resp.body)
+	}
+	movedWith := fmt.Sprintf(`{"instance":"pve1","settings":{"url":"https://10.0.0.9:8006","token":%q}}`, secret2)
+	review = decode[PluginInstanceReviewJSON](t, do(http.MethodPost, "/api/v1/plugins/lamp/instances/review", movedWith, stale))
+	if !review.HostsChanged || len(review.SecretsCleared) != 0 || !slices.Equal(review.SecretsSet, []string{"token"}) {
+		t.Fatalf("review of a move with the secret = %+v", review)
+	}
+	if resp := do(http.MethodPut, "/api/v1/plugins/lamp/instances/pve1", `{"settings":{"url":"https://10.0.0.9:8006"}}`, fresh); resp.StatusCode != http.StatusBadRequest ||
+		!strings.Contains(string(resp.body), "enter it again") {
+		t.Fatalf("a move keeping the secret = %d %s", resp.StatusCode, resp.body)
+	}
+	if open, _ := plugins.OpenSecrets(t.Context(), f.st, sealer, "lamp", "pve1"); open["token"] != secret2 {
+		t.Fatalf("the secret after a refused move = %q", open["token"])
+	}
 	list := decode[PluginInstancesJSON](t, do(http.MethodGet, "/api/v1/plugins/lamp/instances", "", stale))
 	if len(list.List) != 1 || list.List[0].Secrets["token"] != "set" || list.List[0].Settings["url"] != "https://10.0.0.6:8006" {
 		t.Fatalf("list = %+v", list)

@@ -381,10 +381,10 @@ stops or moves to another master (a hub that crashes loses the hour under way).
 
 | Function | Grant | Request | Result |
 | --- | --- | --- | --- |
-| `http` | `host.http.allow`, or (protocol 2) a host an instance's `net: setting:` field grants: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>"}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB |
+| `http` | `host.http.allow`, or (protocol 2) a host an instance's `net: setting:` field grants: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>","timeout_seconds":0}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB (1 MiB for a plugin of kind `llm`) | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB |
 
 An `http` call takes no proxy and follows no redirect (a redirect is returned as it is), dials
-only an allowed host, and times out after 10 seconds. Its audit entry holds the method and the
+only an allowed host, and times out after 10 seconds (a plugin of kind `llm` may name up to 3600 in `timeout_seconds`, for a slow model). Its audit entry holds the method and the
 `host:port`, never the path, the query or the body, which may hold secrets; nor does the error of a
 call that failed. Protocol 2 adds the connection functions (see [Connections](#connections)) and
 the functions below. Each takes `instance`: one of the plugin's instances this master runs (it
@@ -449,7 +449,7 @@ answer, and goes to the master running the instance it names, as a command does.
 | `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…","link_label":"Review"}}`: `link` is an approval link only on the channel `approval_notify` picks | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
 | `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}`: `device` is one of the plugin's devices, `metric` `cpu`, `memory` or `disk` (empty: every chart it has), `step` a Go duration (empty: the value at `to`); or `{"query"}`, a query in the source's own language (PromQL) instead | `{"target":"…","series":[{"metric","name","unit","points":[[ms,value]]}]}`; for a `query`, `{"series":[{"labels":{},"points":[[ms,value]]}]}` | a Hearth device's charts, metric triggers and MCP `device_metrics`, when a device of the plugin links to it ([link keys](#link-keys)); a metric trigger's `query`, when one instance is set up. A plugin that does not declare the kind is never asked, whatever its devices link to |
 | `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor","seen","lease"}]}`: `seen` is when the source last saw the host (Unix seconds, left out if it does not say), `lease` marks a DHCP lease, whose name wins over a network table's | the network import: every instance set up is one of its sources (see [How hosts are merged](pihole.md#how-hosts-are-merged)) |
-| `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…}`, credentials redacted first | `{"text":"…"}` | not yet by core |
+| `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…,"timeout_seconds":…}` (the first message may be `system`), credentials redacted first; up to 1 MiB, answered within `timeout_seconds` plus 10 s | `{"text":"…","model":"…","stop_reason":"…","input_tokens":…,"output_tokens":…}`, the text up to 200 KiB | the AI features, through the instance `ai.yaml` picks (see [ai.md](ai.md)) |
 
 In the SDK: `HandleNotify`, `HandleMetricsQuery`, `HandleHosts` and `HandleComplete`.
 
@@ -752,7 +752,7 @@ one is refused.
 The hub turns the manifest into **permission atoms**, shown in the review, the registry API
 (`permissions`) and every audit entry: `runtime:exec`, `net:<host>:<port>`, `net:setting:<field>`,
 `inventory:write`, `metrics:write`, `devices:read`, `notify:send`, `events:<name>`, `kv:<size>`,
-`memory:<n>MiB` and `command:<name>:<class>`. A permission **grew** when an atom is new, `kv` or
+`memory:<n>MiB`, `command:<name>:<class>` and `kind:<kind>` (a kind changes what core asks the plugin and, for `llm`, its http limits). A permission **grew** when an atom is new, `kv` or
 `memory` is larger, a command's class went up, or more actors may run a command. One dropped or
 lowered never asks.
 
@@ -791,7 +791,7 @@ starts with none: it never takes over the instances, or the secrets, of an earli
 A field with `secret: true` is sealed on its own with AES-GCM, with a key derived from the hub CA key
 (purpose `hearth plugin secret v1`) and the instance and field as associated data. The API never
 answers a secret: an instance lists its secret fields as `set` or `unset`, and a secret is replaced by
-sending a new value; one left out of an update keeps its value. Secrets are never logged, audited
+sending a new value; one left out of an update keeps its value, unless the update changes the hosts the instance reaches: then every secret not sent again is cleared, so none goes to a host it was not typed for (the review lists them, with `hosts_changed`). Secrets are never logged, audited
 (the audit names the fields set or cleared, never a value) or exported in clear. Storage-only
 members hold ciphertext only, and a hub CA rotation re-seals them. The plugin gets its secrets, and no
 one else's, when it is configured.
@@ -1143,7 +1143,7 @@ other (`plugin.registry.install`, dangerous, the password again, audited with `t
 against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, beszel, netalertx, ntfy, pihole, prometheus and telegram, tier official, from bundled
+hearth plugin search                 # anthropic, beszel, hello, netalertx, ntfy, openai, pihole, prometheus, telegram: tier official, from bundled
 hearth plugin install pihole         # no download: from the plugins archive
 ```
 
@@ -1296,7 +1296,6 @@ commands only.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
 - WASM plugins on a Windows hub, which are not tested yet.
-- The `llm` kind is spoken, but nothing in core asks it yet: the AI providers read their own sources.
 - Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.

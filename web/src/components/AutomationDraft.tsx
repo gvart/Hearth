@@ -1,10 +1,15 @@
-import { useState } from 'react';
-import { draftNotice } from '../ai.ts';
-import { useAIConfig, useDraftAutomation, type AutomationDraft } from '../api/ai.ts';
-import { Tip } from './Tip.tsx';
-import './DeviceExplain.css';
+import { useState } from "react";
+import { aiWhere, draftNotice } from "../ai.ts";
+import {
+  useAIConfig,
+  useDraftAutomation,
+  type AutomationDraft,
+} from "../api/ai.ts";
+import { Tip } from "./Tip.tsx";
+import "./DeviceExplain.css";
 
-const placeholder = 'Restart pihole-FTL on the DNS Pi when DNS fails 3 times, then notify me';
+const placeholder =
+  "Restart pihole-FTL on the DNS Pi when DNS fails 3 times, then notify me";
 
 /**
  * Asks the model the hub is set up with for an automation that does what
@@ -13,10 +18,16 @@ const placeholder = 'Restart pihole-FTL on the DNS Pi when DNS fails 3 times, th
  * any edit is. Where AI is not served this shows nothing; while it is off,
  * one line saying where to turn it on.
  */
-export function AutomationDraftCard({ disabled, onDraft }: { disabled: boolean; onDraft: (d: AutomationDraft) => void }) {
+export function AutomationDraftCard({
+  disabled,
+  onDraft,
+}: {
+  disabled: boolean;
+  onDraft: (d: AutomationDraft) => void;
+}) {
   const config = useAIConfig();
   const draft = useDraftAutomation();
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const cfg = config.data;
 
   if (config.isPending || cfg === null || config.isError) {
@@ -25,7 +36,8 @@ export function AutomationDraftCard({ disabled, onDraft }: { disabled: boolean; 
   if (!cfg?.enabled) {
     return (
       <p className="muted small">
-        Describe an automation and let a model draft it: an admin turns AI on in <a href="#/settings/ai">Settings, AI</a>.
+        Describe an automation and let a model draft it: an admin turns AI on in{" "}
+        <a href="#/settings/ai">Settings, AI</a>.
       </p>
     );
   }
@@ -43,7 +55,7 @@ export function AutomationDraftCard({ disabled, onDraft }: { disabled: boolean; 
     );
   };
   const res = draft.data;
-  const where = res ? `${res.provider} ${res.model} at ${res.base_url}` : '';
+  const where = res ? aiWhere(res) : "";
 
   return (
     <section className="panel-card" aria-labelledby="draft-title">
@@ -70,13 +82,17 @@ export function AutomationDraftCard({ disabled, onDraft }: { disabled: boolean; 
           />
         </label>
         <div className="explain-actions">
-          <button className="btn btn-primary" type="submit" disabled={disabled || draft.isPending || text.trim() === ''}>
-            {draft.isPending ? 'Drafting…' : 'Draft it'}
+          <button
+            className="btn btn-primary"
+            type="submit"
+            disabled={disabled || draft.isPending || text.trim() === ""}
+          >
+            {draft.isPending ? "Drafting…" : "Draft it"}
           </button>
           <button
             className="btn btn-ghost"
             type="button"
-            disabled={disabled || draft.isPending || text.trim() === ''}
+            disabled={disabled || draft.isPending || text.trim() === ""}
             onClick={() => {
               run(true);
             }}
@@ -84,7 +100,9 @@ export function AutomationDraftCard({ disabled, onDraft }: { disabled: boolean; 
             Preview what is sent
           </button>
           <span className="muted small">
-            {cfg.provider === 'anthropic' ? 'Anthropic' : 'OpenAI-compatible'} · <span className="mono">{cfg.model}</span>
+            <span className="mono">
+              {cfg.plugin}/{cfg.instance}
+            </span>
           </span>
         </div>
       </form>
@@ -97,20 +115,34 @@ export function AutomationDraftCard({ disabled, onDraft }: { disabled: boolean; 
         <div className="explain-result" aria-live="polite">
           {res.preview ? (
             <p className="notice" role="status">
-              This is what would be sent to <span className="mono">{where}</span>: {res.sent_bytes} bytes,{' '}
-              {res.redactions} value{res.redactions === 1 ? '' : 's'} redacted. Nothing has been sent yet.
+              This is what would be sent to{" "}
+              <span className="mono">{where}</span>: {res.sent_bytes} bytes,{" "}
+              {res.redactions} value{res.redactions === 1 ? "" : "s"} redacted.
+              Nothing has been sent yet.
             </p>
           ) : (
-            <p className={res.valid ? 'notice' : 'warn-box'} role="status">
+            <p className={res.valid ? "notice" : "warn-box"} role="status">
               {draftNotice(res)}
             </p>
           )}
-          {res.truncated.length > 0 ? <p className="muted small">Cut to fit: {res.truncated.join(', ')}.</p> : null}
+          {res.truncated.length > 0 ? (
+            <p className="muted small">
+              Cut to fit: {res.truncated.join(", ")}.
+            </p>
+          ) : null}
           <details className="explain-sent" open={res.preview}>
             <summary>
-              What was {res.preview ? 'gathered' : 'sent'}: {res.sent_bytes} bytes to {where}, {res.redactions} redacted
+              What was {res.preview ? "gathered" : "sent"}: {res.sent_bytes}{" "}
+              bytes to {where}, {res.redactions} redacted
             </summary>
-            <pre>{[res.sent.system, ...res.sent.messages.map((m) => `--- ${m.role} ---\n${m.content}`)].join('\n\n')}</pre>
+            <pre>
+              {[
+                res.sent.system,
+                ...res.sent.messages.map(
+                  (m) => `--- ${m.role} ---\n${m.content}`,
+                ),
+              ].join("\n\n")}
+            </pre>
           </details>
         </div>
       ) : null}

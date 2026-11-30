@@ -36,9 +36,14 @@ func TestKindRequests(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), `"got":"complete"`) {
 		t.Errorf("complete = %s, %v", data, err)
 	}
-	text, err := m.Complete(ctx, "kinds", "", []ChatMessage{{Role: "user", Content: "password: hunter2"}}, 10)
-	if err != nil || !strings.HasPrefix(text, "done ") || strings.Contains(text, "hunter2") {
-		t.Errorf("Complete = %q, %v", text, err)
+	ans, err := m.Complete(ctx, "kinds", "", Completion{Messages: []ChatMessage{{Role: "user", Content: "password: hunter2"}}, MaxTokens: 10})
+	if err != nil || !strings.HasPrefix(ans.Text, "done ") || strings.Contains(ans.Text, "hunter2") {
+		t.Errorf("Complete = %q, %v", ans.Text, err)
+	}
+	// A request larger than a plugin takes is refused, not cut.
+	big := Completion{Messages: []ChatMessage{{Role: "user", Content: strings.Repeat("x", MaxCompletion)}}}
+	if _, err := m.Complete(ctx, "kinds", "", big); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("Complete of %d bytes = %v, want ErrTooLarge", MaxCompletion, err)
 	}
 
 	before := status(m, "plain").Devices[0].Entities[0].State

@@ -10,17 +10,36 @@ and the model drafts the file for you to review and save ([below](#draft-an-auto
 session you choose to record becomes a draft runbook
 ([below](#capture-a-runbook-from-a-terminal-session)).
 
-- **Off by default.** Hearth works fully without it. An admin turns it on by choosing a provider.
+- **Off by default.** Hearth works fully without it. An admin turns it on by picking an instance of an llm plugin.
 - **Bring your own model.** Any OpenAI-compatible chat completions API (Ollama, LM Studio, vLLM,
-  llama.cpp's server, OpenAI), or Anthropic's Messages API. With a local model nothing leaves your lab.
+  llama.cpp's server, OpenRouter, OpenAI), or Anthropic's Messages API, each through its official plugin. With a local model nothing leaves your lab.
 - **It never acts.** The answer is text. A fix it suggests is a suggestion: you take it through
   Hearth's usual controls, where [policy](guardrails.md) decides, or on the device yourself.
 - **You see what is sent.** Credentials are redacted first, the first explanation in a browser shows
   the request before sending it, and every answer keeps **What was sent** next to it.
 - **Audited.** Every question is the policy action `ai.explain` (class `read`), in the audit log with the
-  provider, the model and the sizes, never the question, the evidence or the answer.
+  plugin instance, the model and the sizes, never the question, the evidence or the answer.
 
-## Set it up with Ollama (everything stays local)
+## Set it up
+
+The model is reached through an **official plugin** of kind `llm` that comes with the hub, one per
+API style:
+
+- **OpenAI-compatible** (`openai`): any chat completions API, such as Ollama, LM Studio, vLLM,
+  llama.cpp's server, OpenRouter or OpenAI.
+- **Anthropic** (`anthropic`): Anthropic's Messages API.
+
+You add an **instance** of the plugin with the model's address, name and key, then pick that instance
+as the hub's model. Each instance reaches only its own API: the save shows it as **will reach**.
+
+> **Moved from the built-in providers.** Before this release the providers were built into the hub, and
+> `ai.yaml` held `provider`, `base_url`, `model` and `api_key`, set with `hearth ai set --provider`.
+> Those are gone. A hub with such an `ai.yaml` still starts, with AI off, a warning in its log and a
+> banner under **Settings, AI**; importing one is refused. Set up an instance as below, pick it and
+> save: the save replaces the old `ai.yaml` and drops the API key it still holds (sealed until then).
+> Its settings are not carried over.
+
+### With Ollama (everything stays local)
 
 Run [Ollama](https://ollama.com) on any machine of the lab, pull a model, and let it listen where the hub
 can reach it:
@@ -30,64 +49,81 @@ ollama pull llama3.2
 OLLAMA_HOST=0.0.0.0 OLLAMA_CONTEXT_LENGTH=8192 ollama serve
 ```
 
-Then, in the web UI, open **Settings, AI**, choose **OpenAI-compatible**, and enter:
+1. Open **Platforms → Connect platform** and pick **OpenAI-compatible** (tier **Official**). Turning it
+   on asks for the admin password again.
+2. Add an instance, such as `ollama`, with:
+   - **API address**: `http://<ollama-host>:11434/v1` (the address ends in `/v1`)
+   - **Model**: `llama3.2` (any model `ollama list` shows)
+   - **API key**: leave it empty
+3. Open **Settings, AI**, pick `openai/ollama` and save (the admin password again).
 
-- **Address**: `http://<ollama-host>:11434/v1` (the address ends in `/v1`)
-- **Model**: `llama3.2` (any model `ollama list` shows)
-- **API key**: leave it empty
-
-or, from a terminal:
+or, from a terminal, once the instance is there:
 
 ```sh
-hearth ai set --provider openai --base-url http://ollama.lan:11434/v1 --model llama3.2
+hearth ai set --plugin openai --instance ollama
 ```
 
 LM Studio (`http://<host>:1234/v1`), vLLM (`http://<host>:8000/v1`) and llama.cpp's `llama-server`
-(`http://<host>:8080/v1`) work the same way. For OpenAI itself, use `https://api.openai.com/v1`, a
-model such as `gpt-4.1-mini`, and an API key.
+(`http://<host>:8080/v1`) work the same way. For OpenRouter use `https://openrouter.ai/api/v1`, for
+OpenAI itself `https://api.openai.com/v1`, a model such as `gpt-4.1-mini`, and an API key.
+
+Over `http://` the prompt, the answer and the key cross the network unencrypted: use it for a server on
+the hub's host or a network you trust.
 
 **Context size.** Many Ollama versions give a model a small context window (a few thousand tokens)
 unless told otherwise, and cut a longer request without saying so. Start Ollama with
 `OLLAMA_CONTEXT_LENGTH=8192` (or more), or lower what the hub sends with `max_context_bytes` (below). A
 question sends at most about 24 KiB of evidence by default, roughly 6000 tokens.
 
-## Set it up with Anthropic
+### With Anthropic
 
-Create an API key in the Anthropic Console, then in **Settings, AI** choose **Anthropic** and paste the
-key. Leave the address and the model empty for `https://api.anthropic.com` and the default model,
-`claude-opus-5-5`; name another model to use it. Requests opt into Anthropic's server-side refusal
-fallbacks, so a question the model declines is answered by the fallback model the API picks; if it is
-still refused, Hearth says the model gave no answer. From a terminal:
+Create an API key in the Anthropic Console. Under **Platforms → Connect platform** pick **Anthropic**,
+add an instance with the key, and pick it under **Settings, AI**. The model defaults to
+`claude-opus-5-5`; name another to use it. The instance reaches `api.anthropic.com` only, unless you
+type an **API address**, a proxy that speaks the same API, which it then reaches too. Requests opt into
+Anthropic's server-side refusal fallbacks, so a question the model declines is answered by the fallback
+model the API picks; if it is still refused, Hearth says the model gave no answer.
 
-```sh
-HEARTH_AI_API_KEY=sk-ant-... hearth ai set --provider anthropic
-# or: hearth ai set --provider anthropic --api-key-file ~/anthropic.key --model claude-sonnet-5-5
-```
+### Keys
 
-The key is write-only: the hub stores it sealed (encrypted with a key derived from the hub CA key, as
-notification credentials are), never logs it, never audits it and never returns it, to the web UI or
-the API. A stored key is only ever sent to the provider and address it was entered for: change either
-and you enter the key again.
+An API key is a secret field of the instance: sealed in the cluster's store with a key derived from the
+hub CA key, never shown again, never logged or audited, and scrubbed from anything the plugin writes. It
+is only ever sent to the instance's own API: change its API address and the stored key is cleared
+unless you enter it again (the review says so), so a key never follows an address it was not typed
+for. See [plugins.md](plugins.md#instances-and-secrets).
 
 ## Settings
 
-The settings are the configuration document `ai.yaml`, in the hub's store like `notify.yaml`: the same
-on every hub of a cluster, and imported and exported with `hearth config import` and
-`hearth config export`. Saving them is `config.import` through policy, and the web UI asks for the admin
-password again.
+What the hub asks, and how much, is the configuration document `ai.yaml`, in the hub's store like
+`notify.yaml`: the same on every hub of a cluster, and imported and exported with `hearth config import`
+and `hearth config export`. Saving it is `config.import` through policy, and the web UI asks for the
+admin password again.
 
 ```yaml
-provider: openai               # openai (any OpenAI-compatible API) or anthropic; absent: AI is off
-base_url: http://ollama.lan:11434/v1
-model: llama3.2
-api_key: ""                    # required for anthropic; optional for a local server
+plugin: openai                 # the llm plugin: openai or anthropic; absent: AI is off
+instance: ollama               # its instance
 max_tokens: 0                  # bound on an answer (0: 4096 for anthropic, the server's own for openai)
-timeout_seconds: 0             # bound on one answer (0: 300)
+timeout_seconds: 0             # bound on one answer (0: 300, at most 3600)
 max_context_bytes: 0           # bound on the evidence of one question (0: 24576)
 ```
 
-`hearth ai status` shows them, without the key. `hearth ai set --off` (or **Off** in the web UI) turns AI
-off.
+`hearth ai status` shows them, where the instance sends, and the instances there are to pick.
+`hearth ai set --off` (or **Off** in the web UI) turns AI off. Removing the instance, or the plugin, while
+it is picked turns AI off too, with a warning under **Settings, AI**, until another is picked.
+
+### Limits
+
+The hub builds the prompt, redacts it, and hands the instance only the messages to send; the plugin
+makes one HTTP call and returns the text. So:
+
+- A prompt is at most 1 MiB, an answer's HTTP body 1 MiB and its text 200 KiB. A larger answer fails
+  with an error saying to lower `max_tokens`, never cut short.
+- `timeout_seconds` bounds the call. An answer that takes longer fails with `ai_timeout`.
+- A plugin answers one question at a time, for all its instances: a second question waits for the first.
+- A question that is canceled (the browser closed) still holds the plugin until its answer comes, up to
+  `timeout_seconds`.
+- Changing an instance's settings, or restarting the plugin, while it answers fails that question.
+- Answers are not streamed: the whole answer comes back at once, as before.
 
 ## What is sent
 
@@ -132,11 +168,16 @@ It errs on the side of hiding (`token_count: 5` loses its 5), but it is pattern 
 recognisable shape or name, in a log line, can get through. Read the preview before you send a log tail to
 a model outside your lab, or use a local model. The count of redacted values is shown with every answer.
 
+In a cluster, the llm instance may run on another master than the hub you ask: the redacted request
+(a terminal transcript, for a runbook draft) then crosses the mutual-TLS link between the masters to
+reach it, and the answer comes back the same way. The master that runs it keeps neither: they are
+never stored, logged or audited there.
+
 ## Policy and audit
 
 `ai.explain` is a `read` action of the web actor; the CLI uses the hub's web API. A policy that denies
-reads to the web UI denies it, and nothing is gathered or sent. Its audit entry records the provider, the
-model, the provider's host, whether it was a preview, the log sources named, the bytes sent, the number
+reads to the web UI denies it, and nothing is gathered or sent. Its audit entry records the plugin, the
+instance, its hosts, the model that answered, whether it was a preview, the log sources named, the bytes sent, the number
 of values redacted, the bytes and tokens of the answer, and whether it succeeded, never the text itself.
 
 The model never gets a tool, a token or a way to act: the hub sends text and reads text back. Any step its
@@ -205,8 +246,8 @@ hearth ai automation "notify me on phone when the nas goes offline" > automation
 ```
 
 A draft is the policy action `ai.automation.draft`, class `read`, of the web actor: a policy that denies
-reads to the web UI denies it, and nothing is gathered or sent. Its audit entry records the provider, the
-model, its host, whether it was a preview, the bytes sent, the values redacted, the number of answers,
+reads to the web UI denies it, and nothing is gathered or sent. Its audit entry records the plugin, the
+instance, its hosts, the model that answered, whether it was a preview, the bytes sent, the values redacted, the number of answers,
 their bytes and tokens, and whether the draft validated: never the description, the names sent or the
 draft. The prompt is about 8 KiB (some 2000 tokens) before the inventory: start Ollama with
 `OLLAMA_CONTEXT_LENGTH=8192`, as above, or a small default context window cuts it without saying so.
@@ -263,7 +304,7 @@ also needs the admin password entered again in the last five minutes, AI set up,
 recording. Under a policy that holds dangerous web actions for approval, a recorded session waits for
 two approvals: the recording's, then the terminal's. Both `device.shell` entries of a recorded session
 name its recording. Making the draft is `ai.runbook.draft`, class `read`, of the web actor; its audit
-entry holds the provider, the model, its host, the recording's id and size, the bytes sent, the values
+entry holds the plugin, the instance, its hosts, the model, the recording's id and size, the bytes sent, the values
 redacted, the answers and tokens, and whether the draft validated: never any text.
 
 In a cluster, the recording is held by the hub the device's agent streams to, which serves its
@@ -284,12 +325,13 @@ web terminal: there is no terminal in the CLI.
 
 | Error code                     | Meaning                                                                 |
 |--------------------------------|-------------------------------------------------------------------------|
-| `ai_off`                       | no provider is set up                                                   |
-| `ai_auth`                      | the provider refused the API key (401 or 403)                           |
-| `ai_not_found`                 | no such model, or a wrong address (404); for Ollama, `ollama pull` it    |
-| `ai_rate_limited`              | the provider is rate limiting, or the account is out of credit (429)    |
-| `ai_unavailable`               | the provider cannot be reached, or failed (5xx)                         |
+| `ai_off`                       | no instance is picked, or `ai.yaml` is from before the plugins           |
+| `ai_unavailable`               | the instance picked is not running (removed, stopped, or its plugin off) |
 | `ai_timeout`                   | no answer within `timeout_seconds`: a small machine wants a smaller model |
-| `ai_error`                     | the model answered nothing, or the provider refused the request          |
+| `ai_too_large`                 | the prompt is more than 1 MiB: lower `max_context_bytes`                 |
+| `ai_error`                     | the API failed or refused, or the model answered nothing; the message says why: the key refused (401, 403), no such model or a wrong address (404, for Ollama `ollama pull` it), rate limited or out of credit (429), or the server failing (5xx) |
 
-Redirects are not followed, so the key never goes to another address: give the provider's final address.
+The separate codes `ai_auth`, `ai_not_found` and `ai_rate_limited` of the built-in providers are now
+`ai_error`, with the reason in the message.
+
+Redirects are not followed, so the key never goes to another address: give the API's final address.

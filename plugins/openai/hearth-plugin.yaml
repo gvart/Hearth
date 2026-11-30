@@ -1,0 +1,40 @@
+# The official OpenAI-compatible plugin (docs/ai.md): built by `task plugins:build`, bundled into
+# the hub and suggested under Platforms → Connect platform. Each instance is one chat completions
+# API: Ollama, LM Studio, vLLM, llama.cpp's server, OpenRouter or OpenAI. The hub asks it what an
+# AI feature (explain, drafts) needs, its prompt built and redacted by the hub. It reaches only the
+# API address an admin types into the instance's settings.
+manifest: 2
+name: openai
+version: 0.1.0
+runtime: wasm
+module: openai.wasm
+# A prompt and an answer of up to 1 MiB each, as JSON and base64 copies.
+memory: 64
+description: A language model for Hearth's AI features, through any OpenAI-compatible API (Ollama, LM Studio, vLLM, OpenRouter, OpenAI).
+kinds: [llm]
+instances: many
+permissions:
+  # The API address an admin types in is the only host it may reach.
+  net:
+    - setting: base_url
+settings:
+  type: object
+  required: [base_url, model]
+  properties:
+    base_url:
+      type: string
+      format: url
+      title: API address
+      default: http://127.0.0.1:11434/v1
+      description: "Up to and with /v1, such as http://127.0.0.1:11434/v1 for Ollama, http://127.0.0.1:1234/v1 for LM Studio, https://openrouter.ai/api/v1 or https://api.openai.com/v1. Over http:// the prompt, the answer and the API key cross the network unencrypted: use it for a server on this host or a network you trust only."
+    model:
+      type: string
+      title: Model
+      description: The model as the server names it, such as llama3.2 for Ollama.
+    api_key:
+      type: string
+      secret: true
+      title: API key
+      description: Optional for a local server; sent as a bearer token.
+ui:
+  nav: {label: OpenAI-compatible}

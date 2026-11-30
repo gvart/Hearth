@@ -204,6 +204,11 @@ func (w *Watcher) Sync(ctx context.Context) (bool, error) {
 	}
 	w.cfg.Log.InfoContext(ctx, "configuration applied", "automations", len(set.Automations),
 		"runbooks", len(set.Runbooks), "channels", channels)
+	if set.AILegacy {
+		w.cfg.Log.WarnContext(ctx, "AI is off: ai.yaml names a provider, and the providers moved to the official plugins "+
+			"openai and anthropic; set up an instance of one, then pick it and save (Settings → AI, or hearth ai set --plugin): "+
+			"the save drops the old API key ai.yaml still holds")
+	}
 	for _, m := range set.Notifier.Moved() {
 		w.cfg.Log.WarnContext(ctx, "notification channel skipped: its type moved to an official plugin; "+
 			"set up an instance of the plugin and add the channel again (Notifications)",

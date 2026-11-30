@@ -30,7 +30,7 @@ func TestAIRunbookCmd(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(b, &sent)
 		res := map[string]any{
-			"provider": "openai", "model": "llama3.2", "base_url": "http://ollama:11434/v1", "attempts": 1,
+			"plugin": "openai", "instance": "ollama", "model": "llama3.2", "hosts": []string{"ollama:11434"}, "attempts": 1,
 			"yaml": "id: add-docker\n", "file": "add-docker.yaml", "valid": valid, "preview": sent["preview"] == true, "sent_bytes": 42,
 			"sent":     map[string]any{"system": "SYSTEM PROMPT", "messages": []map[string]string{{"role": "user", "content": "TRANSCRIPT"}}},
 			"problems": []map[string]any{},

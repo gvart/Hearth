@@ -4,6 +4,7 @@ package hub
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -66,6 +67,27 @@ func TestPluginForwardCarriesErrors(t *testing.T) {
 	}
 	if got := f.RemoteStatuses(t.Context(), []string{"a", "b", "gone"}); len(got) != 1 || got["a"] == nil {
 		t.Errorf("RemoteStatuses = %v, want a's (empty) list only", got)
+	}
+}
+
+// TestPluginForwardTakesACompletion: a completion of an llm plugin, up to
+// plugins.MaxCompletion, crosses the master link (other forwarded bodies
+// were 32 KiB); a larger body is refused as a bad request.
+func TestPluginForwardTakesACompletion(t *testing.T) {
+	m := newTestPluginManager(t)
+	h := pluginsMasterHandler(m, slog.New(slog.DiscardHandler), func(context.Context) string { return "b" })
+	f := PluginForwarder{Masters: &linkMasters{self: "b", live: []string{"a", "b"}, handler: h}}
+	body := func(n int) []byte {
+		b, _ := json.Marshal(plugins.Completion{Messages: []plugins.ChatMessage{{Role: "user", Content: strings.Repeat("x", n)}}, TimeoutSeconds: 60})
+		return b
+	}
+	fw := plugins.Forwarded{Plugin: "openai", Request: plugins.CommandRequest{Instance: "lab"}, Kind: "complete", Body: body(600 << 10)}
+	if _, err := f.ForwardCommand(t.Context(), "a", fw); !errors.Is(err, plugins.ErrUnavailable) || !strings.Contains(err.Error(), "does not run on this hub") {
+		t.Errorf("a 600 KiB completion: %v, want it read, and refused as not running there", err)
+	}
+	fw.Body = body(maxForwardedBody)
+	if _, err := f.ForwardCommand(t.Context(), "a", fw); !errors.Is(err, plugins.ErrBadRequest) {
+		t.Errorf("a body over the cap: %v, want a bad request", err)
 	}
 }
 
