@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -121,6 +122,8 @@ func TestRead(t *testing.T) {
 	if !reflect.DeepEqual(devs[1].Links, map[string]string{"hostname": "nas.lan"}) {
 		t.Errorf("nas links = %v", devs[1].Links)
 	}
+	// The samples are pushed after the devices, one paced call later.
+	waitFor(t, "the samples", func() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.samples) > 0 })
 	s.mu.Lock()
 	samples := s.samples
 	s.mu.Unlock()
@@ -180,8 +183,19 @@ func TestConfigure(t *testing.T) {
 		t.Fatal("no password was taken")
 	}
 	old := beszelmock.New(beszelmock.Email, beszelmock.Password)
+	oldURL := serve(t, old)
+	// The old settings' requests are counted as the reads send them: the
+	// mock's handler of a request the reads gave up on can still be running
+	// once they have stopped.
+	var oldCalls atomic.Int64
+	b.do = func(ctx context.Context, req sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+		if strings.HasPrefix(req.URL, oldURL+"/") {
+			oldCalls.Add(1)
+		}
+		return sdk.HTTP(ctx, req)
+	}
 	b.every = 10 * time.Millisecond
-	if err := configure(t, b, serve(t, old), beszelmock.Password); err != nil {
+	if err := configure(t, b, oldURL, beszelmock.Password); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "a read", func() bool { return old.Logins() > 0 })
@@ -190,10 +204,10 @@ func TestConfigure(t *testing.T) {
 	if err := configure(t, b, serve(t, next), beszelmock.Password); err != nil {
 		t.Fatal(err)
 	}
-	before := old.Logins()
+	before := oldCalls.Load()
 	waitFor(t, "reads of the new settings", func() bool { return next.Logins() > 2 })
-	if old.Logins() != before {
-		t.Errorf("the old settings were read %d more times", old.Logins()-before)
+	if n := oldCalls.Load() - before; n != 0 {
+		t.Errorf("the old settings were read %d more times", n)
 	}
 	if devs, _ := s.last(); len(devs) != 1 {
 		t.Errorf("devices = %d; want the new hub's 1", len(devs))
