@@ -180,11 +180,27 @@ type ChatMessage struct {
 	Content string `json:"content"`
 }
 
-// Completion is what the hub asks a plugin of kind llm to complete.
+// Completion is what the hub asks a plugin of kind llm to complete. The
+// first message may be of role system: the instructions, which an API with a
+// field of its own for them (Anthropic's) takes there.
 type Completion struct {
 	Instance  string        `json:"-"`
 	Messages  []ChatMessage `json:"messages"`
 	MaxTokens int           `json:"max_tokens,omitempty"`
+	// TimeoutSeconds is how long the hub waits for the answer: the bound to
+	// give the plugin's http call to the model (HTTPRequest.TimeoutSeconds).
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+}
+
+// Answer is a plugin of kind llm's completion: the model's text, and what
+// the API said of it, for the hub's audit log.
+type Answer struct {
+	Text string `json:"text"`
+	// Model is the model that answered, as the API names it.
+	Model        string `json:"model,omitempty"`
+	StopReason   string `json:"stop_reason,omitempty"`
+	InputTokens  int    `json:"input_tokens,omitempty"`
+	OutputTokens int    `json:"output_tokens,omitempty"`
 }
 
 // runKind answers a kind's request with its handler's answer as the
@@ -235,9 +251,9 @@ func (p *Plugin) runKind(ctx context.Context, m message) error {
 			if p.HandleComplete == nil {
 				err = errors.New("this plugin completes nothing")
 			} else {
-				var text string
-				if text, err = p.HandleComplete(ctx, c); err == nil {
-					data = map[string]string{"text": text}
+				var a Answer
+				if a, err = p.HandleComplete(ctx, c); err == nil {
+					data = a
 				}
 			}
 		}

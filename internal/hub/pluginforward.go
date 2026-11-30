@@ -36,6 +36,11 @@ type PluginForwarder struct {
 	Masters Masters
 }
 
+// maxForwardedBody bounds a forwarded request: a command's, or a kind's,
+// whose body is up to a completion for an llm plugin
+// (plugins.MaxCompletion).
+const maxForwardedBody = plugins.MaxCompletion + 64<<10
+
 // pluginReply is the answer of a forwarded plugin command.
 type pluginReply struct {
 	Result *plugins.CommandResult `json:"result,omitempty"`
@@ -189,7 +194,7 @@ func pluginsMasterHandler(m *plugins.Manager, log *slog.Logger, peer func(contex
 			return
 		}
 		var f plugins.Forwarded
-		if err := json.NewDecoder(io.LimitReader(r.Body, maxPluginCommandBody)).Decode(&f); err != nil {
+		if err := json.NewDecoder(io.LimitReader(r.Body, maxForwardedBody)).Decode(&f); err != nil {
 			writeJSON(w, http.StatusBadRequest, pluginReply{Error: "bad request", Kind: "bad_request"})
 			return
 		}

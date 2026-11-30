@@ -106,27 +106,82 @@ func (m *Manager) Hosts(ctx context.Context, name, instance string) ([]Discovere
 	return out.Hosts, nil
 }
 
-// Complete asks llm plugin name's instance to complete messages. Their
-// credentials are redacted (ai.Redact) before they go to the plugin.
-func (m *Manager) Complete(ctx context.Context, name, instance string, messages []ChatMessage, maxTokens int) (string, error) {
-	red := make([]ChatMessage, len(messages))
-	for i, msg := range messages {
-		red[i] = ChatMessage{Role: msg.Role, Content: ai.Redact(msg.Content).Text}
+// Completion is what an llm plugin is asked to complete: the conversation,
+// the first message of role system for the instructions.
+type Completion struct {
+	Messages  []ChatMessage `json:"messages"`
+	MaxTokens int           `json:"max_tokens,omitempty"`
+	// TimeoutSeconds is how long the hub waits for the answer, and the
+	// bound the plugin gives its call to the model; 0 is the plugins'
+	// command timeout.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+}
+
+// Answer is an llm plugin's completion.
+type Answer struct {
+	Text         string `json:"text"`
+	Model        string `json:"model,omitempty"`
+	StopReason   string `json:"stop_reason,omitempty"`
+	InputTokens  int    `json:"input_tokens,omitempty"`
+	OutputTokens int    `json:"output_tokens,omitempty"`
+}
+
+// Limits of a completion.
+const (
+	// MaxCompletion bounds a completion's request as sent to the plugin,
+	// JSON: the line of its message must fit in what the SDK reads (1 MiB),
+	// with room for the envelope.
+	MaxCompletion = 1<<20 - 8<<10
+	// maxCompleteTimeout bounds how long a completion is waited for.
+	maxCompleteTimeout = time.Hour
+	// completeGrace is how much longer than the plugin's own call the hub
+	// waits: the plugin's error, which says what failed, comes first.
+	completeGrace = 10 * time.Second
+)
+
+// ErrTooLarge is a completion larger than a plugin takes.
+var ErrTooLarge = errors.New("the request is larger than a plugin takes")
+
+// Complete asks llm plugin name's instance to complete c. Its credentials
+// are redacted (ai.Redact) before it goes to the plugin, whatever the
+// caller did; a request over MaxCompletion is refused, never cut.
+func (m *Manager) Complete(ctx context.Context, name, instance string, c Completion) (Answer, error) {
+	red := c
+	red.Messages = make([]ChatMessage, len(c.Messages))
+	for i, msg := range c.Messages {
+		red.Messages[i] = ChatMessage{Role: msg.Role, Content: ai.Redact(msg.Content).Text}
 	}
-	b, err := m.kindRequestTo(ctx, name, instance, typeComplete, struct {
-		Messages  []ChatMessage `json:"messages"`
-		MaxTokens int           `json:"max_tokens,omitempty"`
-	}{red, maxTokens})
+	if red.TimeoutSeconds < 0 || time.Duration(red.TimeoutSeconds)*time.Second > maxCompleteTimeout {
+		return Answer{}, fmt.Errorf("%w: timeout_seconds must be between 1 and %d", ErrBadRequest, int(maxCompleteTimeout.Seconds()))
+	}
+	if b, err := json.Marshal(red); err == nil && len(b) > MaxCompletion {
+		return Answer{}, fmt.Errorf("plugin %s: %w: %d bytes, at most %d", name, ErrTooLarge, len(b), MaxCompletion)
+	}
+	b, err := m.kindRequestTo(ctx, name, instance, typeComplete, red)
 	if err != nil {
-		return "", err
+		return Answer{}, err
 	}
-	var out struct {
-		Text string `json:"text"`
-	}
+	var out Answer
 	if err := json.Unmarshal(b, &out); err != nil {
-		return "", fmt.Errorf("%w: complete: %w", ErrCommandFailed, err)
+		return Answer{}, fmt.Errorf("%w: complete: %w", ErrCommandFailed, err)
 	}
-	return out.Text, nil
+	return out, nil
+}
+
+// kindTimeout is how long the hub waits for the answer to a request of type
+// typ with body: a completion's own timeout and completeGrace, or the
+// command timeout.
+func (p *plugin) kindTimeout(typ string, body json.RawMessage) time.Duration {
+	if typ != typeComplete {
+		return p.o.CommandTimeout
+	}
+	var c struct {
+		TimeoutSeconds int `json:"timeout_seconds"`
+	}
+	if json.Unmarshal(body, &c) != nil || c.TimeoutSeconds <= 0 {
+		return p.o.CommandTimeout
+	}
+	return min(time.Duration(c.TimeoutSeconds)*time.Second, maxCompleteTimeout) + completeGrace
 }
 
 // kindRequestTo sends a request of type typ, for a kind plugin name declares,
@@ -189,7 +244,7 @@ func (p *plugin) kindRequest(ctx context.Context, typ, instance string, body jso
 	default:
 		return nil, fmt.Errorf("%w: %d requests in flight", ErrBusy, maxInFlight)
 	}
-	r, err := pr.request(ctx, message{Type: typ, Instance: instance, Data: body}, typeResult, p.o.CommandTimeout)
+	r, err := pr.request(ctx, message{Type: typ, Instance: instance, Data: body}, typeResult, p.kindTimeout(typ, body))
 	if err != nil {
 		return nil, fmt.Errorf("plugin %s %s: %w", p.m.Name, typ, err)
 	}

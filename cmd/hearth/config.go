@@ -179,6 +179,9 @@ func runConfigImport(ctx context.Context, dataDir, path, kind string, dryRun boo
 	if err := hubconfig.CheckLockout(incoming); err != nil {
 		return fmt.Errorf("nothing imported: %w", err)
 	}
+	if err := hubconfig.CheckAI(incoming); err != nil {
+		return fmt.Errorf("nothing imported: %w", err)
+	}
 	if err := hubconfig.Validate(hubconfig.Overlay(current, incoming), cliKinds); err != nil {
 		return fmt.Errorf("nothing imported: %w", err)
 	}

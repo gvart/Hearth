@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/notify"
+	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 	"github.com/gvart/hearth/internal/seal"
@@ -102,8 +104,7 @@ func recordFixture(t *testing.T, model *scriptedModel, pol policy.Config) *termi
 		t.Fatal(err)
 	}
 	if model != nil {
-		srv := model.start(t)
-		setAI(t, f.apiFixture, f.cookie, map[string]any{"provider": "openai", "base_url": srv.URL + "/v1", "model": "llama3.2"})
+		useModel(t, f.apiFixture, f.cookie, model)
 	}
 	// The policy under test applies once AI is set up.
 	f.api.policy = policy.NewWithConfig(f.st.Audit(), f.st.Approvals(), pol)
@@ -317,13 +318,16 @@ func TestTerminalNotRecordedWithoutOptIn(t *testing.T) {
 // A recorded session that is refused opens no shell at all.
 func TestRecordedTerminalRefused(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		ai    bool
-		pol   policy.Config
-		stale bool
-		code  string
+		name   string
+		ai     bool
+		legacy bool
+		pol    policy.Config
+		stale  bool
+		code   string
 	}{
 		{name: "AI off", code: "ai_off"},
+		// An ai.yaml from before the providers moved to plugins is off.
+		{name: "a legacy ai.yaml", legacy: true, code: "ai_off"},
 		{name: "no password again", ai: true, stale: true, code: "reauth_required"},
 		{name: "denied by policy", ai: true, code: "forbidden", pol: policy.Config{Actors: map[string]map[policy.Class]policy.Mode{
 			policy.ActorWeb: {policy.Dangerous: policy.ModeDeny},
@@ -335,6 +339,9 @@ func TestRecordedTerminalRefused(t *testing.T) {
 				model = &scriptedModel{}
 			}
 			f := recordFixture(t, model, tc.pol)
+			if tc.legacy {
+				storeAI(t, f.st, "provider: openai\nbase_url: http://127.0.0.1:11434/v1\nmodel: llama3.2\n")
+			}
 			cookie := f.cookie
 			if tc.stale {
 				cookie = staleSession(t, f.apiFixture)
@@ -400,12 +407,11 @@ func TestRunbookDraftRefused(t *testing.T) {
 // A provider that fails leaves the recording for another try.
 func TestRunbookDraftProviderError(t *testing.T) {
 	f := recordFixture(t, nil, policy.Config{})
-	model := &fakeModel{status: http.StatusUnauthorized}
-	srv := model.start(t)
-	setAI(t, f.apiFixture, f.cookie, map[string]any{"provider": "openai", "base_url": srv.URL + "/v1", "model": "m"})
+	model := &fakeModel{err: fmt.Errorf("%w: HTTP 401: the provider refused the API key", plugins.ErrCommandFailed)}
+	useModel(t, f.apiFixture, f.cookie, model)
 	id := f.recordSession(t)
 	resp := f.do(t, http.MethodPost, "/api/v1/devices/dev-1/recordings/"+id+"/runbook", draftRunbookBody("", false), f.cookie)
-	if resp.StatusCode != http.StatusBadGateway || errorCode(t, resp) != "ai_auth" {
+	if resp.StatusCode != http.StatusBadGateway || errorCode(t, resp) != "ai_error" {
 		t.Fatalf("draft = %d %s", resp.StatusCode, resp.body)
 	}
 	if len(f.recordings(t)) != 1 {

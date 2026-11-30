@@ -156,8 +156,10 @@ func Overlay(current, incoming []Doc) []Doc {
 type Set struct {
 	Policy   policy.Config
 	Notifier *notify.Notifier
-	// AI is ai.yaml: off without one.
-	AI ai.Config
+	// AI is ai.yaml: off without one. AILegacy is a stored ai.yaml that
+	// names a provider: AI is off until an llm plugin instance is picked.
+	AI       ai.Config
+	AILegacy bool
 	// Automations and Runbooks are their documents, by name.
 	Automations []automation.Doc
 	Runbooks    []automation.Doc
@@ -186,11 +188,13 @@ func Parse(docs []Doc) (Set, error) {
 			}
 			set.Notifier = n
 		case store.ConfigAI:
-			cfg, err := ai.ParseConfig(d.Content)
+			// One that names a provider (before the providers moved to
+			// plugins) is AI off, not an error: an upgraded hub still starts.
+			cfg, legacy, err := ai.ParseStored(d.Content)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", d.Name, err))
 			}
-			set.AI = cfg
+			set.AI, set.AILegacy = cfg, legacy
 		case store.ConfigAutomation:
 			set.Automations = append(set.Automations, automation.Doc{Name: d.Name, Content: d.Content})
 		case store.ConfigRunbook:
@@ -227,6 +231,20 @@ func Validate(docs []Doc, kinds func(*notify.Notifier) automation.Kinds) error {
 		errs = append(errs, rbErrs...)
 	}
 	return errors.Join(errs...)
+}
+
+// CheckAI refuses an ai document of incoming, one being written, that
+// names a provider (ai.ErrLegacy): a stored one is only skipped (Parse).
+func CheckAI(incoming []Doc) error {
+	for _, d := range incoming {
+		if d.Kind != store.ConfigAI {
+			continue
+		}
+		if _, err := ai.ParseConfig(d.Content); err != nil {
+			return fmt.Errorf("%s: %w", d.Name, err)
+		}
+	}
+	return nil
 }
 
 // CheckLockout refuses a policy document of incoming that would deny the

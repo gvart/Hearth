@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gvart/hearth/internal/automation"
+	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -39,7 +41,7 @@ func TestCheckNameAI(t *testing.T) {
 // ai.yaml is sealed like notify.yaml, under its own row's id, and the rest
 // is not; an export reads back as it was written.
 func TestAIDocSealedAndRoundTrip(t *testing.T) {
-	aiYAML := []byte("provider: anthropic\napi_key: sk-ant-SENTINEL\n")
+	aiYAML := []byte("plugin: anthropic\ninstance: lab\n")
 	docs := []Doc{
 		{Kind: store.ConfigPolicy, Name: PolicyFile, Content: []byte("classes: {}\n")},
 		{Kind: store.ConfigAI, Name: AIFile, Content: aiYAML},
@@ -59,12 +61,27 @@ func TestAIDocSealedAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !set.AI.Enabled() || set.AI.Provider != "anthropic" {
+	if !set.AI.Enabled() || set.AI.Plugin != "anthropic" || set.AILegacy {
 		t.Errorf("AI = %+v", set.AI)
 	}
-	bad := []Doc{{Kind: store.ConfigAI, Name: AIFile, Content: []byte("provider: gemini\napi_key: SENTINEL\n")}}
+	bad := []Doc{{Kind: store.ConfigAI, Name: AIFile, Content: []byte("plugin: gemini\napi_key_x: SENTINEL\n")}}
 	if _, err := Parse(bad); err == nil || strings.Contains(err.Error(), "SENTINEL") {
 		t.Errorf("bad ai.yaml: %v", err)
+	}
+	// One from before the providers moved to plugins loads, AI off: the
+	// rest of the configuration still applies. Written, it is refused.
+	legacy := []Doc{docs[0], {Kind: store.ConfigAI, Name: AIFile, Content: []byte("provider: anthropic\napi_key: sk-ant-SENTINEL\n")}}
+	if set, err := Parse(legacy); err != nil || !set.AILegacy || set.AI.Enabled() {
+		t.Errorf("legacy ai.yaml: %+v, %v", set, err)
+	}
+	if err := Validate(legacy, func(*notify.Notifier) automation.Kinds { return automation.Kinds{} }); err != nil {
+		t.Errorf("a configuration next to a legacy ai.yaml: %v", err)
+	}
+	if err := CheckAI(legacy); err == nil || strings.Contains(err.Error(), "SENTINEL") {
+		t.Errorf("CheckAI of a legacy ai.yaml: %v", err)
+	}
+	if err := CheckAI(docs); err != nil {
+		t.Errorf("CheckAI: %v", err)
 	}
 
 	dir := t.TempDir()

@@ -118,6 +118,8 @@ type Config struct {
 	// Plugins serves the hub's exec plugins under /api/v1/plugins. Nil
 	// disables it.
 	Plugins *plugins.Manager
+	// LLMs are the plugins AI asks; nil asks Plugins.
+	LLMs LLMs
 	// PluginSources are the plugin indexes the hub reads: the built-in
 	// ones and those the admin added. Nil reads only the added ones.
 	PluginSources *plugins.Sources

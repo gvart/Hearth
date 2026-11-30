@@ -18,8 +18,14 @@ import (
 func stdin() io.Reader { return os.Stdin }
 
 func doHTTP(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
-	if len(req.Body) > 64<<10 {
-		return HTTPResponse{}, fmt.Errorf("sdk: http: body larger than %d bytes", 64<<10)
+	// The largest limits of the hub's http host function, a plugin of kind
+	// llm's: the hub knows the kinds, an exec plugin's SDK does not.
+	if len(req.Body) > 1<<20 {
+		return HTTPResponse{}, fmt.Errorf("sdk: http: body larger than %d bytes", 1<<20)
+	}
+	timeout := 10 * time.Second
+	if req.TimeoutSeconds > 0 {
+		timeout = time.Duration(min(req.TimeoutSeconds, 3600)) * time.Second
 	}
 	method := req.Method
 	if method == "" {
@@ -32,9 +38,8 @@ func doHTTP(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
 	for k, v := range req.Header {
 		hr.Header.Set(k, v)
 	}
-	// The limits of the hub's http host function.
 	client := &http.Client{
-		Timeout:       10 * time.Second,
+		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	resp, err := client.Do(hr)

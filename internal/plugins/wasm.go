@@ -47,9 +47,31 @@ const (
 	// its response's.
 	maxHTTPBody     = 64 << 10
 	maxHTTPResponse = 1 << 20
-	// httpTimeout bounds an http call.
+	// httpTimeout bounds an http call, unless it asks for less.
 	httpTimeout = 10 * time.Second
+
+	// A plugin of kind llm sends a model its whole prompt in one call and
+	// waits for the answer, which a model on a small machine takes minutes
+	// to write: its request body may be up to maxLLMHTTPBody (its host
+	// call's request, base64 in JSON, up to maxLLMHostRequest), and a call
+	// may ask for up to maxLLMHTTPTimeout.
+	maxLLMHTTPBody    = 1 << 20
+	maxLLMHostRequest = 2 << 20
+	maxLLMHTTPTimeout = time.Hour
 )
+
+// isLLM reports whether the plugin declares kind llm: its http calls get
+// the larger limits.
+func (p *plugin) isLLM() bool { return slices.Contains(p.m.Kinds, PluginKindLLM) }
+
+// httpLimits are the plugin's http call limits: its request body, its host
+// call's request and the longest timeout a call may ask for.
+func (p *plugin) httpLimits() (body, hostRequest int, timeout time.Duration) {
+	if p.isLLM() {
+		return maxLLMHTTPBody, maxLLMHostRequest, maxLLMHTTPTimeout
+	}
+	return maxHTTPBody, maxHostRequest, httpTimeout
+}
 
 // Host functions a manifest may grant.
 const hostHTTP = "http"
@@ -346,7 +368,8 @@ func (p *plugin) hostCall(ctx context.Context, inst *wasmInstance, mod api.Modul
 		_ = mod.CloseWithExitCode(ctx, 1)
 		panic(sys.NewExitError(1)) //nolint:forbidigo // wazero's way to end a module from a host function
 	}
-	if nameLen > 64 || reqLen > maxHostRequest {
+	if _, maxReq, _ := p.httpLimits(); nameLen > 64 || reqLen > uint32(maxReq) { //nolint:gosec // a few MiB
+
 		return -1
 	}
 	name, ok := mod.Memory().Read(namePtr, nameLen)
@@ -438,10 +461,11 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 		var hr httpRequest
 		var hreq *http.Request
 		var hostport string
+		var timeout time.Duration
 		err := json.Unmarshal(req, &hr)
 		if err != nil {
 			err = fmt.Errorf("%w: http: %w", errHostRequest, err)
-		} else if hreq, hostport, err = hr.build(); err == nil {
+		} else if hreq, hostport, timeout, err = hr.build(p.httpLimits()); err == nil {
 			// The host and method only: a path or a query may hold a secret.
 			preq.Detail["method"], preq.Detail["host"] = hreq.Method, scrub.ScrubFold(hostport)
 		}
@@ -455,7 +479,7 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 			deny("its manifest does not allow http to %s", hostport)
 		default:
 			sent = len(hr.Body)
-			run = func(ctx context.Context) (any, error) { return p.doHTTP(ctx, hreq) }
+			run = func(ctx context.Context) (any, error) { return p.doHTTP(ctx, hreq, timeout) }
 		}
 	case hostNetDial, hostTLSDial:
 		dr, hostport, err := parseDial(name, req)
@@ -536,6 +560,8 @@ type httpRequest struct {
 	URL    string            `json:"url"`
 	Header map[string]string `json:"header,omitempty"`
 	Body   []byte            `json:"body,omitempty"`
+	// TimeoutSeconds bounds the call; 0 is httpTimeout.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 }
 
 // httpResponse is an http host call's result.
@@ -545,8 +571,9 @@ type httpResponse struct {
 	Body   []byte            `json:"body"`
 }
 
-// build checks the request and makes it, with the host:port it goes to.
-func (r httpRequest) build() (*http.Request, string, error) {
+// build checks the request against the plugin's limits (httpLimits) and
+// makes it, with the host:port it goes to and its timeout.
+func (r httpRequest) build(maxBody, _ int, maxTimeout time.Duration) (*http.Request, string, time.Duration, error) {
 	method := r.Method
 	if method == "" {
 		method = http.MethodGet
@@ -554,14 +581,21 @@ func (r httpRequest) build() (*http.Request, string, error) {
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 	default:
-		return nil, "", fmt.Errorf("%w: http: method %.16q", errHostRequest, method)
+		return nil, "", 0, fmt.Errorf("%w: http: method %.16q", errHostRequest, method)
 	}
-	if len(r.Body) > maxHTTPBody {
-		return nil, "", fmt.Errorf("%w: http: body larger than %d bytes", errHostRequest, maxHTTPBody)
+	if len(r.Body) > maxBody {
+		return nil, "", 0, fmt.Errorf("%w: http: body larger than %d bytes", errHostRequest, maxBody)
+	}
+	timeout := httpTimeout
+	if r.TimeoutSeconds != 0 {
+		timeout = time.Duration(r.TimeoutSeconds) * time.Second
+		if r.TimeoutSeconds < 0 || timeout > maxTimeout {
+			return nil, "", 0, fmt.Errorf("%w: http: timeout_seconds must be between 1 and %d", errHostRequest, int(maxTimeout.Seconds()))
+		}
 	}
 	u, err := url.Parse(r.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return nil, "", fmt.Errorf("%w: http: want an http or https URL", errHostRequest)
+		return nil, "", 0, fmt.Errorf("%w: http: want an http or https URL", errHostRequest)
 	}
 	port := u.Port()
 	if port == "" {
@@ -570,12 +604,12 @@ func (r httpRequest) build() (*http.Request, string, error) {
 	hostport := net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 	req, err := http.NewRequest(method, u.String(), bytes.NewReader(r.Body)) //nolint:noctx // its context is set when it runs
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: http: %w", errHostRequest, err)
+		return nil, "", 0, fmt.Errorf("%w: http: %w", errHostRequest, err)
 	}
 	for k, v := range r.Header {
 		req.Header.Set(k, v)
 	}
-	return req, hostport, nil
+	return req, hostport, timeout, nil
 }
 
 // allowedHost normalises a host:port of an http grant.
@@ -656,11 +690,13 @@ func (p *plugin) hostRaw(inst *wasmInstance, mem api.Memory, write bool, conn in
 
 // doHTTP makes an allowed http request: no proxy, no redirect, and a dial
 // only to an allowed host, whatever the URL.
-func (p *plugin) doHTTP(ctx context.Context, req *http.Request) (httpResponse, error) {
+func (p *plugin) doHTTP(ctx context.Context, req *http.Request, timeout time.Duration) (httpResponse, error) {
 	w := p.wasm
+	// The call's own bound, its body read included: the client has none.
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	if w.client == nil {
 		w.client = &http.Client{
-			Timeout: httpTimeout,
 			Transport: &http.Transport{
 				Proxy: nil,
 				DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -683,13 +719,16 @@ func (p *plugin) doHTTP(ctx context.Context, req *http.Request) (httpResponse, e
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}
 	}
-	resp, err := w.client.Do(req.WithContext(ctx))
+	resp, err := w.client.Do(req.WithContext(callCtx))
 	if err != nil {
 		// Its host only: a URL's path or query may hold a secret, and the
 		// error is audited.
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
+		}
+		if ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("no answer within %s", timeout)
 		}
 		return httpResponse{}, fmt.Errorf("http %s %s: %w", req.Method, req.URL.Host, err)
 	}

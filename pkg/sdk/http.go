@@ -15,8 +15,12 @@ type HTTPRequest struct {
 	// URL is an http or https URL.
 	URL    string            `json:"url"`
 	Header map[string]string `json:"header,omitempty"`
-	// Body is up to 64 KiB.
+	// Body is up to 64 KiB; up to 1 MiB for a plugin of kind llm.
 	Body []byte `json:"body,omitempty"`
+	// TimeoutSeconds bounds the call; 0 is 10 seconds, the most for any
+	// plugin but one of kind llm, which may ask up to 3600 (a model on a
+	// small machine takes minutes to answer).
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 }
 
 // HTTPResponse is the answer to an HTTPRequest. Redirects are not

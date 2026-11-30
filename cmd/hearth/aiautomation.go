@@ -49,7 +49,7 @@ func (c *runbookClient) draftAutomation(ctx context.Context, req hub.AutomationD
 	if err := c.do(ctx, http.MethodPost, "/api/v1/automations/draft", req, &res); err != nil {
 		return fmt.Errorf("draft an automation: %w", err)
 	}
-	where := fmt.Sprintf("%s %s at %s", res.Provider, res.Model, res.BaseURL)
+	where := res.Where()
 	if res.Preview {
 		_, _ = fmt.Fprintf(out, "Would send %d bytes to %s, %d values redacted:\n", res.SentBytes, where, res.Redactions)
 		_, _ = fmt.Fprintf(out, "\n--- system ---\n%s\n", res.Sent.System)

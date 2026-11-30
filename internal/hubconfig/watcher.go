@@ -204,6 +204,10 @@ func (w *Watcher) Sync(ctx context.Context) (bool, error) {
 	}
 	w.cfg.Log.InfoContext(ctx, "configuration applied", "automations", len(set.Automations),
 		"runbooks", len(set.Runbooks), "channels", channels)
+	if set.AILegacy {
+		w.cfg.Log.WarnContext(ctx, "AI is off: ai.yaml names a provider, and the providers moved to the official plugins "+
+			"openai and anthropic; set up an instance of one and pick it (Settings → AI, or hearth ai set --plugin)")
+	}
 	return true, nil
 }
 

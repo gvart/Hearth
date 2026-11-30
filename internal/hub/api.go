@@ -138,6 +138,12 @@ func newAPI(cfg Config) *api {
 		guestActions:   newLoginLimiter(time.Now, guestActionBurst, guestActionEvery),
 		lanAddrs:       discovery.LANAddrs,
 	}
+	switch {
+	case cfg.LLMs != nil:
+		a.llms = cfg.LLMs
+	case cfg.Plugins != nil:
+		a.llms = cfg.Plugins
+	}
 	now := func() time.Time { return a.now() }
 	a.guestActions = newLoginLimiter(now, guestActionBurst, guestActionEvery)
 	a.guestReads = newLoginLimiter(now, guestReadBurst, guestReadEvery)
@@ -309,6 +315,8 @@ type api struct {
 	unifi *unifi.Manager
 	// plugins is Config.Plugins; nil when no exec plugin is configured.
 	plugins *plugins.Manager
+	// llms is Config.LLMs, else plugins; nil without either: AI fails.
+	llms LLMs
 	// pluginSources, pluginRefresher, pluginGitHub, pluginBlobs and
 	// registryPlugins are Config's.
 	pluginSources   *plugins.Sources

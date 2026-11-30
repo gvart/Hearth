@@ -93,6 +93,9 @@ func (a *api) prepare(current []hubconfig.Doc, w configWrite) ([]store.ConfigDoc
 	if err := hubconfig.CheckWebLockout(incoming); err != nil {
 		return nil, configInvalid{err}
 	}
+	if err := hubconfig.CheckAI(incoming); err != nil {
+		return nil, configInvalid{err}
+	}
 	after := hubconfig.Overlay(current, incoming)
 	if w.deleteKind != "" {
 		after = slices.DeleteFunc(after, func(d hubconfig.Doc) bool { return d.Kind == w.deleteKind && d.Name == w.deleteName })

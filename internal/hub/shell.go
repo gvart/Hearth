@@ -443,7 +443,8 @@ func (a *api) allowRecording(ctx context.Context, r *http.Request, dev store.Dev
 			if err := reauthed(ctx); err != nil {
 				return err
 			}
-			cfg, _, err := a.aiConfig(ctx)
+			// A legacy ai.yaml (one naming a provider) is off too.
+			cfg, _, _, err := a.aiConfig(ctx)
 			if err != nil {
 				return fmt.Errorf("read the AI settings: %w", err)
 			}
