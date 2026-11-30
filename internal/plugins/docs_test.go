@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gvart/hearth/internal/policy"
 )
@@ -223,15 +224,22 @@ func TestDropInDocs(t *testing.T) {
 	}
 	putChange(t, p.Installs, c)
 	sync.Sync(ctx)
-	waitFor(t, "a module with docs running", func() bool { return status(mgr, "guest").State == StateRunning })
 	d, digest, err := sync.Docs(ctx, "guest")
 	if err != nil || d.Readme != "# Guest\n" || digest == "" || len(d.Images) != 1 {
 		t.Fatalf("docs %+v %q %v", d, digest, err)
 	}
 	writeFiles(t, dir, map[string][]byte{"README.md": []byte("# Changed\n")})
-	if _, _, err := sync.Docs(ctx, "guest"); !errors.Is(err, ErrChangedOnDisk) {
+	// This hub keeps what the enabled digest pinned, and reads no file again.
+	if d, _, err := sync.Docs(ctx, "guest"); err != nil || d.Readme != "# Guest\n" {
+		t.Fatalf("docs kept by digest: %+v %v", d, err)
+	}
+	// A hub reading it now finds it changed since it was enabled.
+	fresh := &RegistrySync{Installs: p.Installs, DataDir: data}
+	if _, _, err := fresh.Docs(ctx, "guest"); !errors.Is(err, ErrChangedOnDisk) {
 		t.Fatalf("a README changed on disk: %v", err)
 	}
+	// Compiling a module is slow under -race: give it time.
+	waitWithin(t, 90*time.Second, "a module with docs running", func() bool { return status(mgr, "guest").State == StateRunning })
 	other := &RegistrySync{Installs: p.Installs, DataDir: data, Self: "hub-b"}
 	in, _, _ := p.Installs.Get(ctx, "guest")
 	in.Holder = "hub-a"
