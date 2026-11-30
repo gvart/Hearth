@@ -1152,7 +1152,7 @@ The built-in integrations move there one by one. Today there are:
   block. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.
 
-Each ships a `README.md`, shown on its page's About tab.
+Each ships a `README.md`, shown on its page's About tab (ntfy and telegram get theirs in a follow-up).
 
 **Bundled.** Every hub binary carries the official plugins of its release, each module gzipped
 inside the binary. They show in **Settings → Plugins → Browse** as **Official**, from the index
