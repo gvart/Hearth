@@ -69,6 +69,9 @@ type InstanceChange struct {
 	// Hosts are the host:port its settings grant; Added those the instance
 	// did not have before.
 	Hosts, Added []string
+	// HostsChanged is an update whose hosts are not the instance's: the
+	// secrets not given again are cleared (in Cleared).
+	HostsChanged bool
 	// SetSecrets are the secret fields given (their values only in
 	// secrets), Cleared those unset, and Secrets every secret field set
 	// once the change is written.
@@ -159,6 +162,26 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 			c.Settings[name], _ = f.check(f.Default) // validated with the manifest
 		}
 	}
+	var err error
+	if c.Hosts, err = settingHosts(e, c.Settings); err != nil {
+		return bad("%v", err)
+	}
+	for _, h := range c.Hosts {
+		if prev == nil || !slices.Contains(prev.Hosts, h) {
+			c.Added = append(c.Added, h)
+		}
+	}
+	// A stored secret was given for the hosts the instance reached: one
+	// that reaches others (an API key and a new base_url) drops every
+	// secret not given again, so none goes where it was not typed for.
+	if prev != nil && !slices.Equal(slices.Sorted(slices.Values(prev.Hosts)), c.Hosts) {
+		c.HostsChanged = true
+		for _, name := range slices.Sorted(maps.Keys(had)) {
+			if _, given := c.secrets[name]; !given && !slices.Contains(c.Cleared, name) {
+				c.Cleared = append(c.Cleared, name)
+			}
+		}
+	}
 	for name := range schema.Properties {
 		if (had[name] && !slices.Contains(c.Cleared, name)) || c.secrets[name] != "" {
 			c.Secrets = append(c.Secrets, name)
@@ -167,16 +190,10 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 	slices.Sort(c.Secrets)
 	for _, r := range schema.Required {
 		if _, ok := c.Settings[r]; !ok && !slices.Contains(c.Secrets, r) {
+			if c.HostsChanged && had[r] {
+				return bad("%s is required: the instance reaches another host, so enter it again", r)
+			}
 			return bad("%s is required", r)
-		}
-	}
-	var err error
-	if c.Hosts, err = settingHosts(e, c.Settings); err != nil {
-		return bad("%v", err)
-	}
-	for _, h := range c.Hosts {
-		if prev == nil || !slices.Contains(prev.Hosts, h) {
-			c.Added = append(c.Added, h)
 		}
 	}
 	return c, nil

@@ -5,12 +5,16 @@
 // Creating or updating an instance stores credentials and grants hosts: it asks for the password
 // again (reauth.ts).
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { SettingsSchema } from '../pluginsettingsform.ts';
-import { ApiError, request } from './client.ts';
-import type { Tier } from './pluginregistry.ts';
-import type { PluginCommandResult, PluginCommandSpec, PolicyDecision } from './plugins.ts';
-import { useWithReauth } from './reauth.ts';
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SettingsSchema } from "../pluginsettingsform.ts";
+import { ApiError, request } from "./client.ts";
+import type { Tier } from "./pluginregistry.ts";
+import type {
+  PluginCommandResult,
+  PluginCommandSpec,
+  PolicyDecision,
+} from "./plugins.ts";
+import { useWithReauth } from "./reauth.ts";
 
 /** An installed hub plugin, as its pages are drawn. */
 export interface PluginView {
@@ -21,7 +25,7 @@ export interface PluginView {
   kinds: string[];
   /** Only protocol 2 takes an instance in a command. */
   protocol: number;
-  instances: 'one' | 'many';
+  instances: "one" | "many";
   /** An instance has settings to fill in; configured is how many instances it has. */
   settings: boolean;
   configured: number;
@@ -36,7 +40,7 @@ export interface PluginInstance {
   plugin: string;
   instance: string;
   settings: Record<string, unknown>;
-  secrets: Record<string, 'set' | 'unset'>;
+  secrets: Record<string, "set" | "unset">;
   /** The host:port its settings grant: it will reach them. */
   hosts: string[];
   created_at: string;
@@ -47,10 +51,10 @@ export interface PluginInstance {
 
 export interface PluginInstances {
   plugin: string;
-  instances: 'one' | 'many';
+  instances: "one" | "many";
   settings_schema?: SettingsSchema;
   list: PluginInstance[];
-  decisions: Record<'create' | 'update' | 'remove', PolicyDecision>;
+  decisions: Record<"create" | "update" | "remove", PolicyDecision>;
 }
 
 export interface InstanceBody {
@@ -67,10 +71,12 @@ export interface InstanceReview {
   hosts_added: string[];
   secrets_set: string[];
   secrets_cleared: string[];
+  /** An update that reaches other hosts: the secrets not given again are cleared. */
+  hosts_changed: boolean;
 }
 
-const viewsKey = ['plugin-views'] as const;
-const instancesKey = (name: string) => ['plugin-instances', name] as const;
+const viewsKey = ["plugin-views"] as const;
+const instancesKey = (name: string) => ["plugin-instances", name] as const;
 
 const enc = encodeURIComponent;
 
@@ -79,7 +85,11 @@ export function usePluginViews() {
   return useQuery({
     queryKey: viewsKey,
     // partial: some installed plugins could not be read, so the list may miss some.
-    queryFn: () => request<{ plugins: PluginView[]; partial?: string }>('GET', '/plugin-views'),
+    queryFn: () =>
+      request<{ plugins: PluginView[]; partial?: string }>(
+        "GET",
+        "/plugin-views",
+      ),
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     retry: false,
@@ -89,7 +99,8 @@ export function usePluginViews() {
 export function usePluginInstances(name: string, enabled = true) {
   return useQuery({
     queryKey: instancesKey(name),
-    queryFn: () => request<PluginInstances>('GET', `/plugins/${enc(name)}/instances`),
+    queryFn: () =>
+      request<PluginInstances>("GET", `/plugins/${enc(name)}/instances`),
     enabled,
     retry: false,
   });
@@ -97,7 +108,11 @@ export function usePluginInstances(name: string, enabled = true) {
 
 /** What saving body would grant, asked before the password. */
 export function reviewInstance(name: string, body: InstanceBody) {
-  return request<InstanceReview>('POST', `/plugins/${enc(name)}/instances/review`, body);
+  return request<InstanceReview>(
+    "POST",
+    `/plugins/${enc(name)}/instances/review`,
+    body,
+  );
 }
 
 /** Creates (no id) or updates (id) an instance, with the password again. */
@@ -108,12 +123,20 @@ export function useSaveInstance(name: string) {
     mutationFn: ({ id, body }: { id?: string; body: InstanceBody }) =>
       withReauth(() =>
         id
-          ? request<PluginInstance>('PUT', `/plugins/${enc(name)}/instances/${enc(id)}`, body)
-          : request<PluginInstance>('POST', `/plugins/${enc(name)}/instances`, body),
+          ? request<PluginInstance>(
+              "PUT",
+              `/plugins/${enc(name)}/instances/${enc(id)}`,
+              body,
+            )
+          : request<PluginInstance>(
+              "POST",
+              `/plugins/${enc(name)}/instances`,
+              body,
+            ),
       ),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: instancesKey(name) });
-      void qc.invalidateQueries({ queryKey: ['plugins'] });
+      void qc.invalidateQueries({ queryKey: ["plugins"] });
       // How many instances it has decides whether it is set up, on its card and its page.
       void qc.invalidateQueries({ queryKey: viewsKey });
     },
@@ -123,10 +146,14 @@ export function useSaveInstance(name: string) {
 export function useRemoveInstance(name: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => request<undefined>('DELETE', `/plugins/${enc(name)}/instances/${enc(id)}`),
+    mutationFn: (id: string) =>
+      request<undefined>(
+        "DELETE",
+        `/plugins/${enc(name)}/instances/${enc(id)}`,
+      ),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: instancesKey(name) });
-      void qc.invalidateQueries({ queryKey: ['plugins'] });
+      void qc.invalidateQueries({ queryKey: ["plugins"] });
       // How many instances it has decides whether it is set up, on its card and its page.
       void qc.invalidateQueries({ queryKey: viewsKey });
     },
@@ -137,11 +164,21 @@ export function useRemoveInstance(name: string) {
  * The data of a view a read command answers: run once per page load and after an action, and
  * every poll (at least 30 s) when the section asks. Each run is a decided, audited read.
  */
-export function useViewCommand(plugin: string, command: string, opts: { instance?: string; device?: string; poll?: number; enabled: boolean }) {
+export function useViewCommand(
+  plugin: string,
+  command: string,
+  opts: { instance?: string; device?: string; poll?: number; enabled: boolean },
+) {
   return useQuery({
-    queryKey: ['plugin-view-data', plugin, opts.instance ?? '', opts.device ?? '', command],
+    queryKey: [
+      "plugin-view-data",
+      plugin,
+      opts.instance ?? "",
+      opts.device ?? "",
+      command,
+    ],
     queryFn: () =>
-      request<PluginCommandResult>('POST', `/plugins/${enc(plugin)}/commands`, {
+      request<PluginCommandResult>("POST", `/plugins/${enc(plugin)}/commands`, {
         command,
         instance: opts.instance,
         device: opts.device,

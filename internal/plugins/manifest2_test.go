@@ -71,7 +71,7 @@ func TestParseManifestV2(t *testing.T) {
 		t.Fatalf("command = %+v %s", c, c.Args)
 	}
 	want := []string{
-		"command:guest_stop:dangerous", "devices:read", "events:device.offline", "events:device.online", "inventory:write",
+		"command:guest_stop:dangerous", "devices:read", "events:device.offline", "events:device.online", "inventory:write", "kind:integration",
 		"kv:256KiB", "memory:64MiB", "metrics:write", "net:api.example.com:443", "net:setting:url", "notify:send",
 	}
 	if got := AtomTexts(e.Atoms()); !slices.Equal(got, want) {
@@ -236,6 +236,8 @@ func TestGrown(t *testing.T) {
 			e.Permissions = &Permissions{KV: "256KiB", Events: []string{"device.online", "device.offline"}}
 		}, []string{"events:device.offline"}},
 		{"exec", func(e *IndexEntry) { e.Runtime, e.Memory = RuntimeExec, 0 }, []string{"runtime:exec"}},
+		// A kind changes what core asks it and, for llm, its http limits.
+		{"a new kind", func(e *IndexEntry) { e.Kinds = []string{PluginKindLLM} }, []string{"kind:llm"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			next := base
@@ -246,6 +248,24 @@ func TestGrown(t *testing.T) {
 				t.Fatalf("grown = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// An update from an index or a repo that only adds a kind (llm gets larger
+// http calls) asks for the password; the same release without it does not.
+func TestUpdateAddingAKindNeedsPassword(t *testing.T) {
+	prev := IndexEntry{Name: "p", Version: "1.0.0", Runtime: RuntimeWasm, Memory: 64, Kinds: []string{PluginKindIntegration}}
+	for _, kind := range []string{KindIndex, KindRepo} {
+		same := prev
+		same.Version = "1.1.0"
+		c := Change{Action: policy.PluginRegistryUpdate, Entry: same, Previous: &Installed{Entry: prev}, Kind: kind}
+		if c.NeedsPassword() {
+			t.Errorf("%s: an update that grew nothing needs the password", kind)
+		}
+		c.Entry.Kinds = []string{PluginKindIntegration, PluginKindLLM}
+		if !c.NeedsPassword() || !slices.Equal(AtomTexts(c.Grown()), []string{"kind:llm"}) {
+			t.Errorf("%s: an update adding kind llm: needs password %v, grown %v", kind, c.NeedsPassword(), AtomTexts(c.Grown()))
+		}
 	}
 }
 

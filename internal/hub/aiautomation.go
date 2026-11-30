@@ -45,9 +45,7 @@ type AutomationDraftRequestJSON struct {
 // AutomationDraftJSON is a draft automation, never saved: the operator
 // reviews it in the editor and saves it, as automation.apply, if at all.
 type AutomationDraftJSON struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	BaseURL  string `json:"base_url"`
+	AISentJSON
 	// YAML is the draft file; empty for a preview.
 	YAML string `json:"yaml"`
 	// Valid says whether the hub's validator accepts YAML; Problems say
@@ -59,7 +57,7 @@ type AutomationDraftJSON struct {
 	// Attempts is how many answers were asked for: a second one when the
 	// first did not validate.
 	Attempts int `json:"attempts"`
-	// Sent is the last request as sent to the provider, after redaction.
+	// Sent is the last request as sent to the plugin, after redaction.
 	Sent         ai.Request `json:"sent"`
 	SentBytes    int        `json:"sent_bytes"`
 	Redactions   int        `json:"redactions"`
@@ -74,8 +72,9 @@ type AutomationDraftJSON struct {
 // names of what the hub has, validates the answer with the hub's own
 // validator and, if it is refused, asks once more with the problems. It is
 // ai.automation.draft, a read, decided and audited before anything is
-// gathered; the audit entry names the provider, the model and the sizes,
-// never the text. Nothing is saved or run: the draft is returned.
+// gathered; the audit entry names the plugin instance, the hosts, the model
+// and the sizes, never the text. Nothing is saved or run: the draft is
+// returned.
 func (a *api) draftAutomation(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var body AutomationDraftRequestJSON
@@ -87,22 +86,17 @@ func (a *api) draftAutomation(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("say what the automation should do, in at most %d characters", ai.MaxDraftRequest))
 		return
 	}
-	cfg, _, err := a.aiConfig(ctx)
-	if err != nil {
-		a.writeConfigError(w, r, "read the AI settings", err)
-		return
-	}
-	if !cfg.Enabled() {
-		writeError(w, http.StatusConflict, "ai_off", errAIOff.Error())
+	cfg, ok := a.aiOn(w, r)
+	if !ok {
 		return
 	}
 
+	sent, detail := a.aiSent(cfg, body.Preview)
 	out := AutomationDraftJSON{
-		Provider: cfg.Provider, Model: cfg.ModelName(), BaseURL: cfg.URL(), Preview: body.Preview,
+		AISentJSON: sent, Preview: body.Preview,
 		Problems: []automation.Problem{}, Truncated: []string{},
 	}
-	detail := map[string]any{"provider": cfg.Provider, "model": cfg.ModelName(), "host": hostOf(cfg.URL()), "preview": body.Preview}
-	err = a.policy.Do(ctx, policy.Request{
+	err := a.policy.Do(ctx, policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.AIAutomationDraft, Target: "automations",
 		Detail: detail, RecordOutcome: true,
 	}, func(ctx context.Context) error {
@@ -118,10 +112,6 @@ func (a *api) draftAutomation(w http.ResponseWriter, r *http.Request) {
 		if body.Preview {
 			return nil
 		}
-		provider, err := ai.New(cfg)
-		if err != nil {
-			return err
-		}
 		sentBytes, answerBytes := 0, 0
 		for out.Attempts < draftAttempts {
 			if out.Attempts > 0 {
@@ -130,13 +120,14 @@ func (a *api) draftAutomation(w http.ResponseWriter, r *http.Request) {
 				out.Redactions += n
 			}
 			out.Attempts++
-			resp, err := provider.Complete(ctx, req)
+			resp, err := a.complete(ctx, cfg, req)
 			if err != nil {
 				return err
 			}
 			sentBytes += req.Size()
 			out.Sent, out.SentBytes = req, sentBytes
 			out.Model = resp.Model
+			detail["model"] = resp.Model
 			out.InputTokens += resp.InputTokens
 			out.OutputTokens += resp.OutputTokens
 			answerBytes += len(resp.Text)

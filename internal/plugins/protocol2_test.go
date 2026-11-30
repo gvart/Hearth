@@ -654,7 +654,8 @@ func TestProtocol2InstancesFromTheStore(t *testing.T) {
 		t.Fatalf("a sync that changed nothing restarted it: %d starts, %d connections", starts()-before, srv.accepts.Load())
 	}
 
-	write(other.addr(), "")
+	// A new address drops the stored token: it is given again.
+	write(other.addr(), token)
 	sync.Sync(ctx)
 	waitFor(t, "the moved instance streaming", func() bool { return other.auths() == 1 && status(mgr, "stream").State == StateRunning })
 	dial := func(addr string) error {

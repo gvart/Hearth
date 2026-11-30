@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -29,9 +28,9 @@ func newAICmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ai",
 		Short: "Ask the language model the hub is set up with what is wrong with a device (see docs/ai.md)",
-		Long: "AI is off until an admin sets up a provider: an OpenAI-compatible API (Ollama, LM Studio, vLLM,\n" +
-			"OpenAI) or Anthropic. These commands use the hub's API with a signed-in session: the admin password\n" +
-			"comes from HEARTH_ADMIN_PASSWORD or is asked for. The model never runs anything.",
+		Long: "AI is off until an admin picks an instance of an llm plugin: openai (any OpenAI-compatible API:\n" +
+			"Ollama, LM Studio, vLLM, OpenRouter) or anthropic. These commands use the hub's API with a signed-in\n" +
+			"session: the admin password comes from HEARTH_ADMIN_PASSWORD or is asked for. The model never runs anything.",
 	}
 	cmd.PersistentFlags().StringVar(&hubURL, "hub-url", envOr("HEARTH_HUB_URL", "http://127.0.0.1:"+defaultHTTPPort),
 		"the hub's web address (env HEARTH_HUB_URL)")
@@ -92,7 +91,7 @@ func (c *runbookClient) explain(ctx context.Context, device string, req hub.Expl
 	for _, n := range res.Notes {
 		_, _ = fmt.Fprintf(out, "Note: %s\n", n)
 	}
-	where := fmt.Sprintf("%s %s at %s", res.Provider, res.Model, res.BaseURL)
+	where := res.Where()
 	if res.Preview {
 		_, _ = fmt.Fprintf(out, "Would send %d bytes to %s, %d values redacted:\n", res.SentBytes, where, res.Redactions)
 	} else {
@@ -127,43 +126,44 @@ func newAIStatusCmd(client aiClientFunc) *cobra.Command {
 }
 
 func printAIConfig(out io.Writer, res hub.AIConfigJSON) {
-	if !res.Enabled {
+	switch {
+	case res.Legacy:
+		_, _ = fmt.Fprintln(out, "AI is off: "+ai.ErrLegacy.Error()+".")
+	case !res.Enabled:
 		_, _ = fmt.Fprintln(out, "AI is off.")
+	case res.Missing:
+		_, _ = fmt.Fprintf(out, "Plugin: %s/%s, which is not set up: pick another with hearth ai set --plugin.\n", res.Plugin, res.Instance)
+	default:
+		_, _ = fmt.Fprintf(out, "Plugin: %s/%s\nSends to: %s\n", res.Plugin, res.Instance, strings.Join(res.Hosts, ", "))
+	}
+	if len(res.Choices) == 0 {
+		_, _ = fmt.Fprintln(out, "No llm plugin instance is set up: install openai or anthropic (hearth plugin install) and add an instance.")
 		return
 	}
-	key := "not set"
-	if res.APIKeySet {
-		key = "set"
+	_, _ = fmt.Fprintln(out, "Instances to pick from:")
+	for _, c := range res.Choices {
+		_, _ = fmt.Fprintf(out, "  --plugin %s --instance %s  (sends to %s)\n", c.Plugin, c.Instance, strings.Join(c.Hosts, ", "))
 	}
-	_, _ = fmt.Fprintf(out, "Provider: %s\nAddress:  %s\nModel:    %s\nAPI key:  %s\n", res.Provider, res.BaseURL, res.Model, key)
 }
 
 func newAISetCmd(client aiClientFunc) *cobra.Command {
 	var (
-		body    hub.AIConfigJSON
-		keyFile string
-		off     bool
+		body hub.AIConfigJSON
+		off  bool
 	)
 	cmd := &cobra.Command{
 		Use:   "set",
-		Short: "Set up the provider, or turn AI off with --off",
-		Long: "Writes the hub's ai.yaml through policy (config.import), sealed in the store. The API key comes\n" +
-			"from --api-key-file, else HEARTH_AI_API_KEY; without either the stored key is kept, if the provider\n" +
-			"and address stay the same. Examples:\n" +
-			"  hearth ai set --provider openai --base-url http://127.0.0.1:11434/v1 --model llama3.2\n" +
-			"  HEARTH_AI_API_KEY=sk-ant-... hearth ai set --provider anthropic",
+		Short: "Pick the llm plugin instance AI asks, or turn AI off with --off",
+		Long: "Writes the hub's ai.yaml through policy (config.import), with the admin password again. The model,\n" +
+			"its address and its API key are the settings of an instance of an llm plugin: openai (any\n" +
+			"OpenAI-compatible API: Ollama, LM Studio, vLLM, OpenRouter) or anthropic, set up under Platforms.\n" +
+			"`hearth ai status` lists the instances. Examples:\n" +
+			"  hearth ai set --plugin openai --instance ollama\n" +
+			"  hearth ai set --plugin anthropic --instance claude --timeout-seconds 120",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !off && body.Provider == "" {
-				return errors.New("give --provider openai or anthropic, or --off")
-			}
-			key := os.Getenv("HEARTH_AI_API_KEY")
-			if keyFile != "" {
-				b, err := os.ReadFile(keyFile)
-				if err != nil {
-					return fmt.Errorf("read --api-key-file: %w", err)
-				}
-				key = strings.TrimSpace(string(b))
+			if !off && (body.Plugin == "" || body.Instance == "") {
+				return errors.New("give --plugin and --instance (see hearth ai status), or --off")
 			}
 			c, err := client(cmd)
 			if err != nil {
@@ -174,12 +174,12 @@ func newAISetCmd(client aiClientFunc) *cobra.Command {
 				return err
 			}
 			req := map[string]any{
-				"provider": body.Provider, "base_url": body.BaseURL, "model": body.Model, "api_key": key,
+				"plugin": body.Plugin, "instance": body.Instance,
 				"max_tokens": body.MaxTokens, "timeout_seconds": body.TimeoutSeconds, "max_context_bytes": body.MaxContextBytes,
 				"revision": cur.Revision,
 			}
 			if off {
-				req = map[string]any{"provider": "", "revision": cur.Revision}
+				req = map[string]any{"plugin": "", "revision": cur.Revision}
 			}
 			var res hub.AIConfigJSON
 			if err := c.do(cmd.Context(), http.MethodPut, "/api/v1/ai/config", req, &res); err != nil {
@@ -190,10 +190,8 @@ func newAISetCmd(client aiClientFunc) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&body.Provider, "provider", "", "openai (any OpenAI-compatible API: Ollama, LM Studio, vLLM) or anthropic")
-	f.StringVar(&body.BaseURL, "base-url", "", "the API's address, with /v1 for an OpenAI-compatible one (default for anthropic: "+ai.DefaultAnthropicURL+")")
-	f.StringVar(&body.Model, "model", "", "the model (default for anthropic: "+ai.DefaultAnthropicModel+")")
-	f.StringVar(&keyFile, "api-key-file", "", "a file holding the API key (else env HEARTH_AI_API_KEY)")
+	f.StringVar(&body.Plugin, "plugin", "", "the llm plugin: openai or anthropic")
+	f.StringVar(&body.Instance, "instance", "", "its instance, as set up under Platforms")
 	f.IntVar(&body.MaxTokens, "max-tokens", 0, "bound on an answer's tokens (default 4096 for anthropic, the server's for openai)")
 	f.IntVar(&body.TimeoutSeconds, "timeout-seconds", 0, "bound on one answer (default 300)")
 	f.IntVar(&body.MaxContextBytes, "max-context-bytes", 0, "bound on the evidence sent per question (default 24576)")

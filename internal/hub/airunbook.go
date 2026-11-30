@@ -44,9 +44,7 @@ type RunbookDraftRequestJSON struct {
 // RunbookDraftJSON is a draft runbook, never saved: the operator reviews it
 // in the editor and saves it, as config.import, if at all.
 type RunbookDraftJSON struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	BaseURL  string `json:"base_url"`
+	AISentJSON
 	// YAML is the draft file, and File the file it would be saved as;
 	// empty for a preview.
 	YAML string `json:"yaml"`
@@ -59,7 +57,7 @@ type RunbookDraftJSON struct {
 	// Attempts is how many answers were asked for: a second one when the
 	// first did not validate.
 	Attempts int `json:"attempts"`
-	// Sent is the last request as sent to the provider, after redaction.
+	// Sent is the last request as sent to the plugin, after redaction.
 	Sent       ai.Request `json:"sent"`
 	SentBytes  int        `json:"sent_bytes"`
 	Redactions int        `json:"redactions"`
@@ -77,8 +75,8 @@ type RunbookDraftJSON struct {
 // of what the hub has, validates the answer as the runbook editor's save
 // does and, if it is refused, asks once more with the problems. It is
 // ai.runbook.draft, a read, decided and audited before the transcript is
-// read; the audit entry names the provider, the model and the sizes, never
-// the text. Once a draft is returned, the recording is deleted. Nothing is
+// read; the audit entry names the plugin instance, the hosts, the model and
+// the sizes, never the text. Once a draft is returned, the recording is deleted. Nothing is
 // saved or run: the draft is returned.
 func (a *api) draftRunbook(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -99,13 +97,8 @@ func (a *api) draftRunbook(w http.ResponseWriter, r *http.Request) {
 		a.writeActionError(w, r, "get the device", err)
 		return
 	}
-	cfg, _, err := a.aiConfig(ctx)
-	if err != nil {
-		a.writeConfigError(w, r, "read the AI settings", err)
-		return
-	}
-	if !cfg.Enabled() {
-		writeError(w, http.StatusConflict, "ai_off", errAIOff.Error())
+	cfg, ok := a.aiOn(w, r)
+	if !ok {
 		return
 	}
 	id := r.PathValue("rec")
@@ -119,14 +112,12 @@ func (a *api) draftRunbook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sent, detail := a.aiSent(cfg, body.Preview)
 	out := RunbookDraftJSON{
-		Provider: cfg.Provider, Model: cfg.ModelName(), BaseURL: cfg.URL(), Preview: body.Preview,
+		AISentJSON: sent, Preview: body.Preview,
 		Problems: []automation.Problem{}, Truncated: []string{},
 	}
-	detail := map[string]any{
-		"provider": cfg.Provider, "model": cfg.ModelName(), "host": hostOf(cfg.URL()), "preview": body.Preview,
-		"device": dev.Name, "recording": id, "recorded_bytes": len(rec.out),
-	}
+	detail["device"], detail["recording"], detail["recorded_bytes"] = dev.Name, id, len(rec.out)
 	err = a.policy.Do(ctx, policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.AIRunbookDraft, Target: dev.ID,
 		Detail: detail, RecordOutcome: true,
@@ -144,10 +135,6 @@ func (a *api) draftRunbook(w http.ResponseWriter, r *http.Request) {
 		if body.Preview {
 			return nil
 		}
-		provider, err := ai.New(cfg)
-		if err != nil {
-			return err
-		}
 		sentBytes, answerBytes := 0, 0
 		for out.Attempts < draftAttempts {
 			if out.Attempts > 0 {
@@ -156,10 +143,11 @@ func (a *api) draftRunbook(w http.ResponseWriter, r *http.Request) {
 				out.Redactions += n
 			}
 			out.Attempts++
-			resp, err := provider.Complete(ctx, req)
+			resp, err := a.complete(ctx, cfg, req)
 			if err != nil {
 				return err
 			}
+			detail["model"] = resp.Model
 			sentBytes += req.Size()
 			out.Sent, out.SentBytes = req, sentBytes
 			out.Model = resp.Model

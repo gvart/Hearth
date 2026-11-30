@@ -233,7 +233,7 @@ ui: {...}                     # §4
 ```
 
 - **Permissions are atoms:** `net:host:port`, `net:setting:url`, `inventory:write`, `kv:<size>`,
-  `events:<name>`, `devices:read`, `notify:send`, `metrics:write`, `command:<name>:<class>`, and
+  `events:<name>`, `devices:read`, `notify:send`, `metrics:write`, `command:<name>:<class>`, `kind:<kind>`, and
   `runtime:exec`. **"Grew"** means a new atom, a larger `kv` or `memory`, or a command whose class
   went up. Removed atoms never prompt.
 - **User-supplied endpoints.** A manifest cannot know the user's Pi-hole address, so `net: setting:`
@@ -975,6 +975,36 @@ Prometheus (`plugins/prometheus`, row 5 of the plan) settled these:
   existed. AI explain reads the built-in metrics only, before and after.
 - **Measured** (Go 1.26.6): the module is 6.23 MB, 1.74 MB gzipped; the bundle of seven (hello, beszel, netalertx, ntfy, pihole, prometheus and telegram) is 11.18 MB gzipped, of the 15 MB gate.
 - **Telemetry** still reports `prometheus`, now when the store holds an instance of the plugin.
+
+The sixth, the AI providers (`plugins/openai`, `plugins/anthropic`), settled these:
+- **Core keeps everything but the HTTP clients:** prompts, redaction, policy, audit and which
+  features ask. `ai.yaml` names a `plugin` and an `instance`; the hub asks it through the generic
+  `plugins.Manager.Complete`, which redacts every message again before it leaves core (the hub's
+  `ai.Prepare*` already did), so no caller can hand a plugin an unredacted prompt.
+- **`HandleComplete` returns `sdk.Answer`** (text, model, stop reason, tokens), not a string, and
+  `sdk.Completion` gained `timeout_seconds`. A breaking change of `pkg/sdk`, made before any tag
+  holds the `llm` kind, so no released plugin breaks.
+- **Larger limits for `llm` plugins only:** an `http` request body up to 1 MiB (64 KiB otherwise), a
+  host request up to 2 MiB, and a timeout the request names, up to an hour (10 s otherwise); a
+  `complete` request waits for its own `timeout_seconds` plus 10 s, not the 30 s command timeout. A
+  forwarded request to another master takes up to 1 MiB. Negative tests hold a non-llm plugin to the
+  old limits.
+- **Answers are capped, never cut:** an answer above the 1 MiB http response, or a text above 200 KiB
+  (a result's data is 256 KiB), fails with an error that says to lower `max_tokens`.
+- **A legacy `ai.yaml` does not brick a hub:** one naming `provider` loads as AI off, logs a warning
+  and shows a banner; importing one is refused. No migration: the key was not carried over.
+- **Gaps:** a plugin answers one completion at a time for all its instances (one module); a caller's
+  cancel does not abort a call in flight (it ends at the timeout); an instance's settings change or a
+  restart fails the completion in flight; `ai_auth`, `ai_not_found` and `ai_rate_limited` are now
+  `ai_error` with the reason in the message. Core never streamed, so nothing is lost there.
+- **Measured:** each module is 5.37 MB, 1.52 MB gzipped (Go 1.26.6); the bundle of nine (with the
+  notifiers and Prometheus) is 14.23 MB of the 15 MB gate. **The gate is reached:** each Go module adds
+  about 1.5 MB gzipped, so the next extraction (OpenWrt) does not fit. It needs smaller modules
+  (TinyGo, or sharing a runtime) or a decision on the gate first.
+- **Hardened in review:** a kind is a permission atom (`kind:llm`), so an update that adds one asks
+  for the password; the larger host-call request is an llm plugin's `http` call's only, its other host
+  calls keep 128 KiB; and an instance update that reaches other hosts clears the secrets not given
+  again, for every plugin.
 
 ## Open questions for the owner
 

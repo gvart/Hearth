@@ -440,9 +440,11 @@ does.
   over https only, verified against the system roots or a pinned fingerprint. Hearth only reads, but
   for restarting an access point (`unifi.ap.restart`, dangerous), which asks for the admin password
   again. The account's UniFi role is the ceiling. See [UniFi](unifi.md).
-- **AI** (off by default): `ai.yaml`'s API key is sealed like `notify.yaml`, and never logged, served
-  or audited; it is sent only to the provider and address it was entered for, and redirects are not
-  followed. An explanation (`ai.explain`, read) redacts credentials from what it sends, and its audit
+- **AI** (off by default): the model is an instance of the official `openai` or `anthropic` plugin,
+  which `ai.yaml` names. Its API key is a sealed secret of the instance, never logged, served or
+  audited, and sent only to the instance's own API: an update that points the instance at another
+  host clears its stored secrets unless they are entered again (as for every plugin instance), and
+  every instance create or update asks for the admin password again. Redirects are not followed. An explanation (`ai.explain`, read) redacts credentials from what it sends, and its audit
   entry holds sizes, never text. An automation draft (`ai.automation.draft`, read) sends the names of
   devices, channels, clusters and plugins, redacted, and saves nothing: the draft is saved, if at all,
   as `automation.apply`. The model only returns text: it runs nothing. See
