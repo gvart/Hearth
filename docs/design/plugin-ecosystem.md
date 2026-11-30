@@ -264,6 +264,7 @@ ui: {...}                     # §4
 | `plugin.instance.create`, `plugin.instance.update` | dangerous | `admin`, `web` | password again: it stores credentials and grants the hosts typed into `net: setting:` fields. Changing such a field is a new grant and is shown as one. Today's `kube.cluster.add` and `proxmox.server.add` are safe; this is stricter on purpose |
 | `plugin.instance.remove` | safe | `admin`, `web` | |
 | `plugin.view` | read | `web`, `mcp`, `guest` (panels) | one decision per page load or MCP call, not per poll; audited as other reads are |
+| `plugin.readme` | read | `web` | the README of an installed plugin's package, or one of its images, by digest; one decision per file |
 | `plugin.stream` | read, or the class a section declares | `web`, `mcp` | log-style streams, as `kube.pod.logs` (read) today |
 | `plugin.index.add` / `plugin.index.remove` | dangerous / safe | `admin`, `web` | |
 | `plugin.revoke` | dangerous | `hub` (fixed) | the hub stopping a revoked plugin |
@@ -578,7 +579,12 @@ ui:
 
 **Formats:** `bytes`, `percent`, `duration`, `time`, `status` (ok, warn, error, unknown), `number`.
 
-**Safety:** every string is rendered as text. Links are allowed only to `http(s)` URLs, open with
+**README:** a plugin's package may carry a `README.md` and images (a `hearth.docs` custom section of
+the module, or files of a drop-in), rendered on an About tab as sanitized Markdown with Hearth blocks
+(callouts, live entities, buttons for declared commands, mermaid diagrams). It is the one place a
+plugin's text is not plain text, and still no HTML and no plugin code: see docs/plugins.md "README".
+
+**Safety:** every string of a view is rendered as text. Links are allowed only to `http(s)` URLs, open with
 `rel="noopener noreferrer"`, and show the host. Each view reply is capped at 1 MiB. A view or field
 the component does not know is dropped and logged once.
 

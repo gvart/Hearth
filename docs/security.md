@@ -351,6 +351,13 @@ does.
   without a login becomes a link, never `javascript:` or `data:`. Its buttons are plugin commands,
   decided by policy at their class and audited like any other; reading what the pages are made of is
   `plugin.view` (read, web only).
+- A plugin's README (its About tab) is Markdown from its package, which the package's digest covers.
+  It is sanitized: no raw HTML, script, frame, event handler or `javascript:` URL survives, and no
+  plugin code runs in the browser. Its buttons may name only commands the manifest declares and run
+  through the same path as page buttons. Images load only from the package, by digest, as PNG, JPEG,
+  GIF or WebP checked by their bytes (never SVG), served with `nosniff` and a sandboxing CSP; a remote
+  image is never fetched. Mermaid diagrams are drawn in strict mode and shown as an image. Reading a
+  README or one of its images is `plugin.readme` (read, web only), audited per file.
 - A WASM plugin of protocol 2 reaches the network only through the hub: each `net.dial` or `tls.dial`
   is decided against its static hosts and those its instances' settings grant, and audited, as is
   the end of each connection with the bytes that went through. A static host's dial (and `http`
