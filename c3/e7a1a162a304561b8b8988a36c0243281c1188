@@ -1,0 +1,143 @@
+pkg/sdk/host.go
+  s_18b57982fdff93::t_1a24c468327843 183-185,190-203
+  s_18b57982fdff93::t_906fbdcee2198e 254-256
+internal/hubconfig/watcher.go
+  s_18b57982fdff93::t_5db2a3fa43c407 207-210
+pkg/sdk/host_other.go
+  s_18b57982fdff93::t_8f12e1ed3963db 21-28
+  s_18b57982fdff93::t_dbebaa2789768a 42
+cmd/hearth/config.go
+  s_18b57982fdff93::t_d9970378319e44 182-184
+plugins/openai/main.go
+  s_18b57982fdff93::t_d66f4d3890ed6b 1-271
+internal/hub/ai.go
+  s_18b57982fdff93::t_2981c35c2c290c 269-281
+  s_18b57982fdff93::t_9f03561e7dff50 19,52-109,112-126,131-143,145,148-150,152,154,156,159,162,168,173,176,178-179,189,192,196-204,206-207,210,224,230,235,238-244,246-255,257-268,282-286,289-336,350,353,369-371,389-390,403-404,422,427,443-444,447-451,453-455
+plugins/anthropic/main.go
+  s_18b57982fdff93::t_2c89aadab5c208 1-312
+internal/hub/recording_test.go
+  s_18b57982fdff93::t_2c2273703ff99e 107
+  s_18b57982fdff93::t_082fa8264a481f 342-344
+  s_18b57982fdff93::t_6a8c8c1301b042 321-326,329-330
+  s_18b57982fdff93::t_00d1025c7c3dd3 9,24
+  s_18b57982fdff93::t_55ed98319bcff8 410-411,414
+plugins/openai/hearth-plugin.yaml
+  s_18b57982fdff93::t_82120d3687d36a 1-40
+cmd/hearth/carotation_ai_test.go
+  s_18b57982fdff93::t_da8e3e73ee60bc 22
+internal/plugins/official_llm_test.go
+  s_18b57982fdff93::t_99d7eea4cba48e 1-315
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_2b889e5d87dafa 722,730-731
+  s_18b57982fdff93::t_15a1af0805c5e0 464,468
+  s_18b57982fdff93::t_e23c37c7bcdbc0 371-372
+  s_18b57982fdff93::t_ad0bd78a78a947 563-564
+  s_18b57982fdff93::t_0a0fe47e35d2a7 482
+  s_18b57982fdff93::t_888446f7142efb 574-576,584-587,589-594,598,732
+  s_18b57982fdff93::t_86382c2572dec7 693,695-697
+  s_18b57982fdff93::t_4aa3760117fb38 50,52-60,63-74
+  s_18b57982fdff93::t_1972dac017e6ab 607,612
+  s_18b57982fdff93::t_099be6195e50a5 75
+internal/hub/configedit.go
+  s_18b57982fdff93::t_58d6c86a98d24c 96-98
+internal/hub/aiautomation.go
+  s_18b57982fdff93::t_0666f19382a3a3 48
+  s_18b57982fdff93::t_38b82119fd44d3 60
+  s_18b57982fdff93::t_c6d038c94b4c6e 89-90,94,96,99
+  s_18b57982fdff93::t_207ccacf66b147 75-77
+  s_18b57982fdff93::t_0c03f221ffdd16 123,130
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_8dd5cf4dde2b05 247
+  s_18b57982fdff93::t_641c3f94a58634 109-152,154-158,160-164,166-182,184
+internal/hub/shell.go
+  s_18b57982fdff93::t_4b5e2ce09a256b 446-447
+plugins/anthropic/hearth-plugin.yaml
+  s_18b57982fdff93::t_8c1693dd64dff4 1-42
+internal/ai/request.go
+  s_18b57982fdff93::t_8877f0af54f849 1-45
+internal/hubconfig/docs.go
+  s_18b57982fdff93::t_a19b4c1fb0a273 159-162
+  s_18b57982fdff93::t_6d05a601914018 191-193,197
+  s_18b57982fdff93::t_53fcf3a38ec200 236-249
+plugins/anthropic/anthropic_test.go
+  s_18b57982fdff93::t_6056aa9c1355bd 1-107
+pkg/sdk/plugin.go
+  s_18b57982fdff93::t_6fae109597d5c4 145
+internal/ai/config_test.go
+  s_18b57982fdff93::t_1593ca7263da15 1-69
+internal/hub/airunbook.go
+  s_18b57982fdff93::t_bc8ddaeacce2d6 146,150
+  s_18b57982fdff93::t_2c2e25a25bbc2e 100-101
+  s_18b57982fdff93::t_f997eb92d7778c 78-79
+  s_18b57982fdff93::t_668d745660667f 60
+  s_18b57982fdff93::t_04179763f5d4f4 47
+  s_18b57982fdff93::t_01ea10d959a110 115,117,120
+internal/hub/server.go
+  s_18b57982fdff93::t_e20ea698b34b8c 121-122
+internal/hubconfig/aidoc_test.go
+  s_18b57982fdff93::t_9dce91de236438 64,67,71-85
+  s_18b57982fdff93::t_e1338cc4105dd2 12-13
+  s_18b57982fdff93::t_d5a96d3171e4ff 44
+internal/ai/config.go
+  s_18b57982fdff93::t_f43afbcbc7fe78 9,15-17,19-21,35-38,47-48,50-51,77,79-84,98-120,122-123,125-134,136-139,142,144-148,152-153,155-156,158-160
+  s_18b57982fdff93::t_d6529dfca403d3 161,169
+plugins/openai/openai_test.go
+  s_18b57982fdff93::t_fed96efca0cfae 1-70
+internal/hub/aiautomation_test.go
+  s_18b57982fdff93::t_74b0d363927975 226-227
+  s_18b57982fdff93::t_600de8a454869f 18-20,27-36,39
+  s_18b57982fdff93::t_aa0d83cdab14e2 6,13
+  s_18b57982fdff93::t_9beb57ebac5de8 68
+  s_18b57982fdff93::t_f7a191e617b05c 40
+cmd/hearth/ai_test.go
+  s_18b57982fdff93::t_b371ddbdc9f743 39
+  s_18b57982fdff93::t_372cdc8105141a 46-50
+  s_18b57982fdff93::t_a3fc3a2746d92f 13-14
+  s_18b57982fdff93::t_a22b700e9a3952 106-108,112,115,123,126-150
+  s_18b57982fdff93::t_6d6283278c3c04 151
+cmd/hearth/aiautomation.go
+  s_18b57982fdff93::t_50bee8033b788e 52
+cmd/hearth/airunbook_test.go
+  s_18b57982fdff93::t_249a4ea8fd3628 33
+pkg/sdk/http.go
+  s_18b57982fdff93::t_9ffe23bf4a022d 18,20-23
+cmd/hearth/ai.go
+  s_18b57982fdff93::t_f7f367e8bf83aa 32-33
+  s_18b57982fdff93::t_aadf4db790827d 129-132,134-140,143-145,151-152,156-162,165-166,177,182,193-194
+  s_18b57982fdff93::t_50bee8033b788e 94
+  s_18b57982fdff93::t_36a515a70fdba4 31
+internal/hub/api.go
+  s_18b57982fdff93::t_69c7589b73e99f 318-319
+  s_18b57982fdff93::t_7f550627a06452 141-146
+pkg/sdk/host_test.go
+  s_18b57982fdff93::t_b5302802194dea 61
+  s_18b57982fdff93::t_152ccbbfca093e 30-31
+cmd/hearth/aiautomation_test.go
+  s_18b57982fdff93::t_249a4ea8fd3628 29
+internal/plugins/kinds_test.go
+  s_18b57982fdff93::t_89253c96c4ba2c 39-46
+internal/hub/ai_test.go
+  s_18b57982fdff93::t_32ae7f299ad720 6,8,17,22-23,26-40,45-46,49-59,62-63,70-76,94-105,119,123-125,130,135-136,139,143-146,150,153-162,164-165,168-175,180-245,253,257,271,273,282,285-286,288-290,294-296,302,305-309,318,324-325,344-345,373-376,380-405,426
+  s_18b57982fdff93::t_c93a627c2d0b24 406-407,417-418
+internal/hub/pluginforward.go
+  s_18b57982fdff93::t_a3c172dbeed867 197
+  s_18b57982fdff93::t_0eab47857c89be 39-43
+cmd/hearth/airunbook.go
+  s_18b57982fdff93::t_50bee8033b788e 93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c3e7a1a162a304561b8b8988a36c0243281c1188",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
