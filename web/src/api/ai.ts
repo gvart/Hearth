@@ -3,22 +3,45 @@
 // automation drafts (POST /api/v1/automations/draft, #60), and runbook drafts
 // from recorded terminal sessions (/api/v1/devices/{id}/recordings, #81).
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AutomationProblem } from './automations.ts';
-import { ApiError, request, type RunbookPlan } from './client.ts';
-import { useWithReauth } from './reauth.ts';
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AutomationProblem } from "./automations.ts";
+import { ApiError, request, type RunbookPlan } from "./client.ts";
+import { useWithReauth } from "./reauth.ts";
 
-/** ai.yaml as the hub shows it: never the API key, only whether one is set. */
+/** An instance of a plugin of kind llm, and where it sends what it is asked. */
+export interface AIInstance {
+  plugin: string;
+  instance: string;
+  hosts: string[];
+}
+
+/**
+ * ai.yaml as the hub shows it: the instance of an llm plugin it asks (the model, its address and key are the
+ * instance's settings), and the instances there are to pick from.
+ */
 export interface AIConfig {
   enabled: boolean;
-  provider: '' | 'openai' | 'anthropic';
-  base_url: string;
-  model: string;
-  api_key_set: boolean;
+  plugin: string;
+  instance: string;
+  /** Where the instance sends what it is asked. */
+  hosts: string[];
+  /** The instance named is not set up (removed, or its plugin uninstalled). */
+  missing: boolean;
   max_tokens: number;
   timeout_seconds: number;
   max_context_bytes: number;
+  /** A stored ai.yaml from before the providers moved to plugins: AI is off until an instance is picked. */
+  legacy: boolean;
+  choices: AIInstance[];
   revision: string;
+}
+
+/** Who a question went to: the llm plugin instance, its hosts, and the model that answered. */
+export interface AISent {
+  plugin: string;
+  instance: string;
+  hosts: string[];
+  model: string;
 }
 
 export interface AIMessage {
@@ -27,10 +50,7 @@ export interface AIMessage {
 }
 
 /** An explanation, with exactly what was sent for it. */
-export interface Explanation {
-  provider: string;
-  model: string;
-  base_url: string;
+export interface Explanation extends AISent {
   /** Plain text: shown as such, never as HTML. */
   answer: string;
   sent: { system: string; messages: AIMessage[] };
@@ -50,10 +70,7 @@ export interface ExplainRequest {
 }
 
 /** A draft automation: never saved by the hub, only shown in the editor. */
-export interface AutomationDraft {
-  provider: string;
-  model: string;
-  base_url: string;
+export interface AutomationDraft extends AISent {
   /** The file; empty for a preview. */
   yaml: string;
   /** Whether the hub's validator accepts it. */
@@ -85,10 +102,7 @@ export interface Recording {
 }
 
 /** A draft runbook: never saved by the hub, only shown in the editor. */
-export interface RunbookDraft {
-  provider: string;
-  model: string;
-  base_url: string;
+export interface RunbookDraft extends AISent {
   /** The file, and the name it would be saved as; empty for a preview. */
   yaml: string;
   file: string;
@@ -105,8 +119,8 @@ export interface RunbookDraft {
   discarded: boolean;
 }
 
-const aiKey = ['ai', 'config'] as const;
-const recordingsKey = (device: string) => ['recordings', device] as const;
+const aiKey = ["ai", "config"] as const;
+const recordingsKey = (device: string) => ["recordings", device] as const;
 const recordingPath = (device: string, id: string) =>
   `/devices/${encodeURIComponent(device)}/recordings/${encodeURIComponent(id)}`;
 
@@ -114,7 +128,7 @@ export const aiApi = {
   /** null on a hub that keeps its configuration in files: AI is not served there. */
   config: async (): Promise<AIConfig | null> => {
     try {
-      return await request<AIConfig>('GET', '/ai');
+      return await request<AIConfig>("GET", "/ai");
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         return null;
@@ -122,16 +136,29 @@ export const aiApi = {
       throw err;
     }
   },
-  save: (body: Record<string, unknown>) => request<AIConfig>('PUT', '/ai/config', body),
+  save: (body: Record<string, unknown>) =>
+    request<AIConfig>("PUT", "/ai/config", body),
   explain: (device: string, body: ExplainRequest) =>
-    request<Explanation>('POST', `/devices/${encodeURIComponent(device)}/explain`, body),
+    request<Explanation>(
+      "POST",
+      `/devices/${encodeURIComponent(device)}/explain`,
+      body,
+    ),
   draftAutomation: (body: { text: string; preview: boolean }) =>
-    request<AutomationDraft>('POST', '/automations/draft', body),
+    request<AutomationDraft>("POST", "/automations/draft", body),
   recordings: (device: string) =>
-    request<{ recordings: Recording[] }>('GET', `/devices/${encodeURIComponent(device)}/recordings`),
-  discardRecording: (device: string, id: string) => request<undefined>('DELETE', recordingPath(device, id)),
-  draftRunbook: (device: string, id: string, body: { notes: string; preview: boolean }) =>
-    request<RunbookDraft>('POST', `${recordingPath(device, id)}/runbook`, body),
+    request<{ recordings: Recording[] }>(
+      "GET",
+      `/devices/${encodeURIComponent(device)}/recordings`,
+    ),
+  discardRecording: (device: string, id: string) =>
+    request<undefined>("DELETE", recordingPath(device, id)),
+  draftRunbook: (
+    device: string,
+    id: string,
+    body: { notes: string; preview: boolean },
+  ) =>
+    request<RunbookDraft>("POST", `${recordingPath(device, id)}/runbook`, body),
 };
 
 /** The AI settings; null where AI is not served. */
@@ -144,7 +171,8 @@ export function useSaveAIConfig() {
   const qc = useQueryClient();
   const withReauth = useWithReauth();
   return useMutation({
-    mutationFn: (body: Record<string, unknown>) => withReauth(() => aiApi.save(body)),
+    mutationFn: (body: Record<string, unknown>) =>
+      withReauth(() => aiApi.save(body)),
     onSuccess: (cfg) => {
       qc.setQueryData(aiKey, cfg);
     },
@@ -153,7 +181,9 @@ export function useSaveAIConfig() {
 
 /** Asks the model about a device, or with preview only gathers what would be sent. */
 export function useExplain(device: string) {
-  return useMutation({ mutationFn: (body: ExplainRequest) => aiApi.explain(device, body) });
+  return useMutation({
+    mutationFn: (body: ExplainRequest) => aiApi.explain(device, body),
+  });
 }
 
 /** Asks the model for an automation file; the hub validates it and saves nothing. */
@@ -184,8 +214,15 @@ export function useDiscardRecording(device: string) {
 export function useDraftRunbook(device: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, notes, preview }: { id: string; notes: string; preview: boolean }) =>
-      aiApi.draftRunbook(device, id, { notes, preview }),
+    mutationFn: ({
+      id,
+      notes,
+      preview,
+    }: {
+      id: string;
+      notes: string;
+      preview: boolean;
+    }) => aiApi.draftRunbook(device, id, { notes, preview }),
     onSettled: () => qc.invalidateQueries({ queryKey: recordingsKey(device) }),
   });
 }

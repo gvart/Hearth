@@ -900,6 +900,31 @@ The third, Beszel (`plugins/beszel`), settled these:
 - **Measured:** the module is 6.27 MB, 1.76 MB gzipped (Go 1.26.6).
 - **Telemetry** still reports `beszel`, now when the store holds an instance of the plugin.
 
+The sixth, the AI providers (`plugins/openai`, `plugins/anthropic`), settled these:
+- **Core keeps everything but the HTTP clients:** prompts, redaction, policy, audit and which
+  features ask. `ai.yaml` names a `plugin` and an `instance`; the hub asks it through the generic
+  `plugins.Manager.Complete`, which redacts every message again before it leaves core (the hub's
+  `ai.Prepare*` already did), so no caller can hand a plugin an unredacted prompt.
+- **`HandleComplete` returns `sdk.Answer`** (text, model, stop reason, tokens), not a string, and
+  `sdk.Completion` gained `timeout_seconds`. A breaking change of `pkg/sdk`, made before any tag
+  holds the `llm` kind, so no released plugin breaks.
+- **Larger limits for `llm` plugins only:** an `http` request body up to 1 MiB (64 KiB otherwise), a
+  host request up to 2 MiB, and a timeout the request names, up to an hour (10 s otherwise); a
+  `complete` request waits for its own `timeout_seconds` plus 10 s, not the 30 s command timeout. A
+  forwarded request to another master takes up to 1 MiB. Negative tests hold a non-llm plugin to the
+  old limits.
+- **Answers are capped, never cut:** an answer above the 1 MiB http response, or a text above 200 KiB
+  (a result's data is 256 KiB), fails with an error that says to lower `max_tokens`.
+- **A legacy `ai.yaml` does not brick a hub:** one naming `provider` loads as AI off, logs a warning
+  and shows a banner; importing one is refused. No migration: the key was not carried over.
+- **Gaps:** a plugin answers one completion at a time for all its instances (one module); a caller's
+  cancel does not abort a call in flight (it ends at the timeout); an instance's settings change or a
+  restart fails the completion in flight; `ai_auth`, `ai_not_found` and `ai_rate_limited` are now
+  `ai_error` with the reason in the message. Core never streamed, so nothing is lost there.
+- **Measured:** each module is 5.37 MB, 1.52 MB gzipped (Go 1.26.6); the bundle of six is 9.43 MB of
+  the 15 MB gate. With the two notifier plugins and Prometheus still to come it nears the gate: about
+  1.5 MB gzipped each puts it near 14 MB.
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note

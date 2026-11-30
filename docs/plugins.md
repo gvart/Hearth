@@ -380,10 +380,10 @@ stops or moves to another master (a hub that crashes loses the hour under way).
 
 | Function | Grant | Request | Result |
 | --- | --- | --- | --- |
-| `http` | `host.http.allow`, or (protocol 2) a host an instance's `net: setting:` field grants: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>"}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB |
+| `http` | `host.http.allow`, or (protocol 2) a host an instance's `net: setting:` field grants: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>","timeout_seconds":0}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB (1 MiB for a plugin of kind `llm`) | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB |
 
 An `http` call takes no proxy and follows no redirect (a redirect is returned as it is), dials
-only an allowed host, and times out after 10 seconds. Its audit entry holds the method and the
+only an allowed host, and times out after 10 seconds (a plugin of kind `llm` may name up to 3600 in `timeout_seconds`, for a slow model). Its audit entry holds the method and the
 `host:port`, never the path, the query or the body, which may hold secrets; nor does the error of a
 call that failed. Protocol 2 adds the connection functions (see [Connections](#connections)) and
 the functions below. Each takes `instance`: one of the plugin's instances this master runs (it
@@ -445,7 +445,7 @@ answer, and goes to the master running the instance it names, as a command does.
 | `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…"}}` | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
 | `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}` | the series, as the plugin has it | not yet by core |
 | `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor","seen","lease"}]}`: `seen` is when the source last saw the host (Unix seconds, left out if it does not say), `lease` marks a DHCP lease, whose name wins over a network table's | the network import: every instance set up is one of its sources (see [How hosts are merged](pihole.md#how-hosts-are-merged)) |
-| `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…}`, credentials redacted first | `{"text":"…"}` | not yet by core |
+| `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…,"timeout_seconds":…}` (the first message may be `system`), credentials redacted first; up to 1 MiB, answered within `timeout_seconds` plus 10 s | `{"text":"…","model":"…","stop_reason":"…","input_tokens":…,"output_tokens":…}`, the text up to 200 KiB | the AI features, through the instance `ai.yaml` picks (see [ai.md](ai.md)) |
 
 In the SDK: `HandleNotify`, `HandleMetricsQuery`, `HandleHosts` and `HandleComplete`.
 
@@ -1247,8 +1247,8 @@ commands only.
 - WASM plugins on devices (one module for every platform): a device plugin is an exec plugin, and
   an upload whose manifest says `runtime: wasm` is refused.
 - WASM plugins on a Windows hub, which are not tested yet.
-- The `metrics-source` and `llm` kinds are spoken, but nothing in core asks them yet: the metrics
-  charts and the AI providers read their own sources.
+- The `metrics-source` kind is spoken, but nothing in core asks it yet: the metrics
+  charts read their own sources.
 - Instances of one plugin are not isolated from each other: they share one module.
 - Drop-in plugins in a cluster are not placed: a drop-in runs, with all its instances, on the hub
   whose data dir holds it, and its commands are not forwarded.
