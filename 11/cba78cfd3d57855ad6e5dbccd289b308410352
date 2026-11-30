@@ -1,0 +1,102 @@
+docs/comparison.md
+  s_18b57982fdff93::t_f5c3dc4b44173b 163
+internal/hub/server.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 76-79,88
+pkg/sdk/host.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 163-166
+internal/mcpserver/server.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 75-76
+internal/mcpserver/tools.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 67
+internal/automation/trigger_test.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 13
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 128-129,466-472,485,539,598,648
+docs/automations.md
+  s_18b57982fdff93::t_f5c3dc4b44173b 107-108,112
+cmd/hearth/telemetry.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 65-67
+docs/threat-model.md
+  s_18b57982fdff93::t_f5c3dc4b44173b 22,183
+internal/plugins/official_prometheus_test.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 1-356
+internal/hub/automation.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 7,106-115,117,120-122,124-126,129-132,134,139-143,145,149-150
+internal/policy/policy.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 136-137
+internal/hub/hostmetrics.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 94-95,129-133,140-141
+internal/hub/pluginmetrics_test.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 1-304
+docs/getting-started.md
+  s_18b57982fdff93::t_f5c3dc4b44173b 271-274
+internal/hub/metrics.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 28-29,44,46-47,50-56,72-76,92,94,118-136,138-139,143,145-148,159-169
+docs/cluster.md
+  s_18b57982fdff93::t_f5c3dc4b44173b 462-463
+internal/hub/hostmetrics_test.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 68-69,184,196-197
+internal/hub/api.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 88,285-286
+docs/plugins.md
+  s_18b57982fdff93::t_0de4933e5524cc 1159
+  s_18b57982fdff93::t_f5c3dc4b44173b 223-224,453,1152-1154,1170,1315
+web/src/api/client.ts
+  s_18b57982fdff93::t_f5c3dc4b44173b 224,234-237,239,242-247
+web/src/components/DeviceCharts.tsx
+  s_18b57982fdff93::t_f5c3dc4b44173b 3-4,6,9-10,20,47,54,56,65-79
+  s_18b57982fdff93::t_77a418733da21e 80-83
+internal/automation/trigger_metric.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 18-19,103
+plugins/prometheus/client.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 1-295
+docs/prometheus.md
+  s_18b57982fdff93::t_f5c3dc4b44173b 3,12,19-20,37-71,73,75-78,80-83,85-87,89-93,95-99,101-103,107-109,111-116
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_f5c3dc4b44173b 942-978
+plugins/prometheus/main.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 1-493
+internal/hub/metricforward_test.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 87,97,208
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 106-118
+internal/hub/pluginmetrics.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 1-211
+internal/store/telemetry.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 165-167,171-173,182-184
+internal/automation/trigger.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 40-42,47-48
+internal/ai/automation.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 43
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 55-57
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 96-97,210-211
+  s_18b57982fdff93::t_8abf1b657a0d96 212
+plugins/prometheus/hearth-plugin.yaml
+  s_18b57982fdff93::t_f5c3dc4b44173b 1-72
+plugins/prometheus/prometheus_test.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 1-518
+plugins/prometheus/targets.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 1-247
+docs/security.md
+  s_18b57982fdff93::t_f5c3dc4b44173b 457
+internal/automation/trigger_metric_test.go
+  s_18b57982fdff93::t_f5c3dc4b44173b 164,167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "11cba78cfd3d57855ad6e5dbccd289b308410352",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
