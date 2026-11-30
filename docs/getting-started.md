@@ -383,6 +383,9 @@ On the hub, the log says `device enrolled` and then `agent connected` for each d
 - [Automations](automations.md): restart a service when a check fails, also [on the device while
   the hub is down](automations.md#running-on-the-device), or [fail a Pi-hole over to a standby by
   moving its address](automations.md#self-heal-pi-hole).
+- [Notifications](notifications.md): turn on the official **ntfy** or **Telegram** plugin (it comes
+  with the hub), give it your topic or bot, and add a channel under **Notifications**: automations
+  tell your phone what happened, and held actions arrive with a link to deny them.
 - [Prometheus](prometheus.md) and [Kubernetes](kubernetes.md): bring in what you already run.
 - [Beszel](beszel.md): run Beszel? Turn on its official plugin in **Platforms → Connect platform →
   Beszel** with its URL and a read-only user: the systems it monitors show next to your devices,

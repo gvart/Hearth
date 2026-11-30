@@ -96,5 +96,7 @@ type PluginNotifier struct{ Manager *plugins.Manager }
 
 // NotifyPlugin implements notify.PluginNotifier.
 func (n PluginNotifier) NotifyPlugin(ctx context.Context, plugin, instance, channel string, m notify.Message) error {
-	return n.Manager.Notify(ctx, plugin, instance, plugins.Notification{Channel: channel, Title: m.Title, Body: m.Body, Link: m.Link})
+	return n.Manager.Notify(ctx, plugin, instance, plugins.Notification{
+		Channel: channel, Title: m.Title, Body: m.Body, Link: m.Link, LinkLabel: m.LinkLabel,
+	})
 }

@@ -47,6 +47,11 @@ type beszel struct {
 	// pace spaces the requests of every instance.
 	pace *pacer
 
+	// pushMu orders the pushes of the instances' reads: each takes the
+	// devices once it holds it, so a push never reports older devices than
+	// the one before it.
+	pushMu sync.Mutex
+
 	mu        sync.Mutex
 	instances map[string]*instance
 }
@@ -157,13 +162,17 @@ func (b *beszel) read(ctx context.Context, inst *instance, c *Client) {
 		return
 	}
 	inst.state, inst.err, inst.readAt, inst.listing = stateOK, "", time.Now().UTC(), l
-	devs := b.devicesLocked()
 	b.mu.Unlock()
+	b.pushMu.Lock()
+	defer b.pushMu.Unlock()
 	// Pushes are host calls too: paced with the requests, so that several
 	// instances read together stay under the hub's rate.
 	if b.pace.wait(ctx) != nil {
 		return
 	}
+	b.mu.Lock()
+	devs := b.devicesLocked()
+	b.mu.Unlock()
 	if err := b.report(devs); err != nil {
 		b.logf("beszel: report devices: %v", err)
 	}

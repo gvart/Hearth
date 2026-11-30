@@ -180,7 +180,7 @@ func newHubCmd() *cobra.Command {
 	cmd.Flags().StringVar(&opts.runbooksDir, "runbooks-dir", "",
 		"directory of runbook YAML files the hub imports into its store once, on its first start (default <data-dir>/runbooks; see docs/runbooks.md)")
 	cmd.Flags().StringVar(&opts.notifyConfig, "notify-config", os.Getenv("HEARTH_NOTIFY_CONFIG"),
-		"file of notification channels (ntfy, Telegram) the hub imports into its store once, on its first start (env HEARTH_NOTIFY_CONFIG; default <data-dir>/notify.yaml if it exists; see docs/notifications.md)")
+		"file of notification channels (each sends through a notifier plugin instance, such as ntfy) the hub imports into its store once, on its first start (env HEARTH_NOTIFY_CONFIG; default <data-dir>/notify.yaml if it exists; see docs/notifications.md)")
 	cmd.Flags().StringArrayVar(&opts.dangerousAutomations, "allow-dangerous-automation", nil,
 		"id of an automation allowed to take dangerous actions, such as exec, without approval; repeatable, "+
 			"added to dangerous_automations of the policy; a grant of this host only (default: none)")
@@ -980,9 +980,6 @@ func loadNotifier(opts hubOptions, log *slog.Logger) (*notify.Notifier, error) {
 	n, err := notify.Load(path)
 	if err != nil {
 		return nil, fmt.Errorf("--notify-config: %w", err)
-	}
-	if notify.Exposed(path) {
-		log.Warn("notification channels file is readable by other users, and holds credentials: chmod 600 it", "path", path)
 	}
 	names := []string{}
 	for _, c := range n.Channels() {

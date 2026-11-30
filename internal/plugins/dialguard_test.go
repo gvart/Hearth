@@ -92,3 +92,25 @@ func TestProtocol2StaticHostRefusedAtDial(t *testing.T) {
 		t.Fatalf("dial to the instance's host: %v", err)
 	}
 }
+
+// A host the manifest grants stays static, its dial checked, even when an
+// instance's setting names it too (a Bot API server set to the fixed
+// host); a host only a setting grants is not.
+func TestHostGrantStaticFirst(t *testing.T) {
+	p := &plugin{m: Manifest{
+		Host:      HostGrants{HTTP: &HTTPGrant{Allow: []string{"api.telegram.org:443"}}},
+		Instances: []RunInstance{{ID: "a", Hosts: []string{"api.telegram.org:443", "10.0.0.5:8081"}}},
+	}}
+	for _, c := range []struct {
+		host            string
+		allowed, static bool
+	}{
+		{"api.telegram.org:443", true, true},
+		{"10.0.0.5:8081", true, false},
+		{"evil.example:443", false, false},
+	} {
+		if ok, static := p.hostGrant(c.host); ok != c.allowed || static != c.static {
+			t.Errorf("%s: allowed %v static %v, want %v %v", c.host, ok, static, c.allowed, c.static)
+		}
+	}
+}

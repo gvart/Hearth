@@ -147,6 +147,9 @@ type Notification struct {
 	Title    string `json:"title,omitempty"`
 	Body     string `json:"body"`
 	Link     string `json:"link,omitempty"`
+	// LinkLabel names Link's button where the provider shows one, such as
+	// Review; empty means Open.
+	LinkLabel string `json:"link_label,omitempty"`
 }
 
 // MetricsQuery is what the hub asks a plugin of kind metrics-source for.

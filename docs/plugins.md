@@ -401,7 +401,7 @@ plugins and other masters, not from each other.
 | `kv.list` | `kv: <size>` | `{"prefix":"node/"}` | `{"keys":[…]}`, up to 1,000, sorted | denials only |
 | `inventory.put` | `inventory: write` | `{"devices":[…]}`, as a `devices` message: they replace the instance's devices, and only those, and carry its `instance` | `{}` | denials only; counted in the status's `host_calls` |
 | `metrics.put` | `metrics: write` | `{"samples":[{"device":"vm1","metric":"cpu","value":0.4}]}`, at most 1,000 a minute | `{}` | denials only |
-| `notify.send` | `notify: send` | `{"channel":"phone","title":"…","body":"…"}`: not a channel of `type: plugin` | `{}`; the title goes out as `[plugin <name>] …` | every send |
+| `notify.send` | `notify: send` | `{"channel":"phone","title":"…","body":"…"}`: not from a plugin of kind `notifier`; 3 at once, then 6 a minute | `{}`; the title goes out as `[plugin <name>] …` | every send; refusals past the rate once a minute |
 | `devices.list`, `devices.get` | `devices: read` | `{}`, `{"id":"…"}` | `{"devices":[{"id","name","hostname","os","arch","online","addresses","macs"}]}` | the first call of each start |
 | `events.subscribe` | `events: [device.online, device.offline]` | `{"events":["device.online"]}` | `{}`; then `{"type":"event","event":"device.online","device":"<id>"}` on stdin | the first call of each start |
 
@@ -416,9 +416,12 @@ plugins and other masters, not from each other.
   ceilings, tokens or audit.
 - **Notifications** have the plugin's secrets scrubbed from their title and body (whatever their
   case), and their title starts with `[plugin <name>]`, so that one cannot pass for Hearth's own or
-  for an approval. A notification a plugin sends never goes through a plugin: `notify.send` to a
-  channel of `type: plugin` is denied and audited, so a notifier plugin never waits on itself, and
-  two never send to each other.
+  for an approval; they never carry an approval link. Any plugin but a notifier may send to a
+  channel, which sends through a notifier plugin; a plugin of kind `notifier` calling `notify.send`
+  is denied and audited (by the kinds of the manifest it runs with, on the master running it), and
+  a notification is never sent while one is being delivered, nor back to the plugin that sent it, so
+  a notifier never waits on itself and two never send to each other. A plugin sends at most 3 at
+  once, then 6 a minute; a refusal past that is audited once a minute, not at every call.
 
 An **exec plugin** of protocol 2 calls the same functions, but `http`, `net.*` and `tls.*` (it has
 its own network, which cannot be restricted), with a message on its stdout; the hub answers on its
@@ -443,7 +446,7 @@ answer, and goes to the master running the instance it names, as a command does.
 
 | Kind | Request | Answer (`data`) | Used by |
 | --- | --- | --- | --- |
-| `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…"}}` | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
+| `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…","link_label":"Review"}}`: `link` is an approval link only on the channel `approval_notify` picks | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
 | `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}`: `device` is one of the plugin's devices, `metric` `cpu`, `memory` or `disk` (empty: every chart it has), `step` a Go duration (empty: the value at `to`); or `{"query"}`, a query in the source's own language (PromQL) instead | `{"target":"…","series":[{"metric","name","unit","points":[[ms,value]]}]}`; for a `query`, `{"series":[{"labels":{},"points":[[ms,value]]}]}` | a Hearth device's charts, metric triggers and MCP `device_metrics`, when a device of the plugin links to it ([link keys](#link-keys)); a metric trigger's `query`, when one instance is set up. A plugin that does not declare the kind is never asked, whatever its devices link to |
 | `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor","seen","lease"}]}`: `seen` is when the source last saw the host (Unix seconds, left out if it does not say), `lease` marks a DHCP lease, whose name wins over a network table's | the network import: every instance set up is one of its sources (see [How hosts are merged](pihole.md#how-hosts-are-merged)) |
 | `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…}`, credentials redacted first | `{"text":"…"}` | not yet by core |
@@ -1081,11 +1084,14 @@ Paid plugins and license keys are not part of the registry: a business decision 
 The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
 library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
-The built-in integrations move there one by one. Today there are five:
+The built-in integrations move there one by one. Today there are:
 
 - [`pihole`](pihole.md): a Pi-hole v6's network table and DHCP leases feed network discovery, and
   each Pi-hole is a device with its blocking state and today's queries, with commands to turn
   blocking on and off. It replaced the hub's `--pihole-*` flags.
+- [`ntfy`](notifications.md) and [`telegram`](notifications.md): kind `notifier`, an instance per
+  ntfy topic or Telegram chat; a notification channel sends through one. They replaced the hub's
+  built-in ntfy and Telegram channels.
 - [`netalertx`](netalertx.md): the devices a NetAlertX knows feed network discovery, and each
   NetAlertX is a device with how many devices it knows, how many are online and how many are new.
   It replaced the hub's `--netalertx-*` flags.
@@ -1106,7 +1112,7 @@ network: the module comes out of the binary, checked against the SHA-256 its bun
 with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # hello, pihole, netalertx, beszel and prometheus, tier official, from bundled
+hearth plugin search                 # hello, beszel, netalertx, ntfy, pihole, prometheus and telegram, tier official, from bundled
 hearth plugin install pihole         # no download
 ```
 

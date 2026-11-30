@@ -41,24 +41,39 @@ export interface Validation {
   plan?: RunbookPlan;
 }
 
-export type NotifyType = 'ntfy' | 'telegram';
-
-/** A channel as the editor sees it: which fields are set, never their values. */
+/**
+ * A channel as the editor sees it: the notifier plugin instance it sends through. The provider's
+ * address and credentials are that instance's settings, set on the plugin's page.
+ */
 export interface NotifyChannelConfig {
   name: string;
-  type: NotifyType;
-  set: Record<string, boolean | undefined>;
+  type: 'plugin';
+  plugin: string;
+  instance?: string;
+}
+
+/** An installed plugin of kind notifier, with its instances: what a channel can send through. */
+export interface Notifier {
+  plugin: string;
+  instances: string[];
+}
+
+/** A stored channel skipped because its type moved to an official plugin: to add again. */
+export interface MovedChannel {
+  channel: string;
+  type: string;
+  plugin: string;
+}
+
+export interface NotifyConfig {
+  channels: NotifyChannelConfig[];
+  notifiers: Notifier[];
+  moved: MovedChannel[];
 }
 
 export interface NotifyChannelEdit {
-  type: NotifyType;
-  url?: string;
-  topic?: string;
-  token?: string;
-  bot_token?: string;
-  chat_id?: string;
-  /** Fields to empty; an empty field otherwise keeps the stored value. */
-  clear?: string[];
+  plugin: string;
+  instance: string;
 }
 
 export interface RunbookFile {
@@ -110,7 +125,7 @@ export const adminApi = {
   policy: () => request<ConfigDoc>('GET', '/policy'),
   validatePolicy: (yaml: string) => request<Validation>('POST', '/policy/validate', { yaml }),
   savePolicy: (yaml: string, revision: string) => request<ConfigDoc>('PUT', '/policy', { yaml, revision }),
-  notifyConfig: async () => (await request<{ channels: NotifyChannelConfig[] }>('GET', '/notify/config')).channels,
+  notifyConfig: () => request<NotifyConfig>('GET', '/notify/config'),
   saveNotifyChannel: (name: string, edit: NotifyChannelEdit) =>
     request<undefined>('PUT', `/notify/channels/${e(name)}`, edit),
   deleteNotifyChannel: (name: string) => request<undefined>('DELETE', `/notify/channels/${e(name)}`),

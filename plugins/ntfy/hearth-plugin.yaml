@@ -1,0 +1,39 @@
+# The official ntfy plugin (docs/notifications.md): built by `task plugins:build`, bundled into the
+# hub and suggested under Platforms → Connect platform. Each instance is one ntfy topic; a
+# notification channel of type plugin sends through it. It reaches only the ntfy server whose URL an
+# admin types into the instance's settings.
+manifest: 2
+name: ntfy
+version: 0.1.0
+runtime: wasm
+module: ntfy.wasm
+memory: 16
+description: Phone notifications through an ntfy topic, on ntfy.sh or your own server.
+kinds: [notifier]
+instances: many
+permissions:
+  # The ntfy server an admin types in is the only host it may reach.
+  net:
+    - setting: url
+settings:
+  type: object
+  required: [url, topic]
+  properties:
+    url:
+      type: string
+      format: url
+      title: Server URL
+      default: https://ntfy.sh
+      description: "The ntfy server only, such as https://ntfy.sh or http://ntfy.lan. Over http:// the topic and token cross the network unencrypted: use it on a network you trust only."
+    topic:
+      type: string
+      secret: true
+      title: Topic
+      description: "On ntfy.sh, anyone who knows a topic can read it without a token: pick a long random one, or use an access token."
+    token:
+      type: string
+      secret: true
+      title: Access token
+      description: Optional. An ntfy access token (ntfy token add), for a protected topic.
+ui:
+  nav: {label: ntfy}

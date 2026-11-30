@@ -19,7 +19,7 @@ the doc that explains it and the code that does it. The rules themselves are in 
 | Admin password and sessions | argon2id hash and session rows on masters | Full control of the UI and API |
 | MCP tokens, dashboard tokens, panel share links, approval links | SHA-256 hashes in the store | Bearer credentials, each with a narrow scope |
 | Enrollment and join tokens | hashed in the store, plus an owner record in the creating master's data dir | Enrol a device; a hub-eligible token or a master join token leads to the CA key |
-| Integration credentials | kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi, notification channels, hub plugin secrets (such as the Pi-hole app password, the NetAlertX API token, the Beszel password or a Prometheus password): sealed in the store. Talos, MQTT bridge: files on the hub host | Access to the systems Hearth adopts |
+| Integration credentials | kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi, hub plugin secrets (such as the Pi-hole app password, the NetAlertX API token, the Beszel password, the ntfy and Telegram tokens, and a Prometheus password): sealed in the store. Talos, MQTT bridge: files on the hub host | Access to the systems Hearth adopts |
 | Configuration documents | policy, automations, runbooks, notifications in the replicated store | Decide what is allowed and what runs automatically |
 | Audit log | sharded rows in the store, spooled in `audit-spool` while replicas are down | The record of every decision |
 | Backups | `.hbk` files, local or in an S3 bucket | Hold every credential of the hub, and the CA key unless left out |
@@ -42,7 +42,8 @@ flowchart LR
   M -- "pulls" --> I[Integrations<br/>k8s, Proxmox, routers, Prometheus...]
   Q[MQTT clients] -- "TLS :8883" --> M
   M -- "upload" --> S3[(S3 bucket)]
-  M -- "send" --> N[ntfy / Telegram / webhooks]
+  HP -- "send" --> N[ntfy / Telegram]
+  M -- "send" --> W[webhooks]
 ```
 
 The boundaries, from the outside in:
@@ -188,7 +189,7 @@ what the hub may ask, not what the program does.
 
 | | Threat | Mitigation | Reference |
 | --- | --- | --- | --- |
-| I | Leaking integration credentials from the database | Kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi, notification credentials and plugin secrets (such as the Beszel plugin's password) are sealed with AES-256-GCM under keys derived (HKDF, one per purpose) from the hub CA key, which is never in the store, and are never logged, served or audited. A leak of the database alone does not expose them; a leak of the database and the CA key does | [security.md](security.md#integrations), `internal/seal/seal.go`, `internal/hubconfig/docs.go` |
+| I | Leaking integration credentials from the database | Kubeconfigs, Proxmox, ESPHome, OpenWrt, OPNsense, UniFi and plugin instance secrets (such as the Beszel plugin's password, and the ntfy and Telegram credentials) are sealed with AES-256-GCM under keys derived (HKDF, one per purpose) from the hub CA key, which is never in the store, and are never logged, served or audited. A leak of the database alone does not expose them; a leak of the database and the CA key does | [security.md](security.md#integrations), `internal/seal/seal.go`, `internal/hubconfig/docs.go` |
 | E | A kubeconfig running programs on the hub | `exec` and `auth-provider` credential plugins and `tokenFile` are refused | [kubernetes.md](kubernetes.md) |
 | S | A man in the middle on an integration | Proxmox, OPNsense and UniFi verify TLS against a CA, a pinned fingerprint or system roots. OpenWrt over plain http sends the password in the clear (documented) | [security.md](security.md#integrations) |
 | E | Over-privileged integration accounts | Read-only by default; each write is a policy decision. The account's own role on the remote system is the ceiling (read-only talosconfig, Beszel read-only user) | [talos.md](talos.md), [beszel.md](beszel.md) |
@@ -219,6 +220,7 @@ what the hub may ask, not what the program does.
 | --- | --- | --- | --- |
 | I | Webhook URLs and headers leaking secrets | Errors and the audit log name only the scheme and host | [automations.md](automations.md#actions-on-devices-and-webhooks) |
 | E | A notification channel reader approving held actions | Approval links can only deny; the secret is in the URL fragment, single-use, expiring with the approval | [guardrails.md](guardrails.md#approve-from-your-phone) |
+| I | A notifier plugin (ntfy, Telegram, or another) seeing approval links | Only the channel `approval_notify` picks gets them, so only the plugin instance it sends through; a link can only deny. A notifier plugin cannot send notifications (`notify.send` is denied by its kind, on the master running it), nothing is sent while a notification is delivered or back to its sender, and `notify.send` is capped at 6 a minute per plugin, so no notifier loops | [notifications.md](notifications.md#approvals), `internal/hub/approvallinks.go`, `internal/plugins/hostfuncs.go` |
 | I | Telemetry leaking lab details | Off by default; when on, a fixed set of coarse fields and a random install ID | [telemetry.md](telemetry.md), `internal/telemetry/telemetry.go` |
 
 ### 12. Release pipeline

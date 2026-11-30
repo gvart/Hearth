@@ -167,6 +167,11 @@ type Set struct {
 // valid, and the policy's approval channel one of notify's; automations
 // and runbooks are only sorted out, their own loaders judge them. No error
 // quotes a notify or ai value: they are credentials.
+//
+// A stored notify document's channels of a type that moved to an official
+// plugin are skipped (notify.ParseStored), not an error, so that an upgraded
+// hub still starts; their names stay known, their sends fail. A document
+// being written is checked by CheckIncoming too.
 func Parse(docs []Doc) (Set, error) {
 	set := Set{Notifier: &notify.Notifier{}}
 	var errs []error
@@ -179,7 +184,7 @@ func Parse(docs []Doc) (Set, error) {
 			}
 			set.Policy = cfg
 		case store.ConfigNotify:
-			n, err := notify.Parse(d.Content)
+			n, err := notify.ParseStored(d.Content)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", d.Name, err))
 				continue
@@ -203,6 +208,22 @@ func Parse(docs []Doc) (Set, error) {
 		errs = append(errs, fmt.Errorf("%s: approval_notify.channel %q is not a channel of %s", PolicyFile, ch, NotifyFile))
 	}
 	return set, errors.Join(errs...)
+}
+
+// CheckIncoming refuses a notify document of incoming, one being written,
+// with a channel of a type that moved to an official plugin that holds
+// settings (credentials): only its name and type may stay, as a save from
+// the web UI keeps them until the channel is added again.
+func CheckIncoming(incoming []Doc) error {
+	for _, d := range incoming {
+		if d.Kind != store.ConfigNotify {
+			continue
+		}
+		if err := notify.CheckWritten(d.Content); err != nil {
+			return fmt.Errorf("%s: %w", d.Name, err)
+		}
+	}
+	return nil
 }
 
 // Validate checks docs, the whole configuration an import would leave, as

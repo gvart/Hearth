@@ -347,7 +347,7 @@ The MCP `apply_automation` tool writes the same store.
 |-----------|---------------------------------------------------|--------------|---------|
 | `log`     | writes a line to the hub log                      | read         | hub     |
 | `webhook` | sends one HTTP request                            | safe         | hub     |
-| `notify`  | sends a notification (ntfy, Telegram)             | safe         | hub     |
+| `notify`  | sends a notification through a channel (ntfy, Telegram plugins) | safe | hub |
 | `restart` | restarts a systemd unit or Docker container       | safe         | device  |
 | `check`   | runs an http, tcp or dns check once; fails if it fails | read    | hub or device |
 | `exec`    | runs a command                                    | dangerous    | device  |

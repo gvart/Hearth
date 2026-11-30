@@ -36,7 +36,7 @@ func TestBackupScheduler(t *testing.T) {
 	shortFile := write("short", "too short\n", 0o600)
 	openFile := write("open", passphrase+"\n", 0o644)
 	secretFile := write("secret", secret+"\n", 0o600)
-	notifier, err := notify.Parse([]byte("channels: {phone: {type: ntfy, url: 'http://ntfy.lan', topic: t}}\n"))
+	notifier, err := notify.Parse([]byte("channels: {phone: {type: plugin, plugin: ntfy, instance: phone}}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

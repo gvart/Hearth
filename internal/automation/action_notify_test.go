@@ -59,8 +59,8 @@ func TestNotifyAction(t *testing.T) {
 	}{
 		{name: "sent", want: StatusSucceeded},
 		{
-			name: "send fails", err: errors.New("notify phone (ntfy): answered 403 Forbidden"), want: StatusFailed,
-			wantErr: "answered 403 Forbidden",
+			name: "send fails", err: errors.New("notify phone (plugin ntfy): answered HTTP 403: forbidden"), want: StatusFailed,
+			wantErr: "answered HTTP 403",
 		},
 	}
 	for _, tt := range tests {

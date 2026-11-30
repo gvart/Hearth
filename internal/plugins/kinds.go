@@ -41,6 +41,8 @@ type Notification struct {
 	Title   string `json:"title,omitempty"`
 	Body    string `json:"body"`
 	Link    string `json:"link,omitempty"`
+	// LinkLabel names Link's button, such as Review; empty for Open.
+	LinkLabel string `json:"link_label,omitempty"`
 }
 
 // MetricsQuery asks a metrics-source plugin for a series.
@@ -74,16 +76,18 @@ type ChatMessage struct {
 	Content string `json:"content"`
 }
 
-// ErrNotifyFromPlugin is a notification a plugin sent that would go out
-// through a plugin.
-var ErrNotifyFromPlugin = errors.New("a notification a plugin sent never goes through a plugin")
+// ErrNotifyFromPlugin is a notification a notifier plugin sent, or one
+// that would go back to the plugin that sent it.
+var ErrNotifyFromPlugin = errors.New("a notification never comes from a notifier plugin, nor goes back to its sender")
 
-// Notify has notifier plugin name's instance send n.
+// Notify has notifier plugin name's instance send n. One a notifier sent
+// (its context: one sent while a notifier delivers another), or that name
+// sent itself, is refused; see sentBy.
 func (m *Manager) Notify(ctx context.Context, name, instance string, n Notification) error {
-	if FromPlugin(ctx) {
+	if s, ok := senderOf(ctx); ok && (s.notifier || s.name == name) {
 		return fmt.Errorf("plugin %s: %w", name, ErrNotifyFromPlugin)
 	}
-	_, err := m.kindRequestTo(ctx, name, instance, typeNotify, n)
+	_, err := m.kindRequestTo(sentBy(ctx, name, true), name, instance, typeNotify, n)
 	return err
 }
 

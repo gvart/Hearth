@@ -48,7 +48,7 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-const phoneChannel = "channels:\n  phone:\n    type: ntfy\n    url: http://ntfy.lan\n    topic: lab\n"
+const phoneChannel = "channels:\n  phone:\n    type: plugin\n    plugin: ntfy\n    instance: phone\n"
 
 // The approval channel must be one of the notification channels, whether
 // the configuration comes from the files or the store.

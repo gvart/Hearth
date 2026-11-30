@@ -273,7 +273,7 @@ test('findCommands finds automations, notification channels and a network scan',
       { id: 'offline-alert', description: 'Tell me when a device goes offline' },
       { id: '', description: 'a file without an id' },
     ],
-    channels: [{ name: 'phone', type: 'ntfy' }],
+    channels: [{ name: 'phone', type: 'plugin', plugin: 'ntfy', instance: 'phone' }],
   };
   assert.deepEqual(findCommands('offline', src), [
     {
@@ -284,7 +284,7 @@ test('findCommands finds automations, notification channels and a network scan',
     },
   ]);
   assert.deepEqual(findCommands('phone', src), [
-    { kind: 'Channel', label: 'phone', hint: 'ntfy channel', hash: '#/notifications' },
+    { kind: 'Channel', label: 'phone', hint: 'ntfy · phone channel', hash: '#/notifications' },
   ]);
   assert.deepEqual(findCommands('scan', src), [
     { kind: 'Run', label: 'Scan my network', hint: 'Network', hash: '#/network', run: 'scan' },
