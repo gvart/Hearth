@@ -155,7 +155,7 @@ func parse(b []byte) (Config, bool, error) {
 	if doc.named() {
 		return Config{}, true, nil
 	}
-	if err := doc.Config.Validate(); err != nil {
+	if err := doc.Validate(); err != nil {
 		return Config{}, false, err
 	}
 	return doc.Config, false, nil

@@ -95,7 +95,7 @@ func TestSettingsAndErrors(t *testing.T) {
 			t.Errorf("%d %s: %v, want %q", c.status, c.body, err, c.want)
 		}
 	}
-	for _, s := range []map[string]string{{"base_url": "ftp://x"}, {"base_url": "https://u:p@proxy"}, {"base_url": "https://proxy/?k=1"}} {
+	for _, s := range []map[string]string{{"base_url": "ftp://x"}, {"base_url": "https://u:p@proxy"}, {"base_url": "https://proxy/?k=1"}} { //nolint:gosec // test URLs
 		raw, _ := json.Marshal(s)
 		if err := newPlugin(rec.do).configure(t.Context(), sdk.Instance{ID: "x", Settings: raw, Secrets: map[string]string{"api_key": "k"}}); err == nil {
 			t.Errorf("settings %v accepted", s)
