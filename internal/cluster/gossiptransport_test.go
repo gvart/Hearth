@@ -4,6 +4,7 @@ package cluster
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -51,6 +52,26 @@ func TestGossipTransportShutdownDeliversQueuedPackets(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("b got %d of the %d packets queued before a shut down", i, n)
 		}
+	}
+}
+
+// TestGossipTransportClosedStreamTracksNoDial: a dial whose handshake ends
+// once the stream's connections are closed (Shutdown) is closed, not tracked
+// and left open past the stop, where it held a push up to its timeout.
+func TestGossipTransportClosedStreamTracksNoDial(t *testing.T) {
+	ca := newTestCA(t)
+	a, b := newTestGossipTransport(t, ca, "a"), newTestGossipTransport(t, ca, "b")
+	a.stream.closeAll()
+	if c, err := a.stream.Dial(t.Context(), b.stream.Addr().String(), time.Second); !errors.Is(err, errStreamClosed) {
+		if c != nil {
+			_ = c.Close()
+		}
+		t.Fatalf("Dial after closeAll = %v, want %v", err, errStreamClosed)
+	}
+	a.stream.mu.Lock()
+	defer a.stream.mu.Unlock()
+	if n := len(a.stream.conns); n != 0 {
+		t.Errorf("a tracks %d connections after closeAll, want none", n)
 	}
 }
 

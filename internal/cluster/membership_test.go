@@ -201,6 +201,44 @@ func TestMembershipLeaveWithoutItsGossip(t *testing.T) {
 	waitUntil(t, 10*time.Second, "a to see c left", sees(a, map[string]string{"a": MemberAlive, "c": MemberLeft}))
 }
 
+// TestMembershipLeaveIsBounded: a leave takes at most gossipLeaveBudget in
+// all, however its steps go: here its announcement waits behind one stuck
+// under way (as a refute leaves UpdateNode waiting its whole timeout, #454),
+// and its pushes go to peers, live and taken for dead, that accept
+// connections but never answer.
+func TestMembershipLeaveIsBounded(t *testing.T) {
+	ca := newTestCA(t)
+	a := newTestMember(t, ca, "a", memberOpts{})
+	aAddr, _ := runMember(t, a)
+	c := newTestMember(t, ca, "c", memberOpts{seeds: []string{aAddr}})
+	// c runs without Run's loop, whose refresh would wait for updateMu too.
+	if _, err := c.start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	c.joinSeeds(t.Context())
+	both := map[string]string{"a": MemberAlive, "c": MemberAlive}
+	waitUntil(t, 10*time.Second, "a and c to see each other", func() bool { return sees(a, both)() && sees(c, both)() })
+
+	c.mu.Lock()
+	c.live["x"] = liveMember{info: MemberInfo{ID: "x", Address: blackhole(t), State: MemberAlive}, joined: time.Now()}
+	c.gone["y"] = MemberInfo{ID: "y", Address: blackhole(t), State: MemberDead}
+	c.mu.Unlock()
+	// An announcement under way holds updateMu past the whole budget.
+	c.updateMu.Lock()
+	release := time.AfterFunc(3*gossipLeaveBudget, c.updateMu.Unlock)
+	t.Cleanup(func() {
+		if release.Stop() {
+			c.updateMu.Unlock()
+		}
+	})
+
+	start := time.Now()
+	c.leave()
+	if d := time.Since(start); d > gossipLeaveBudget+time.Second {
+		t.Errorf("leave took %v, want at most about %v", d, gossipLeaveBudget)
+	}
+}
+
 // TestSetLocalDoesNotWaitForTheGossip: a role change says its new roles at
 // once, and on the gossip soon, without waiting for an announcement under
 // way. A memberlist UpdateNode can wait its whole timeout, 10 s by default:

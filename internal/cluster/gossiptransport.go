@@ -87,6 +87,8 @@ type gossipTransport struct {
 	// stop; senders tracks them.
 	flush   chan struct{}
 	senders sync.WaitGroup
+	// flushDeadline, if set, cuts the flush short (see flushBy).
+	flushDeadline atomic.Pointer[time.Time]
 
 	// mu guards peers, the packet queues by address, and closed.
 	mu     sync.Mutex
@@ -534,10 +536,16 @@ func (t *gossipTransport) Shutdown() error {
 	close(t.flush)
 	flushed := make(chan struct{})
 	go func() { t.senders.Wait(); close(flushed) }()
+	wait := gossipFlushTimeout
+	if d := t.flushDeadline.Load(); d != nil {
+		wait = min(wait, time.Until(*d))
+	}
+	timer := time.NewTimer(wait)
 	select {
 	case <-flushed:
-	case <-time.After(gossipFlushTimeout):
+	case <-timer.C:
 	}
+	timer.Stop()
 	t.cancel()
 	err := t.stream.Close()
 	t.stream.closeAll()
@@ -546,9 +554,16 @@ func (t *gossipTransport) Shutdown() error {
 	return err
 }
 
-// closeAll closes every open connection of s, authenticated or not.
+// flushBy has Shutdown deliver the queued packets no later than deadline,
+// within gossipFlushTimeout: a leave's budget includes the flush.
+func (t *gossipTransport) flushBy(deadline time.Time) { t.flushDeadline.Store(&deadline) }
+
+// closeAll closes every open connection of s, authenticated or not, and
+// tracks none from then on: a dial whose handshake ends after it is closed
+// at once, not left open past the stop.
 func (s *tlsStream) closeAll() {
 	s.mu.Lock()
+	s.closed = true
 	conns := make([]*trackedConn, 0, len(s.conns))
 	for c := range s.conns {
 		conns = append(conns, c)
