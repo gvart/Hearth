@@ -508,8 +508,17 @@ func (m *Membership) isSelf(addr string) bool {
 // leave announces that this member leaves, leaves the gossip and stops.
 func (m *Membership) leave() {
 	ml := m.ml.Load()
+	wait := func() {}
 	if err := m.setMeta(context.Background(), true); err == nil {
-		_ = m.updateNode(ml, gossipLeaveTimeout)
+		// A refute that takes a newer incarnation first drops the
+		// announcement (#454): announce once more if it did not hold.
+		for range 2 {
+			_ = m.updateNode(ml, gossipLeaveTimeout)
+			if meta, err := decodeMeta(ml.LocalNode().Meta); err == nil && meta.Leaving {
+				break
+			}
+		}
+		wait = m.pushLeaving(ml)
 	}
 	if err := ml.Leave(gossipLeaveTimeout); err != nil {
 		m.log.Debug("leave the gossip", "err", err)
@@ -517,6 +526,40 @@ func (m *Membership) leave() {
 	if err := ml.Shutdown(); err != nil {
 		m.log.Debug("stop the gossip", "err", err)
 	}
+	wait()
+}
+
+// pushLeaving hands this member's state, which says it leaves, to each live
+// peer over a stream (a push/pull), for up to gossipLeaveTimeout. The gossip
+// alone does not do: the leave's dead message, queued right after, takes the
+// place of the leaving metadata in every member's broadcast queue, so a peer
+// that has not had it yet takes the leave for a crash and lists this member
+// dead instead of left. The returned wait returns once the pushes ended,
+// which shutting ml down hastens.
+func (m *Membership) pushLeaving(ml *memberlist.Memberlist) (wait func()) {
+	var addrs []string
+	m.mu.Lock()
+	for id, l := range m.live {
+		if id != m.cfg.NodeID && !m.removed[id] {
+			addrs = append(addrs, l.info.Address)
+		}
+	}
+	m.mu.Unlock()
+	var pushes sync.WaitGroup
+	for _, addr := range addrs {
+		pushes.Go(func() {
+			if _, err := ml.Join([]string{addr}); err != nil {
+				m.log.Debug("push the leave", "peer", addr, "err", err)
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { pushes.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(gossipLeaveTimeout):
+	}
+	return func() { <-done }
 }
 
 // closeRevoked closes the open gossip connections of revoked peers.

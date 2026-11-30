@@ -177,6 +177,30 @@ func TestMembershipJoinLeaveFail(t *testing.T) {
 		sees(a, map[string]string{"a": MemberAlive, "b": MemberDead, "c": MemberLeft}))
 }
 
+// TestMembershipLeaveWithoutItsGossip: a member that leaves shows as left,
+// not dead, on a peer that its last gossip packets never reach. Its leaving
+// metadata went out only on the gossip, as an alive message that the leave's
+// dead message, queued right after, supersedes in every member's broadcast
+// queue: a peer that had not had it yet took the leave for a crash. Under
+// load that peer was any of them (TestMembershipJoinLeaveFail).
+func TestMembershipLeaveWithoutItsGossip(t *testing.T) {
+	ca := newTestCA(t)
+	a := newTestMember(t, ca, "a", memberOpts{})
+	aAddr, _ := runMember(t, a)
+	c := newTestMember(t, ca, "c", memberOpts{seeds: []string{aAddr}})
+	_, stopC := runMember(t, c)
+	both := map[string]string{"a": MemberAlive, "c": MemberAlive}
+	waitUntil(t, 10*time.Second, "a and c to see each other", func() bool { return sees(a, both)() && sees(c, both)() })
+
+	// From now on c's packets to a are lost; its streams still go through.
+	tr := c.trans.Load()
+	tr.mu.Lock()
+	tr.peers[aAddr] = make(chan []byte, gossipQueueLen)
+	tr.mu.Unlock()
+	stopC()
+	waitUntil(t, 10*time.Second, "a to see c left", sees(a, map[string]string{"a": MemberAlive, "c": MemberLeft}))
+}
+
 // TestSetLocalDoesNotWaitForTheGossip: a role change says its new roles at
 // once, and on the gossip soon, without waiting for an announcement under
 // way. A memberlist UpdateNode can wait its whole timeout, 10 s by default:
