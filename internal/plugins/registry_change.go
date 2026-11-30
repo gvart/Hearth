@@ -248,6 +248,14 @@ func (p Planner) findIndex(ctx context.Context, index, name string) (*Registry, 
 			continue
 		}
 		if len(idx.Versions(name)) > 0 {
+			if e, ok := idx.Latest(name); ok {
+				// A bundled plugin in no archive this hub has: the next
+				// index that lists it, over the network.
+				if err := reg.Unavailable(e); err != nil {
+					errs = append(errs, fmt.Errorf("%s: %w", reg.ID(), err))
+					continue
+				}
+			}
 			if err := p.fresh(reg, idx); err != nil {
 				errs = append(errs, err)
 				continue
@@ -274,7 +282,10 @@ func (p Planner) fromIndex(ctx context.Context, action policy.Action, reg *Regis
 		return Change{}, err
 	}
 	if reg.Bundled() {
-		// Every master reads it from its own binary, or from this one.
+		if err := reg.Unavailable(e); err != nil {
+			return Change{}, err
+		}
+		// Every master reads it from its own bundle, or from this hub.
 		return Change{
 			Action: action, Entry: e, Previous: prev, Tier: tier, Kind: KindIndex, Source: reg.ID(), registry: reg,
 		}, nil

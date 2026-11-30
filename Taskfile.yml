@@ -113,20 +113,21 @@ tasks:
     desc: Build all release archives and the image locally with goreleaser, without publishing (pass `-- --skip=docker` without Docker buildx)
     cmds:
       - go run github.com/goreleaser/goreleaser/v2@{{.GORELEASER_VERSION}} release --snapshot --clean --skip=publish {{.CLI_ARGS}}
-      # The official plugins' release assets: sign official-index.json (with the
-      # official key if HEARTH_OFFICIAL_INDEX_SIGNING_KEY holds it, else with a
-      # throwaway one) and verify it and every module it lists.
+      # The official plugins' release assets: read the plugins archive as a hub
+      # would, sign official-index.json (with the official key if
+      # HEARTH_OFFICIAL_INDEX_SIGNING_KEY holds it, else with a throwaway one)
+      # and verify it and every module it lists.
       - go run ./internal/plugins/cmd/official check build/plugins
 
   plugins:build:
-    desc: Build the official plugins of plugins/ (WASM, reproducibly) into the bundle the hub embeds
+    desc: Build the official plugins of plugins/ (WASM, reproducibly) into the bundle the hub embeds and the plugins archive (build/plugins-archive)
     cmds:
       # The tool runs on this machine whatever GOOS/GOARCH the caller builds
       # for (the CI build matrix); it builds the modules for wasip1/wasm itself.
       - GOOS= GOARCH= GOARM= go run ./internal/plugins/cmd/official build
 
   plugins:size:
-    desc: Check the bundled official plugins against the 15 MB size gate
+    desc: Check the official plugins built in against their 5 MB size gate, and the plugins archive against its 60 MB one
     deps: [plugins:build]
     cmds:
       - GOOS= GOARCH= GOARM= go run ./internal/plugins/cmd/official size

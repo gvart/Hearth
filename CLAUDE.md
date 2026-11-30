@@ -84,8 +84,8 @@ plugins-index/         community plugin index entries (plugins/<name>.yaml, revo
 task build        # build web + binary
 task test         # go test ./... -race
 task test:web     # web UI tests (node --test): the automation editor's YAML round trip
-task plugins:build  # build the official plugins of plugins/ (WASM, reproducibly) into the hub's bundle
-task plugins:size   # check the bundled official plugins against the 15 MB size gate
+task plugins:build  # build the official plugins of plugins/ (WASM, reproducibly): the hub's bundle + build/plugins-archive
+task plugins:size   # size gates: core plugins built in (5 MB gzipped), the plugins archive (60 MB)
 task lint         # SPDX header check + golangci-lint + eslint + tsc
 task proto        # buf lint + buf generate (into internal/proto)
 task e2e          # compose-based end-to-end test of the headline demo
