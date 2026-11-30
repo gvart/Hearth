@@ -37,7 +37,13 @@ const (
 
 const (
 	defaultGossipRefresh = 10 * time.Second
-	gossipLeaveTimeout   = 2 * time.Second
+	// gossipLeaveTimeout bounds each step of a leave: announcing it, and
+	// pushing it to the peers.
+	gossipLeaveTimeout = 2 * time.Second
+	// gossipLeaveBudget bounds the whole leave, its steps and the transport's
+	// flush together, so that a stop stays within a few seconds whatever the
+	// peers do (#342).
+	gossipLeaveBudget = 4 * time.Second
 )
 
 // MembershipConfig configures a Membership.
@@ -506,17 +512,112 @@ func (m *Membership) isSelf(addr string) bool {
 }
 
 // leave announces that this member leaves, leaves the gossip and stops.
+//
+// The whole leave, the transport's flush of its last packets included, takes
+// at most gossipLeaveBudget: each step gets what is left of it.
 func (m *Membership) leave() {
 	ml := m.ml.Load()
+	start := time.Now()
+	deadline := start.Add(gossipLeaveBudget)
+	wait := func() {}
 	if err := m.setMeta(context.Background(), true); err == nil {
-		_ = m.updateNode(ml, gossipLeaveTimeout)
+		// A refute that takes a newer incarnation first drops the
+		// announcement (#454): announce once more if it did not hold.
+		announceBy := minTime(start.Add(gossipLeaveTimeout), deadline)
+		for range 2 {
+			if !m.announceBy(ml, announceBy) {
+				break
+			}
+		}
+		wait = m.pushLeaving(ml, minTime(time.Now().Add(gossipLeaveTimeout), deadline))
 	}
-	if err := ml.Leave(gossipLeaveTimeout); err != nil {
+	// With no timeout Leave would wait for ever: give it at least a moment,
+	// to queue its dead message.
+	if err := ml.Leave(max(time.Until(deadline), time.Millisecond)); err != nil {
 		m.log.Debug("leave the gossip", "err", err)
 	}
+	m.trans.Load().flushBy(deadline)
 	if err := ml.Shutdown(); err != nil {
 		m.log.Debug("stop the gossip", "err", err)
 	}
+	wait()
+}
+
+// announceBy announces this member's metadata, waiting no later than
+// deadline, for an announcement under way too. It reports whether to
+// announce again: memberlist does not say this member leaves yet, and
+// there is time left.
+func (m *Membership) announceBy(ml *memberlist.Memberlist, deadline time.Time) bool {
+	if !m.lockUpdateBy(deadline) {
+		return false
+	}
+	defer m.updateMu.Unlock()
+	if d := time.Until(deadline); d > 0 {
+		_ = ml.UpdateNode(d)
+	}
+	// The local metadata changes only in UpdateNode, under updateMu.
+	meta, err := decodeMeta(ml.LocalNode().Meta)
+	return time.Now().Before(deadline) && (err != nil || !meta.Leaving)
+}
+
+// lockUpdateBy locks updateMu, unless it stays held until deadline.
+func (m *Membership) lockUpdateBy(deadline time.Time) bool {
+	for !m.updateMu.TryLock() {
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return true
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+// pushLeaving hands this member's state, which says it leaves, to each peer
+// not known to have left, over a stream (a push/pull), until deadline. The gossip
+// alone does not do: the leave's dead message, queued right after, takes the
+// place of the leaving metadata in every member's broadcast queue, so a peer
+// that has not had it yet takes the leave for a crash and lists this member
+// dead instead of left. The returned wait returns once the pushes ended,
+// which shutting ml down hastens.
+func (m *Membership) pushLeaving(ml *memberlist.Memberlist, deadline time.Time) (wait func()) {
+	var addrs []string
+	m.mu.Lock()
+	for id, l := range m.live {
+		if id != m.cfg.NodeID && !m.removed[id] {
+			addrs = append(addrs, l.info.Address)
+		}
+	}
+	// A peer this member took for dead may only be slow, and still list
+	// this member: it gets the leave too.
+	for id, g := range m.gone {
+		if g.State == MemberDead && !m.removed[id] {
+			addrs = append(addrs, g.Address)
+		}
+	}
+	m.mu.Unlock()
+	var pushes sync.WaitGroup
+	for _, addr := range addrs {
+		pushes.Go(func() {
+			if _, err := ml.Join([]string{addr}); err != nil {
+				m.log.Debug("push the leave", "peer", addr, "err", err)
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { pushes.Wait(); close(done) }()
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+	}
+	return func() { <-done }
 }
 
 // closeRevoked closes the open gossip connections of revoked peers.

@@ -55,6 +55,10 @@ const (
 	gossipHandshakeTimeout = 10 * time.Second
 	// verifyRetry spaces out verification dials to one address.
 	verifyRetry = time.Second
+	// gossipFlushTimeout bounds how long Shutdown waits for the senders to
+	// deliver the packets already queued: a leave's last packets, which say
+	// the member leaves, are among them.
+	gossipFlushTimeout = time.Second
 )
 
 // gossipTransport is a memberlist.Transport over TCP with mutual TLS, so
@@ -79,6 +83,12 @@ type gossipTransport struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	// flush, closed by Shutdown, has the senders deliver what is queued and
+	// stop; senders tracks them.
+	flush   chan struct{}
+	senders sync.WaitGroup
+	// flushDeadline, if set, cuts the flush short (see flushBy).
+	flushDeadline atomic.Pointer[time.Time]
 
 	// mu guards peers, the packet queues by address, and closed.
 	mu     sync.Mutex
@@ -135,7 +145,7 @@ func newGossipTransport(ctx context.Context, ln net.Listener, listen, advertise 
 	t := &gossipTransport{
 		stream: s, ip: ip, port: port, dialTimeout: dialTimeout, log: log,
 		packetCh: make(chan *memberlist.Packet), streamCh: make(chan net.Conn),
-		peers: map[string]chan []byte{}, seen: map[string]time.Time{},
+		flush: make(chan struct{}), peers: map[string]chan []byte{}, seen: map[string]time.Time{},
 		owners: map[string]string{}, verifying: map[string]bool{}, verifyTried: map[string]time.Time{},
 	}
 	t.ctx, t.cancel = context.WithCancel(context.Background())
@@ -207,7 +217,7 @@ func (t *gossipTransport) WriteTo(b []byte, addr string) (time.Time, error) {
 	if !ok {
 		q = make(chan []byte, gossipQueueLen)
 		t.peers[addr] = q
-		t.wg.Go(func() { t.send(addr, q) })
+		t.senders.Go(func() { t.send(addr, q) })
 	}
 	t.mu.Unlock()
 	select {
@@ -219,7 +229,8 @@ func (t *gossipTransport) WriteTo(b []byte, addr string) (time.Time, error) {
 }
 
 // send delivers the packets queued for addr over one connection, dialing it
-// when needed. It ends once the queue stays empty for gossipIdle.
+// when needed. It ends once the queue stays empty for gossipIdle, or, at
+// Shutdown, once it delivered what was queued.
 func (t *gossipTransport) send(addr string, q chan []byte) {
 	var conn net.Conn
 	closeConn := func() {
@@ -229,12 +240,44 @@ func (t *gossipTransport) send(addr string, q chan []byte) {
 		}
 	}
 	defer closeConn()
+	write := func(b []byte) {
+		frame := make([]byte, 0, 5+len(b))
+		if conn == nil {
+			c, err := t.stream.Dial(t.ctx, addr, t.dialTimeout)
+			if err != nil {
+				t.log.Debug("gossip dial failed; dropping queued packets", "peer", addr, "err", err)
+				drain(q)
+				return
+			}
+			conn = c
+			t.recordOwner(addr, c)
+			frame = append(frame, gossipPackets)
+		}
+		frame = binary.BigEndian.AppendUint32(frame, uint32(len(b))) //nolint:gosec // len(b) <= maxGossipPacket
+		frame = append(frame, b...)
+		_ = conn.SetWriteDeadline(time.Now().Add(t.dialTimeout))
+		if _, err := conn.Write(frame); err != nil {
+			t.log.Debug("gossip write failed", "peer", addr, "err", err)
+			closeConn()
+		}
+	}
 	idle := time.NewTimer(gossipIdle)
 	defer idle.Stop()
 	for {
 		select {
 		case <-t.ctx.Done():
 			return
+		case <-t.flush:
+			// The packets queued before Shutdown go out, a leave's among
+			// them: dropped, the members would take the leave for a crash.
+			for {
+				select {
+				case b := <-q:
+					write(b)
+				default:
+					return
+				}
+			}
 		case <-idle.C:
 			t.mu.Lock()
 			if len(q) == 0 {
@@ -246,25 +289,7 @@ func (t *gossipTransport) send(addr string, q chan []byte) {
 			idle.Reset(gossipIdle)
 		case b := <-q:
 			idle.Reset(gossipIdle)
-			frame := make([]byte, 0, 5+len(b))
-			if conn == nil {
-				c, err := t.stream.Dial(t.ctx, addr, t.dialTimeout)
-				if err != nil {
-					t.log.Debug("gossip dial failed; dropping queued packets", "peer", addr, "err", err)
-					drain(q)
-					continue
-				}
-				conn = c
-				t.recordOwner(addr, c)
-				frame = append(frame, gossipPackets)
-			}
-			frame = binary.BigEndian.AppendUint32(frame, uint32(len(b))) //nolint:gosec // len(b) <= maxGossipPacket
-			frame = append(frame, b...)
-			_ = conn.SetWriteDeadline(time.Now().Add(t.dialTimeout))
-			if _, err := conn.Write(frame); err != nil {
-				t.log.Debug("gossip write failed", "peer", addr, "err", err)
-				closeConn()
-			}
+			write(b)
 		}
 	}
 }
@@ -506,16 +531,39 @@ func (t *gossipTransport) Shutdown() error {
 	}
 	t.closed = true
 	t.mu.Unlock()
+	// The senders deliver the packets already queued, for a while: a peer
+	// that does not answer does not hold the stop up.
+	close(t.flush)
+	flushed := make(chan struct{})
+	go func() { t.senders.Wait(); close(flushed) }()
+	wait := gossipFlushTimeout
+	if d := t.flushDeadline.Load(); d != nil {
+		wait = min(wait, time.Until(*d))
+	}
+	timer := time.NewTimer(wait)
+	select {
+	case <-flushed:
+	case <-timer.C:
+	}
+	timer.Stop()
 	t.cancel()
 	err := t.stream.Close()
 	t.stream.closeAll()
 	t.wg.Wait()
+	<-flushed
 	return err
 }
 
-// closeAll closes every open connection of s, authenticated or not.
+// flushBy has Shutdown deliver the queued packets no later than deadline,
+// within gossipFlushTimeout: a leave's budget includes the flush.
+func (t *gossipTransport) flushBy(deadline time.Time) { t.flushDeadline.Store(&deadline) }
+
+// closeAll closes every open connection of s, authenticated or not, and
+// tracks none from then on: a dial whose handshake ends after it is closed
+// at once, not left open past the stop.
 func (s *tlsStream) closeAll() {
 	s.mu.Lock()
+	s.closed = true
 	conns := make([]*trackedConn, 0, len(s.conns))
 	for c := range s.conns {
 		conns = append(conns, c)
