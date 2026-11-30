@@ -1,0 +1,147 @@
+internal/hub/configedit_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 8-9,17,27,75,163,166,196-221,223-226,232-241,243-248,250-255,257-258,260-264,266-267,269-280,282-283,285-290,292-300,609-660
+internal/plugins/hostfuncs.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 14,101-102,104-143,146-165,511-522,537-540
+docs/threat-model.md
+  s_18b57982fdff93::t_3cc557af8aa8a0 45-46,192,223
+  s_18b57982fdff93::t_819c818409e566 22
+internal/notify/stored_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 1-71
+internal/plugins/official_notify_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 1-264
+web/src/templates.ts
+  s_18b57982fdff93::t_3cc557af8aa8a0 45
+web/src/nav.ts
+  s_18b57982fdff93::t_3cc557af8aa8a0 315,404-405,411-413
+internal/plugins/hostfuncs_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 10,16,70,77-92,229-233,235-237,239-243,245-246,248,251-275,277-278,280-285,288-340
+internal/hub/configedit.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 17,97-99,325-327,329-332,335-339,342-346,348,350,355-396,405,410-414,417-418,420,424-429,432-433,435-436,441,445,448-450,453-460,463,465,469,473,499
+plugins/ntfy/hearth-plugin.yaml
+  s_18b57982fdff93::t_3cc557af8aa8a0 1-39
+internal/hub/newdevice_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 8,27,33,35,46-50,54,57,59,552-557
+  s_18b57982fdff93::t_204d3c2a23b12e 558
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_3cc557af8aa8a0 298-300
+internal/hubconfig/docs.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 170-174,187,213-226
+  s_18b57982fdff93::t_2c2bcbf88d1ced 227-228
+internal/backup/backup_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 27
+cmd/hearth/config.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 182-184
+pkg/sdk/host.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 150-152
+plugins/beszel/beszel_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 12,125-126,186-196,198,207,209-210
+docs/guardrails.md
+  s_18b57982fdff93::t_3cc557af8aa8a0 186-190,212-214
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_3cc557af8aa8a0 14,208,234-240
+internal/notify/notify.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 3-8,17,36-44,46-57,64-66,70-80,87,99,102,106,111,120-122,144-146,148-151,153-155,160,165-169,171-208,211-230,232,234-269,272-301,308-311,337,343-344,352,356,368-373,375-377,381-383,386-387
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_819c818409e566 903-935
+  s_18b57982fdff93::t_8c87303824943a 970
+docs/security.md
+  s_18b57982fdff93::t_3cc557af8aa8a0 126-127,369,458-464
+internal/hub/notify.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 16-17
+cmd/hearth/config_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 211-214,282-341
+  s_18b57982fdff93::t_1d94a90f8adf7a 342-343
+docs/automations.md
+  s_18b57982fdff93::t_3cc557af8aa8a0 350
+internal/notify/plugin_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 7-8,12-15,18-19,22-24,37,40,43-45
+  s_18b57982fdff93::t_c096572f84d717 46
+web/src/api/admin.ts
+  s_18b57982fdff93::t_3cc557af8aa8a0 44-47,50-71,75-76,128
+plugins/telegram/telegram_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 1-169
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 602-605,607-611,614
+plugins/ntfy/main.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 1-208
+web/src/pluginsettingsform.ts
+  s_18b57982fdff93::t_3cc557af8aa8a0 252-266
+internal/hub/panels_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 284
+web/test/pluginregistry.test.mjs
+  s_18b57982fdff93::t_3cc557af8aa8a0 111-130
+internal/hub/approvallinks_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 11,22-24,26,28-29,32-53,55-58,62,66-67,74-78,82-83,85,97,104,119-120,122-124,126,256,268-304,306-315
+internal/automation/action_notify_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 62-63
+cmd/hearth/hub_approvals_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 51
+plugins/beszel/beszel.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 50-54,166-167,173-175
+web/src/components/ChannelDialog.tsx
+  s_18b57982fdff93::t_3cc557af8aa8a0 5,9-11,18-19,22-26,38-43,45,48-49,52-53,56,109-131,133-145,169,178-208,229-231
+internal/notify/notify_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 32,34-40,42-54,84,89
+cmd/hearth/hub_backup_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 39
+plugins/ntfy/ntfy_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 1-241
+web/src/components/NotificationsPage.tsx
+  s_18b57982fdff93::t_3cc557af8aa8a0 2,5-7,9,48-49,60-63,72,78,134-135,142,180-205
+  s_18b57982fdff93::t_d4b7361e8a7376 206-207
+internal/hub/pluginhost.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 99-101
+plugins/telegram/main.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 1-219
+internal/plugins/placement_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 370-404
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 44-45,79-81,83-85,87,90
+docs/comparison.md
+  s_18b57982fdff93::t_3cc557af8aa8a0 23
+docs/plugins.md
+  s_18b57982fdff93::t_819c818409e566 1115
+  s_18b57982fdff93::t_3cc557af8aa8a0 404,419-424,449,1087,1092-1094
+internal/hubconfig/watcher.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 207-211
+internal/plugins/dialguard_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 95-116
+docs/getting-started.md
+  s_18b57982fdff93::t_3cc557af8aa8a0 386-388
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 140-141,617-619,840-843
+  s_18b57982fdff93::t_0697d6c66bf43d 844-845
+web/src/api/client.ts
+  s_18b57982fdff93::t_3cc557af8aa8a0 491-494
+docs/notifications.md
+  s_18b57982fdff93::t_3cc557af8aa8a0 3,7-59,65-66,70-73,76-77,80-83,85-87,92-94,121-125,130-138,143-146,150-153,158
+internal/policy/policy.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 124
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_3cc557af8aa8a0 276,287
+plugins/telegram/hearth-plugin.yaml
+  s_18b57982fdff93::t_3cc557af8aa8a0 1-40
+web/test/pluginsettingsform.test.mjs
+  s_18b57982fdff93::t_3cc557af8aa8a0 6,105-117
+  s_18b57982fdff93::t_9319df002b5950 118
+internal/hub/notify_test.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 6,15-17,19-20,34-36,43-44,47-48,64-65,70
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_3cc557af8aa8a0 183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3170da86df1398cd7fac2b3f0431cbb199fb1957",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
