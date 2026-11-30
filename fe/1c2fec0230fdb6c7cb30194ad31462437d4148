@@ -1,0 +1,35 @@
+docs/contributing.md
+  s_18b57982fdff93::t_6d056a67f4f6d9 1-75
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_641b9da700806d 267,582-587
+docs/plugin-guide.md
+  s_18b57982fdff93::t_d85515a023c420 1-122
+docs/plugins.md
+  s_18b57982fdff93::t_c45b733dbb1a6a 1149
+  s_18b57982fdff93::t_2e4ea26f429c52 21-23,882-930,1145-1146
+  s_18b57982fdff93::t_55453fc51c0755 1150
+CONTRIBUTING.md
+  s_18b57982fdff93::t_d415d5e91d6fb5 3-6,8
+site/src/pages.mjs
+  s_18b57982fdff93::t_5abe67964e1531 11-12
+docs/security.md
+  s_18b57982fdff93::t_641b9da700806d 354-360
+README.md
+  s_18b57982fdff93::t_86caaa924a62be 35-36,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "fe1c2fec0230fdb6c7cb30194ad31462437d4148",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
