@@ -68,5 +68,5 @@ flowchart LR
 ```
 
 The plugin reaches only the controller URL you type in. Its session cookie and CSRF token stay in
-its memory. Answers over 1 MiB (a site with many hundreds of clients) are refused for now. More:
+its memory. Answers over 8 MiB (a site of a few thousand clients) are refused. More:
 [UniFi](https://github.com/gvart/hearth/blob/main/docs/unifi.md) in the Hearth docs.

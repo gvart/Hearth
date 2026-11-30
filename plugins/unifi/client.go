@@ -22,8 +22,9 @@ const (
 	// hub stops a WASM plugin that makes more than 10 host calls in a
 	// second.
 	callGap = 150 * time.Millisecond
-	// maxAnswer is the largest answer the hub's http host function reads.
-	maxAnswer = 1 << 20
+	// maxAnswer is the largest answer the hub's http host function reads
+	// for this plugin: its manifest's permissions.http_response.
+	maxAnswer = 8 << 20
 	// osPrefix is where a UniFi OS console serves the Network application.
 	osPrefix = "/proxy/network"
 	// maxCookies bounds the cookies a login may set that the plugin keeps.

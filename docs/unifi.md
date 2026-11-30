@@ -46,7 +46,7 @@ a view-only account's restart is refused by the controller itself, whatever Hear
    | Controller URL          | `https://192.168.1.1` for a console, `https://unifi.lan:8443` for a self-hosted controller.     |
    | Controller              | `unifi_os` (a UniFi OS console) or `classic` (a self-hosted Network application).              |
    | Site                    | The site's short name, as in the address bar: `/network/<name>/` on a console, `/manage/site/<name>/` self-hosted. `default` unless you have several. |
-   | API key                 | On a console, an API key: then leave the username and password empty.                         |
+   | API key                 | On a console, an API key: then leave the username and password empty. A self-hosted controller with one is refused: clear it. |
    | Username, Password      | Otherwise, the local account's.                                                                |
    | Certificate fingerprint | For the controller's self-signed certificate: its SHA-256, `AA:BB:…`.                           |
 
@@ -112,7 +112,8 @@ Each controller is linked to the Hearth device it is, if one is enrolled, by its
 (see [Link keys](plugins.md#link-keys)). A read that fails (a wrong login, a controller down, a wrong
 fingerprint, a part that does not answer) shows the controller offline and says why.
 
-An answer larger than 1 MiB (a site with many hundreds of clients), a field that is not what the
+An answer larger than 8 MiB (a site of a few thousand clients; the plugin's manifest raises the
+hub's default 1 MiB), a field that is not what the
 controller returns, a redirect, or a controller that takes more than 10 seconds is refused, not read.
 A list is capped: the clients a page and the discovery answer hold (256 KiB each), 4096 rows of a
 table.

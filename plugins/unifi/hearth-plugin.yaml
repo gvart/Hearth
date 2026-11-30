@@ -10,7 +10,7 @@ name: unifi
 version: 0.1.0
 runtime: wasm
 module: unifi.wasm
-memory: 32
+memory: 96
 description: Your UniFi sites' clients in network discovery, with their gateways, switches, access points, WAN health and an access point restart.
 kinds: [integration, discovery-source]
 instances: many
@@ -21,6 +21,9 @@ permissions:
     - setting: url
       fingerprint: fingerprint
   inventory: write
+  # A site's client list runs to about 2 KiB a client: past the 1 MiB an http call reads by default
+  # at a few hundred clients, so its answers may be up to 8 MiB, as the built-in integration read.
+  http_response: 8MiB
 settings:
   type: object
   required: [url, kind]
@@ -45,8 +48,7 @@ settings:
       type: string
       secret: true
       title: API key
-      description: On a UniFi OS console, an API key in place of a username and password. Sealed on the hub, sent only to the controller.
-      visible_if: {kind: unifi_os}
+      description: "UniFi OS console only: an API key in place of a username and password (clear it for a self-hosted controller). Sealed on the hub, sent only to the controller."
     username:
       type: string
       title: Username

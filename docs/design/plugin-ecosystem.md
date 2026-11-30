@@ -1135,8 +1135,13 @@ UniFi (`plugins/unifi`, row 9 of the plan) followed OPNsense's shape and settled
   only; a classic login sets two cookies, the session one not always first. `Set-Cookie` now carries
   every cookie of the answer, one a line (a header line holds no newline), in the WASM host function
   and the exec SDK alike; every other header is unchanged.
-- **The key or the password, both secret.** `api_key` (shown for a console only) and `password` are
-  `secret: true`; `required` cannot say "one of", so the plugin checks the old rules in `configure`
+- **A manifest may raise the http answer cap.** An http call reads 1 MiB; `permissions.http_response`
+  raises it up to 8 MiB (more is refused at install), an `http_response:<size>` atom that grows like
+  `kv`, shown in the install review. A site's client list is about 2 KiB a client, so UniFi asks for
+  8 MiB, as the built-in integration read, and 96 MiB of memory to decode it.
+- **The key or the password, both secret.** `api_key` and `password` are `secret: true`; the key
+  stays shown whatever the kind, so a key left from a console is never a hidden secret: a
+  self-hosted controller with one is refused until it is cleared; `required` cannot say "one of", so the plugin checks the old rules in `configure`
   and refuses an `http://` URL there, before any request.
 - **An argument from a row.** `restart_ap` is the first dangerous command with args: the Devices
   table's row action sends `{mac: "{{row.mac}}"}` to the page's instance, shown only on an access
@@ -1150,8 +1155,7 @@ UniFi (`plugins/unifi`, row 9 of the plan) followed OPNsense's shape and settled
   clients or health listed as not read; no site, wrong kind and redirect named; the clients feeding
   discovery under the `unifi` source, seen when the controller last heard of them; the restart as
   dangerous and for the web UI only. Changed: reads every minute and on demand instead of every
-  15 s; answers capped at the hub's 1 MiB, not 8 MiB (a site of many hundreds of clients is refused,
-  with the cap named); the hosts answer reads again past 2 minutes; the health line and where a
+  15 s; the hosts answer reads again past 2 minutes; the health line and where a
   client is connected are worked out by the plugin; a restart with no answer is `OutcomeUnknown`.
   Dropped: the platform page and dialog, `unifi.controller.add`/`remove` and `unifi.ap.restart`,
   `/api/v1/unifi`.

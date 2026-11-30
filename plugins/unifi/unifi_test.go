@@ -47,7 +47,7 @@ func via(hc *http.Client) doer {
 			return sdk.HTTPResponse{}, err
 		}
 		if len(body) > maxAnswer {
-			return sdk.HTTPResponse{}, errors.New("http: response larger than 1048576 bytes")
+			return sdk.HTTPResponse{}, errors.New("http: response larger than 8388608 bytes")
 		}
 		h := map[string]string{}
 		for k := range resp.Header {
@@ -430,7 +430,7 @@ func TestOddFieldsDropped(t *testing.T) {
 	}
 }
 
-// An answer over the hub's 1 MiB names the cap; a controller that does not
+// An answer over the plugin's 8 MiB names the cap; a controller that does not
 // answer says so; neither quotes the login.
 func TestOversizeAndTimeout(t *testing.T) {
 	for _, c := range []struct {
@@ -438,7 +438,7 @@ func TestOversizeAndTimeout(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"oversize", errors.New("http: response larger than 1048576 bytes"), "larger than the 1 MiB"},
+		{"oversize", errors.New("http: response larger than 8388608 bytes"), "larger than the 8 MiB"},
 		{"timeout", errors.New("http GET 10.0.0.1:443: no answer within 10s"), "cannot reach"},
 	} {
 		do := func(context.Context, sdk.HTTPRequest) (sdk.HTTPResponse, error) { return sdk.HTTPResponse{}, c.err }
@@ -452,7 +452,7 @@ func TestOversizeAndTimeout(t *testing.T) {
 		_, _ = w.Write(bytes.Repeat([]byte(" "), maxAnswer+10))
 	}))
 	t.Cleanup(big.Close)
-	if _, err := newClient(connOf(modes["unifi os, key"], big.URL), via(big.Client()), noPace()).read(t.Context()); err == nil || !strings.Contains(err.Error(), "1 MiB") {
+	if _, err := newClient(connOf(modes["unifi os, key"], big.URL), via(big.Client()), noPace()).read(t.Context()); err == nil || !strings.Contains(err.Error(), "8 MiB") {
 		t.Errorf("read = %v, want the cap named", err)
 	}
 }

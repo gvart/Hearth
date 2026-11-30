@@ -8,13 +8,17 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/plugins/unifi/unifimock"
@@ -193,4 +197,100 @@ func TestOfficialUniFiRestartDeniedByPolicy(t *testing.T) {
 	if len(r.audit.find(string(policy.PluginCommandDangerous), policy.Deny)) == 0 {
 		t.Error("the denial was not audited")
 	}
+}
+
+// bigSite is a controller whose client list is n clients of about 4 KiB
+// each, the rest of the site the fake's.
+type bigSite struct {
+	*unifimock.Server
+	n int
+}
+
+func (b bigSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasSuffix(r.URL.Path, "/stat/sta") || r.Header.Get("Cookie") == "" {
+		b.Server.ServeHTTP(w, r)
+		return
+	}
+	var sb strings.Builder
+	sb.WriteString(`{"meta":{"rc":"ok"},"data":[`)
+	for i := range b.n {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		fmt.Fprintf(&sb, `{"mac":"02:00:00:%02x:%02x:%02x","ip":"10.1.%d.%d","hostname":"c%d","is_wired":true,"last_seen":1764200000,"note":"%s"}`,
+			i>>16&0xff, i>>8&0xff, i&0xff, i>>8&0xff, i&0xff, i, strings.Repeat("x", 4000))
+	}
+	sb.WriteString(`]}`)
+	_, _ = io.WriteString(w, sb.String())
+}
+
+// The plugin's manifest raises its http answer cap to 8 MiB: a site whose
+// client list is about 5 MiB reads, through the WASM runtime and its memory;
+// one past 8 MiB is refused, the cap named.
+func TestOfficialUniFiLargeSite(t *testing.T) {
+	dir := tempDir(t)
+	b, err := os.ReadFile(filepath.Join("..", "..", "plugins", "unifi", RepoManifestAsset))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mv2, err := ParseManifestV2(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(buildWasm(t, "../../plugins/unifi"), filepath.Join(dir, mv2.Module)); err != nil {
+		t.Fatal(err)
+	}
+	if got := mv2.Entry().RuntimeManifest(dir, mv2.Module).httpResponseLimit(); got != 8<<20 {
+		t.Fatalf("the plugin's answer cap = %d, want 8 MiB", got)
+	}
+	// run runs the plugin against one controller of n large clients.
+	run := func(t *testing.T, n int) *Manager {
+		srv := httptest.NewTLSServer(bigSite{unifimock.New(unifimock.Classic), n})
+		t.Cleanup(srv.Close)
+		sum := sha256.Sum256(srv.Certificate().Raw)
+		u, _ := url.Parse(srv.URL)
+		settings, _ := json.Marshal(map[string]string{
+			"url": srv.URL, "kind": unifimock.Classic, "username": unifimock.Username, "fingerprint": hex.EncodeToString(sum[:]),
+		})
+		man := mv2.Entry().RuntimeManifest(dir, mv2.Module)
+		man.Instances = []RunInstance{{ID: "site", Settings: settings, Hosts: []string{u.Host}, Secrets: []string{"password"}, SecretsDigest: "1"}}
+		// The hub's own discover timeout: a large site takes longer than a
+		// small one to read.
+		opts := v2Options()
+		opts.CommandTimeout = 30 * time.Second
+		m, err := New(Config{
+			Policy: policy.NewWithConfig(&memAudit{}, nil, policy.Config{}), Options: opts,
+			Secrets: func(context.Context, string, string) (map[string]string, error) {
+				return map[string]string{"password": unifimock.Password}, nil
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = m.Run(ctx)
+		}()
+		t.Cleanup(func() { cancel(); <-done })
+		if errs := m.Reconcile([]Manifest{man}); len(errs) > 0 {
+			t.Fatal(errs)
+		}
+		return m
+	}
+	t.Run("about 5 MiB", func(t *testing.T) {
+		m := run(t, 1200)
+		waitWithin(t, time.Minute, "online", func() bool { return entityState(m, "unifi", "site", "status") == `"online"` })
+		if got := entityState(m, "unifi", "site", "clients"); got != "1200" {
+			t.Errorf("clients = %s, want 1200", got)
+		}
+	})
+	t.Run("past 8 MiB", func(t *testing.T) {
+		m := run(t, 2200)
+		waitWithin(t, time.Minute, "offline", func() bool { return entityState(m, "unifi", "site", "status") == `"offline"` })
+		if got := entityState(m, "unifi", "site", "error"); !strings.Contains(got, "larger than the 8 MiB") {
+			t.Errorf("error = %s, want the 8 MiB cap named", got)
+		}
+	})
 }
