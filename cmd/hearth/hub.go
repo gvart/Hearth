@@ -685,15 +685,14 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Runs: st.AutomationRuns(), Devices: st.Devices(),
 	})
 
-	var importer *discovery.Importer
-	if len(importSources) > 0 {
-		importer = discovery.NewImporter(discovery.ImportConfig{
-			Sources: importSources, Interval: opts.discoverInterval,
-			// And the discovery-source plugins set up, such as Pi-hole.
-			Dynamic: hub.PluginHostSources{Plugins: pluginMgr}.Sources,
-			Hosts:   st.NetworkHosts(), Policy: pol, Log: log.With("component", "network-import"),
-		})
-	}
+	// Always: the discovery-source plugins (Pi-hole, UniFi, ...) come and go
+	// while the hub runs; an import with no source neither runs nor is audited.
+	importer := discovery.NewImporter(discovery.ImportConfig{
+		Sources: importSources, Interval: opts.discoverInterval,
+		// And the discovery-source plugins set up, such as Pi-hole.
+		Dynamic: hub.PluginHostSources{Plugins: pluginMgr}.Sources,
+		Hosts:   st.NetworkHosts(), Policy: pol, Log: log.With("component", "network-import"),
+	})
 
 	// Bound last, after every early return, so Run always closes it.
 	broker, err := newMQTTBroker(ctx, opts, ca, serverCert.Load, st, protocol, log)
