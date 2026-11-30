@@ -84,7 +84,7 @@ func newMetricCluster(t *testing.T, st *store.Store, ids ...string) (*metricClus
 	for _, id := range ids {
 		m := &metricMaster{ms: newMetricsStore(t), agents: NewAgents(st.Devices())}
 		m.agents.SetMasters(metricMasters{self: id, c: c}, st.DeviceRoutes())
-		m.metrics = AutomationMetrics(st, nil, m.ms, m.agents)
+		m.metrics = AutomationMetrics(st, PluginMetricsSources{}, m.ms, m.agents)
 		m.srv = httptest.NewServer(AgentsHandler(m.agents, m.ms, slog.New(slog.DiscardHandler)))
 		t.Cleanup(m.srv.Close)
 		u, _ := url.Parse(m.srv.URL)
@@ -94,7 +94,7 @@ func newMetricCluster(t *testing.T, st *store.Store, ids ...string) (*metricClus
 	return c, out
 }
 
-// TestBuiltinMetricFromTheStreamHolder: without Prometheus, a device's metric
+// TestBuiltinMetricFromTheStreamHolder: with no metrics-source plugin, a device's metric
 // is read on the master its agent streams to, where its samples are; with
 // no live holder, it is read here, and is not there.
 func TestBuiltinMetricFromTheStreamHolder(t *testing.T) {
@@ -205,7 +205,7 @@ func runMetricAutomations(t *testing.T, st *store.Store, ms map[string]*metricMa
 	return runs, warns
 }
 
-// TestMetricTriggerAcrossMasters: three masters, no Prometheus. The device
+// TestMetricTriggerAcrossMasters: three masters, no metrics-source plugin. The device
 // streams to x, the automation is owned by y: y reads the device's cpu from
 // x, and the automation runs exactly once, on y, through policy and into
 // the audit log.

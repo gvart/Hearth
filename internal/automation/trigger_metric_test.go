@@ -161,10 +161,10 @@ below: 1
 	}
 }
 
-func TestMetricTriggerWithoutPrometheus(t *testing.T) {
+func TestMetricTriggerWithoutMetrics(t *testing.T) {
 	tr := mustBuildTrigger(t, TriggerDeps{}, "type: metric\ndevice: nas\nmetric: cpu\nabove: 90")
 	err := tr.Watch(t.Context(), func(map[string]any) {})
-	wantErrContains(t, err, "--prometheus-url")
+	wantErrContains(t, err, "metrics-source plugin")
 }
 
 func TestMetricTriggerInvalid(t *testing.T) {

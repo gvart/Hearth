@@ -454,7 +454,7 @@ does.
   draft is made from it (`ai.runbook.draft`, read, redacted before it is sent), when it is discarded,
   and an hour after the session. The draft is saved, if at all, as `config.import`. See
   [Capture a runbook](ai.md#capture-a-runbook-from-a-terminal-session).
-- **Prometheus**: read only. Hearth never writes to Prometheus.
+- **Prometheus**: read only, through its official plugin, which reaches only the URL of its settings; a password or token is a sealed secret. Hearth never writes to Prometheus.
 - **MCP clients** (AI assistants): each has its own bearer token, stored as a SHA-256 hash and
   checked on every request, so a revocation takes effect at once. The token's scope caps the class
   of action it may request; dangerous actions are held for approval by default. See [MCP](mcp.md).

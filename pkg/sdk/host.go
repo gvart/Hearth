@@ -160,6 +160,10 @@ type MetricsQuery struct {
 	From     string `json:"from"`
 	To       string `json:"to"`
 	Step     string `json:"step,omitempty"`
+	// Query is a query in the source's own language (PromQL for
+	// Prometheus), sent instead of Device and Metric: a metric trigger's
+	// query, answered with the value of each series now.
+	Query string `json:"query,omitempty"`
 }
 
 // NetworkHost is a network host a plugin of kind discovery-source knows.

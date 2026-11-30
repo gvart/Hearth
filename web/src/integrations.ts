@@ -187,14 +187,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       docs: 'pihole.md',
     },
     {
-      id: 'prometheus',
-      name: 'Prometheus',
-      gives: 'Charts of a device from your own Prometheus instead of the hub’s metrics.',
-      state: 'host',
-      detail: 'Turned on with --prometheus-url. A device’s charts name their source.',
-      docs: 'prometheus.md',
-    },
-    {
       id: 'mqtt',
       name: 'MQTT broker',
       gives: 'A broker in the hub for microcontrollers and sensors, with per-client topics.',
