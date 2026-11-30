@@ -1,0 +1,44 @@
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_31303faa4150fd 804-807
+plugins/unifi/unifi_test.go
+  s_18b57982fdff93::t_626fa9b848e4b9 492,495,501
+  s_18b57982fdff93::t_9d4ad67b15638a 1-491,493-494,496-500,502-793
+pkg/sdk/host_other.go
+  s_18b57982fdff93::t_56605a54ce34e4 14
+  s_18b57982fdff93::t_31303faa4150fd 62-65
+plugins/unifi/unifimock/unifimock.go
+  s_18b57982fdff93::t_0874ea65b46d1e 1-329
+pkg/sdk/http.go
+  s_18b57982fdff93::t_56605a54ce34e4 29-31
+plugins/unifi/hearth-plugin.yaml
+  s_18b57982fdff93::t_06223c715b7f8d 1-149
+internal/plugins/official_unifi_test.go
+  s_18b57982fdff93::t_01cbbdd10b7076 1-196
+plugins/unifi/README.md
+  s_18b57982fdff93::t_29ab5b432777c2 1-72
+plugins/unifi/main.go
+  s_18b57982fdff93::t_20d0ff98ef12c3 1-721
+  s_18b57982fdff93::t_b190344900ac9c 722
+pkg/sdk/http_test.go
+  s_18b57982fdff93::t_6bd83ff50bccb9 1-33
+plugins/unifi/client.go
+  s_18b57982fdff93::t_b27a08f148262b 1-433
+plugins/unifi/read.go
+  s_18b57982fdff93::t_7a92ac995c1e06 1-343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8d73001ed8a58e9642abf7deca69da504dcc765c",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
