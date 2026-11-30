@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tetratelabs/wazero"
+
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -51,8 +53,26 @@ func runTests(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	return m.Run()
+	// Every test's WASM plugins share one cache, which precompile fills.
+	wasmCacheDir = filepath.Join(dir, "wazero")
+	cache, err := wazero.NewCompilationCacheWithDir(wasmCacheDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fastOptions.wasmCache.once.Do(func() { fastOptions.wasmCache.cache = cache })
+	code := m.Run()
+	// wazero keeps a directory per version: a second one means precompile
+	// filled a cache the tests never read, and they compiled under -race.
+	if ents, _ := filepath.Glob(filepath.Join(wasmCacheDir, "wazero-*")); len(ents) > 1 && code == 0 {
+		fmt.Fprintf(os.Stderr, "precompiled WASM modules missed: %v\n", ents)
+		return 1
+	}
+	return code
 }
+
+// wasmCacheDir is the directory of the tests' compiled WASM modules.
+var wasmCacheDir string
 
 // tempDir is t.TempDir, owner-only whatever the umask, as the hub wants a
 // plugin's directory.
