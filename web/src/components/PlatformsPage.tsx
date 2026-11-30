@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import type { KubeCluster } from '../api/client.ts';
 import { useKubeClusters } from '../api/hooks.ts';
 import { useESPHomeDevices, type ESPHomeDevice } from '../api/esphome.ts';
-import { useProxmoxServers, type ProxmoxServer } from '../api/proxmox.ts';
 import { useUniFiControllers, type UniFiController } from '../api/unifi.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
@@ -23,7 +22,6 @@ import {
 } from '../platforms.ts';
 import { AddClusterDialog } from './AddClusterDialog.tsx';
 import { AddESPHomeDialog } from './AddESPHomeDialog.tsx';
-import { AddProxmoxDialog } from './AddProxmoxDialog.tsx';
 import { AddUniFiDialog } from './AddUniFiDialog.tsx';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
@@ -47,11 +45,6 @@ const kinds: { kind: PlatformKind; mark: string; needs: string }[] = [
     needs: 'Paste a kubeconfig from Talos, k3s or kind. Hearth reads nodes, workloads, pods, events and logs.',
   },
   {
-    kind: 'proxmox',
-    mark: 'PVE',
-    needs: 'Add a Proxmox VE API token. Hearth reads hosts, VMs, LXCs and storage.',
-  },
-  {
     kind: 'esphome',
     mark: 'ESP',
     needs: "Give a device's address and API encryption key. Hearth reads its sensors and switches, live.",
@@ -66,40 +59,39 @@ const kinds: { kind: PlatformKind; mark: string; needs: string }[] = [
 /** The names the empty page's buttons use. */
 const shortName: Record<PlatformKind, string> = {
   kubernetes: 'Kubernetes',
-  proxmox: 'Proxmox',
   esphome: 'ESPHome',
   unifi: 'UniFi',
 };
 
-const mark: Record<PlatformKind, string> = { kubernetes: 'K8S', proxmox: 'PVE', esphome: 'ESP', unifi: 'UBNT' };
+const mark: Record<PlatformKind, string> = { kubernetes: 'K8S', esphome: 'ESP', unifi: 'UBNT' };
 
 /**
  * The clusters and servers Hearth reads next to its own devices: Kubernetes
- * clusters and Proxmox servers, each a card that opens its page.
+ * clusters, ESPHome devices and UniFi controllers, each a card that opens its
+ * page, and the plugins' platforms.
  */
 export function PlatformsPage() {
   const clusters = useKubeClusters();
-  const servers = useProxmoxServers();
   const esp = useESPHomeDevices();
   const ufi = useUniFiControllers();
   // The chooser is open while the URL says so (#/platforms/connect), so a link can open it.
   const choosing = useChoosing();
   const [kind, setKind] = useState<PlatformKind | null>(null);
-  const cards = platformCards(clusters.data ?? [], servers.data ?? [], esp.data ?? [], ufi.data ?? []);
+  const cards = platformCards(clusters.data ?? [], esp.data ?? [], ufi.data ?? []);
   // Integrations hub plugins provide, from what each declares: next to the built-in ones.
   const views = usePluginViews();
   const runtime = usePlugins();
   const pluginCards = pluginPlatformCards(views.data?.plugins ?? [], runtime.data?.plugins ?? []);
   // Official plugins that come with this hub, not turned on yet.
   const suggested = runtime.data?.suggested ?? [];
-  const loading = clusters.isPending || servers.isPending || esp.isPending || ufi.isPending;
+  const loading = clusters.isPending || esp.isPending || ufi.isPending;
   const close = () => {
     setKind(null);
     if (window.location.hash === connectPlatformHash) {
       window.location.hash = platformsHash;
     }
   };
-  const opened = (k: PlatformKind) => (p: KubeCluster | ProxmoxServer | ESPHomeDevice | UniFiController) => {
+  const opened = (k: PlatformKind) => (p: KubeCluster | ESPHomeDevice | UniFiController) => {
     setKind(null);
     window.location.hash = platformHash(k, p.id);
   };
@@ -123,11 +115,6 @@ export function PlatformsPage() {
       {clusters.isError ? (
         <div className="error-box" role="alert">
           Could not load the Kubernetes clusters: {clusters.error.message}
-        </div>
-      ) : null}
-      {servers.isError ? (
-        <div className="error-box" role="alert">
-          Could not load the Proxmox servers: {servers.error.message}
         </div>
       ) : null}
       {esp.isError ? (
@@ -157,7 +144,7 @@ export function PlatformsPage() {
         </div>
       ) : loading ? (
         <p className="muted">Loading platforms…</p>
-      ) : clusters.isError || servers.isError || esp.isError || ufi.isError ? null : (
+      ) : clusters.isError || esp.isError || ufi.isError ? null : (
         <EmptyState
           title="Connect what you already run"
           action={
@@ -182,8 +169,6 @@ export function PlatformsPage() {
 
       {kind === 'kubernetes' ? (
         <AddClusterDialog onClose={close} onAdded={opened('kubernetes')} />
-      ) : kind === 'proxmox' ? (
-        <AddProxmoxDialog onClose={close} onAdded={opened('proxmox')} />
       ) : kind === 'esphome' ? (
         <AddESPHomeDialog onClose={close} onAdded={opened('esphome')} />
       ) : kind === 'unifi' ? (

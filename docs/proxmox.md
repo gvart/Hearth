@@ -1,29 +1,27 @@
 ---
 title: Proxmox VE
-description: Adopt a Proxmox VE server with an API token, see its hosts, VMs, LXCs and storage, and start, stop or reboot guests.
+description: The official Proxmox VE plugin reads your servers and clusters through their API with a token, shows their nodes as devices with their VMs, LXC containers and storage, and starts, stops and reboots guests through policy.
 ---
 
-Hearth adopts an existing Proxmox VE server or cluster through an API token. Nothing is installed on
-the server. Hearth reads hosts, VMs, LXC containers and storage, and writes only when you start, stop
-or reboot a guest.
+The official **Proxmox VE** plugin reads the Proxmox VE servers and clusters you already run through
+their API, with an API token, over https. Nothing is installed on the server. It reads each server's
+nodes, VMs, LXC containers and storage, shows each node as a device, and writes only when an admin
+starts, stops or reboots a guest, through policy.
 
-> **Not yet tested on a real server.** This integration has been tested against a mock of the Proxmox
-> VE API, written from the official API documentation. It has not been run against a real Proxmox VE
-> server yet.
+> **Not yet tested on a real server.** The plugin has been tested against a fake server written from
+> the official API documentation (the `PVEAPIToken` header, the `{"data": ...}` envelope, the fields of
+> `GET /cluster/resources` and the task ID a power action returns). It has not been run against a real
+> Proxmox VE server yet.
 
-## Create an API token
+The plugin ships with each release, in its plugins archive, which hub installs and the Docker image
+include: turning it on needs no download and works on a hub with no internet access (see
+[Official plugins](plugins.md#official-plugins)).
 
-Hearth authenticates with an API token only: it does not accept a username and password. Give the
-token its own role with the four privileges it needs, and nothing else:
+## Give Hearth a token of its own
 
-| Privilege         | Path        | Used for                                              |
-| ----------------- | ----------- | ----------------------------------------------------- |
-| `Sys.Audit`       | `/nodes`    | Reading the status and usage of hosts                 |
-| `VM.Audit`        | `/vms`      | Listing VMs and LXCs                                  |
-| `Datastore.Audit` | `/storage`  | Listing storage                                       |
-| `VM.PowerMgmt`    | `/vms`      | Start, stop and reboot. Leave it out to only read     |
-
-On a Proxmox VE host, as root:
+Hearth authenticates with an API token only: it does not take a username and password. A token of
+`root@pam` can do anything on the cluster, so give Hearth a role with the four privileges it needs,
+and nothing else. As root on a node:
 
 ```sh
 pveum role add HearthOperator --privs "Sys.Audit VM.Audit Datastore.Audit VM.PowerMgmt"
@@ -33,88 +31,157 @@ pveum acl modify / --users hearth@pve --roles HearthOperator
 pveum acl modify / --tokens 'hearth@pve!hub' --roles HearthOperator
 ```
 
-`pveum user token add` prints the secret once. The token Hearth needs is
-`hearth@pve!hub=<secret>`. A token with privilege separation (`--privsep 1`) holds only what both it and
-its user were granted, which is why the role is assigned twice. To limit Hearth to some guests, grant
-the role on a narrower path, such as `/vms/100` or a `/pool/<name>`. Guests the token may not audit do
-not appear at all.
+| Privilege         | Path       | Used for                                          |
+| ----------------- | ---------- | ------------------------------------------------- |
+| `Sys.Audit`       | `/nodes`   | Reading the status and usage of nodes             |
+| `VM.Audit`        | `/vms`     | Listing VMs and LXC containers                    |
+| `Datastore.Audit` | `/storage` | Listing storage                                   |
+| `VM.PowerMgmt`    | `/vms`     | Start, stop and reboot. Leave it out to only read |
 
-## Add the server
+`pveum user token add` prints the secret once. The token Hearth needs is `hearth@pve!hub=<secret>`. A
+token with privilege separation (`--privsep 1`) holds only what both it and its user were granted,
+which is why the role is assigned twice. To limit Hearth to some guests, grant the role on a narrower
+path, such as `/vms/100` or a `/pool/<name>`: guests the token may not audit do not show at all.
+Without `VM.PowerMgmt`, a start, stop or reboot is refused by the server itself, whatever Hearth's
+policy says: the token's privileges are the ceiling.
 
-In the UI, open **Platforms**, press **Connect platform** and pick **Proxmox server**, then enter a
-name, the address (`https://pve.lan:8006`; the port defaults to 8006), the token, and how to verify the server's
-certificate. TLS verification is always on, and there is no option to turn it off. Plain `http://` is
-refused, because the token would travel in the clear. Proxmox VE usually has a self-signed certificate,
-so choose one of:
+## Turn it on
 
-| Verify with            | Enter                                       | Notes                                                                 |
-| ---------------------- | ------------------------------------------- | --------------------------------------------------------------------- |
-| Its SHA-256 fingerprint | The fingerprint of the certificate it serves | Pins that one certificate. Update it when the certificate is renewed  |
-| A CA certificate       | `/etc/pve/pve-root-ca.pem`                  | The address must be a name or IP the server's certificate lists       |
-| The hub's system CAs   | Nothing                                     | For a certificate from a public CA, such as one issued through ACME   |
+1. In Hearth, open **Platforms → Connect platform** (or **Settings → Plugins → Browse**), pick
+   **Proxmox VE** (Official) and turn it on. That installs it, the dangerous action
+   `plugin.registry.install`, so it asks for your password again.
+2. Fill in its settings, then save:
 
-To print the fingerprint on a Proxmox VE host:
+   | Field                   | What to give                                                                          |
+   | ----------------------- | ------------------------------------------------------------------------------------- |
+   | Server URL              | `https://pve.lan:8006`: the address of a node, **with the port** (8006 unless proxied). |
+   | API token               | `hearth@pve!hub=<secret>`.                                                            |
+   | Certificate fingerprint | For the node's self-signed certificate: its SHA-256, `AA:BB:…`.                        |
+
+   The form says **will reach pve.lan:8006**: that host and port are the only ones the plugin may
+   reach. Saving is `plugin.instance.create`, with the password again.
+3. Each server or cluster is one instance of the plugin: add another from the plugin's page for a
+   second one. One instance reads a whole cluster through the node you name.
+
+From the CLI, `hearth plugin install proxmox` turns it on; its settings are set in the UI or with
+`POST /api/v1/plugins/proxmox/instances` (see [Instances and secrets](plugins.md#instances-and-secrets)).
+
+The URL must be https: every request carries the token, so the plugin refuses an `http://` URL and
+sends nothing. It must name its port too: the hub grants, and pins, the host and port as typed, and a
+URL with no port means 443, where Proxmox VE does not serve its API. The hub always verifies the
+certificate: against the system's roots, or, with a fingerprint, against that one certificate only
+(see [Certificate pins](plugins.md#certificate-pins)). Proxmox VE uses a self-signed certificate unless
+you gave it another, so pin it. On the node whose address you typed:
 
 ```sh
 openssl x509 -in /etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256
 ```
 
 If the node serves a custom certificate, use `/etc/pve/local/pveproxy-ssl.pem` instead. In a cluster,
-each node has its own certificate: pin the node whose address you entered.
+each node has its own certificate: pin the one whose address you typed. A certificate from a public
+CA (such as one issued through ACME) needs no fingerprint. The plugin cannot turn the check off: the
+hub makes the connection. Changing the fingerprint trusts another server, so the form asks for the
+token again: a saved one is cleared rather than sent to a server it was not typed for.
 
-## What you see
+The token is a secret field: sealed in the hub's store with a key derived from the hub CA key, never
+shown again (the form says **Set**, with **Replace**), never logged or audited, and handed only to the
+plugin, which sends it only to the server, in the `Authorization: PVEAPIToken=…` header.
 
-A server's page (open it from **Platforms**) has three tabs, refreshed every few seconds. The hub reads each server every 15
-seconds, and right after an action.
+**Upgrading from the built-in servers.** Hubs before the plugin had Proxmox VE built in
+(`/api/v1/proxmox`, **Platforms → Proxmox server**). Those servers are gone: the upgrade drops them,
+with their sealed tokens, and the hub logs a warning naming them once. Add each again as an instance
+of the plugin, with the same URL (now with its port), token and fingerprint. A server trusted through
+a CA certificate (`/etc/pve/pve-root-ca.pem`) is pinned by its fingerprint instead. The `proxmox.*`
+policy actions are gone too: starting, stopping and rebooting are now the plugin's commands (below).
 
-- **VMs and LXCs**: every guest with its status, node, CPU, memory and uptime. Templates are left out,
-  because they cannot run.
-- **Hosts**: every node with its status, CPU, memory, disk and uptime.
-- **Storage**: every storage as each node sees it, with its type, content and usage.
+## What it shows
 
-A server that cannot be reached, or that refuses the token, shows as **Unavailable** with the reason,
-and Hearth keeps trying. Its guests are not shown while it is unavailable, because what was read
-earlier may no longer be true. An unreachable server never stops the hub from starting.
+The plugin reads each server once when it starts, then every minute, when you ask (**Read the server
+now**, the `status` command), right after an action, and while a page of it is open: a page reads
+again when what it shows is more than 15 seconds old. Each read is a single
+`GET /cluster/resources`, which still answers when a node of the cluster is down.
 
-## Actions
+- **Platforms → Proxmox VE**: its **Overview** (the server's state, nodes online, guests running, VMs
+  and containers, and a table of its nodes with their CPU, memory, disk and uptime), **Guests** (every
+  VM and LXC container with its node, status, CPU, memory and uptime, and **Start**, **Stop** and
+  **Reboot**) and **Storage** (every storage as each node sees it, with its type, content and usage).
+  Templates are left out, because they cannot run.
+- **Devices → From plugins**: each node as a device of the plugin, with its status, CPU, memory, root
+  disk, uptime and guest counts as entities; its page shows the node and its guests.
 
-A running guest has **Stop** and **Reboot**, a stopped guest has **Start**. The UI asks to confirm each
-one, and they are also available as `POST /api/v1/proxmox/servers/{id}/actions` with
-`{"action": "start", "vmid": 100}`.
+Each node is linked to the Hearth device it is, if one is enrolled, by its hostname (see
+[Link keys](plugins.md#link-keys)). A read that fails (a wrong token, a server down, a wrong
+fingerprint) shows the server unavailable and says why, with its nodes offline; its guests are not
+shown while it is unavailable, because what was read earlier may no longer be true.
 
-| Action | Policy action          | Class     | Proxmox VE API call                                 | What it does                                                 |
-| ------ | ---------------------- | --------- | --------------------------------------------------- | ------------------------------------------------------------ |
-| Start  | `proxmox.guest.start`  | safe      | `POST /nodes/{node}/{qemu,lxc}/{vmid}/status/start`  | Starts the guest                                             |
-| Stop   | `proxmox.guest.stop`   | dangerous | `POST /nodes/{node}/{qemu,lxc}/{vmid}/status/stop`   | Stops it at once, like pulling the plug. Data can be lost    |
-| Reboot | `proxmox.guest.reboot` | dangerous | `POST /nodes/{node}/{qemu,lxc}/{vmid}/status/reboot` | Shuts it down and starts it again                            |
+An answer larger than 1 MiB or with more than 20,000 entries, an answer that is not what Proxmox VE
+returns, a redirect, or a server that takes more than 10 seconds is refused, not read. A text field
+longer than 255 bytes drops its entry. A table holds what fits in 240 KiB and says how many rows it
+left out.
 
-- **Policy decides first.** Every action goes through [policy](guardrails.md) and is in the audit log.
-  A denied action never reaches Proxmox VE. With `classes: {dangerous: confirm}` in `policy.yaml`, a
-  stop or reboot waits on the **Approvals** page and is sent only once approved.
+## Starting, stopping and rebooting guests
+
+A running guest has **Stop** and **Reboot**, a stopped guest has **Start**. Each is a command of the
+plugin, decided by policy and in the audit log. Stop and reboot open a dialog that asks to confirm
+first; a start, which is safe, runs at once unless policy holds it.
+
+| Command  | Class     | Proxmox VE API call                                  | What it does                                              |
+| -------- | --------- | ---------------------------------------------------- | --------------------------------------------------------- |
+| `start`  | safe      | `POST /nodes/{node}/{qemu,lxc}/{vmid}/status/start`  | Starts the guest                                          |
+| `stop`   | dangerous | `POST /nodes/{node}/{qemu,lxc}/{vmid}/status/stop`   | Stops it at once, like pulling the plug. Data can be lost |
+| `reboot` | dangerous | `POST /nodes/{node}/{qemu,lxc}/{vmid}/status/reboot` | Shuts it down and starts it again                         |
+
+- **Web UI only.** Automations and MCP clients cannot start, stop or reboot guests, as before the
+  plugin: the hub denies them before policy runs, and audits the denial.
+- **Policy decides first.** A denied action never reaches Proxmox VE. With `dangerous: confirm` for
+  `web` in [`policy.yaml`](guardrails.md), a stop or reboot waits on the **Approvals** page and is sent
+  only once approved.
+- **The guest is read again first.** A command names the guest's VMID, and from the table its kind and
+  name. Right before sending it, held or not, the plugin reads the guest from the server again and uses
+  the node it is on now: a guest that migrated is still acted on, and the result names the node used.
+  If that read shows a guest of another kind or name, shows no guest, or fails, the action is refused
+  and nothing is sent. A replacement with the same VMID, kind and name looks like the original, so the
+  action goes to the replacement.
 - **Accepted, not finished.** Proxmox VE runs an action as a task. Hearth reports that the server
-  accepted it, and the guest's status changes on a later read.
-- **The hub picks the node.** A request names only the guest's VMID. Right before sending an action, held
-  or not, the hub reads the guest from the server again and uses the node it finds there.
-- **An action covers one guest.** If that read shows a guest of another kind or name, shows no guest, or
-  fails, Hearth refuses the action, sends nothing and records the refusal in the audit log. A guest that
-  only migrated is still acted on, and the audit log records the node actually used.
-- **What the check cannot see.** Hearth tells guests apart by VMID, kind and name. A replacement with the
-  same VMID, kind and name looks like the original, so the action goes to the replacement.
-- **Web UI only, for now.** Automations and MCP clients cannot take these actions, and hosts themselves
-  cannot be rebooted or shut down from Hearth.
+  accepted it, with the task's ID, and the guest's status changes on a later read. If the server does
+  not answer the request in time, Hearth cannot tell whether it was queued: it says so instead of
+  claiming it failed.
 
-Adding and removing a server (`proxmox.server.add`, `proxmox.server.remove`, both safe) are policy
-actions too.
+Nodes themselves cannot be rebooted or shut down from Hearth.
 
-## How it works
+## Policy and audit
 
-- **Stored encrypted.** The address, token and trust anchor are sealed with AES-256-GCM before they
-  reach the database, so the database, the replication between hubs and snapshots only ever hold ciphertext. The key is
-  derived (HKDF-SHA256) from the hub CA's private key, and is separate from the key that seals
-  kubeconfigs. The token never appears in the audit log, the hub log or the API, and is not shown again
-  after it is added. To replace it, remove the server and add it again.
-- **Every master reads.** In a hub cluster each master reads every Proxmox VE server itself and serves
-  its own UI. The state is a cache of the Proxmox VE API and is never written to the hub database.
-- **One request.** Each read is a single `GET /cluster/resources`, which still answers when a node of
-  the Proxmox VE cluster is down. Requests time out after 15 seconds, and redirects are not followed.
+| Command   | Class     | Who                  |
+| --------- | --------- | -------------------- |
+| `status`  | read      | web, automation, MCP |
+| `guests`  | read      | web, automation, MCP |
+| `storage` | read      | web, automation, MCP |
+| `node`    | read      | web, automation, MCP |
+| `start`   | safe      | web                  |
+| `stop`    | dangerous | web                  |
+| `reboot`  | dangerous | web                  |
 
+Each is `plugin.command.<class>` in the audit log, target `proxmox/<command>`; the guest a command
+named is in its result. Its network calls are the `plugin.host.call` decisions of its `http` host
+function, allowed only to the host and port of its **Server URL**, and rolled up into one
+`plugin.host.net` audit entry per hour; a call to any other host, or to the server with a certificate
+that is not the one pinned, is denied and audited at once. Turning it on, its settings and removing it
+are audited as every plugin's (see [plugins.md](plugins.md#commands-and-policy)).
+
+A node's `status` entity is a state like any other plugin's, so an automation can react to a node
+going offline:
+
+```yaml
+triggers:
+  - type: plugin_state
+    plugin: proxmox
+    device: rack.pve1   # <instance>.<node>
+    entity: status
+    to: offline
+```
+
+## In a cluster
+
+Each instance runs on one master, which reads its server; the other masters show what it reports. If
+that master goes down, another master runs it. The settings and the sealed token replicate with the
+cluster's store.

@@ -43,6 +43,9 @@ type Store struct {
 	// droppedOPNsense are the built-in OPNsense firewalls the migration to
 	// schema 50 dropped (DroppedOPNsenseFirewalls).
 	droppedOPNsense []string
+	// droppedProxmox are the built-in Proxmox VE servers the migration to
+	// schema 51 dropped (DroppedProxmoxServers).
+	droppedProxmox []string
 	// clock stamps the writes this store accepts, as origin (see Stamp).
 	clock  *hlc.Clock
 	origin string
@@ -162,21 +165,36 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 	if s.droppedOPNsense, err = legacyNames(ctx, s.db, "opnsense_firewalls"); err != nil {
 		return err
 	}
+	if s.droppedProxmox, err = legacyNames(ctx, s.db, "proxmox_servers"); err != nil {
+		return err
+	}
 	_, err = p.Up(ctx)
 	return err
 }
 
 // legacyNames are the names in the table of a built-in integration a
-// migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050):
-// none once it ran.
+// migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050;
+// proxmox_servers, 00051): none once it ran.
 func legacyNames(ctx context.Context, db *sql.DB, table string) ([]string, error) {
+	if !droppedTables[table] {
+		return nil, fmt.Errorf("read the names of %q: not a dropped table", table)
+	}
 	var n int
 	if err := db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n); err != nil || n == 0 {
 		return nil, err
 	}
-	// table is one of the names above, never input.
-	rows, err := db.QueryContext(ctx, `SELECT name FROM `+table+` WHERE _deleted = 0 ORDER BY name`) //nolint:gosec // see above
+	// Before schema 27 a row had no tombstone: every row is a live one.
+	live := ""
+	if err := db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = '_deleted'`, table).Scan(&n); err != nil {
+		return nil, fmt.Errorf("read the %s to drop: %w", table, err)
+	}
+	if n > 0 {
+		live = ` WHERE _deleted = 0`
+	}
+	// table is one of droppedTables, never input.
+	rows, err := db.QueryContext(ctx, `SELECT name FROM `+table+live+` ORDER BY name`) //nolint:gosec // see above
 	if err != nil {
 		return nil, fmt.Errorf("read the %s to drop: %w", table, err)
 	}
@@ -201,6 +219,11 @@ func (s *Store) DroppedOpenWrtRouters() []string { return slices.Clone(s.dropped
 // this open dropped (migration 00050), for the hub to say once that they
 // are to be added again as instances of the OPNsense plugin.
 func (s *Store) DroppedOPNsenseFirewalls() []string { return slices.Clone(s.droppedOPNsense) }
+
+// DroppedProxmoxServers are the names of the built-in Proxmox VE servers
+// this open dropped (migration 00051), for the hub to say once that they
+// are to be added again as instances of the Proxmox plugin.
+func (s *Store) DroppedProxmoxServers() []string { return slices.Clone(s.droppedProxmox) }
 
 // SchemaVersion is the newest schema version of this binary: its newest
 // embedded migration.

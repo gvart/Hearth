@@ -197,7 +197,7 @@ func (s *Sender) payload(ctx context.Context, installID string) (Payload, error)
 	if c.KubeClusters > 0 {
 		names = append(names, Kubernetes)
 	}
-	if c.ProxmoxServers > 0 {
+	if c.ProxmoxInstances > 0 {
 		names = append(names, Proxmox)
 	}
 	if c.PiholeInstances > 0 {

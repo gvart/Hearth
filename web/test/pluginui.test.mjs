@@ -331,6 +331,26 @@ test('the go-wasm-lamp example draws a page, a table with row actions and a devi
   assert.equal(ui.panels.length, 1);
 });
 
+test('the Proxmox plugin offers each guest only the actions its state allows, naming the guest it saw', () => {
+  const man = parseYAML(readFileSync(new URL('../../plugins/proxmox/hearth-plugin.yaml', import.meta.url), 'utf8'));
+  const ui = parseUI(man.ui, man.name, man.commands);
+  assert.deepEqual(ui.problems, []);
+  const table = ui.pages.find((p) => p.id === 'guests').sections.find((s) => s.type === 'table');
+  assert.deepEqual(table.source, { kind: 'command', command: 'guests' });
+  const row = (status) => Object.assign(Object.create(null), { id: 'qemu-100', vmid: 100, kind: 'qemu', name: 'web', status });
+  const offered = (status) => table.rowActions.filter((a) => actionApplies(a, row(status))).map((a) => a.command);
+  assert.deepEqual(offered('running'), ['stop', 'reboot']);
+  assert.deepEqual(offered('stopped'), ['start']);
+  assert.deepEqual(offered('unknown'), []);
+  // The VMID goes as a number, with the kind and name the guest must still have when the action runs.
+  const stop = table.rowActions.find((a) => a.command === 'stop');
+  assert.deepEqual(actionRequest(stop, row('running'), undefined), {
+    command: 'stop',
+    args: { vmid: 100, kind: 'qemu', name: 'web' },
+    device: undefined,
+  });
+});
+
 test('a view backed by a read command runs only when policy allows reads outright', () => {
   assert.equal(viewBlocked('allow'), undefined);
   assert.equal(viewBlocked(undefined), undefined, 'not known yet: loading, not refused');

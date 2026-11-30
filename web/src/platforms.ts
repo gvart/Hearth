@@ -6,11 +6,10 @@ import type { Plugin } from './api/plugins.ts';
 import type { PluginView } from './api/pluginviews.ts';
 import { parseUI, pluginPageHash } from './pluginui.ts';
 
-export type PlatformKind = 'kubernetes' | 'proxmox' | 'esphome' | 'unifi';
+export type PlatformKind = 'kubernetes' | 'esphome' | 'unifi';
 
 export const kindLabel: Record<PlatformKind, string> = {
   kubernetes: 'Kubernetes cluster',
-  proxmox: 'Proxmox server',
   esphome: 'ESPHome device',
   unifi: 'UniFi controller',
 };
@@ -69,16 +68,6 @@ interface Controller {
   clients: number;
 }
 
-interface Server {
-  id: string;
-  name: string;
-  url: string;
-  state: 'connecting' | 'connected' | 'unavailable';
-  error: string;
-  nodes: number;
-  guests: number;
-}
-
 /** The Platforms page, under Integrations. */
 export const platformsHash = '#/integrations';
 
@@ -95,7 +84,7 @@ export function platformOfHash(hash: string): { kind: PlatformKind; id: string }
     return undefined;
   }
   const [kind, id, ...rest] = hash.slice(prefix.length).split('/');
-  if ((kind !== 'kubernetes' && kind !== 'proxmox' && kind !== 'esphome' && kind !== 'unifi') || !id || rest.length > 0) {
+  if ((kind !== 'kubernetes' && kind !== 'esphome' && kind !== 'unifi') || !id || rest.length > 0) {
     return undefined;
   }
   try {
@@ -112,7 +101,6 @@ function count(n: number, one: string, many = `${one}s`): string {
 /** Every connected platform as a card: unreachable ones first, then by name. */
 export function platformCards(
   clusters: Cluster[],
-  servers: Server[],
   devices: ESPDevice[] = [],
   controllers: Controller[] = [],
 ): PlatformCard[] {
@@ -127,18 +115,6 @@ export function platformCards(
         line: `${count(c.nodes, 'node')} · ${count(c.pods, 'pod')}`,
         error: c.error,
         hash: platformHash('kubernetes', c.id),
-      }),
-    ),
-    ...servers.map(
-      (s): PlatformCard => ({
-        kind: 'proxmox',
-        id: s.id,
-        name: s.name,
-        address: s.url,
-        state: s.state === 'unavailable' ? 'unreachable' : s.state,
-        line: `${count(s.nodes, 'host')} · ${count(s.guests, 'guest')}`,
-        error: s.error,
-        hash: platformHash('proxmox', s.id),
       }),
     ),
     ...devices.map(

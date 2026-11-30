@@ -16,9 +16,6 @@ import (
 // KubeClusterID is the id of the Kubernetes cluster named name.
 func KubeClusterID(name string) string { return naturalID("kube_clusters", []byte(name)) }
 
-// ProxmoxServerID is the id of the Proxmox server named name.
-func ProxmoxServerID(name string) string { return naturalID("proxmox_servers", []byte(name)) }
-
 // ESPHomeDeviceID is the id of the ESPHome device named name.
 func ESPHomeDeviceID(name string) string { return naturalID("esphome_devices", []byte(name)) }
 

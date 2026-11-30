@@ -16,7 +16,6 @@ import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
-import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
 import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
 import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep } from '../home.ts';
@@ -76,7 +75,6 @@ export function HomePage() {
   const hosts = useNetworkHosts();
   const platforms = [
     useKubeClusters(),
-    useProxmoxServers(),
     useESPHomeDevices(),
     useUniFiControllers(),
   ];

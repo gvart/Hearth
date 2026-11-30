@@ -41,7 +41,6 @@ import { PanelsPage } from './PanelsPage.tsx';
 import { PlatformsPage } from './PlatformsPage.tsx';
 import { PluginDevicePage, PluginPage } from './PluginPage.tsx';
 import { ESPHomePage } from './ESPHomePage.tsx';
-import { ProxmoxPage } from './ProxmoxPage.tsx';
 import { UniFiPage } from './UniFiPage.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { RunbooksPage } from './RunbooksPage.tsx';
@@ -405,8 +404,6 @@ export function Shell() {
               <PluginPage key={pluginPage.name} name={pluginPage.name} instance={pluginPage.instance} page={pluginPage.page} />
             ) : platform?.kind === 'kubernetes' ? (
               <KubernetesPage id={platform.id} />
-            ) : platform?.kind === 'proxmox' ? (
-              <ProxmoxPage id={platform.id} />
             ) : platform?.kind === 'esphome' ? (
               <ESPHomePage id={platform.id} />
             ) : platform?.kind === 'unifi' ? (

@@ -149,6 +149,8 @@ var droppedTables = map[string]bool{
 	"openwrt_routers": true,
 	// The OPNsense plugin replaced the built-in firewalls (migration 00050).
 	"opnsense_firewalls": true,
+	// The Proxmox plugin replaced the built-in servers (migration 00051).
+	"proxmox_servers": true,
 }
 
 // tables are the replicated tables, but the audit log.
@@ -173,9 +175,6 @@ var tables = map[string]tableSpec{
 	"approval_links": {pk: []string{"hash"}, setOnce: []string{"used_at"}},
 	"mcp_tokens":     {pk: []string{"name"}, setOnce: []string{"revoked_at"}},
 	"network_hosts":  {pk: []string{"mac"}},
-	"proxmox_servers": {pk: []string{"id"}, deletable: true, tombstone: func(r row) {
-		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
-	}},
 	"esphome_devices": {pk: []string{"id"}, deletable: true, since: esphomeDevicesSchema, tombstone: func(r row) {
 		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
 	}},

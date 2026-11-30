@@ -13,7 +13,6 @@ test('with nothing set up, every integration is off or only known on the hub', (
     list.map((i) => `${i.id}:${i.state}`),
     [
       'kubernetes:off',
-      'proxmox:off',
       'esphome:off',
       'unifi:off',
       'talos:off',
@@ -31,14 +30,12 @@ test('what is connected is on, with counts', () => {
   const i = by(
     integrations({
       clusters: [{ state: 'connected' }, { state: 'error' }],
-      servers: [{ state: 'connected' }],
       talos: { status: 'ok', nodes: [1, 2, 3] },
       plugins: [{ state: 'running' }, { state: 'stopped' }],
       hosts: [{ sources: ['scan', 'dhcp'] }, { sources: ['dhcp'] }, { sources: ['scan'] }],
     }),
   );
   assert.deepEqual([i.kubernetes.state, i.kubernetes.detail], ['on', '2 clusters connected, 1 unreachable']);
-  assert.deepEqual([i.proxmox.state, i.proxmox.detail], ['on', '1 server connected']);
   assert.deepEqual([i.talos.state, i.talos.detail], ['on', '3 nodes']);
   assert.deepEqual([i.plugins.state, i.plugins.detail], ['on', '2 plugins, 1 running']);
   assert.deepEqual([i.dhcp.state, i.dhcp.detail], ['on', '2 hosts learned from it']);
@@ -47,12 +44,12 @@ test('what is connected is on, with counts', () => {
 test('what is set up but cannot be read is failing, with the reason', () => {
   const list = integrations({
     clusters: [{ state: 'error' }],
-    servers: [{ state: 'unavailable' }, { state: 'unavailable' }],
+    esphome: [{ state: 'unavailable' }, { state: 'unavailable' }],
     talos: { status: 'unavailable', error: 'x509: certificate has expired', nodes: [] },
     plugins: [{ state: 'restarting' }],
   });
   const i = by(list);
-  for (const id of ['kubernetes', 'proxmox', 'talos', 'plugins']) {
+  for (const id of ['kubernetes', 'esphome', 'talos', 'plugins']) {
     assert.equal(i[id].state, 'trouble', id);
   }
   assert.equal(i.talos.detail, 'Cannot be read: x509: certificate has expired');

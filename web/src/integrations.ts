@@ -60,7 +60,6 @@ interface Read {
 
 export interface IntegrationInputs {
   clusters?: { state: string }[];
-  servers?: { state: string }[];
   esphome?: { state: string }[];
   unifi?: { state: string }[];
   talos?: Read & { nodes: unknown[] };
@@ -114,14 +113,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...connected(x.clusters, 'error', 'cluster', 'Connect a cluster on the Platforms page.'),
       where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'kubernetes.md',
-    },
-    {
-      id: 'proxmox',
-      name: 'Proxmox VE',
-      gives: 'Hosts, VMs, LXCs and storage of a server, and starting and stopping guests.',
-      ...connected(x.servers, 'unavailable', 'server', 'Connect a server on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/integrations' },
-      docs: 'proxmox.md',
     },
     {
       id: 'esphome',

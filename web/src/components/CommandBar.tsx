@@ -3,7 +3,6 @@ import { useRunbookFiles } from '../api/admin.ts';
 import { useAutomations } from '../api/automations.ts';
 import { useDevices, useKubeClusters, useNetworkScan, useNotifyChannels, useRunbooks } from '../api/hooks.ts';
 import { useESPHomeDevices } from '../api/esphome.ts';
-import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
 import { emptyCommands, findCommands, parseRecent, rememberRecent, type Command } from '../nav.ts';
 import { kindLabel, platformCards } from '../platforms.ts';
@@ -53,7 +52,6 @@ export function CommandBar({
   const typed = query.trim() !== '';
   // Read only once something is typed: the bar is on every page, and these lists are not.
   const clusters = useKubeClusters(typed);
-  const servers = useProxmoxServers(typed);
   const esp = useESPHomeDevices(typed);
   const ufi = useUniFiControllers(typed);
   const runbooks = useRunbooks(typed);
@@ -70,7 +68,6 @@ export function CommandBar({
         devices,
         platforms: platformCards(
           clusters.data ?? [],
-          servers.data ?? [],
           esp.data ?? [],
           ufi.data ?? [],
         ).map((p) => ({

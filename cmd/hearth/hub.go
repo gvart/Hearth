@@ -31,7 +31,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/integrations/talos"
 	"github.com/gvart/hearth/internal/integrations/unifi"
 	"github.com/gvart/hearth/internal/mcpserver"
@@ -409,10 +408,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Sources: pluginSources, Installs: registryPlugins.Installs, Policy: pol, Revoked: registryPlugins.Revoked,
 		Changed: registryPlugins.Sync, Log: log.With("component", "plugin-refresh"),
 	}
-	pve, err := newProxmoxManager(st, sealers.proxmox, pol, log)
-	if err != nil {
-		return err
-	}
 	esp := esphome.NewManager(esphome.Config{Store: st, Sealer: sealers.esphome, Policy: pol, Log: log})
 	// The UniFi controllers' clients feed network discovery; the importer
 	// leaves them out while none is read.
@@ -495,7 +490,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		NetEdges:          hub.NewNetEdges(),
 		Agents:            agents,
 		Kube:              kube,
-		Proxmox:           pve,
 		ESPHome:           esp,
 		UniFi:             ufi,
 		Plugins:           pluginMgr,
@@ -719,8 +713,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	g.Go(func() error { return networkScans.Run(gctx) })
 	// Every hub of a cluster watches the Kubernetes clusters itself.
 	g.Go(func() error { return kube.Run(gctx) })
-	// And reads the Proxmox servers itself.
-	g.Go(func() error { return pve.Run(gctx) })
 	// And keeps a connection to every ESPHome device itself.
 	g.Go(func() error { return esp.Run(gctx) })
 	// And the UniFi controllers.
@@ -806,12 +798,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 // kubeconfigs are sealed with sealer (hubSealers).
 func newKubeManager(st *store.Store, sealer *seal.Sealer, pol *policy.Engine, log *slog.Logger) (*kubernetes.Manager, error) {
 	return kubernetes.NewManager(kubernetes.Config{Store: st, Sealer: sealer, Policy: pol, Log: log}), nil
-}
-
-// newProxmoxManager returns the manager of adopted Proxmox VE servers. Their
-// API tokens are sealed with sealer (hubSealers).
-func newProxmoxManager(st *store.Store, sealer *seal.Sealer, pol *policy.Engine, log *slog.Logger) (*proxmox.Manager, error) {
-	return proxmox.NewManager(proxmox.Config{Store: st, Sealer: sealer, Policy: pol, Log: log}), nil
 }
 
 // newRunbooks returns the runbook engine. A run keeps a copy of its runbook

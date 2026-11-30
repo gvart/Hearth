@@ -1,0 +1,148 @@
+# The official Proxmox VE plugin (docs/proxmox.md): built by `task plugins:build`, shipped in the
+# plugins archive and suggested under Platforms → Connect platform. It reads Proxmox VE servers and
+# clusters through their API with an API token, over https: their nodes (one device each), VMs, LXC
+# containers and storage, in one GET /cluster/resources per read. It reaches only the server URL an
+# admin types into an instance's settings, its certificate pinned by a fingerprint when one is set.
+# Starting a guest is safe; stopping and rebooting one are dangerous; all three are for the web UI
+# only, as the built-in integration's actions were.
+manifest: 2
+name: proxmox
+version: 0.1.0
+runtime: wasm
+module: proxmox.wasm
+memory: 32
+description: Your Proxmox VE nodes as devices, with their VMs, LXC containers and storage, and starting, stopping and rebooting guests.
+kinds: [integration]
+instances: many
+permissions:
+  # The server URL an admin types in is the only host it may reach; a fingerprint typed in pins
+  # that host's certificate.
+  net:
+    - setting: url
+      fingerprint: fingerprint
+  inventory: write
+settings:
+  type: object
+  required: [url, token]
+  properties:
+    url:
+      type: string
+      format: url
+      title: Server URL
+      description: "Its API, with the port: such as https://pve.lan:8006. https only: the API token goes with every request."
+    token:
+      type: string
+      secret: true
+      title: API token
+      description: "user@realm!tokenid=secret, such as hearth@pve!hub=… (see the About tab for a token with only the privileges it needs). Sealed on the hub and sent only to the server."
+    fingerprint:
+      type: string
+      title: Certificate fingerprint
+      description: "For the server's own (self-signed) certificate: its SHA-256 fingerprint, as AA:BB:… Empty checks the certificate against the system's roots."
+commands:
+  - name: status
+    class: read
+    description: The server's nodes and guests, read now
+  - name: guests
+    class: read
+    description: The server's VMs and LXC containers
+  - name: storage
+    class: read
+    description: The server's storage, as each node sees it
+  - name: node
+    class: read
+    description: One node, as last read
+  - name: start
+    class: safe
+    # As before the plugin: an admin of the web UI only, never an automation or an MCP client.
+    actors: [web]
+    description: Start a VM or LXC container
+    args:
+      type: object
+      required: [vmid]
+      properties:
+        vmid: {type: integer, minimum: 1}
+        kind: {type: string, enum: [qemu, lxc]}
+        name: {type: string, maxLength: 255}
+  - name: stop
+    class: dangerous
+    actors: [web]
+    description: Stop a VM or LXC container at once, like pulling the plug; unsaved data in it can be lost
+    args:
+      type: object
+      required: [vmid]
+      properties:
+        vmid: {type: integer, minimum: 1}
+        kind: {type: string, enum: [qemu, lxc]}
+        name: {type: string, maxLength: 255}
+  - name: reboot
+    class: dangerous
+    actors: [web]
+    description: Reboot a VM or LXC container; what it serves is down until it is back
+    args:
+      type: object
+      required: [vmid]
+      properties:
+        vmid: {type: integer, minimum: 1}
+        kind: {type: string, enum: [qemu, lxc]}
+        name: {type: string, maxLength: 255}
+ui:
+  nav: {label: Proxmox, icon: server}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Nodes
+          view: devices
+          columns:
+            - {field: name, title: Node, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: cpu, title: CPU, format: percent}
+            - {field: memory, title: Memory, format: percent}
+            - {field: disk, title: Disk, format: percent}
+            - {field: running, title: Running, format: number}
+            - {field: uptime, title: Uptime, format: duration}
+    - id: guests
+      title: Guests
+      sections:
+        - type: table
+          title: VMs and containers
+          view: guests
+          poll: 15s
+          columns:
+            - {field: name, title: Name}
+            - {field: vmid, title: VMID}
+            - {field: type, title: Type}
+            - {field: node, title: Node}
+            - {field: status, title: Status, format: status}
+            - {field: cpu, title: CPU, format: percent}
+            - {field: memory, title: Memory, format: percent}
+            - {field: max_mem, title: Memory size, format: bytes}
+            - {field: uptime, title: Uptime, format: duration}
+          row_actions:
+            - {command: start, label: Start, args: {vmid: "{{row.vmid}}", kind: "{{row.kind}}", name: "{{row.name}}"}, when: {field: status, is: stopped}}
+            - {command: stop, label: Stop, args: {vmid: "{{row.vmid}}", kind: "{{row.kind}}", name: "{{row.name}}"}, when: {field: status, is: running}}
+            - {command: reboot, label: Reboot, args: {vmid: "{{row.vmid}}", kind: "{{row.kind}}", name: "{{row.name}}"}, when: {field: status, is: running}}
+    - id: storage
+      title: Storage
+      sections:
+        - type: table
+          title: Storage
+          view: storage
+          poll: 60s
+          columns:
+            - {field: name, title: Storage}
+            - {field: node, title: Node}
+            - {field: status, title: Status, format: status}
+            - {field: type, title: Type}
+            - {field: content, title: Content}
+            - {field: usage, title: Used, format: percent}
+            - {field: total, title: Size, format: bytes}
+  device_panels:
+    - match: {plugin_device: true}
+      title: Proxmox VE
+      sections:
+        - {type: card, view: node}
+        - {type: table, title: Guests, view: guests}

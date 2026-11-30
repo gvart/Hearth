@@ -3,7 +3,6 @@ import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
 import { useESPHomeDevices } from '../api/esphome.ts';
-import { useProxmoxServers } from '../api/proxmox.ts';
 import { useUniFiControllers } from '../api/unifi.ts';
 import { docsURL } from '../docs.ts';
 import {
@@ -33,7 +32,6 @@ const pill: Record<IntegrationState, string> = {
  */
 export function IntegrationsPage() {
   const clusters = useKubeClusters();
-  const servers = useProxmoxServers();
   const esp = useESPHomeDevices();
   const ufi = useUniFiControllers();
   const talos = useTalosNodes();
@@ -47,7 +45,6 @@ export function IntegrationsPage() {
   );
   const builtIn = integrations({
     clusters: clusters.data,
-    servers: servers.data,
     esphome: esp.data,
     unifi: ufi.data,
     talos: talos.data,
@@ -55,7 +52,7 @@ export function IntegrationsPage() {
     hosts: hosts.data,
   });
   const list = [...fromPlugins, ...builtIn];
-  const loading = [clusters, servers, esp, ufi, talos, plugins, hosts].some((q) => q.isPending);
+  const loading = [clusters, esp, ufi, talos, plugins, hosts].some((q) => q.isPending);
 
   return (
     <main className="content">
@@ -64,7 +61,7 @@ export function IntegrationsPage() {
         description={loading ? 'Reading what the hub is connected to…' : integrationSummary(list)}
       />
       <p className="muted small integrations-lead">
-        Hearth adopts what you already run. Kubernetes and Proxmox are connected here in the UI; the others are turned on
+        Hearth adopts what you already run. Kubernetes and the plugins are connected here in the UI; the others are turned on
         where the hub is started, with a flag or an environment variable.
       </p>
       <ul className="panel-list integrations">
