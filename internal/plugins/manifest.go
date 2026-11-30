@@ -222,14 +222,18 @@ func (c CommandSpec) auditArgs(args json.RawMessage) map[string]any {
 		if !ok {
 			continue
 		}
+		// json.Number keeps a number as written: as a float64, an integer
+		// past 2^53 would be audited as another one.
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.UseNumber()
 		var v any
-		if json.Unmarshal(raw, &v) != nil {
+		if d.Decode(&v) != nil {
 			continue
 		}
 		switch v := v.(type) {
 		case string:
 			out[name] = clipUTF8(v, maxAuditArgLen)
-		case float64:
+		case json.Number:
 			out[name] = v
 		}
 	}

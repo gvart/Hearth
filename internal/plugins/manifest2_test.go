@@ -175,8 +175,10 @@ func TestCommandAuditArgs(t *testing.T) {
 		args string
 		want map[string]any
 	}{
-		{`{"vmid":101,"name":"web","note":"s3cret"}`, map[string]any{"vmid": 101.0, "name": "web"}},
-		{`{"vmid":101}`, map[string]any{"vmid": 101.0}},
+		{`{"vmid":101,"name":"web","note":"s3cret"}`, map[string]any{"vmid": json.Number("101"), "name": "web"}},
+		{`{"vmid":101}`, map[string]any{"vmid": json.Number("101")}},
+		// Past 2^53, audited as written: a float64 would say 9007199254740992.
+		{`{"vmid":9007199254740993}`, map[string]any{"vmid": json.Number("9007199254740993")}},
 		{`{"vmid":{"x":1},"name":["a"]}`, nil},
 		{`{"note":"s3cret"}`, nil},
 		{`not json`, nil},

@@ -518,13 +518,20 @@ func (m *Manager) RunGranted(ctx context.Context, name string, req CommandReques
 	if !declared {
 		return CommandResult{}, fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 	}
-	if spec, _ := man.command(req.Command); !spec.AllowsActor(policy.ActorAutomation) {
+	spec, _ := man.command(req.Command)
+	if !spec.AllowsActor(policy.ActorAutomation) {
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: an automation may not run it: %w", name, req.Command, policy.ErrDenied)
 	}
 	if !policy.Granted(ctx, action) {
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: %s was not granted by policy: %w",
 			name, req.Command, action, policy.ErrDenied)
 	}
+	// Sent as Command sends it: decoded once, encoded again.
+	canon, err := canonicalArgs(req.Args, spec.Audit)
+	if err != nil {
+		return CommandResult{}, fmt.Errorf("plugin %s command %s: %w: %w", name, req.Command, err, policy.ErrDenied)
+	}
+	req.Args = canon
 	return m.run(ctx, p, man, master, req)
 }
 

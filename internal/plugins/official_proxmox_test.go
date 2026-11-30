@@ -228,6 +228,15 @@ func TestOfficialProxmoxArgsReadOneWay(t *testing.T) {
 	if len(allowed) == 0 || !strings.Contains(string(allowed[len(allowed)-1].Detail), `"args":{"kind":"qemu","name":"backup-vm","vmid":101}`) {
 		t.Errorf("the start's audit does not name the guest: %v", allowed)
 	}
+	// A VMID past 2^53 is audited as sent, not as the float64 nearest it
+	// (the plugin finds no such guest).
+	_, _ = r.m.Command(t.Context(), policy.ActorWeb, "x", "proxmox", CommandRequest{
+		Command: "start", Instance: "rack", Args: json.RawMessage(`{"vmid":9007199254740993,"kind":"qemu","name":"x"}`),
+	})
+	allowed = r.audit.find(string(policy.PluginCommandSafe), policy.Allow)
+	if d := string(allowed[len(allowed)-1].Detail); !strings.Contains(d, `"vmid":9007199254740993`) {
+		t.Errorf("the start's audit %s does not hold the VMID sent", d)
+	}
 }
 
 // With dangerous commands to confirm, a stop waits for an approval and is

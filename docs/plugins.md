@@ -144,7 +144,8 @@ the guest a stop is for, before it runs. An audited argument must be one the com
 string, number or integer, and not `secret: true`, `writeOnly: true`, `format: password` or named
 like a credential (`password`, `token`, `key`, `secret`...): a manifest that lists another is
 refused at install. An audited string is clipped to 128 bytes; a value that is not a string or a
-number is left out. The hub decodes a command's arguments once and sends the plugin that same
+number is left out; a number is audited as written. The hub decodes a command's arguments (an
+automation's or a runbook's too) once and sends the plugin that same
 object, its keys sorted, so the plugin runs what was audited and approved. Arguments with the same
 key twice, or two keys equal ignoring case at any depth (a plugin decoding into a struct takes the
 last of them), or a key that is an audited argument's name in another case, are denied and

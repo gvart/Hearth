@@ -4,7 +4,9 @@ package plugins
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/gvart/hearth/internal/policy"
@@ -82,6 +84,21 @@ func TestRunGrantedRunsOnlyInsideTheManifestsGrant(t *testing.T) {
 		})
 	if err != nil || res.Output != "toggle lamp" {
 		t.Fatalf("granted run: %q, %v", res.Output, err)
+	}
+	// Args a plugin could read apart from what was decided are refused on
+	// this path too, granted or not.
+	for _, args := range []string{`{"lamp":1,"LAMP":2}`, `{"lamp":1,"lamp":2}`} {
+		err := pol.Do(t.Context(), policy.Request{ActorKind: policy.ActorAutomation, ActorID: "a", Action: policy.PluginCommandSafe},
+			func(ctx context.Context) error {
+				_, err := m.RunGranted(ctx, "p", CommandRequest{Command: "toggle", Device: "lamp", Args: json.RawMessage(args)})
+				return err
+			})
+		if !errors.Is(err, policy.ErrDenied) || !strings.Contains(err.Error(), "twice") {
+			t.Errorf("RunGranted with %s: err = %v, want ErrDenied", args, err)
+		}
+	}
+	if got := commandsRun(m, "p"); got != "1" {
+		t.Fatalf("commands run = %s, want only the granted one", got)
 	}
 	if _, err := m.RunGranted(t.Context(), "nope", CommandRequest{Command: "toggle"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown plugin: err = %v", err)
