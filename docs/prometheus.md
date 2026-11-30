@@ -52,10 +52,11 @@ linked to the Hearth device it is.
 
 ## Set it up
 
-1. In Hearth, open **Platforms → Connect platform** and pick **Prometheus** (tier **Official**).
-   Turning it on asks for your admin password again.
-2. On its **Settings** tab, fill in the **Prometheus URL**, such as `http://prometheus.lan:9090`,
-   with a path prefix if it has one (`http://host/prometheus`), then save (the admin password again).
+1. In Hearth, open **Platforms → Connect platform**, pick **Prometheus** (tier **Official**) and
+   **Install** it. Turning it on asks for your admin password again.
+2. Follow **Set up Prometheus**: give the connection a name and the **Prometheus URL**, such as
+   `http://prometheus.lan:9090`, with a path prefix if it has one (`http://host/prometheus`), then
+   **Set up** (the admin password again). Change it later on the plugin's **Settings** tab.
 3. If your Prometheus wants a login, add a **Username** and **Password** (basic auth) or a **Bearer
    token**, not both.
 
