@@ -1,0 +1,178 @@
+/* A hub plugin's README, on the About tab of its page */
+.readme {
+  padding: var(--space-5) var(--space-6);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.readme > :first-child {
+  margin-top: 0;
+}
+
+.readme > :last-child {
+  margin-bottom: 0;
+}
+
+.readme h1,
+.readme h2,
+.readme h3,
+.readme h4 {
+  margin: var(--space-6) 0 var(--space-2);
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-bold);
+}
+
+.readme h1 {
+  font-size: var(--type-24);
+}
+
+.readme h2 {
+  font-size: var(--type-20);
+  padding-bottom: var(--space-1);
+  border-bottom: var(--line-1) solid var(--border);
+}
+
+.readme h3 {
+  font-size: var(--type-16);
+}
+
+.readme p,
+.readme ul,
+.readme ol,
+.readme blockquote,
+.readme pre,
+.readme figure {
+  margin: 0 0 var(--space-3);
+}
+
+.readme ul,
+.readme ol {
+  padding-left: var(--space-6);
+}
+
+.readme li + li {
+  margin-top: var(--space-1);
+}
+
+.readme blockquote {
+  padding: 0 var(--space-4);
+  border-left: var(--line-2) solid var(--line);
+  color: var(--muted);
+}
+
+.readme code {
+  font-family: var(--font-mono);
+  font-size: var(--type-13);
+  padding: var(--space-05) var(--space-1);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.readme pre {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.readme pre code {
+  padding: 0;
+  background: none;
+  overflow-wrap: normal;
+}
+
+.readme hr {
+  border: none;
+  border-top: var(--line-1) solid var(--border);
+  margin: var(--space-6) 0;
+}
+
+/* A wide table scrolls on its own: the page never does */
+.readme-table {
+  overflow-x: auto;
+  margin: 0 0 var(--space-3);
+}
+
+.readme-table table {
+  border-collapse: collapse;
+  font-size: var(--type-13);
+}
+
+.readme-table th,
+.readme-table td {
+  padding: var(--space-2) var(--space-3);
+  border: var(--line-1) solid var(--border);
+  text-align: left;
+  overflow-wrap: normal;
+}
+
+.readme-table th {
+  background: var(--surface-2);
+  font-weight: var(--weight-medium);
+}
+
+.readme-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+}
+
+.readme-callout {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-left-width: var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.readme-callout > :last-child {
+  margin-bottom: 0;
+}
+
+.readme-callout-title {
+  font-weight: var(--weight-medium);
+  margin-bottom: var(--space-1);
+}
+
+.readme-callout-ok {
+  border-left-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.readme-callout-warn {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.readme-entity {
+  padding: var(--space-05) var(--space-1);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.readme-command {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  vertical-align: middle;
+  margin-right: var(--space-4);
+}
+
+.readme-mermaid {
+  overflow-x: auto;
+}
+
+.readme-mermaid img {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 640px) {
+  .readme {
+    padding: var(--space-4);
+  }
+}

@@ -1,12 +1,13 @@
 // Typed client and hooks for what hub plugins draw in the web UI (plugin-ecosystem.md §4): their
 // declared ui (/api/v1/plugin-views), their instances with settings and write-only secrets
-// (/api/v1/plugins/{name}/instances), and the read commands that answer their views.
+// (/api/v1/plugins/{name}/instances), the read commands that answer their views, and their README
+// (/api/v1/plugins/{name}/readme), whose images are served under files/<digest>/.
 // Creating or updating an instance stores credentials and grants hosts: it asks for the password
 // again (reauth.ts).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SettingsSchema } from "../pluginsettingsform.ts";
-import { request } from "./client.ts";
+import { ApiError, request } from "./client.ts";
 import type { Tier } from "./pluginregistry.ts";
 import type {
   PluginCommandResult,
@@ -186,6 +187,39 @@ export function useViewCommand(
     refetchInterval: opts.poll ?? false,
     refetchOnWindowFocus: false,
     staleTime: 30_000,
+    retry: false,
+  });
+}
+
+/** An installed plugin's README, from its package, which the digest pins. */
+export interface PluginReadme {
+  plugin: string;
+  digest: string;
+  readme: string;
+  /** The images of its package (docs/a.png), the only ones a README shows. */
+  images: string[];
+}
+
+/**
+ * A plugin's README, or null when its package has none. One audited read per page load: a
+ * package's README changes only with its digest, when the plugin is updated.
+ */
+export function usePluginReadme(name: string, enabled = true) {
+  return useQuery({
+    queryKey: ['plugin-readme', name],
+    queryFn: async () => {
+      try {
+        return await request<PluginReadme>('GET', `/plugins/${enc(name)}/readme`);
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'no_readme') {
+          return null;
+        }
+        throw err;
+      }
+    },
+    enabled,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
     retry: false,
   });
 }

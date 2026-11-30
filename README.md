@@ -32,8 +32,8 @@ network mappers discover. Nothing **acts**. Hearth adds the missing layer:
   (`hearth plugin install github.com/owner/repo`), or drop your own into the
   hub's `plugins.d/`: every plugin shows its tier (official, community or custom) and every host it
   may reach (you can add your own device's) before it runs, and every master of a cluster runs it.
-  Add an index with `hearth plugin index add`. See
-  [Hub plugins](docs/plugins.md#hub-plugins-tiers-and-sources).
+  Add an index with `hearth plugin index add`. Each plugin's README shows on its page. See
+  [Hub plugins](docs/plugins.md#hub-plugins-tiers-and-sources), or write one: [Build a plugin](docs/plugin-guide.md).
 - **Agent-native** — a built-in MCP server lets Claude Code and other agents operate your lab, safely.
 - **Explain what's wrong** — optional, off by default: a device's Explain button asks your own model
   (a local Ollama, any OpenAI-compatible server, or Anthropic) what is wrong, from redacted evidence you
@@ -128,7 +128,7 @@ cosign verify ghcr.io/gvart/hearth:<tag> \
 
 Early days — issues and ideas welcome. Work is tracked as task specs in [`docs/tasks/`](docs/tasks/).
 Commits follow Conventional Commits and need a DCO sign-off (`git commit -s`), checked on every pull
-request by the `DCO` workflow. See [CONTRIBUTING.md](CONTRIBUTING.md) for tooling and `task` commands.
+request by the `DCO` workflow. See [Contributing](docs/contributing.md) for tooling, `task` commands and plugins.
 
 ## Support
 

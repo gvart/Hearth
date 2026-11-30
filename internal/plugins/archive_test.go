@@ -359,3 +359,57 @@ func TestArchiveNotARegularFile(t *testing.T) {
 		t.Fatalf("a directory named as the archive: %v", err)
 	}
 }
+
+// TestArchiveKeepsDocs: a module whose README is packed into it (its
+// hearth.docs section) goes through the archive byte for byte, so its pin
+// covers the README, and an installed plugin's README is served from the
+// archive on a master that has no copy of the module yet.
+func TestArchiveKeepsDocs(t *testing.T) {
+	ctx := t.Context()
+	dir := tempDir(t)
+	if err := os.WriteFile(filepath.Join(dir, ReadmeFile), []byte("# Archived\n\nRead me from the archive.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	docs, err := ReadDocsDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod, err := PackDocs([]byte("\x00asm\x01\x00\x00\x00"), docs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := fakeEntry("zz-docs", mod)
+	e.URL = "zz-docs.wasm"
+	idx, err := json.Marshal(Index{
+		Format: IndexFormat, Serial: 1, Tier: TierOfficial, Plugins: []IndexEntry{e},
+		IssuedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Expires: time.Date(2126, 1, 1, 0, 0, 0, 0, time.UTC),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adir := tempDir(t)
+	var buf bytes.Buffer
+	if err := WriteArchive(&buf, testRelease, map[string][]byte{e.URL: mod}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(adir, ArchiveName(testRelease)), buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBundle(fstest.MapFS{BundleIndexFile: {Data: idx}, BundleReleaseFile: {Data: []byte(testRelease)}}, adir)
+	got, err := b.Module(e.SHA256)
+	if err != nil || !bytes.Equal(got, mod) {
+		t.Fatalf("module out of the archive differs: %v", err)
+	}
+
+	st := testStore(t)
+	in := Installed{Entry: e, Tier: TierOfficial, Kind: KindIndex, Source: BundledIndex}
+	if err := (Installs{Store: st}).Put(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	mgr, _ := startManager(t, policy.Config{})
+	sync := &RegistrySync{Installs: Installs{Store: st}, Cache: NewModuleCache(tempDir(t)), DataDir: tempDir(t), Manager: mgr, Bundle: b}
+	d, digest, err := sync.Docs(ctx, e.Name)
+	if err != nil || digest != e.SHA256 || !strings.Contains(d.Readme, "Read me from the archive.") {
+		t.Fatalf("docs %+v %q %v", d, digest, err)
+	}
+}

@@ -18,6 +18,9 @@ Plugins are off unless you turn them on: the hub runs a plugin only once you
 device, through its agent, within the device's capability ceiling: see
 [Plugins on devices](#plugins-on-devices).
 
+New to plugins? [Build a plugin](plugin-guide.md) is the short path, from an example to a
+published plugin with a README page.
+
 Four examples live in the repository:
 
 - [`examples/plugins/go-lamp`](https://github.com/gvart/hearth/tree/main/examples/plugins/go-lamp):
@@ -880,6 +883,60 @@ The lamp example has a manifest 2 next to its manifest 1: build the module, copy
 `hearth-plugin.yaml` to `<data-dir>/plugins.d/go-wasm-lamp/`, and enable it. It gets a page under
 Platforms with a table of lamps, a button per row and a panel on each lamp's page.
 
+### README
+
+A plugin may ship a `README.md` next to its manifest, and the images it shows under `docs/`. The
+plugin's page then has an **About** tab rendering it: the first tab when the plugin has no pages of
+its own, else after them. It is GitHub-flavoured Markdown, sanitized: raw HTML, scripts, frames,
+event handlers and `javascript:` URLs are dropped, and **no plugin code runs in the browser**. Hearth
+blocks add to it:
+
+```md
+:::tip[Title]   (or :::note, :::warning)
+A callout.
+:::
+
+Online: :entity[online]{device=nax}          the entity's live value, from the plugin's devices
+:command[Pause 5 min]{name=disable_blocking minutes=5}
+```
+
+- **`:entity[id]{device=…}`** shows an entity of the plugin's own devices (by id or name), refreshed
+  with the page. Without `device`, the first device with that entity, of the connection picked on
+  the page.
+- **`:command[Label]{name=…}`** is a button for a command the manifest declares; every other
+  attribute is an argument (numbers and `true`/`false` typed). It runs exactly as a page's button
+  does: its class is shown, a dangerous or held one asks first, policy decides at the declared class
+  and the hub audits it. A button for an undeclared command, or one policy denies, is drawn off with
+  the reason.
+- **` ```mermaid `** fences are diagrams, drawn by mermaid in strict mode (no HTML labels, no click
+  handlers), loaded only when a README has one, and shown as an image: nothing in it can run.
+  Flowchart, sequence, class, state and gantt diagrams only, laid out with dagre; any other type
+  shows as its code with a note, since the hub binary every agent downloads leaves the heavy
+  ones (elk, cytoscape, KaTeX) out. A diagram's front matter and `%%{init}%%` directives are
+  dropped (they could restyle it), and one that names a URL, an image or CSS that loads is shown
+  as code, not drawn: mermaid puts a diagram in the page while drawing it.
+- **Images** load only from the plugin's package, by relative path (`docs/arch.png`): PNG, JPEG,
+  GIF or WebP, checked by their bytes, never SVG. A remote image is never fetched (no tracking
+  pixels): its alt text and URL show as a link. A link to the web opens in a new tab
+  (`rel="noopener noreferrer"`) with its domain shown; a link that is not `http(s)`, `mailto:` or
+  `#anchor` is plain text. An unknown directive shows as written.
+
+**Packaging.** The README and images are part of the package, so its digest covers them. For a WASM
+module, `hearth plugin pack <module.wasm> --dir <plugin dir>` writes them into the module as a
+custom section, `hearth.docs` (`task plugins:build` does it for the official plugins); the module's
+SHA-256, which every source pins (bundled, an index, a GitHub release), then covers them, and every
+master holds them with the module. The runtime ignores the section. A drop-in reads `README.md` and
+`docs/` from its directory, which its digest already covers: a changed README stops it until it is
+enabled again. Caps: the README at most 256 KiB, each image at most 1 MiB, at most 16 files; a
+package over them, or with a path outside it, is refused with the reason.
+
+**API.** `GET /api/v1/plugins/{name}/readme` answers the installed plugin's README, its package's
+digest and its images; `GET /api/v1/plugins/{name}/files/{digest}/{path}` serves one of those images,
+only by the digest installed and only if the package holds it, with `nosniff` and a sandboxing
+Content-Security-Policy. Each read is `plugin.readme` (read, web only): the README read is decided and audited, each image it shows decided only.
+Only installed plugins show a README; Browse does not yet. A drop-in's README is served only by the
+hub whose `plugins.d` holds it, and a module's by a master that holds a copy.
+
 ### Protocol, version 2
 
 The hub offers the protocol its manifest names in the hello (`"protocol":2` for manifest 2), and
@@ -1100,8 +1157,11 @@ The built-in integrations move there one by one. Today there are:
 - [`prometheus`](prometheus.md): each node-exporter target of a Prometheus is a device linked to the
   Hearth device it is, and that device's charts, metric triggers and MCP `device_metrics` read
   Prometheus through it (kind `metrics-source`). It replaced the hub's `--prometheus-url` flag.
-- `hello`, a placeholder that reports one device saying hello. Its manifest says `example: true`: a
+- `hello`, a placeholder that reports one device saying hello, and the example of every README
+  block. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.
+
+Each ships a `README.md`, shown on its page's About tab.
 
 **Bundled, and the plugins archive.** Every release ships the official plugins of its release, as
 the index `bundled`. The hub and the agent are one binary, which every device downloads, so the

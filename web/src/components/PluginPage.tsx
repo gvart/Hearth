@@ -3,9 +3,9 @@
 // settings schema. A device the plugin reports has a page of its own (#/devices/plugin/<name>/<id>)
 // with the plugin's device panels. No plugin code runs here: Hearth draws it all.
 
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
-import { usePluginInstances, usePluginViews, useRemoveInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
+import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
 import { devicesHash } from '../nav.ts';
 import { parseUI, pluginPageHash, type PluginUI } from '../pluginui.ts';
 import { platformsHash } from '../platforms.ts';
@@ -16,8 +16,14 @@ import { PluginSections, type SectionContext } from './PluginSections.tsx';
 import './PluginPage.css';
 import { Button, Card, DangerRow, DangerZone, DataTable, EmptyState, PageHeader, Tabs } from './ui/index.tsx';
 
+// The README renderer (react-markdown and its plugins) loads with the About tab, not with the app.
+const PluginReadme = lazy(() => import('./PluginReadme.tsx'));
+
 const stateLabel: Record<Plugin['state'], string> = { running: 'Running', starting: 'Starting', restarting: 'Restarting', stopped: 'Stopped' };
 const stateDot: Record<Plugin['state'], string> = { running: 'dot-online', starting: 'dot-unknown', restarting: 'dot-unknown', stopped: 'dot-offline' };
+
+/** The About tab's id. */
+const readmeTab = 'about';
 
 /** A plugin's view, its runtime, and its checked ui, by name. */
 function usePlugin(name: string) {
@@ -82,6 +88,7 @@ export function PluginPage({ name, instance, page }: { name: string; instance?: 
   const { views, view, ui, runtime, decisions } = usePlugin(name);
   const back = { href: platformsHash, label: 'Platforms' };
   const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
+  const readme = usePluginReadme(name, view !== undefined);
   if (!view || !ui) {
     return <NotFound name={name} back={back} loading={views.isPending} error={views.error?.message} />;
   }
@@ -89,9 +96,13 @@ export function PluginPage({ name, instance, page }: { name: string; instance?: 
   const configured = list.length > 0;
   const current = instance && list.some((i) => i.instance === instance) ? instance : list[0]?.instance;
   const needsSetup = view.settings && instances.isSuccess && !configured;
-  // Until it is set up, its pages have nothing to show: only its settings.
-  const tabs = [...(needsSetup ? [] : ui.pages.map((p) => ({ id: p.id, label: p.title }))), ...(view.settings ? [{ id: 'settings', label: 'Settings' }] : [])];
-  const open = needsSetup ? 'settings' : tabs.some((t) => t.id === page) ? (page as string) : (tabs[0]?.id ?? 'settings');
+  // Until it is set up, its pages have nothing to show: only its README and its settings. A
+  // README comes first when the plugin has no pages of its own, else after them.
+  const about = readme.data || readme.isError ? [{ id: readmeTab, label: 'About' }] : [];
+  const pages = needsSetup ? [] : ui.pages.map((p) => ({ id: p.id, label: p.title }));
+  const tabs = [...pages, ...about, ...(view.settings ? [{ id: 'settings', label: 'Settings' }] : [])];
+  const open =
+    needsSetup && page !== readmeTab ? 'settings' : tabs.some((t) => t.id === page) ? (page as string) : (tabs[0]?.id ?? 'settings');
   const ctx: SectionContext = { view, label: ui.nav.label, runtime, decisions, instance: view.protocol >= 2 ? current : undefined };
   const shownPage = ui.pages.find((p) => p.id === open);
 
@@ -135,7 +146,17 @@ export function PluginPage({ name, instance, page }: { name: string; instance?: 
         </div>
       ) : null}
 
-      {open === 'settings' ? (
+      {open === readmeTab ? (
+        readme.isError ? (
+          <div className="error-box" role="alert">
+            Could not show its README: {readme.error.message}
+          </div>
+        ) : readme.data ? (
+          <Suspense fallback={<p className="muted">Loading…</p>}>
+            <PluginReadme readme={readme.data} ctx={ctx} />
+          </Suspense>
+        ) : null
+      ) : open === 'settings' ? (
         instances.isError ? (
           <div className="error-box" role="alert">
             Could not load its settings: {instances.error.message}

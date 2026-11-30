@@ -3,12 +3,9 @@
 // markup, and a link only to an http(s) URL (pluginui.ts checks both). Buttons run a command the
 // manifest declares through the command API, so through policy, with its declared class.
 
-import { useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
-import { classHint, classLabel, classTone } from '../actionclass.ts';
-import { usePluginCommand, type Plugin, type PluginCommandSpec, type PluginDevice, type PolicyDecision } from '../api/plugins.ts';
-import { useViewCommand, type PluginView } from '../api/pluginviews.ts';
-import { navPage } from '../nav.ts';
+import type { ReactNode } from 'react';
+import { classLabel } from '../actionclass.ts';
+import { useViewCommand } from '../api/pluginviews.ts';
 import {
   actionApplies,
   actionRequest,
@@ -31,24 +28,10 @@ import {
   commandInstance,
   viewBlocked,
 } from '../pluginui.ts';
-import { Modal } from './Modal.tsx';
-import { TierBadge } from './PluginBits.tsx';
 import { Button, DataTable } from './ui/index.tsx';
-import { toast } from './ui/toasts.ts';
+import { decisionOf, keyOf, useActionRunner, type Pending, type Runner, type SectionContext } from './pluginActions.tsx';
 
-/** What every section of a plugin's page or panel is drawn for. */
-export interface SectionContext {
-  view: PluginView;
-  /** What its ui calls the plugin (nav.label), such as Pi-hole: how a dialog names it; its name when absent. */
-  label?: string;
-  /** The plugin as it runs on this hub: its state, devices and the decisions for commands. */
-  runtime?: Plugin;
-  decisions?: Record<'read' | 'safe' | 'dangerous', PolicyDecision>;
-  /** The instance its commands are for (protocol 2). */
-  instance?: string;
-  /** The device a panel is drawn for. */
-  device?: PluginDevice;
-}
+export type { SectionContext } from './pluginActions.tsx';
 
 /** A plugin's sections, one after the other. */
 export function PluginSections({ sections, ctx }: { sections: Section[]; ctx: SectionContext }) {
@@ -337,88 +320,6 @@ function TextSection({ section, ctx }: { section: Extract<Section, { type: 'text
 
 // Actions.
 
-interface Pending {
-  action: Action;
-  spec: PluginCommandSpec;
-  req: ReturnType<typeof actionRequest>;
-  target: string;
-  /** The instance it goes to: known, never guessed (commandInstance). */
-  instance?: string;
-}
-
-interface Runner {
-  run: (p: Pending) => void;
-  busy: string | undefined;
-  dialog: ReactNode;
-}
-
-/** The decision policy makes now for a command of this class; not known yet, it asks first. */
-function decisionOf(ctx: SectionContext, spec: PluginCommandSpec): PolicyDecision {
-  return ctx.decisions?.[spec.class] ?? 'confirm';
-}
-
-/**
- * Runs actions: a view-only or safe command that policy allows runs at once, with a toast for its
- * answer; one that is risky, or that policy holds for approval, asks first in a dialog, which waits
- * for the approval.
- */
-function useActionRunner(ctx: SectionContext): Runner {
-  const run = usePluginCommand(ctx.view.name);
-  const qc = useQueryClient();
-  const [asking, setAsking] = useState<Pending>();
-  const [busy, setBusy] = useState<string>();
-  const send = (p: Pending, onDone?: () => void) => {
-    setBusy(keyOf(p));
-    run.mutate(
-      { ...p.req, instance: p.instance },
-      {
-        onSuccess: (res) => {
-          if (!onDone) {
-            toast(res.output || `${p.action.label}: done.`);
-          }
-          void qc.invalidateQueries({ queryKey: ['plugin-view-data', ctx.view.name] });
-        },
-        onError: (err) => {
-          if (!onDone) {
-            toast(`${p.action.label} failed: ${err.message}`);
-          }
-        },
-        onSettled: () => {
-          setBusy(undefined);
-          onDone?.();
-        },
-      },
-    );
-  };
-  return {
-    busy,
-    run: (p) => {
-      if (p.spec.class === 'dangerous' || decisionOf(ctx, p.spec) === 'confirm') {
-        run.reset();
-        setAsking(p);
-        return;
-      }
-      send(p);
-    },
-    dialog: asking ? (
-      <ActionDialog
-        ctx={ctx}
-        pending={asking}
-        decision={decisionOf(ctx, asking.spec)}
-        state={run.isPending ? 'running' : run.isSuccess ? 'done' : run.isError ? 'failed' : 'idle'}
-        output={run.data?.output}
-        error={run.error?.message}
-        onRun={() => {
-          send(asking, () => undefined);
-        }}
-        onClose={() => {
-          setAsking(undefined);
-        }}
-      />
-    ) : null,
-  };
-}
-
 /** The labels of actions policy holds for approval, said once under a table. */
 function held(actions: Action[], ctx: SectionContext): string[] {
   if (!ctx.decisions) {
@@ -445,7 +346,6 @@ function deviceInstanceOf(ctx: SectionContext, row: Row | undefined, inventory: 
   return ctx.device ? ctx.device.instance : ctx.instance;
 }
 
-const keyOf = (p: Pending) => `${p.action.command}/${p.instance ?? ''}/${p.req.device ?? ''}/${p.target}`;
 
 function ActionButtons({
   actions,
@@ -519,116 +419,5 @@ function ActionButtons({
         );
       })}
     </span>
-  );
-}
-
-/**
- * Asks before a risky command, or one policy holds: what it does, from the manifest (the plugin's
- * own words only in its description), its class and tier, and on what. Once sent, a held command
- * waits here until an operator approves or denies it.
- */
-function ActionDialog({
-  ctx,
-  pending: p,
-  decision,
-  state,
-  output,
-  error,
-  onRun,
-  onClose,
-}: {
-  ctx: SectionContext;
-  pending: Pending;
-  decision: PolicyDecision;
-  state: 'idle' | 'running' | 'done' | 'failed';
-  output?: string;
-  error?: string;
-  onRun: () => void;
-  onClose: () => void;
-}) {
-  const held = decision === 'confirm';
-  return (
-    <Modal className="dialog" labelledBy="pv-action-title" onClose={onClose}>
-      <header className="dialog-head">
-        <div>
-          <h2 id="pv-action-title">
-            {p.action.label}
-            {p.target ? ` · ${p.target}` : ''}
-          </h2>
-          <p className="muted small">
-            {ctx.label ?? ctx.view.name} {ctx.view.version} <TierBadge tier={ctx.view.tier} />
-          </p>
-        </div>
-        <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
-          ✕
-        </button>
-      </header>
-      <form
-        className="form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onRun();
-        }}
-      >
-        <section className="plan" aria-label="What this does">
-          <div className="plan-head">
-            <span className="muted small">
-              Runs <span className="mono">{p.spec.name}</span>
-              {p.req.device ? (
-                <>
-                  {' '}
-                  on <span className="mono">{p.req.device}</span>
-                </>
-              ) : null}
-              {ctx.view.instances === 'many' && p.instance ? (
-                <>
-                  {' '}
-                  of connection <span className="mono">{p.instance}</span>
-                </>
-              ) : null}
-            </span>
-            <span className={`pill ${classTone(p.spec.class)}`} title={classHint(p.spec.class)}>
-              {classLabel(p.spec.class)}
-            </span>
-          </div>
-          <p>{p.spec.description || `Sends ${p.spec.name} to the plugin.`}</p>
-        </section>
-        {state === 'running' ? (
-          <div className="warn-box pv-waiting" role="status">
-            {held ? (
-              <>
-                <strong>Waiting for approval.</strong> An operator approves or denies it on the{' '}
-                <a href={navPage('approvals').hash} target="_blank" rel="noreferrer">
-                  Approvals page
-                </a>
-                ; this dialog waits for the answer and runs it then.
-              </>
-            ) : (
-              'Waiting for the plugin to answer…'
-            )}
-          </div>
-        ) : state === 'done' ? (
-          <div className="ok-box" role="status">
-            {output ? <pre className="plugin-output">{output}</pre> : 'Done.'}
-          </div>
-        ) : state === 'failed' ? (
-          <div className="error-box" role="alert">
-            {error}
-          </div>
-        ) : held ? (
-          <p className="muted small">Policy holds {classLabel(p.spec.class).toLowerCase()} plugin commands for approval: it runs once an operator approves it.</p>
-        ) : null}
-        <div className="form-actions">
-          <button className="btn btn-ghost" type="button" onClick={onClose}>
-            {state === 'idle' ? 'Cancel' : 'Close'}
-          </button>
-          {state === 'idle' ? (
-            <button className={`btn ${p.spec.class === 'dangerous' ? 'btn-danger' : 'btn-primary'}`} type="submit">
-              {held ? 'Ask for approval' : p.action.label}
-            </button>
-          ) : null}
-        </div>
-      </form>
-    </Modal>
   );
 }
