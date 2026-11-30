@@ -95,8 +95,10 @@ type RegistrySync struct {
 	// never applies after one that read it since.
 	syncing sync.Mutex
 	hashes  FileHashes
-	mu      sync.Mutex
-	errs    map[string]string
+	// docs are the docs read of the modules installed (docs.go).
+	docs docsCache
+	mu   sync.Mutex
+	errs map[string]string
 	// retry is when a module that could not be fetched is tried again.
 	retry map[string]time.Time
 }

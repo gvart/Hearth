@@ -193,6 +193,16 @@ func buildOne(ctx context.Context, dir, name string) (built, error) {
 	if !bytes.HasPrefix(mod, []byte("\x00asm")) {
 		return built{}, fmt.Errorf("plugin %s: the build is not a WebAssembly module", name)
 	}
+	// Its README and docs/ images go into the module, so its SHA-256
+	// covers them (docs/plugins.md "README").
+	switch docs, err := plugins.ReadDocsDir(dir); {
+	case err == nil:
+		if mod, err = plugins.PackDocs(mod, docs); err != nil {
+			return built{}, fmt.Errorf("plugin %s: %w", name, err)
+		}
+	case !errors.Is(err, plugins.ErrNoDocs):
+		return built{}, fmt.Errorf("plugin %s: %w", name, err)
+	}
 	e.Runtime, e.SHA256 = plugins.RuntimeWasm, sum(mod)
 	e.Author, e.License = "Hearth", "AGPL-3.0-only"
 	e.Homepage = "https://github.com/gvart/hearth/tree/main/plugins/" + name
