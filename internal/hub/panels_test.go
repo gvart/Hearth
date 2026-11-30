@@ -281,7 +281,7 @@ func newIsolationFixture(t *testing.T) *panelFixture {
 			t.Fatal(err)
 		}
 		c.Proxmox = proxmox.NewManager(proxmox.Config{Store: c.Store, Sealer: pveSealer, Policy: c.Policy, Log: log})
-		n, err := notify.Parse([]byte("channels:\n  phone: {type: ntfy, url: \"http://127.0.0.1:1\", topic: t}\n"))
+		n, err := notify.Parse([]byte("channels:\n  phone: {type: plugin, plugin: ntfy, instance: phone}\n"))
 		if err != nil {
 			t.Fatal(err)
 		}

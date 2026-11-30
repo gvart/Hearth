@@ -295,7 +295,9 @@ export function riskOf(e: ReachEntry & Pick<RegistryEntry, 'risk'>): Risk {
   const n = e.http_allow.length;
   const fields = settingReach(e);
   const level = e.risk?.level ?? (n > 0 ? 'medium' : 'low');
-  const reach = [n > 0 ? `${n === 1 ? 'one host' : `${String(n)} hosts`} it names` : '', fields.length > 0 ? settingWords(fields) : '']
+  // One fixed host is named, so that the words say where it goes (api.telegram.org:443).
+  const hosts = n === 1 ? (e.http_allow[0] ?? '') : n > 1 ? `${String(n)} hosts it names` : '';
+  const reach = [hosts, fields.length > 0 ? settingWords(fields) : '']
     .filter(Boolean)
     .join(' and ');
   return {

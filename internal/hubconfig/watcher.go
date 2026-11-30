@@ -204,6 +204,11 @@ func (w *Watcher) Sync(ctx context.Context) (bool, error) {
 	}
 	w.cfg.Log.InfoContext(ctx, "configuration applied", "automations", len(set.Automations),
 		"runbooks", len(set.Runbooks), "channels", channels)
+	for _, m := range set.Notifier.Moved() {
+		w.cfg.Log.WarnContext(ctx, "notification channel skipped: its type moved to an official plugin; "+
+			"set up an instance of the plugin and add the channel again (Notifications)",
+			"channel", m.Channel, "type", m.Type, "plugin", m.Plugin)
+	}
 	return true, nil
 }
 

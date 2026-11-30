@@ -11,6 +11,7 @@ import {
   formBody,
   formFields,
   initialForm,
+  plainHTTPFields,
   serverFieldError,
   validate,
   visible,
@@ -204,6 +205,7 @@ export function PluginInstanceForm({
 /** What a save stores and grants: the hosts it will reach (new ones marked), the secrets it sets or clears. */
 function ReviewLines({ review, schema }: { review: InstanceReview; schema?: SettingsSchema }) {
   const title = (f: string) => schema?.properties[f]?.title || f;
+  const plain = plainHTTPFields(review.settings, schema);
   return (
     <>
       <p>Hearth stores these settings and hands them to the plugin, which restarts with them.</p>
@@ -229,6 +231,13 @@ function ReviewLines({ review, schema }: { review: InstanceReview; schema?: Sett
         )}
         {review.secrets_set.length > 0 ? <li>Sets {review.secrets_set.map(title).join(', ')}: stored sealed, never shown again.</li> : null}
         {review.secrets_cleared.length > 0 ? <li>Clears {review.secrets_cleared.map(title).join(', ')}.</li> : null}
+        {plain.length > 0 ? (
+          <li>
+            <Badge tone="warn">plain HTTP</Badge> {plain.join(', ')} {plain.length === 1 ? 'is' : 'are'} http://: what
+            the plugin sends there, its tokens too, crosses the network unencrypted. Use https:// unless it stays on a
+            network you trust.
+          </li>
+        ) : null}
       </ul>
     </>
   );

@@ -249,3 +249,18 @@ export function serverFieldError(message: string, schema: SettingsSchema | undef
   }
   return { message: rest };
 }
+
+/**
+ * The titles of the URL settings a save sets to a plain http:// address: what the plugin sends there,
+ * its tokens with it, crosses the network unencrypted. The review says so before the save.
+ */
+export function plainHTTPFields(settings: Record<string, unknown>, schema?: SettingsSchema): string[] {
+  const out: string[] = [];
+  for (const [name, value] of Object.entries(settings)) {
+    const f = schema?.properties[name];
+    if (f?.format === 'url' && typeof value === 'string' && /^http:\/\//i.test(value.trim())) {
+      out.push(f.title || name);
+    }
+  }
+  return out.sort();
+}

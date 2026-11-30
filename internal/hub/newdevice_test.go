@@ -5,12 +5,10 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"maps"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,15 +24,15 @@ import (
 
 // alertHarness is the new-device alert path of a hub, end to end: scans
 // recorded in a real store and published on a real registry, the built-in
-// automation watching it, and an ntfy server counting what it is sent.
+// automation watching it, and a notifier plugin counting what it is sent.
 type alertHarness struct {
 	st  *store.Store
 	reg *Registry
 	t0  time.Time
 
-	// hold, while locked, keeps ntfy from answering, as a slow channel would.
+	// hold, while locked, keeps the plugin from answering, as a slow channel would.
 	hold sync.RWMutex
-	// fail makes ntfy answer every notification with an error.
+	// fail makes the plugin answer every notification with an error.
 	fail atomic.Bool
 
 	mu   sync.Mutex
@@ -45,25 +43,21 @@ func newAlertHarness(t *testing.T) *alertHarness {
 	t.Helper()
 	h := &alertHarness{st: newTestStore(t), t0: time.UnixMilli(1_700_000_000_000).UTC()}
 	h.reg = NewRegistry(RegistryConfig{Store: h.st})
-	ntfy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.hold.RLock()
-		defer h.hold.RUnlock()
-		if h.fail.Load() {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-		var body map[string]string
-		b, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(b, &body)
-		h.mu.Lock()
-		h.sent = append(h.sent, body)
-		h.mu.Unlock()
-	}))
-	t.Cleanup(ntfy.Close)
-	n, err := notify.Parse([]byte("channels:\n  phone: {type: ntfy, url: \"" + ntfy.URL + "\", topic: lab}\n"))
+	n, err := notify.Parse([]byte("channels:\n  phone: {type: plugin, plugin: ntfy, instance: phone}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	n.SetPlugins(notifierFunc(func(_ context.Context, _, _, _ string, m notify.Message) error {
+		h.hold.RLock()
+		defer h.hold.RUnlock()
+		if h.fail.Load() {
+			return errors.New("answered HTTP 500")
+		}
+		h.mu.Lock()
+		h.sent = append(h.sent, map[string]string{"title": m.Title, "message": m.Body})
+		h.mu.Unlock()
+		return nil
+	}))
 	log := slog.New(slog.DiscardHandler)
 	kinds := automation.Builtin(log)
 	maps.Copy(kinds.Triggers, automation.Triggers(automation.TriggerDeps{Network: AutomationNetwork(h.reg)}))
@@ -554,4 +548,11 @@ func TestNewDeviceAlertBurstOfReturnedHosts(t *testing.T) {
 			t.Errorf("%s is not reported", x.MAC)
 		}
 	}
+}
+
+// notifierFunc is a notify.PluginNotifier of one function.
+type notifierFunc func(ctx context.Context, plugin, instance, channel string, m notify.Message) error
+
+func (f notifierFunc) NotifyPlugin(ctx context.Context, plugin, instance, channel string, m notify.Message) error {
+	return f(ctx, plugin, instance, channel, m)
 }
