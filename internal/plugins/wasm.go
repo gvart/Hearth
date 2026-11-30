@@ -44,10 +44,12 @@ const (
 	// maxHostRate is the most host calls a WASM plugin may make in a
 	// second; one that makes more is stopped.
 	maxHostRate = 10
-	// maxHTTPBody bounds an http call's request body, and maxHTTPResponse
-	// its response's.
-	maxHTTPBody     = 64 << 10
-	maxHTTPResponse = 1 << 20
+	// maxHTTPBody bounds an http call's request body, and
+	// defaultHTTPResponse its response's, unless the manifest's
+	// permissions.http_response asks for more, up to maxHTTPResponse.
+	maxHTTPBody         = 64 << 10
+	defaultHTTPResponse = 1 << 20
+	maxHTTPResponse     = 8 << 20
 	// httpTimeout bounds an http call, unless it asks for less.
 	httpTimeout = 10 * time.Second
 
@@ -790,12 +792,13 @@ func (p *plugin) doHTTP(ctx context.Context, req *http.Request, timeout time.Dur
 		return httpResponse{}, fmt.Errorf("http %s %s: %w", req.Method, req.URL.Host, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponse+1))
+	limit := p.m.httpResponseLimit()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return httpResponse{}, fmt.Errorf("http: read the response: %w", err)
 	}
-	if len(body) > maxHTTPResponse {
-		return httpResponse{}, fmt.Errorf("http: response larger than %d bytes", maxHTTPResponse)
+	if int64(len(body)) > limit {
+		return httpResponse{}, fmt.Errorf("http: response larger than %d bytes", limit)
 	}
 	h := make(map[string]string, len(resp.Header))
 	for k := range resp.Header {

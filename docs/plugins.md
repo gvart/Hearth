@@ -384,7 +384,7 @@ stops or moves to another master (a hub that crashes loses the hour under way).
 
 | Function | Grant | Request | Result |
 | --- | --- | --- | --- |
-| `http` | `host.http.allow`, or (protocol 2) a host an instance's `net: setting:` field grants: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>","timeout_seconds":0}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB (1 MiB for a plugin of kind `llm`) | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB |
+| `http` | `host.http.allow`, or (protocol 2) a host an instance's `net: setting:` field grants: up to 32 `host:port`, matched exactly (the host case-insensitively; a URL without a port means 80 or 443) | `{"method":"GET","url":"http://…","header":{},"body":"<base64>","timeout_seconds":0}`: GET, HEAD, POST, PUT, PATCH or DELETE; body up to 64 KiB (1 MiB for a plugin of kind `llm`) | `{"status":200,"header":{},"body":"<base64>"}`, body up to 1 MiB, or the manifest's `permissions.http_response` (at most 8 MiB; a manifest asking more is refused); a larger answer fails the call, the cap named; several `Set-Cookie` values come one a line |
 
 An `http` call takes no proxy and follows no redirect (a redirect is returned as it is), dials
 only an allowed host, checks an https host's certificate against the system's roots or the pin an admin set for it (see [Certificate pins](#certificate-pins)), and times out after 10 seconds (a plugin of kind `llm` may name up to 3600 in `timeout_seconds`, for a slow model). Its audit entry holds the method and the
@@ -738,6 +738,7 @@ permissions:
   events: [device.online, device.offline]
   devices: read
   notify: send
+  http_response: 8MiB         # optional: the largest answer an http call reads; default 1MiB, at most 8MiB
 settings:                     # an instance's settings: a JSON Schema subset
   type: object
   required: [url, token]
@@ -762,8 +763,8 @@ one is refused.
 The hub turns the manifest into **permission atoms**, shown in the review, the registry API
 (`permissions`) and every audit entry: `runtime:exec`, `net:<host>:<port>`, `net:setting:<field>`,
 `net:pin:<field>`, `inventory:write`, `metrics:write`, `devices:read`, `notify:send`, `events:<name>`, `kv:<size>`,
-`memory:<n>MiB`, `command:<name>:<class>` and `kind:<kind>` (a kind changes what core asks the plugin and, for `llm`, its http limits). A permission **grew** when an atom is new, `kv` or
-`memory` is larger, a command's class went up, or more actors may run a command. One dropped or
+`http_response:<size>`, `memory:<n>MiB`, `command:<name>:<class>` and `kind:<kind>` (a kind changes what core asks the plugin and, for `llm`, its http limits). A permission **grew** when an atom is new, `kv`,
+`http_response` or `memory` is larger, a command's class went up, or more actors may run a command. One dropped or
 lowered never asks.
 
 From the atoms the hub rates the plugin's **risk**, with its reasons (`risk` in the API, **Risk** in

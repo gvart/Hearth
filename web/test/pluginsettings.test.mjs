@@ -106,6 +106,27 @@ test('accessLines marks every host the operator added', () => {
   ]);
 });
 
+test('accessLines names a larger http answer cap', () => {
+  const e = {
+    name: 'unifi',
+    version: '0.1.0',
+    runtime: 'wasm',
+    sha256: 'a'.repeat(64),
+    digest: 'b'.repeat(64),
+    memory: 64,
+    capabilities: [],
+    commands: [],
+    http_allow: ['192.0.2.1:443'],
+    args: [],
+    permissions: ['http_response:8MiB'],
+  };
+  assert.deepEqual(accessLines(e), [
+    'Make HTTP requests to 192.0.2.1:443',
+    'Use up to 64 MiB of memory',
+    'Read HTTP answers of up to 8 MiB, instead of 1 MiB',
+  ]);
+});
+
 test('accessLines says in words which certificate an admin may pin', () => {
   const e = {
     name: 'openwrt',

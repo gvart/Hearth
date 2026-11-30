@@ -107,6 +107,8 @@ func TestParseManifestV2Refuses(t *testing.T) {
 		{"wildcard host", "host: api.example.com:443", "host: '*.example.com:443'", "wildcard"},
 		{"bad kv", "kv: 256KiB", "kv: lots", "permissions.kv"},
 		{"kv too large", "kv: 256KiB", "kv: 65MiB", "permissions.kv"},
+		{"bad http_response", "kv: 256KiB", "kv: 256KiB\n  http_response: lots", "permissions.http_response"},
+		{"http_response over 8 MiB", "kv: 256KiB", "kv: 256KiB\n  http_response: 9MiB", "over the most a plugin may read, 8 MiB"},
 		{"unknown event", "events: [device.online, device.offline]", "events: [audit.read]", "permissions.events"},
 		{"bad devices", "devices: read", "devices: write", "permissions.devices"},
 		{"bad actor", "actors: [web]", "actors: [guest]", "actors"},
@@ -280,5 +282,35 @@ func TestDeviceManifestRefusesPermissions(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "hub plugin") {
 			t.Errorf("%s: err = %v", cmd, err)
 		}
+	}
+}
+
+// An http call reads 1 MiB unless the manifest's permissions.http_response
+// asks for more, up to 8 MiB; the larger cap is a wider grant.
+func TestHTTPResponseLimit(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		p    *Permissions
+		want int64
+	}{
+		{"none", nil, 1 << 20},
+		{"not set", &Permissions{Inventory: "write"}, 1 << 20},
+		{"8 MiB", &Permissions{HTTPResponse: "8MiB"}, 8 << 20},
+		{"less", &Permissions{HTTPResponse: "512KiB"}, 512 << 10},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (Manifest{Permissions: tt.p}).httpResponseLimit(); got != tt.want {
+				t.Fatalf("limit = %d, want %d", got, tt.want)
+			}
+		})
+	}
+	small := IndexEntry{Name: "p", Runtime: RuntimeWasm, Permissions: &Permissions{HTTPResponse: "2MiB"}}
+	big := small
+	big.Permissions = &Permissions{HTTPResponse: "8MiB"}
+	if got := AtomTexts(big.Atoms()); !slices.Contains(got, "http_response:8MiB") {
+		t.Fatalf("atoms = %v, want http_response:8MiB", got)
+	}
+	if grown := AtomTexts(Grown(small, big)); !slices.Contains(grown, "http_response:8MiB") {
+		t.Fatalf("grown = %v: a larger answer cap is a wider grant", grown)
 	}
 }
