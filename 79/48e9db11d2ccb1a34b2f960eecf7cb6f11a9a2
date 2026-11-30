@@ -1,0 +1,38 @@
+plugins/prometheus/client.go
+  s_18b57982fdff93::t_26987ec83c4314 185,191,193,199
+  s_18b57982fdff93::t_0c200d6781b980 42,44-46,52-58
+  s_18b57982fdff93::t_b8092b5c6a9583 168-170
+plugins/prometheus/main.go
+  s_18b57982fdff93::t_0c200d6781b980 57-61,182-185,189-191,200-205,207-208,213-214,222,239-240,246-247,249,251,253-254
+  s_18b57982fdff93::t_c66be9a498e65c 69-70
+  s_18b57982fdff93::t_48aaed16d85bef 106,245
+  s_18b57982fdff93::t_3a39f23638e691 206
+  s_18b57982fdff93::t_5966221a529f8d 101-102,194,209-212,215-221,241-243,248,250,252
+  s_18b57982fdff93::t_ca12cdaea0fb7e 187-188
+  s_18b57982fdff93::t_af879bb2eeaf7d 223
+plugins/prometheus/prometheus_test.go
+  s_18b57982fdff93::t_b6b8513a4a60c5 469-476,478-518
+  s_18b57982fdff93::t_89370184dce39f 477
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_12f60297f5f142 923-930
+docs/prometheus.md
+  s_18b57982fdff93::t_12f60297f5f142 95-100
+internal/plugins/official_prometheus_test.go
+  s_18b57982fdff93::t_919af752dfe45f 273-356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7948e9db11d2ccb1a34b2f960eecf7cb6f11a9a2",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
