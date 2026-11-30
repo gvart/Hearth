@@ -1,0 +1,36 @@
+docs/unifi.md
+  s_18b57982fdff93::t_32e4a00398acda 115-116
+  s_18b57982fdff93::t_cc3aa4f5409996 49
+internal/plugins/official_unifi_test.go
+  s_18b57982fdff93::t_23c35a81a54a11 11-12,14
+  s_18b57982fdff93::t_38cc91799e5077 295
+  s_18b57982fdff93::t_fc375bcfbf8f13 201-242,244-245,281,288,296
+  s_18b57982fdff93::t_6e7203f3ed9135 21
+  s_18b57982fdff93::t_7a50709a2a46e5 243,246-280,282-287,289-294
+plugins/unifi/README.md
+  s_18b57982fdff93::t_32e4a00398acda 71
+plugins/unifi/client.go
+  s_18b57982fdff93::t_9babf95e0d9da9 25-27
+plugins/unifi/hearth-plugin.yaml
+  s_18b57982fdff93::t_47bff8bb8b0767 13,24-26,51
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_c2c8cf934206a7 1138-1144,1158
+plugins/unifi/unifi_test.go
+  s_18b57982fdff93::t_9babf95e0d9da9 50,433,441,455
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a876c2d66bce0aa433d65ba3a8303b6f04355c2e",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
