@@ -1139,7 +1139,7 @@ Proxmox VE (`plugins/proxmox`, row 10 of the plan) followed OPNsense's shape and
   again, follows a migration to its node now, and refuses a guest of another kind or name. A POST
   whose answer does not come back is `OutcomeUnknown`. No dry run: the commands' result already says
   what was sent, and the web UI offers none for plugin commands.
-- **The table is dropped, not carried.** Migration 00051 drops `proxmox_servers` with its sealed
+- **The table is dropped, not carried.** Migration 00052 drops `proxmox_servers` with its sealed
   tokens, as 00049 and 00050 did; `legacyNames` now reads only tables `droppedTables` lists, and
   copes with a pre-tombstone (before 00027) table.
 - **Telemetry** reports `proxmox` when the store holds an instance of the plugin, as it did a server.

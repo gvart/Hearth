@@ -44,7 +44,7 @@ type Store struct {
 	// schema 50 dropped (DroppedOPNsenseFirewalls).
 	droppedOPNsense []string
 	// droppedProxmox are the built-in Proxmox VE servers the migration to
-	// schema 51 dropped (DroppedProxmoxServers).
+	// schema 52 dropped (DroppedProxmoxServers).
 	droppedProxmox []string
 	// clock stamps the writes this store accepts, as origin (see Stamp).
 	clock  *hlc.Clock
@@ -174,7 +174,7 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 
 // legacyNames are the names in the table of a built-in integration a
 // migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050;
-// proxmox_servers, 00051): none once it ran.
+// proxmox_servers, 00052): none once it ran.
 func legacyNames(ctx context.Context, db *sql.DB, table string) ([]string, error) {
 	if !droppedTables[table] {
 		return nil, fmt.Errorf("read the names of %q: not a dropped table", table)
@@ -221,7 +221,7 @@ func (s *Store) DroppedOpenWrtRouters() []string { return slices.Clone(s.dropped
 func (s *Store) DroppedOPNsenseFirewalls() []string { return slices.Clone(s.droppedOPNsense) }
 
 // DroppedProxmoxServers are the names of the built-in Proxmox VE servers
-// this open dropped (migration 00051), for the hub to say once that they
+// this open dropped (migration 00052), for the hub to say once that they
 // are to be added again as instances of the Proxmox plugin.
 func (s *Store) DroppedProxmoxServers() []string { return slices.Clone(s.droppedProxmox) }
 

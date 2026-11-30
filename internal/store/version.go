@@ -149,7 +149,7 @@ var droppedTables = map[string]bool{
 	"openwrt_routers": true,
 	// The OPNsense plugin replaced the built-in firewalls (migration 00050).
 	"opnsense_firewalls": true,
-	// The Proxmox plugin replaced the built-in servers (migration 00051).
+	// The Proxmox plugin replaced the built-in servers (migration 00052).
 	"proxmox_servers": true,
 }
 

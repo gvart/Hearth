@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The migration to schema 51 drops the built-in Proxmox VE servers: the
+// The migration to schema 52 drops the built-in Proxmox VE servers: the
 // open that runs it names them once (the hub logs them), the next names
 // none. Nothing sealed is read.
 func TestDropProxmoxServers(t *testing.T) {
@@ -25,7 +25,7 @@ func TestDropProxmoxServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.DownTo(ctx, 50); err != nil {
+	if _, err := p.DownTo(ctx, 51); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []struct {
