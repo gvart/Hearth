@@ -1,0 +1,81 @@
+plugins/opnsense/read.go
+  s_18b57982fdff93::t_ae3fabdbb67d87 243-452
+  s_18b57982fdff93::t_d2ad556e2a1f6d 3-25
+  s_18b57982fdff93::t_1021612d1c2773 62,74,89,110,121,136,140-141,145,148,158,163,168,175,185,201,205,215,228,242,457,460,468,470,472-486
+plugins/opnsense/main.go
+  s_18b57982fdff93::t_9055773fb2e732 1-633
+internal/store/store.go
+  s_18b57982fdff93::t_d36c87cf5cf8e7 159-162,169-172,175,178-179,181,188,200-203
+  s_18b57982fdff93::t_ee424c26093521 43-45
+  s_18b57982fdff93::t_d303cd9494bb6f 204
+internal/store/networkhosts.go
+  s_18b57982fdff93::t_d669ee415673aa 75-76
+internal/store/carotation_test.go
+  s_18b57982fdff93::t_7e396ccf26f11e 105-106,109,125
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_1d2bc2d572b8e1 134-146
+plugins/opnsense/opnsense_test.go
+  s_18b57982fdff93::t_a6bac24634001f 285
+  s_18b57982fdff93::t_a8944b457b64b7 1-284,286-703
+internal/store/version.go
+  s_18b57982fdff93::t_f3b75c2a295256 150-151
+internal/store/telemetry.go
+  s_18b57982fdff93::t_a21c97f0a44248 168-171,175-176
+  s_18b57982fdff93::t_02f3e40a4be32e 189-192
+internal/store/migrations/00050_drop_opnsense_firewalls.sql
+  s_18b57982fdff93::t_db9a8c51d68cec 1-20
+cmd/hearth/carotation.go
+  s_18b57982fdff93::t_a971b0ebb832ef 73,78,129
+plugins/opnsense/hearth-plugin.yaml
+  s_18b57982fdff93::t_d933eccdb1fe59 1-65,67-120
+  s_18b57982fdff93::t_1888b30779565b 66
+cmd/hearth/backup.go
+  s_18b57982fdff93::t_fd18dc4795ddc0 199
+plugins/opnsense/opnsensemock/opnsensemock.go
+  s_18b57982fdff93::t_aefcc90f4e193e 33,46,51,56-57,59,63-64,66,68-74,78-79,81,85-86,88,92-93,95,99-100,136,284,290
+  s_18b57982fdff93::t_f6a170f24ede90 125,132,219-221,271
+  s_18b57982fdff93::t_a216bfc3d49551 44-45
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_92db259bf3f04d 218-220
+  s_18b57982fdff93::t_682d5b9e4908d7 98
+  s_18b57982fdff93::t_3cbf20bbe3124b 41,47
+internal/plugins/official_opnsense_test.go
+  s_18b57982fdff93::t_d81afa44899680 1-170,172-174
+  s_18b57982fdff93::t_89787ea690e812 171
+plugins/opnsense/README.md
+  s_18b57982fdff93::t_be514a6ed7da38 1-76
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_3df3003f996688 417-418
+internal/store/opnsensedrop_test.go
+  s_18b57982fdff93::t_7a4dfbec51e5f4 1-90
+internal/store/store_test.go
+  s_18b57982fdff93::t_39128458bbe29a 86
+cmd/hearth/hub_cluster.go
+  s_18b57982fdff93::t_bb927caa9c2506 339-343
+plugins/opnsense/client.go
+  s_18b57982fdff93::t_ea23e9695ce586 3-165,167-220
+  s_18b57982fdff93::t_e5cf70979da020 166
+internal/discovery/import.go
+  s_18b57982fdff93::t_1df5311fc8f933 58-59
+internal/telemetry/telemetry_test.go
+  s_18b57982fdff93::t_45dc3dbf4fccd0 301
+  s_18b57982fdff93::t_2db18188b3cc82 262-273
+internal/store/carotation.go
+  s_18b57982fdff93::t_73b97f181d3485 412
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5787cb62d19984203f9b3b5ad9dc07cfdeba22e9",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
