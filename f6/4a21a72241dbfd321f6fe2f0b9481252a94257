@@ -1,0 +1,75 @@
+plugins/beszel/beszel.go
+  s_18b57982fdff93::t_a56f7fce939fd1 1-458
+web/src/components/IntegrationsPage.tsx
+  s_18b57982fdff93::t_a56f7fce939fd1 1,64
+web/src/index.css
+  s_18b57982fdff93::t_a56f7fce939fd1 1533-1536
+web/test/integrations.test.mjs
+  s_18b57982fdff93::t_a56f7fce939fd1 58,62
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_a56f7fce939fd1 200,656,716
+plugins/beszel/client.go
+  s_18b57982fdff93::t_a56f7fce939fd1 1-355
+internal/plugins/official_beszel_test.go
+  s_18b57982fdff93::t_a56f7fce939fd1 1-234
+plugins/beszel/beszel_test.go
+  s_18b57982fdff93::t_a56f7fce939fd1 1-321
+docs/getting-started.md
+  s_18b57982fdff93::t_a56f7fce939fd1 386-388
+plugins/beszel/beszelmock/beszelmock.go
+  s_18b57982fdff93::t_a56f7fce939fd1 1-207
+plugins/beszel/hearth-plugin.yaml
+  s_18b57982fdff93::t_a56f7fce939fd1 1-71
+cmd/hearth/hub_ap_loops.go
+  s_18b57982fdff93::t_a56f7fce939fd1 88-89
+internal/hub/talos.go
+  s_18b57982fdff93::t_a56f7fce939fd1 7-8,114-146
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_a56f7fce939fd1 96-97,207-208
+  s_18b57982fdff93::t_4b3da9f72c758a 209
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_0987b8a3845300 876-902
+  s_18b57982fdff93::t_fc6fafba06845c 931-933
+web/src/integrations.ts
+  s_18b57982fdff93::t_a56f7fce939fd1 55
+docs/threat-model.md
+  s_18b57982fdff93::t_0987b8a3845300 22,192
+  s_18b57982fdff93::t_a56f7fce939fd1 277
+docs/cluster.md
+  s_18b57982fdff93::t_a56f7fce939fd1 467
+docs/beszel.md
+  s_18b57982fdff93::t_a56f7fce939fd1 6-10,12,14-17,21-27,29-30,32-33,35-37,39-42,44,46-48,50-95,97-108,113-120,124-126
+docs/plugins.md
+  s_18b57982fdff93::t_a56f7fce939fd1 1097-1098
+  s_18b57982fdff93::t_0987b8a3845300 1111
+internal/telemetry/telemetry_test.go
+  s_18b57982fdff93::t_a56f7fce939fd1 238-249,277
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_a56f7fce939fd1 80-88,90
+docs/comparison.md
+  s_18b57982fdff93::t_a56f7fce939fd1 53-54
+plugins/beszel/client_test.go
+  s_18b57982fdff93::t_a56f7fce939fd1 1-247
+plugins/beszel/main.go
+  s_18b57982fdff93::t_a56f7fce939fd1 1-44
+web/src/home.ts
+  s_18b57982fdff93::t_a56f7fce939fd1 362
+internal/store/telemetry.go
+  s_18b57982fdff93::t_a56f7fce939fd1 160-161,164,168-169,177-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f64a21a72241dbfd321f6fe2f0b9481252a94257",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
