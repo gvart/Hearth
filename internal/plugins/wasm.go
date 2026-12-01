@@ -152,10 +152,14 @@ func (p *plugin) wasmRuntimeFor(ctx context.Context) (*wasmRuntime, error) {
 	if p.wasm != nil {
 		return p.wasm, nil
 	}
-	cfg := wazero.NewRuntimeConfig().
+	cfg := wazero.NewRuntimeConfig()
+	if p.o.interpreter {
+		cfg = wazero.NewRuntimeConfigInterpreter()
+	}
+	cfg = cfg.
 		WithCompilationCache(p.o.wasmCache.get()).
 		// Cancelling an instance's context stops it, even in a tight loop.
-		WithCloseOnContextDone(true).
+		WithCloseOnContextDone(!p.o.noStopOnCancel).
 		WithMemoryLimitPages(uint32(p.m.wasmMemory()) * 16) //nolint:gosec // at most 1024 MiB: 16384 pages of 64 KiB
 	rt := wazero.NewRuntimeWithConfig(ctx, cfg)
 	if _, err := wasi_snapshot_preview1.Instantiate(ctx, rt); err != nil {

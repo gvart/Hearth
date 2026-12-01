@@ -1,0 +1,124 @@
+# The official Kubernetes plugin (docs/kubernetes.md): built by `task plugins:build`, shipped in the
+# plugins archive and suggested under Platforms → Connect platform. It watches a cluster through its
+# API server with a kubeconfig user's credential: nodes (as devices), namespaces, workloads, pods and
+# events, kept current by list and watch. It reaches only the API server an admin types into an
+# instance's settings; the hub does the TLS handshake, checks the server against the instance's CA and
+# presents its client certificate, which stays sealed in the hub. Its commands keep the classes and
+# actors of the built-in kube.* actions.
+manifest: 2
+name: kubernetes
+version: 0.1.0
+runtime: wasm
+module: kubernetes.wasm
+memory: 64
+description: Your Kubernetes clusters' nodes as devices, with their workloads, pods and events, and the everyday actions on them.
+kinds: [integration]
+instances: many
+permissions:
+  # The API server an admin types in is the only host it may reach, over TLS the hub does.
+  net:
+    - setting: server
+  inventory: write
+settings:
+  type: object
+  required: [server]
+  properties:
+    server:
+      type: string
+      format: url
+      title: API server
+      description: "The kubeconfig cluster's server, such as https://10.0.0.2:6443."
+    ca:
+      type: string
+      max_length: 16384
+      title: CA
+      description: "The kubeconfig cluster's certificate-authority-data, as it is (the base64 of a PEM certificate), or the PEM. Empty trusts the system's roots."
+    tls_server_name:
+      type: string
+      title: TLS server name
+      description: "Optional: the name the server's certificate holds, if not the server's host (the kubeconfig's tls-server-name)."
+    client_cert:
+      type: string
+      secret: true
+      max_length: 16384
+      title: Client certificate
+      description: "The kubeconfig user's client-certificate-data, as it is. Sealed on the hub, which presents it only to the API server above."
+    client_key:
+      type: string
+      secret: true
+      max_length: 16384
+      title: Client key
+      description: "The kubeconfig user's client-key-data, as it is. Sealed on the hub, which uses it only in the handshake with the API server above."
+    token:
+      type: string
+      secret: true
+      max_length: 16384
+      title: Token
+      description: "Or the kubeconfig user's token, such as a ServiceAccount's. Sealed on the hub; the plugin sends it only to the API server above."
+commands:
+  - name: status
+    class: read
+    actors: [web, mcp]
+    description: The cluster's state and figures
+  - name: nodes
+    class: read
+    actors: [web, mcp]
+    description: The cluster's nodes
+  - name: node
+    class: read
+    actors: [web, mcp]
+    description: One node
+  - name: pods
+    class: read
+    actors: [web, mcp]
+    description: The cluster's pods, of a namespace or a node if named
+    args:
+      type: object
+      properties:
+        namespace: {type: string, maxLength: 63}
+        node: {type: string, maxLength: 253}
+  - name: workloads
+    class: read
+    actors: [web, mcp]
+    description: Deployments, StatefulSets and DaemonSets
+  - name: namespaces
+    class: read
+    actors: [web, mcp]
+    description: The cluster's namespaces
+  - name: events
+    class: read
+    actors: [web, mcp]
+    description: The cluster's recent events, newest first
+ui:
+  nav: {label: Kubernetes, icon: server}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 15s}
+        - type: table
+          title: Nodes
+          view: nodes
+          poll: 15s
+          columns:
+            - {field: name, title: Node, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: state, title: State}
+            - {field: roles, title: Roles}
+            - {field: version, title: Kubelet}
+            - {field: pods, title: Pods, format: number}
+    - id: pods
+      title: Pods
+      sections:
+        - type: table
+          title: Pods
+          view: pods
+          poll: 15s
+          columns:
+            - {field: namespace, title: Namespace}
+            - {field: name, title: Pod}
+            - {field: status, title: Status, format: status}
+            - {field: state, title: State}
+            - {field: ready, title: Ready}
+            - {field: restarts, title: Restarts, format: number}
+            - {field: node, title: Node}

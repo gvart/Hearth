@@ -71,6 +71,11 @@ type Options struct {
 	// rawCalls replaces maxRawCalls when set: tests only, to drive a
 	// module past it.
 	rawCalls int
+	// interpreter runs WASM modules in wazero's interpreter, as on a
+	// platform without its compiler (linux/armv7), and noStopOnCancel
+	// without stop on cancel: tests only, to measure them
+	// (official_kubernetes_bench_test.go).
+	interpreter, noStopOnCancel bool
 	// wasmCache shares compiled WASM modules between the plugins that share
 	// it; withDefaults makes one.
 	wasmCache *wasmCache
