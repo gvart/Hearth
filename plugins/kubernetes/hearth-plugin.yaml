@@ -185,14 +185,16 @@ commands:
     # As kube.node.drain: an automation's drain is denied unless granted or approved.
     actors: [web, automation, mcp]
     dry_run: true
-    description: "Cordon a node and evict its pods, honouring PodDisruptionBudgets; waits up to 20 s, then answers partial: run it again to go on"
+    description: "Cordon a node and evict its pods, honouring PodDisruptionBudgets; waits 2 minutes (timeout_seconds, up to 600), then answers partial: run it again to go on"
+    # A drain waits for its pods: the hub waits for its answer past its 30 s.
+    timeout: 11m
     audit: [node, timeout_seconds]
     args:
       type: object
       required: [node]
       properties:
         node: {type: string, maxLength: 253}
-        timeout_seconds: {type: integer, minimum: 1, maximum: 20}
+        timeout_seconds: {type: integer, minimum: 1, maximum: 600}
   - name: delete_node
     class: dangerous
     # As kube.node.delete: the clean-up after a rollback, for runbooks and automations only.

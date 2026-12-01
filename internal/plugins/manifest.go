@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
@@ -195,6 +196,38 @@ type CommandSpec struct {
 	// v2). Each is a declared string, number or integer argument that is
 	// not secret; every other argument stays out of the audit log.
 	Audit []string `yaml:"audit,omitempty" json:"audit,omitempty"`
+	// Timeout is how long the hub waits for the command's answer, as a Go
+	// duration (10m), from minCommandTimeout to maxCommandTimeout: for a
+	// command that waits on something slow, such as a drain. Empty is the
+	// hub's command timeout (30 s).
+	Timeout string `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+}
+
+// The bounds of a command's own timeout.
+const (
+	minCommandTimeout = time.Second
+	maxCommandTimeout = 15 * time.Minute
+)
+
+// timeout is c's own timeout, or 0 for the hub's: a manifest with one out of
+// bounds is refused, so a bad one is never read.
+func (c CommandSpec) timeout() time.Duration {
+	d, err := time.ParseDuration(c.Timeout)
+	if c.Timeout == "" || err != nil || d < minCommandTimeout || d > maxCommandTimeout {
+		return 0
+	}
+	return d
+}
+
+// validateTimeout checks c's own timeout, if it has one.
+func (c CommandSpec) validateTimeout() error {
+	if c.Timeout == "" {
+		return nil
+	}
+	if c.timeout() == 0 {
+		return fmt.Errorf("commands.%s.timeout: %q is not a duration from %s to %s, such as 10m", c.Name, c.Timeout, minCommandTimeout, maxCommandTimeout)
+	}
+	return nil
 }
 
 // maxAuditArgs bounds a command's audited arguments, and maxAuditArgLen the
@@ -326,6 +359,9 @@ func (m Manifest) Validate() error {
 		seen[c.Name] = true
 		if _, ok := commandAction(c.Class); !ok {
 			errs = append(errs, fmt.Errorf("commands.%s: class %q (want read, safe or dangerous)", c.Name, c.Class))
+		}
+		if err := c.validateTimeout(); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	errs = append(errs, m.validateRuntime()...)

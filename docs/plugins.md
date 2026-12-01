@@ -184,6 +184,17 @@ Every caller gets the class from the manifest; none can choose it:
 - **MCP.** The `list_plugins`, `plugin_command` (with `instance` and `dry_run`), `plugin_check` and
   `plugin_state` tools, actor `mcp/<token>`, capped by the token's scope (see [mcp.md](mcp.md)).
 
+**How long a command may take.** The hub waits 30 seconds for a command's answer. A command that
+waits on something slow, such as a Kubernetes drain waiting for its pods, may declare its own
+`timeout` in the manifest: a Go duration from `1s` to `15m`, such as `timeout: 11m`. The hub waits
+that long for that command only, whoever runs it (the web UI, MCP, an automation or a runbook, and
+the master that forwards it to the one running the instance). The install review shows it (**runs
+up to 11 min**). It is decided and audited as any command. A caller that gives up (an automation
+stopped, a request cancelled) still ends the hub's wait, and the hub sends the plugin `cancel` for
+it (see [Protocol, version 2](#protocol-version-2)). A WASM plugin that has not answered by then is
+stopped, as at 30 seconds. While one command runs, the plugin's pings, its other commands and its
+pages go on: with protocol 2 each command runs on its own goroutine.
+
 ### Read a plugin from automations and runbooks
 
 The `plugin_state` trigger fires when an entity of a plugin's device changes state. It reads the
@@ -315,7 +326,7 @@ plugin has not reported is dropped.
 
 With the `command` capability, only for the commands the manifest declares, and only once policy
 allowed them. `device` and `args` (a JSON object) are there when the caller gave them. Answer with
-the same `id` within 30 seconds: `ok` and an `output` of up to 64 KiB, or an `error`.
+the same `id` within 30 seconds, or the command's own [timeout](#commands-and-policy): `ok` and an `output` of up to 64 KiB, or an `error`.
 
 ```json
 {"type":"command","id":"9","command":"turn_on","device":"lamp","args":{}}
@@ -766,6 +777,7 @@ commands:
     dry_run: true
     args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}
     audit: [vmid]             # args recorded in the audit and shown on an approval; never a secret
+    timeout: 2m               # optional: how long the hub waits for it, 1s to 15m; default 30s
 ```
 
 Unknown fields are refused, and so are a `default` or a `format` on a secret field, a `net: setting:`
@@ -1021,6 +1033,9 @@ hub    → plugin  {"type":"io","conn":3,"event":"error","error":"..."}
   `outcome`: `done` (also when empty), `unknown` (the plugin cannot tell whether it acted) or
   `partial`.
 - `io` events are about connections a WASM plugin dialled (below).
+- `cancel`, `{"type":"cancel","id":"7"}`, says the hub no longer waits for command `7`: its caller
+  gave up. Nothing answers it. The SDK ends that command's context; a plugin may ignore it, and an
+  answer sent after it is dropped.
 
 ### Connections
 

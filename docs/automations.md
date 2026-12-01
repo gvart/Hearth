@@ -539,7 +539,7 @@ actions:
     plugin: kubernetes
     instance: homelab
     command: drain               # dangerous
-    args: {node: pi-2, timeout_seconds: 20}
+    args: {node: pi-2, timeout_seconds: 300}
 ```
 
 - `drain` and `delete_node` are dangerous: like `exec`, an automation may run them only when the hub
@@ -548,8 +548,8 @@ actions:
   [guardrails.md](guardrails.md)). Without either, they are denied. `delete_node` is the clean-up
   after a node was reset or its Kubernetes uninstalled, typically a [runbook](runbooks.md)'s rollback;
   only automations and runbooks can run it.
-- A drain waits at most 20 seconds for its pods. When some are left it answers partial, naming them,
-  the node stays cordoned, and the run fails: run it again to go on. A write the cluster received but
+- A drain waits 2 minutes for its pods (`timeout_seconds`, up to 600). When some are left it answers
+  partial, naming them, the node stays cordoned, and the run fails: run it again to go on. A write the cluster received but
   never answered fails the run as unknown.
 - Policy decides on each one before the plugin sees it, and audits it with the object the command
   names (its `args`).

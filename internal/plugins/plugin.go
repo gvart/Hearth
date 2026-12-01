@@ -834,6 +834,14 @@ func (pr *proc) request(ctx context.Context, m message, want string, timeout tim
 	case <-t.C:
 		return message{}, errNoReply
 	case <-ctx.Done():
+		if m.Type == typeCommand {
+			// The caller gave up: the plugin may stop the command too. A
+			// plugin that does not know cancel ignores it.
+			select {
+			case pr.send <- line(message{Type: typeCancel, ID: m.ID}):
+			default:
+			}
+		}
 		return message{}, ctx.Err()
 	}
 }

@@ -24,10 +24,13 @@ const (
 	// out, and planning a drain: under the 30 s the hub waits for any
 	// command, past which it stops a WASM plugin.
 	actionTimeout = 25 * time.Second
-	// maxDrainSeconds is the longest a drain waits for its pods to go; a
-	// drain that is not done by then answers partial, and running it again
-	// goes on where it stopped.
-	maxDrainSeconds = 20
+	// defaultDrainSeconds and maxDrainSeconds are how long a drain waits
+	// for its pods to go, as the built-in's: a drain that is not done by
+	// then answers partial, and running it again goes on where it stopped.
+	// The manifest gives drain 11 minutes, which a drain's wait and
+	// actionTimeout fit in.
+	defaultDrainSeconds = 120
+	maxDrainSeconds     = 600
 	// defaultEvictRetry is how long a drain waits before it retries an
 	// eviction a PodDisruptionBudget refused, as kubectl drain does.
 	defaultEvictRetry = 5 * time.Second
@@ -254,14 +257,14 @@ func (x *kube) prepare(c *client, command string, raw json.RawMessage, a *action
 		case "delete_node":
 			return node, actionTimeout, func(ctx context.Context) (*plan, error) { return planDeleteNode(ctx, c, node) }, nil
 		}
-		wait := maxDrainSeconds * time.Second
+		wait := defaultDrainSeconds * time.Second
 		if a.TimeoutSeconds != 0 {
 			if a.TimeoutSeconds < 1 || a.TimeoutSeconds > maxDrainSeconds {
 				return "", 0, nil, badArgs("timeout_seconds must be 1 to %d: a drain that is not done by then answers partial, and running it again goes on", maxDrainSeconds)
 			}
 			wait = time.Duration(a.TimeoutSeconds) * time.Second
 		}
-		return node, actionTimeout, func(ctx context.Context) (*plan, error) { return x.planDrain(ctx, c, node, wait) }, nil
+		return node, wait + actionTimeout, func(ctx context.Context) (*plan, error) { return x.planDrain(ctx, c, node, wait) }, nil
 	}
 	return "", 0, nil, fmt.Errorf("unknown command %q", command)
 }

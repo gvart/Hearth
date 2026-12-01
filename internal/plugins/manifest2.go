@@ -406,6 +406,9 @@ func (e IndexEntry) validateV2() []error {
 			}
 		}
 		errs = append(errs, c.validateAudit()...)
+		if err := c.validateTimeout(); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if len(e.UI) > 0 {
 		if _, err := compactObject(e.UI, maxUI); err != nil {

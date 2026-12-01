@@ -400,3 +400,83 @@ func TestOfficialKubernetesOutcomeAudited(t *testing.T) {
 		}
 	}
 }
+
+// evictions counts the eviction requests the fake received.
+func (r *kubeRun) evictions() int {
+	n := 0
+	for _, a := range r.writes() {
+		if strings.HasSuffix(a, "/eviction") {
+			n++
+		}
+	}
+	return n
+}
+
+// A drain declares its own timeout: the hub waits for it past its command
+// timeout (2 s here), and meanwhile the instance's status, its reads and
+// another command answer at once, and the plugin is never restarted.
+func TestOfficialKubernetesLongDrain(t *testing.T) {
+	r := runKubernetes(t, policy.Config{})
+	r.api.Refuse("apps/web-a", 1000)
+	type answer struct {
+		res CommandResult
+		err error
+	}
+	done := make(chan answer, 1)
+	start := time.Now()
+	go func() {
+		res, err := r.command(t, policy.ActorWeb, "lab", "drain", map[string]any{"node": "pi-1", "timeout_seconds": 4})
+		done <- answer{res, err}
+	}()
+	waitFor(t, "the first eviction", func() bool { return r.evictions() > 0 })
+	for _, c := range []struct {
+		name string
+		args map[string]any
+	}{{"status", nil}, {"nodes", nil}, {"cordon", map[string]any{"node": "pi-2"}}} {
+		t0 := time.Now()
+		if _, err := r.command(t, policy.ActorWeb, "lab", c.name, c.args); err != nil {
+			t.Fatalf("%s during the drain: %v", c.name, err)
+		}
+		if d := time.Since(t0); d > time.Second {
+			t.Errorf("%s during the drain took %s", c.name, d)
+		}
+	}
+	select {
+	case a := <-done:
+		if a.err != nil || a.res.Outcome != OutcomePartial {
+			t.Fatalf("drain = %+v, %v", a.res, a.err)
+		}
+		if d := time.Since(start); d < 4*time.Second {
+			t.Errorf("the drain answered after %s, before its 4 s", d)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the drain did not answer")
+	}
+	if s := status(r.m, "kubernetes"); s.Restarts != 0 || s.State != StateRunning {
+		t.Errorf("%s, %d restarts (%s)", s.State, s.Restarts, s.Error)
+	}
+}
+
+// A drain whose caller gives up is cancelled in the plugin too: it stops
+// retrying its evictions.
+func TestOfficialKubernetesDrainCancelled(t *testing.T) {
+	r := runKubernetes(t, policy.Config{})
+	r.api.Refuse("apps/web-a", 1000)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		raw, _ := json.Marshal(map[string]any{"node": "pi-1", "timeout_seconds": 60})
+		_, err := r.m.Command(ctx, policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "drain", Instance: "lab", Args: raw})
+		done <- err
+	}()
+	waitFor(t, "the first eviction", func() bool { return r.evictions() > 0 })
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled drain: %v", err)
+	}
+	n := r.evictions()
+	time.Sleep(7 * time.Second) // past the 5 s a refused eviction is retried after
+	if got := r.evictions(); got != n {
+		t.Errorf("evictions went on after the cancel: %d, then %d", n, got)
+	}
+}

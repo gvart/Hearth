@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gvart/hearth/internal/policy"
 )
@@ -133,6 +134,10 @@ func TestParseManifestV2Refuses(t *testing.T) {
 		},
 		{"audit twice", "actors: [web]\n", "actors: [web]\n    audit: [vmid, vmid]\n", "each once"},
 		{"bad class", "class: dangerous", "class: scary", "class"},
+		{"timeout not a duration", "actors: [web]\n", "actors: [web]\n    timeout: ten\n", "commands.guest_stop.timeout"},
+		{"timeout under 1 s", "actors: [web]\n", "actors: [web]\n    timeout: 500ms\n", "commands.guest_stop.timeout"},
+		{"timeout past 15 min", "actors: [web]\n", "actors: [web]\n    timeout: 16m\n", "commands.guest_stop.timeout"},
+		{"timeout negative", "actors: [web]\n", "actors: [web]\n    timeout: -1m\n", "commands.guest_stop.timeout"},
 		{"exec memory", "runtime: wasm\nmodule: pve.wasm", "runtime: exec\nmodule: pve", "for a wasm plugin"},
 		{"not a wasm module", "module: pve.wasm", "module: pve", ".wasm"},
 		{"module climbs", "module: pve.wasm", "module: ../pve.wasm", "next to the manifest"},
@@ -389,5 +394,23 @@ func TestHTTPResponseLimit(t *testing.T) {
 	}
 	if grown := AtomTexts(Grown(small, big)); !slices.Contains(grown, "http_response:8MiB") {
 		t.Fatalf("grown = %v: a larger answer cap is a wider grant", grown)
+	}
+}
+
+// A command may declare its own timeout, from 1 s to 15 min; the others
+// keep the hub's.
+func TestCommandTimeout(t *testing.T) {
+	m, err := ParseManifestV2([]byte(strings.Replace(proxmoxManifest, "actors: [web]\n", "actors: [web]\n    timeout: 10m\n", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := m.Commands[0].timeout(); d != 10*time.Minute {
+		t.Errorf("timeout = %s", d)
+	}
+	for _, c := range []CommandSpec{{}, {Timeout: "1s"}, {Timeout: "15m"}, {Timeout: "16m"}} {
+		want := map[string]time.Duration{"": 0, "1s": time.Second, "15m": 15 * time.Minute, "16m": 0}[c.Timeout]
+		if d := c.timeout(); d != want {
+			t.Errorf("%q: timeout %s, want %s", c.Timeout, d, want)
+		}
 	}
 }

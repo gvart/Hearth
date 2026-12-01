@@ -482,7 +482,8 @@ func TestInvalidArgs(t *testing.T) {
 		{"scale_workload", map[string]any{"kind": "Deployment", "namespace": "apps", "name": "web", "replicas": -1}},
 		{"scale_workload", map[string]any{"kind": "Deployment", "namespace": "apps", "name": "web"}},
 		{"restart_workload", map[string]any{"kind": "ReplicaSet", "namespace": "apps", "name": "web"}},
-		{"drain", map[string]any{"node": "pi-1", "timeout_seconds": 600}},
+		{"drain", map[string]any{"node": "pi-1", "timeout_seconds": 601}},
+		{"drain", map[string]any{"node": "pi-1", "timeout_seconds": 0.5}},
 		{"pod_logs", map[string]any{"namespace": "apps", "pod": "web-a", "tail_lines": 100000}},
 		{"node_check", map[string]any{"node": "pi-1", "ready": true}},
 	} {

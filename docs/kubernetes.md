@@ -119,12 +119,12 @@ needs. They are the plugin's commands: buttons on its pages, `plugin_command` in
   dangerous actions or an operator approves it.
 - **Drain** works like `kubectl drain`: it cordons the node, then evicts every pod on it through the
   Eviction API, so **PodDisruptionBudgets are honoured**. An eviction a budget refuses (HTTP 429) is
-  retried every 5 seconds. DaemonSet pods and static (mirror) pods are skipped. The drain waits up to
-  20 seconds for the pods to go (`timeout_seconds`, 1 to 20): a command must answer within the hub's
-  30 seconds. When pods are left, it answers **partial**, naming each pod and why, and the node stays
-  cordoned: run it again to go on. A pod still in its grace period (30 seconds unless its spec says
-  otherwise) counts as left, so a drain of busy pods often takes two runs. In a runbook or an
-  automation, **partial** stops the run as unknown, for a person to look.
+  retried every 5 seconds. DaemonSet pods and static (mirror) pods are skipped. The drain waits
+  2 minutes for the pods to go (`timeout_seconds`, 1 to 600, as the built-in's): the hub waits for a
+  drain up to 11 minutes, longer than for other commands. When pods are left by then, it answers
+  **partial**, naming each pod and why, and the node stays cordoned: run it again to go on, it skips
+  the pods already gone. In a runbook or an automation, **partial** stops the run as unknown, for a
+  person to look. A caller that gives up, such as an automation stopped, stops the drain too.
 - **Unknown.** A write the cluster received but never answered (the connection dropped) answers
   **unknown**: look at the cluster before running it again.
 
@@ -165,7 +165,7 @@ To move:
    | `kube_scale` | `scale_workload`, `{kind, namespace, name, replicas}` |
    | `kube_delete_pod` | `delete_pod`, `{namespace, name}` |
    | `kube_cordon`, `kube_uncordon` | `cordon`, `uncordon`, `{node}` |
-   | `kube_drain` | `drain`, `{node, timeout_seconds}`: `timeout: 5m` becomes at most `timeout_seconds: 20`; run it again to go on |
+   | `kube_drain` | `drain`, `{node, timeout_seconds}`: `timeout: 5m` becomes `timeout_seconds: 300` (at most 600) |
    | `kube_node_delete` | `delete_node`, `{node}` |
 
    ```yaml
@@ -205,7 +205,6 @@ What changed on the way:
 
 | Built-in | Plugin | Why |
 | --- | --- | --- |
-| Drain waits up to 10 minutes | Up to 20 seconds, then **partial**; run it again | A plugin command answers within 30 seconds |
 | Pod logs: 100 to 2,000 lines | 1 to 1,000 lines, at most 60 KiB | A command's answer is at most 256 KiB |
 | Every master watched every cluster | Each instance runs on one master | Plugin instances are placed ([placement](plugins.md#in-a-cluster)) |
 | `exec`, username and password, files by path | Client certificate or token | No program runs on the hub, and files stay on it |

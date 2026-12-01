@@ -673,14 +673,20 @@ func (p *plugin) command(ctx context.Context, req CommandRequest) (CommandResult
 	default:
 		return CommandResult{}, fmt.Errorf("%w: %d commands in flight", ErrBusy, maxInFlight)
 	}
+	timeout := p.o.CommandTimeout
+	if spec, ok := p.m.command(req.Command); ok && spec.timeout() > 0 {
+		// A command that declares its own timeout, such as a drain, is
+		// waited for that long; every other keeps the hub's.
+		timeout = spec.timeout()
+	}
 	r, err := pr.request(ctx, message{
 		Type: typeCommand, Command: req.Command, Device: req.Device, Args: req.Args, Instance: req.Instance, DryRun: req.DryRun,
-	}, typeResult, p.o.CommandTimeout)
+	}, typeResult, timeout)
 	if err != nil {
 		if errors.Is(err, errNoReply) && p.m.IsWasm() {
 			// A WASM plugin runs one thing at a time: one that does not
 			// answer in time is spinning or stuck, and is stopped.
-			pr.cancel(fmt.Errorf("command %s: no reply within %s", req.Command, p.o.CommandTimeout))
+			pr.cancel(fmt.Errorf("command %s: no reply within %s", req.Command, timeout))
 		}
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: %w", p.m.Name, req.Command, err)
 	}

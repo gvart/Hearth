@@ -1269,10 +1269,13 @@ Kubernetes (`plugins/kubernetes`, row 13 of the plan, the last) settled these:
   `node`, `pods`, `workloads`, `namespaces`, `events` (web, MCP: `kube.read` was MCP's). Every write
   declares `dry_run` and plans as the built-in did (summary, steps, warnings). Each audits the object
   it names. Arguments are a DNS-1123 name each, refused otherwise before anything is sent.
-- **A drain is bounded by the command timeout.** A plugin command answers within 30 s, or a WASM
-  plugin is stopped, so a drain waits at most 20 s (`timeout_seconds`, 1 to 20; the built-in waited up
-  to 10 minutes) and then answers `partial`, naming the pods left and why, the node left cordoned: run
-  it again to go on. A write that was sent and not answered answers `unknown`.
+- **A drain declares its own timeout.** A command may declare `timeout` in its manifest (1 s to
+  15 min; the hub's 30 s otherwise), and the hub waits that long for that command only, forwarded
+  too; a caller that gives up sends the plugin `cancel`. `drain` declares 11 minutes and waits for its
+  pods 2 minutes by default, up to 600 s, as the built-in did; past that it answers `partial`, naming
+  the pods left and why, the node left cordoned: run it again to go on. A write that was sent and not
+  answered answers `unknown`. With protocol 2 each command runs on its own goroutine, so a drain
+  holds up neither the pings nor the instance's other commands (a test pins it).
 - **`partial` and `unknown` reach runbooks.** The SDK drops a result's outcome when `Handle` returns
   an error, so the plugin answers them as results, and the automation runtime now takes a
   `plugin_command` answered `unknown` or `partial` as an unknown outcome (the step stops, as the

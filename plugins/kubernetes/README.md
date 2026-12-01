@@ -62,7 +62,7 @@ says what it would do, warnings included (a pod no controller recreates, emptyDi
 changing nothing.
 
 :::warning
-A drain waits up to 20 seconds for its pods to go. If some are still there, such as one a
+A drain waits 2 minutes for its pods to go (`timeout_seconds`, up to 600). If some are still there, such as one a
 PodDisruptionBudget keeps or one still in its grace period, it answers **partial**, naming each pod
 left and why, and the node stays cordoned: run it again to go on. A write the cluster received but never answered answers
 **unknown**: look at the cluster before running it again.
