@@ -1,0 +1,44 @@
+docs/plugins.md
+  s_18b57982fdff93::t_631bb056241fe1 759-762
+  s_18b57982fdff93::t_f7b161b0c44241 1031-1034
+web/test/pluginsettingsform.test.mjs
+  s_18b57982fdff93::t_430a758f224e4a 58-73
+web/src/pluginsettingsform.ts
+  s_18b57982fdff93::t_6322f8d13033e6 177
+  s_18b57982fdff93::t_8b984bf89a9ad6 11-12
+  s_18b57982fdff93::t_96870e02ed23c2 133-138
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_ba7cb57328f0f6 18,622-625
+  s_18b57982fdff93::t_dffa8ae9167512 642-643,646-651
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_8bdb88faddba92 126-133
+docs/esphome.md
+  s_18b57982fdff93::t_5cfee149fbd57a 37
+internal/plugins/conns.go
+  s_18b57982fdff93::t_2e08d91bd3b453 42-47
+internal/plugins/instances.go
+  s_18b57982fdff93::t_340b6e6f9c3bdf 260
+internal/plugins/registry_settings_test.go
+  s_18b57982fdff93::t_8bdb88faddba92 22-26
+internal/plugins/instances_test.go
+  s_18b57982fdff93::t_56b0b6e17e559d 237-270
+  s_18b57982fdff93::t_608b8a0a85a898 271
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_a1695c66c89ec3 134-137,566-568,597-605,626
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "96d0e81a592f9dad48d9a05a9bd61d0473a804c9",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
