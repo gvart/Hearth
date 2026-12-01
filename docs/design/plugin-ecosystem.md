@@ -1257,7 +1257,7 @@ Kubernetes (`plugins/kubernetes`, row 13 of the plan, the last) settled these:
   | Watch, 200 events/s for 10 s | lag p50 6 ms, p99 24 ms; ping p99 15 ms; about 3 ms CPU an event, module and hub; 0 restarts |
   | Module memory | about 9 MiB (Go `Sys`); runs at `memory: 16`, not 12; the manifest asks 64 |
   | Interpreter (an armv7 hub) | list 16.8 s; at 20 events/s lag p99 330 ms, ping p99 200 ms (max 570 ms); 0 restarts |
-  | After the pod reader (below), same load, before / after | list 18.0 s / 4.8 s interpreted, 3.0 s / 0.39 s compiled; watch lag p99 at 20/s interpreted 400 / 330 ms, at 200/s compiled 890 / 26 ms |
+  | After the pod reader (below): before / after, alternated on a loaded machine, best of 3 | list interpreted 24 s / 4.8 s (CPU 20 s / 4.9 s), compiled 1.7 s / 0.40 s; ping p99 during an interpreted list 240 / 125 ms; interpreted watch at 20/s lag p99 340 / 350 ms (unchanged); at 200/s the interpreter fell behind and never caught up before, and catches up 13 s after the last event now |
 
   **Every platform runs WASM** (the owner's call): one sandbox, and an exec fallback on armv7 would
   bypass the hub's network grants. To make the interpreter cheap enough, pods (most of a cluster's
