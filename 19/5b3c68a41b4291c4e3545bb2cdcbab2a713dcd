@@ -1,0 +1,90 @@
+internal/telemetry/telemetry_test.go
+  s_18b57982fdff93::t_1e39e1ba2b0d39 286-297,301
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_429232dbcc0775 129,186,620-623
+  s_18b57982fdff93::t_b329e6fd71637e 416,618,681,778,786
+internal/ai/runbook.go
+  s_18b57982fdff93::t_b9075ceb72a02d 37-42,112
+internal/automation/runbook_recipes_add_test.go
+  s_18b57982fdff93::t_03de4c73df485e 71,91,122,125-127,129-130,137,153-154,156-157,163,178-179,222-223
+plugins/talos/talosmock/talosmock.go
+  s_18b57982fdff93::t_fdf5f0b020bb5c 39,72-74,385
+internal/store/telemetry.go
+  s_18b57982fdff93::t_e648e202d21778 174-175,179-180,195-196,198
+internal/ai/runbook_test.go
+  s_18b57982fdff93::t_b9075ceb72a02d 36,58
+web/test/pluginreadme.test.mjs
+  s_18b57982fdff93::t_d11730abde3b81 174
+web/src/tips.ts
+  s_18b57982fdff93::t_fcba385e2efcd2 58
+internal/automation/runbook_talos_upgrade_test.go
+  s_18b57982fdff93::t_03de4c73df485e 6-9,16,20,24-101,104-105,107,125-126,129,163,190-192,194,197-198,201-203,209,223-224,279-280
+docs/runbook-recipes.md
+  s_18b57982fdff93::t_24896cc10c064d 48,54,62-64,82-86,123,130,138-144,226-232,280,287-288,305-309,326-327,344,384-390,456-463
+web/src/runbooklabels.ts
+  s_18b57982fdff93::t_bd3652c7e4987b 21
+docs/cluster.md
+  s_18b57982fdff93::t_8edad276534f2f 467
+cmd/hearth/hub_import_test.go
+  s_18b57982fdff93::t_1e39e1ba2b0d39 8,44-55
+  s_18b57982fdff93::t_966a9f5a7c3b38 56
+web/src/index.css
+  s_18b57982fdff93::t_ca799c0c972449 1526-1529
+docs/threat-model.md
+  s_18b57982fdff93::t_8edad276534f2f 22,278-279
+docs/recipes/runbooks/upgrade-talos-node.yaml
+  s_18b57982fdff93::t_8a62394266a840 11-15,32-33,50,90-96,162-169
+internal/automation/runbook_test.go
+  s_18b57982fdff93::t_03de4c73df485e 134-135,201
+web/src/runbookdoc.ts
+  s_18b57982fdff93::t_4f656f6c9b264a 451,637-638
+  s_18b57982fdff93::t_bd3652c7e4987b 34,117,439,458,636,639-644,652,662-666,674,720,841,845,847-852,1063-1065,1068-1071,1074
+web/src/components/IntegrationsPage.tsx
+  s_18b57982fdff93::t_18b77b5a7e7d03 1,50
+internal/telemetry/telemetry.go
+  s_18b57982fdff93::t_e648e202d21778 204-206
+  s_18b57982fdff93::t_fcba385e2efcd2 99
+docs/recipes/runbooks/add-talos-node.yaml
+  s_18b57982fdff93::t_8a62394266a840 14-18,70-76,158-164
+  s_18b57982fdff93::t_3d737f2c141103 55,62
+web/test/integrations.test.mjs
+  s_18b57982fdff93::t_f90c5ae04e54a5 46,49
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_c11a2a9bf30cde 1202-1233
+cmd/hearth/hub_import.go
+  s_18b57982fdff93::t_429232dbcc0775 28-35,38
+web/src/home.ts
+  s_18b57982fdff93::t_fcba385e2efcd2 362
+docs/plugins.md
+  s_18b57982fdff93::t_067ec94e27ed70 1035,1039,1059-1069
+  s_18b57982fdff93::t_aad89bcc544ee3 1240-1245,1298
+docs/runbooks.md
+  s_18b57982fdff93::t_24896cc10c064d 117,172-174,179-184,189-191,195-199,202,205-208
+docs/talos.md
+  s_18b57982fdff93::t_908ceaa7f83bb0 93,136
+  s_18b57982fdff93::t_4bdf2ac477b361 3,9-13,19-20,23-26,28,30-32,34-38,40-47,49,51-55,58,61-62,64,66,71-72,79-91,94-97,99-100,102-106,110-135,137,196,199
+plugins/talos/README.md
+  s_18b57982fdff93::t_c4d3c5d52fc147 1-78
+internal/store/telemetry_test.go
+  s_18b57982fdff93::t_e648e202d21778 175-189
+internal/automation/runbook.go
+  s_18b57982fdff93::t_8bac41be6ed60c 89,456
+internal/automation/runbook_engine.go
+  s_18b57982fdff93::t_c82e7f9d73d4e1 1089
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "195b3c68a41b4291c4e3545bb2cdcbab2a713dcd",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
