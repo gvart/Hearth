@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -140,11 +141,36 @@ func (p *PKI) issue(tmpl *x509.Certificate) (crt, key []byte, err error) {
 // Client issues a client certificate with the role os:reader, valid until
 // notAfter (in the past for an expired one): it and its key, PEM.
 func (p *PKI) Client(notAfter time.Time) (crt, key []byte, err error) {
-	return p.issue(&x509.Certificate{
+	return p.issue(clientTemplate(notAfter))
+}
+
+// ClientRSA is Client with an RSA key of 3072 bits, as a CA other than
+// Talos's own may issue: its key's PEM is some 2.4 KB, its base64 3.3 KB.
+func (p *PKI) ClientRSA(notAfter time.Time) (crt, key []byte, err error) {
+	k, err := rsa.GenerateKey(rand.Reader, 3072)
+	if err != nil {
+		return nil, nil, err
+	}
+	tmpl := clientTemplate(notAfter)
+	tmpl.SerialNumber = nextSerial()
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, p.cert, &k.PublicKey, p.key)
+	if err != nil {
+		return nil, nil, err
+	}
+	kd, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		return nil, nil, err
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kd}), nil
+}
+
+func clientTemplate(notAfter time.Time) *x509.Certificate {
+	return &x509.Certificate{
 		Subject:   pkix.Name{Organization: []string{"os:reader"}},
 		NotBefore: notAfter.Add(-48 * time.Hour), NotAfter: notAfter,
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-	})
+	}
 }
 
 // serverCert is the API's certificate, for 127.0.0.1 and localhost.

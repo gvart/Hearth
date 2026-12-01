@@ -12,7 +12,7 @@ methods only, and changes nothing on any node. Nothing is installed on the nodes
 
    | Setting | From the talosconfig |
    | --- | --- |
-   | **Endpoint** | one of `endpoints`, with the port: `10.0.0.2:50000` |
+   | **Endpoint** | one of `endpoints`, as it is: `10.0.0.2` (port 50000 unless it names another) |
    | **Second endpoint** | optional: another of `endpoints`, tried when the first does not answer |
    | **Nodes** | `nodes`, one per line; empty reads the endpoint's own node |
    | **CA** | `ca`, as it is (base64), or the PEM |

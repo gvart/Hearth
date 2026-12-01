@@ -285,3 +285,44 @@ func TestPlanInstanceDefaultPort(t *testing.T) {
 		}
 	}
 }
+
+// A string field takes 1024 bytes, or up to its max_length: room for an RSA
+// certificate or key, secret or not; past it the value is refused.
+func TestPlanInstanceMaxLength(t *testing.T) {
+	e := IndexEntry{
+		Name: "talos", Runtime: RuntimeWasm, Instances: InstancesMany,
+		Schema: &SettingsSchema{Type: "object", Properties: map[string]SettingField{
+			"ca":    {Type: "string", MaxLength: maxSettingLength},
+			"key":   {Type: "string", Secret: true, MaxLength: maxSettingLength},
+			"short": {Type: "string", MaxLength: 8},
+			"plain": {Type: "string"},
+		}},
+	}
+	str := func(n int) json.RawMessage { b, _ := json.Marshal(strings.Repeat("a", n)); return b }
+	for _, tt := range []struct {
+		field string
+		n     int
+		ok    bool
+	}{
+		{"ca", 3300, true},
+		{"ca", maxSettingLength, true},
+		{"ca", maxSettingLength + 1, false},
+		{"key", 3300, true},
+		{"key", maxSettingLength + 1, false},
+		{"short", 8, true},
+		{"short", 9, false},
+		{"plain", maxSettingsArg, true},
+		{"plain", maxSettingsArg + 1, false},
+	} {
+		c, err := PlanInstance(e, "lab", InstanceInput{Settings: map[string]json.RawMessage{tt.field: str(tt.n)}}, nil, 0)
+		if tt.ok != (err == nil) {
+			t.Errorf("%s of %d bytes: err = %v, want ok %v", tt.field, tt.n, err, tt.ok)
+		}
+		if err != nil && (!errors.Is(err, ErrInstance) || strings.Contains(err.Error(), "aaaa")) {
+			t.Errorf("%s of %d bytes: err = %v: want ErrInstance, without the value", tt.field, tt.n, err)
+		}
+		if tt.ok && tt.field == "key" && len(c.secrets["key"]) != tt.n {
+			t.Errorf("key: %d bytes sealed, want %d", len(c.secrets["key"]), tt.n)
+		}
+	}
+}

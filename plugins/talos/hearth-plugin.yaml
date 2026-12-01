@@ -27,11 +27,13 @@ settings:
     endpoint:
       type: string
       format: hostport
+      default_port: 50000
       title: Endpoint
-      description: "A control-plane node's Talos API, as host:port: such as 10.0.0.2:50000 (one of the talosconfig context's endpoints)."
+      description: "A control-plane node's Talos API: one of the talosconfig context's endpoints, such as 10.0.0.2, with its port if it is not 50000."
     endpoint_2:
       type: string
       format: hostport
+      default_port: 50000
       title: Second endpoint
       description: "Optional: another control-plane node's Talos API, tried when the first does not answer."
     nodes:
@@ -41,16 +43,19 @@ settings:
       description: "The nodes to read through the endpoint, one per line, by address or name (the talosconfig context's nodes). Empty reads the endpoint's own node."
     ca:
       type: string
+      max_length: 16384
       title: CA
       description: "The talosconfig context's ca, as it is (the base64 of a PEM certificate), or the PEM: it checks the Talos API."
     crt:
       type: string
       secret: true
+      max_length: 16384
       title: Client certificate
       description: "The talosconfig context's crt, as it is. An os:reader one is enough. Sealed on the hub, which presents it only to the endpoints above."
     key:
       type: string
       secret: true
+      max_length: 16384
       title: Client key
       description: "The talosconfig context's key, as it is. Sealed on the hub, which uses it only in the handshake with the endpoints above."
 commands:

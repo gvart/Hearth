@@ -216,7 +216,7 @@ func TestDialClientCert(t *testing.T) {
 		}},
 		now: time.Now,
 		opened: map[string]map[string]string{
-			"lab":  {"crt": talosmock.Base64(crt), "key": talosmock.Base64(key), "token": "not-a-key"},
+			"lab":    {"crt": talosmock.Base64(crt), "key": talosmock.Base64(key), "token": "not-a-key"},
 			"home":   {"crt": string(crt)},
 			"mapped": {"crt": string(crt), "key": string(key)},
 		},

@@ -62,10 +62,13 @@ var knownEvents = []string{"device.online", "device.offline", "device.added", "d
 const (
 	maxSettingsFields = 64
 	maxSettingText    = 512
-	maxCommandArgs    = 16 << 10
-	maxUI             = 64 << 10
-	maxKV             = 64 << 20
-	maxNetGrants      = 32
+	// maxSettingLength is the most a string field's max_length may be: room
+	// for a PEM chain of RSA certificates or an RSA key.
+	maxSettingLength = 16 << 10
+	maxCommandArgs   = 16 << 10
+	maxUI            = 64 << 10
+	maxKV            = 64 << 20
+	maxNetGrants     = 32
 )
 
 // commandActors are the actors a command may name.
@@ -134,7 +137,11 @@ type SettingField struct {
 	Format string `json:"format,omitempty"`
 	// DefaultPort, for a hostport field, is the port of a value typed without
 	// one: 192.168.1.50 grants and means 192.168.1.50:6053 for 6053.
-	DefaultPort int    `json:"default_port,omitempty"`
+	DefaultPort int `json:"default_port,omitempty"`
+	// MaxLength, for a string field, is the longest value it takes, in
+	// bytes: up to maxSettingLength, for a certificate or a key; 0 is
+	// maxSettingsArg.
+	MaxLength   int    `json:"max_length,omitempty"`
 	Title       string `json:"title,omitempty"`
 	Description string `json:"description,omitempty"`
 	// Secret is a credential: sealed at rest, never shown, logged or
@@ -567,6 +574,9 @@ func (f SettingField) validate(name string, s *SettingsSchema) []error {
 	if f.DefaultPort != 0 && (f.Format != FormatHostPort || f.DefaultPort < 1 || f.DefaultPort > 65535) {
 		errs = append(errs, errors.New("default_port is a port, 1 to 65535, of a hostport field"))
 	}
+	if f.MaxLength != 0 && (f.Type != "string" || f.MaxLength < 1 || f.MaxLength > maxSettingLength) {
+		errs = append(errs, fmt.Errorf("max_length is 1 to %d bytes, of a string field", maxSettingLength))
+	}
 	if len(f.Enum) > 0 && (f.Type != "string" || f.Secret || hasDuplicate(f.Enum)) {
 		errs = append(errs, errors.New("an enum is of distinct strings, not secret"))
 	}
@@ -604,6 +614,14 @@ func (f SettingField) host(s string) (string, error) {
 	return CheckHost(s)
 }
 
+// maxLength is the longest string f takes, in bytes.
+func (f SettingField) maxLength() int {
+	if f.MaxLength > 0 {
+		return f.MaxLength
+	}
+	return maxSettingsArg
+}
+
 // check checks v, a JSON value, against f, and returns it normalized.
 func (f SettingField) check(v any) (any, error) {
 	switch f.Type {
@@ -612,8 +630,8 @@ func (f SettingField) check(v any) (any, error) {
 		if !ok {
 			return nil, errors.New("want a string")
 		}
-		if len(s) > maxSettingsArg || strings.ContainsRune(s, 0) {
-			return nil, fmt.Errorf("longer than %d bytes or holds a NUL", maxSettingsArg)
+		if n := f.maxLength(); len(s) > n || strings.ContainsRune(s, 0) {
+			return nil, fmt.Errorf("longer than %d bytes or holds a NUL", n)
 		}
 		if len(f.Enum) > 0 && !slices.Contains(f.Enum, s) {
 			return nil, fmt.Errorf("want one of %s", strings.Join(f.Enum, ", "))

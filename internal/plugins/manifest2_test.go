@@ -151,6 +151,18 @@ func TestParseManifestV2Refuses(t *testing.T) {
 			"default_port out of range", "url:   {type: string, format: url, title: Server URL}",
 			"url:   {type: string, format: hostport, title: Server URL, default_port: 70000}", "default_port",
 		},
+		{
+			"max_length past 16 KiB", "token: {type: string, secret: true, title: API token}",
+			"token: {type: string, secret: true, title: API token, max_length: 16385}", "max_length",
+		},
+		{
+			"max_length below 1", "token: {type: string, secret: true, title: API token}",
+			"token: {type: string, secret: true, title: API token, max_length: -1}", "max_length",
+		},
+		{
+			"max_length on a number", "fingerprint: {type: string, title: Certificate SHA-256",
+			"n: {type: integer, max_length: 64}\n    fingerprint: {type: string, title: Certificate SHA-256", "max_length",
+		},
 		{"format v3", "manifest: 2", "manifest: 3", "format 3"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
