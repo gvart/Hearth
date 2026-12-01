@@ -118,7 +118,7 @@ export function useDevicePlugins(id: string) {
   });
 }
 
-/** Runs a command of a plugin on the device, through policy; a dangerous one asks for the password again first. */
+/** Runs a command of a plugin on the device, through policy; a dangerous one asks for the password again first, any one the hub refuses for want of it asks then. */
 export function useDevicePluginCommand(id: string, plugin: string) {
   const qc = useQueryClient();
   const withReauth = useWithReauth();
@@ -130,7 +130,7 @@ export function useDevicePluginCommand(id: string, plugin: string) {
           `/devices/${encodeURIComponent(id)}/plugins/${encodeURIComponent(plugin)}/commands`,
           cmd,
         );
-      return needsPassword(cls) ? withReauth(send) : send();
+      return withReauth(send, needsPassword(cls));
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: deviceKey(id) });

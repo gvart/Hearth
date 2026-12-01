@@ -113,14 +113,14 @@ export function usePlugins(enabled = true) {
 
 /**
  * Runs a plugin command. It answers once policy decided (and, if held, an operator approved) and the plugin answered.
- * A dangerous one asks for the admin password again first (reauth.ts).
+ * A dangerous one asks for the admin password again first; any one the hub refuses with reauth_required asks then (reauth.ts).
  */
 export function usePluginCommand(plugin: string) {
   const qc = useQueryClient();
   const withReauth = useWithReauth();
   return useMutation({
     mutationFn: ({ class: cls, ...cmd }: PluginCommandRun) =>
-      needsPassword(cls) ? withReauth(() => pluginsApi.command(plugin, cmd)) : pluginsApi.command(plugin, cmd),
+      withReauth(() => pluginsApi.command(plugin, cmd), needsPassword(cls)),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });
     },

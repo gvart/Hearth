@@ -5,6 +5,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError, request, type Session } from './client.ts';
+import { runWithReauth } from '../reauthflow.ts';
 import { keys } from './hooks.ts';
 
 export interface Reauthed {
@@ -82,23 +83,18 @@ function reauthValid(session: Session | null | undefined): boolean {
 /**
  * Runs a sensitive action: asks for the admin password first unless the
  * session entered it lately, and again if the hub still refuses it with
- * reauth_required.
+ * reauth_required. With ask false, it asks only on that refusal: for an
+ * action that may need the password, such as a plugin command whose class
+ * the hub may know to be higher than the client does.
  */
 export function useWithReauth() {
   const qc = useQueryClient();
-  return async function withReauth<T>(fn: () => Promise<T>): Promise<T> {
-    if (!reauthValid(qc.getQueryData<Session | null>(keys.session))) {
-      await prompt();
-    }
-    try {
-      return await fn();
-    } catch (err) {
-      if (!(err instanceof ApiError && err.code === 'reauth_required')) {
-        throw err;
-      }
-      await prompt();
-      return fn();
-    }
+  return function withReauth<T>(fn: () => Promise<T>, ask = true): Promise<T> {
+    return runWithReauth(fn, {
+      ask: ask && !reauthValid(qc.getQueryData<Session | null>(keys.session)),
+      prompt,
+      refused: (err) => err instanceof ApiError && err.code === 'reauth_required',
+    });
   };
 }
 
