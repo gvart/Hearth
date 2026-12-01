@@ -25,11 +25,11 @@ type fakePlugins struct {
 	runs  []string
 }
 
-func (f *fakePlugins) AuditArgs(plugin, command string, args json.RawMessage) map[string]any {
-	if _, ok := f.CommandPolicy(plugin, command); !ok {
+func (f *fakePlugins) AuditArgs(plugin string, req plugins.CommandRequest) map[string]any {
+	if _, ok := f.CommandPolicy(plugin, req.Command); !ok {
 		return nil
 	}
-	return pickArgs(args, f.audit[command])
+	return pickArgs(req.Args, f.audit[req.Command])
 }
 
 // pickArgs are the keys of args, a JSON object, among keys; nil if none.

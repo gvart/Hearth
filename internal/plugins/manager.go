@@ -475,32 +475,26 @@ func (m *Manager) CommandPolicy(name, command string) (action policy.Action, dec
 	return policy.PluginCommandDangerous, false
 }
 
-// AuditArgs are the args of plugin name's command that its manifest names
-// for the audit (its audit list), as Command records them: for a caller of
-// RunGranted to put in the detail of its own decision. Nil when the command
-// names none, is not declared, or args are not canonical (RunGranted then
-// refuses them). A nil Manager has none.
-func (m *Manager) AuditArgs(name, command string, args json.RawMessage) map[string]any {
+// AuditArgs are the args of req, a command of plugin name, that its
+// manifest names for the audit (its audit list), as Command records them:
+// for a caller of RunGranted to put in the detail of its own decision. The
+// manifest is the one RunGranted runs req by (route), so the audit names
+// the args of the release that runs. Nil when the command names none, is
+// not declared, cannot be routed, or its args are not canonical (RunGranted
+// then refuses it). A nil Manager has none.
+func (m *Manager) AuditArgs(name string, req CommandRequest) map[string]any {
 	if m == nil {
 		return nil
 	}
-	m.mu.Lock()
-	full, ok := m.full[name]
-	specs, installed := m.installed[name]
-	m.mu.Unlock()
-	man := full
-	if !ok {
-		if p := m.find(name); p != nil {
-			man = p.m
-		} else if installed {
-			man = Manifest{Commands: specs}
-		}
+	_, man, _, err := m.route(name, req)
+	if err != nil && man.Name == "" {
+		return nil
 	}
-	spec, declared := man.command(command)
+	spec, declared := man.command(req.Command)
 	if !declared {
 		return nil
 	}
-	canon, err := canonicalArgs(args, spec.Audit)
+	canon, err := canonicalArgs(req.Args, spec.Audit)
 	if err != nil {
 		return nil
 	}

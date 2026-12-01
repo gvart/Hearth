@@ -4,6 +4,7 @@ package plugins
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -128,5 +129,27 @@ func TestRunningManifestWinsOverTheInstalledRow(t *testing.T) {
 		})
 	if !errors.Is(err, policy.ErrDenied) {
 		t.Errorf("wipe under a safe grant: err = %v, want ErrDenied", err)
+	}
+}
+
+// AuditArgs reads the manifest RunGranted runs by, never the installed row:
+// a release installed but not running here (a rolling update) audits
+// nothing, as RunGranted runs nothing, rather than another release's args.
+func TestAuditArgsFollowTheRun(t *testing.T) {
+	m, err := New(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SetInstalled(map[string][]CommandSpec{"p": {{Name: "check", Class: policy.Read, Audit: []string{"node"}}}})
+	req := CommandRequest{Command: "check", Args: json.RawMessage(`{"node":"10.0.0.1"}`)}
+	if got := m.AuditArgs("p", req); got != nil {
+		t.Errorf("AuditArgs of a plugin not running here = %v, want none", got)
+	}
+	if _, err := m.RunGranted(t.Context(), "p", req); err == nil {
+		t.Error("RunGranted ran a plugin that is not running here")
+	}
+	var nilM *Manager
+	if got := nilM.AuditArgs("p", req); got != nil {
+		t.Errorf("a nil Manager's AuditArgs = %v", got)
 	}
 }

@@ -24,7 +24,7 @@ type Plugins interface {
 	RunGranted(ctx context.Context, plugin string, req plugins.CommandRequest) (plugins.CommandResult, error)
 	// AuditArgs are the args of a command its manifest names for the audit:
 	// RunGranted records none, so the decision on it does.
-	AuditArgs(plugin, command string, args json.RawMessage) map[string]any
+	AuditArgs(plugin string, req plugins.CommandRequest) map[string]any
 }
 
 // argsAuditor is an action whose decision records some of its args.
@@ -124,7 +124,7 @@ func (a *pluginAction) auditArgs() map[string]any {
 	if a.plugins == nil {
 		return nil
 	}
-	return a.plugins.AuditArgs(a.plugin, a.command, a.args)
+	return a.plugins.AuditArgs(a.plugin, plugins.CommandRequest{Command: a.command, Instance: a.instance, Args: a.args})
 }
 
 func (a *pluginAction) Policy() policy.Action {

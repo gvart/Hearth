@@ -46,11 +46,11 @@ func (f *fakeTalosPlugin) CommandPolicy(plugin, command string) (policy.Action, 
 }
 
 // AuditArgs are node and version, as the plugin's manifest names them.
-func (f *fakeTalosPlugin) AuditArgs(plugin, command string, args json.RawMessage) map[string]any {
-	if _, ok := f.CommandPolicy(plugin, command); !ok {
+func (f *fakeTalosPlugin) AuditArgs(plugin string, req plugins.CommandRequest) map[string]any {
+	if _, ok := f.CommandPolicy(plugin, req.Command); !ok {
 		return nil
 	}
-	return pickArgs(args, []string{"node", "version"})
+	return pickArgs(req.Args, []string{"node", "version"})
 }
 
 func (f *fakeTalosPlugin) RunGranted(ctx context.Context, plugin string, req plugins.CommandRequest) (plugins.CommandResult, error) {

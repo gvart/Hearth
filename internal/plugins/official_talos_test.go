@@ -352,7 +352,7 @@ func TestOfficialTalosAutomationDenied(t *testing.T) {
 		{"talos", "nope", raw, "null"},
 		{"nope", "node_check", raw, "null"},
 	} {
-		got, _ := json.Marshal(r.m.AuditArgs(tt.plugin, tt.command, tt.args))
+		got, _ := json.Marshal(r.m.AuditArgs(tt.plugin, CommandRequest{Command: tt.command, Instance: "lab", Args: tt.args}))
 		if string(got) != tt.want {
 			t.Errorf("AuditArgs(%s, %s, %s) = %s, want %s", tt.plugin, tt.command, tt.args, got, tt.want)
 		}

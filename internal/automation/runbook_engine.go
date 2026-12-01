@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
+	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -1082,7 +1083,7 @@ func (r *Runbooks) policedCheck(ctx context.Context, rb *Runbook, run *store.Run
 	}
 	if c := d.Check.pluginCheck; c != nil && r.cfg.Plugins != nil {
 		// What the check is for, such as the node: RunGranted records none.
-		if args := r.cfg.Plugins.AuditArgs(c.plugin, c.command, c.args); args != nil {
+		if args := r.cfg.Plugins.AuditArgs(c.plugin, plugins.CommandRequest{Command: c.command, Instance: c.instance, Args: c.args}); args != nil {
 			req.Detail["args"] = args
 		}
 	}
