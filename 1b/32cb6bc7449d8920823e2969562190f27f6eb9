@@ -1,0 +1,26 @@
+plugins/talos/client.go
+  s_18b57982fdff93::t_ce1303e7aa0a68 63-65,110-111,114-124,151-180,244,355,358-361,364-365
+  s_18b57982fdff93::t_fbec01d08e9157 362
+  s_18b57982fdff93::t_bed6328e85a2a7 363
+internal/plugins/official_talos_test.go
+  s_18b57982fdff93::t_222e3c60281fc2 197
+  s_18b57982fdff93::t_e90e1bc94f2891 196
+plugins/talos/talos_test.go
+  s_18b57982fdff93::t_245f57dbdd4e59 240-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1b32cb6bc7449d8920823e2969562190f27f6eb9",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
