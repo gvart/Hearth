@@ -519,6 +519,22 @@ func TestNodeCheckAndLogs(t *testing.T) {
 	if err != nil || res.Output != "two\nthree\n" || len(res.Data.(map[string]any)["lines"].([]string)) != 2 {
 		t.Errorf("pod_logs = %+v, %v", res, err)
 	}
+	// A pod with a sidecar: without a container, the first one's, or the
+	// one its default-container annotation names.
+	side := kubemock.Pod("apps", "two", "pi-1", true)
+	side["spec"].(map[string]any)["containers"] = []any{map[string]any{"name": "main"}, map[string]any{"name": "proxy"}}
+	l.api.Put(kubemock.Pods, side)
+	l.api.SetLog("apps", "two", "main", "main line\n")
+	l.api.SetLog("apps", "two", "proxy", "proxy line\n")
+	res, err = run(t, x, "pod_logs", map[string]any{"namespace": "apps", "pod": "two"}, false)
+	if err != nil || res.Output != "main line\n" || res.Data.(map[string]any)["container"] != "main" {
+		t.Errorf("pod_logs of a pod with a sidecar = %+v, %v", res, err)
+	}
+	side["metadata"].(map[string]any)["annotations"] = map[string]any{defaultContainerAnnotation: "proxy"}
+	l.api.Put(kubemock.Pods, side)
+	if res, err = run(t, x, "pod_logs", map[string]any{"namespace": "apps", "pod": "two"}, false); err != nil || res.Output != "proxy line\n" {
+		t.Errorf("pod_logs by the default-container annotation = %+v, %v", res, err)
+	}
 	if _, err := run(t, x, "pod_logs", map[string]any{"namespace": "apps", "pod": "nope"}, false); err == nil {
 		t.Error("logs of no pod: no error")
 	}

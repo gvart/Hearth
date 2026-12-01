@@ -28,8 +28,8 @@ installed in the cluster.
 
 :::tip
 Give Hearth a credential of its own. To look only, bind a ServiceAccount to the built-in `view`
-ClusterRole and use its token: every tab works, and every command that changes something is
-refused by the cluster. To act, give it `edit` plus `nodes` (get, list, watch, patch, delete) and
+ClusterRole, plus `get`, `list` and `watch` on `nodes`, and use its token: every tab works, and
+every command that changes something is refused by the cluster. To act, give it `edit` plus `nodes` (get, list, watch, patch, delete) and
 `pods/eviction` (create).
 :::
 
@@ -63,8 +63,8 @@ changing nothing.
 
 :::warning
 A drain waits up to 20 seconds for its pods to go. If some are still there, such as one a
-PodDisruptionBudget keeps, it answers **partial**, naming each pod left and why, and the node stays
-cordoned: run it again to go on. A write the cluster received but never answered answers
+PodDisruptionBudget keeps or one still in its grace period, it answers **partial**, naming each pod
+left and why, and the node stays cordoned: run it again to go on. A write the cluster received but never answered answers
 **unknown**: look at the cluster before running it again.
 :::
 

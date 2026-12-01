@@ -28,8 +28,10 @@ import (
 const (
 	// dialGap spaces the plugin's dials and closes, across every instance:
 	// the hub stops a WASM plugin that makes more than 10 host calls in a
-	// second, and each is one.
-	dialGap = 150 * time.Millisecond
+	// second, and each is one. A dial that fails is two (the SDK closes
+	// its handle at once), so the gap keeps the rate at 7.5 a second at
+	// most, under the 10 of any one-second window.
+	dialGap = 200 * time.Millisecond
 	// requestTimeout bounds a request other than a watch: its answer's
 	// headers and body.
 	requestTimeout = 30 * time.Second
@@ -261,6 +263,9 @@ func (c *client) dialPaced(ctx context.Context) (net.Conn, error) {
 	}
 	conn, err := c.dial(ctx, c.addr, c.tls)
 	if err != nil {
+		// The SDK closed the handle of a dial that failed: a host call
+		// too, which takes the next turn.
+		_ = c.pace.wait(context.WithoutCancel(ctx))
 		return nil, err
 	}
 	return &pacedConn{Conn: conn, pace: c.pace, failed: c.noteReadErr}, nil

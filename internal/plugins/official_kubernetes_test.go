@@ -35,7 +35,7 @@ type kubeRun struct {
 	secrets []string
 }
 
-func runKubernetes(t *testing.T, cfg policy.Config) *kubeRun {
+func runKubernetes(t *testing.T, cfg policy.Config, opts ...func(*Options)) *kubeRun {
 	t.Helper()
 	pki, err := kubemock.NewPKI()
 	if err != nil {
@@ -111,8 +111,12 @@ func runKubernetes(t *testing.T, cfg policy.Config) *kubeRun {
 		}
 	}
 	r.pol = policy.NewWithConfig(r.audit, st.Approvals(), cfg)
+	o := v2Options()
+	for _, f := range opts {
+		f(&o)
+	}
 	r.m, err = New(Config{
-		Policy: r.pol, Options: v2Options(),
+		Policy: r.pol, Options: o,
 		Log: slog.New(slog.NewTextHandler(r.logs, nil)),
 		Secrets: func(_ context.Context, _, instance string) (map[string]string, error) {
 			return secrets[instance], nil
@@ -234,6 +238,16 @@ func TestOfficialKubernetesPlugin(t *testing.T) {
 			t.Errorf("%s delete_node = %v, want denied", actor, err)
 		}
 	}
+	// A dry run of a drain: the plan, and nothing written. It is decided
+	// as the command is (under confirm it waits for an approval too).
+	raw, _ := json.Marshal(map[string]any{"node": "pi-1"})
+	res, err = r.m.Command(t.Context(), policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "drain", Instance: "lab", Args: raw, DryRun: true})
+	if err != nil || !strings.Contains(res.Output, "Drain node pi-1") || !strings.Contains(res.Output, "Evict apps/web-a") {
+		t.Errorf("drain dry run = %+v, %v", res, err)
+	}
+	if got := r.writes(); len(got) != 0 {
+		t.Fatalf("a dry run wrote: %v", got)
+	}
 	// A safe write from MCP, audited with its target.
 	if _, err := r.command(t, policy.ActorMCP, "lab", "cordon", map[string]any{"node": "pi-1"}); err != nil {
 		t.Fatal(err)
@@ -246,7 +260,7 @@ func TestOfficialKubernetesPlugin(t *testing.T) {
 		t.Errorf("safe audit = %v", safe)
 	}
 	// A case-duplicate key is refused before the plugin sees it.
-	raw := json.RawMessage(`{"node":"pi-1","Node":"pi-2"}`)
+	raw = json.RawMessage(`{"node":"pi-1","Node":"pi-2"}`)
 	if _, err := r.m.Command(t.Context(), policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "uncordon", Instance: "lab", Args: raw}); err == nil {
 		t.Error("uncordon with a case-duplicate key: no error")
 	}
@@ -327,5 +341,31 @@ func TestOfficialKubernetesDrainHeldForApproval(t *testing.T) {
 	got := r.writes()
 	if len(got) != 2 || got[0] != "PATCH /api/v1/nodes/pi-1" || got[1] != "POST /api/v1/namespaces/apps/pods/web-a/eviction" {
 		t.Errorf("writes = %v", got)
+	}
+}
+
+// Past the hub's net.read and net.write budget a call is busy, and the SDK
+// tries again a moment later: with 5 calls a second the cluster still
+// lists and a command still answers, slower, and the plugin never restarts:
+// not even for the dials of instances whose server refuses them, which the
+// plugin paces with the closes the SDK makes of them.
+func TestOfficialKubernetesRawCallsBusy(t *testing.T) {
+	r := runKubernetes(t, policy.Config{}, func(o *Options) {
+		o.rawCalls = 5
+		o.CommandTimeout = 30 * time.Second
+	})
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Log(r.logs.String())
+		}
+	})
+	if _, err := r.command(t, policy.ActorAutomation, "lab", "node_check", map[string]any{"node": "pi-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.command(t, policy.ActorWeb, "lab", "cordon", map[string]any{"node": "pi-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if s := status(r.m, "kubernetes"); s.Restarts != 0 || s.State != StateRunning {
+		t.Errorf("%s, %d restarts (%s)", s.State, s.Restarts, s.Error)
 	}
 }

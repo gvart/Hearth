@@ -109,7 +109,8 @@ needs. They are the plugin's commands: buttons on its pages, `plugin_command` in
 
 - **Dry run first.** Every action can be planned with a dry run: the plugin reads the objects involved
   and says what the action would do, with warnings (a pod no controller recreates, emptyDir data lost,
-  a `Recreate` strategy, scaling to zero). A dry run changes nothing.
+  a `Recreate` strategy, scaling to zero). A dry run changes nothing. It is decided like the command
+  itself: where policy holds a drain for approval, its dry run waits for one too.
 - **Decided, then audited.** Running a command is a policy decision (`plugin.command.read`, `.safe` or
   `.dangerous`) taken before the plugin sees it: a denied command sends nothing to the cluster. The
   decision is audited with the object (`args`: the node, the namespace and name, the replicas), and a
@@ -121,7 +122,9 @@ needs. They are the plugin's commands: buttons on its pages, `plugin_command` in
   retried every 5 seconds. DaemonSet pods and static (mirror) pods are skipped. The drain waits up to
   20 seconds for the pods to go (`timeout_seconds`, 1 to 20): a command must answer within the hub's
   30 seconds. When pods are left, it answers **partial**, naming each pod and why, and the node stays
-  cordoned: run it again to go on.
+  cordoned: run it again to go on. A pod still in its grace period (30 seconds unless its spec says
+  otherwise) counts as left, so a drain of busy pods often takes two runs. In a runbook or an
+  automation, **partial** stops the run as unknown, for a person to look.
 - **Unknown.** A write the cluster received but never answered (the connection dropped) answers
   **unknown**: look at the cluster before running it again.
 

@@ -558,15 +558,24 @@ func (s *Server) serveLog(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.actions = append(s.actions, r.Method+" "+r.URL.Path)
 	text, ok := s.logs[parts[4]+"/"+parts[6]+"/"+r.URL.Query().Get("container")]
+	var containers []string
 	if r.URL.Query().Get("container") == "" {
-		// As for a pod of one container: its log.
+		// As an API server: a pod of one container gives its log, one of
+		// several wants it named.
 		for k, v := range s.logs {
-			if strings.HasPrefix(k, parts[4]+"/"+parts[6]+"/") {
+			if c, found := strings.CutPrefix(k, parts[4]+"/"+parts[6]+"/"); found {
 				text, ok = v, true
+				containers = append(containers, c)
 			}
 		}
 	}
 	s.mu.Unlock()
+	if len(containers) > 1 {
+		slices.Sort(containers)
+		writeStatus(w, http.StatusBadRequest, "a container name must be specified for pod "+parts[6]+
+			", choose one of: ["+strings.Join(containers, " ")+"]")
+		return
+	}
 	if !ok {
 		writeStatus(w, http.StatusNotFound, `pods "`+parts[6]+`" not found`)
 		return

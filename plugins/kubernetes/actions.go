@@ -40,6 +40,9 @@ const (
 
 	restartedAtAnnotation = "kubectl.kubernetes.io/restartedAt"
 	mirrorAnnotation      = "kubernetes.io/config.mirror"
+	// defaultContainerAnnotation names the container kubectl logs reads
+	// when none is named.
+	defaultContainerAnnotation = "kubectl.kubernetes.io/default-container"
 )
 
 // dryRunCommands are the commands that answer a dry run: every write,
@@ -740,6 +743,30 @@ func podLogs(ctx context.Context, c *client, raw json.RawMessage) (sdk.Result, e
 	}
 	ctx, cancel := context.WithTimeout(ctx, actionTimeout)
 	defer cancel()
+	if a.Container == "" {
+		// The API server wants the container of a pod of several named: the
+		// one kubectl logs picks, the default-container annotation's, else
+		// the first.
+		var p struct {
+			Metadata struct {
+				Annotations map[string]string `json:"annotations"`
+			} `json:"metadata"`
+			Spec struct {
+				Containers []struct {
+					Name string `json:"name"`
+				} `json:"containers"`
+			} `json:"spec"`
+		}
+		if err := c.getObject(ctx, podPath(a.Namespace, a.Pod), &p); err != nil {
+			return sdk.Result{}, fmt.Errorf("logs of %s/%s: %w", a.Namespace, a.Pod, err)
+		}
+		switch d := p.Metadata.Annotations[defaultContainerAnnotation]; {
+		case validObjectName(d):
+			a.Container = d
+		case len(p.Spec.Containers) > 0:
+			a.Container = p.Spec.Containers[0].Name
+		}
+	}
 	b, err := c.logs(ctx, a.Namespace, a.Pod, a.Container, a.TailLines, maxLogBytes)
 	if err != nil {
 		return sdk.Result{}, fmt.Errorf("logs of %s/%s: %w", a.Namespace, a.Pod, err)
