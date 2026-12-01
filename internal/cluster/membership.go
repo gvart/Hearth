@@ -140,6 +140,12 @@ type Membership struct {
 	meta  atomic.Pointer[[]byte]
 	ml    atomic.Pointer[memberlist.Memberlist]
 	trans atomic.Pointer[gossipTransport]
+	// metaMu serializes storing meta, so that a metadata change racing a
+	// leave cannot store its metadata after the leave's (#502).
+	metaMu sync.Mutex
+	// leaving is set once leave began: from then on the metadata says the
+	// member leaves, whoever sets it (a role change, a CA rotation).
+	leaving atomic.Bool
 	// updateMu serializes UpdateNode: memberlist reads this member's own
 	// node outside its lock there, so two calls at once race.
 	updateMu sync.Mutex
@@ -336,7 +342,7 @@ func (m *Membership) localState() LocalState {
 func (m *Membership) setMeta(ctx context.Context, leaving bool) error {
 	ls := m.localState()
 	meta := memberMeta{
-		Roles: ls.Roles, Allowed: m.cfg.Allowed, Leaving: leaving,
+		Roles: ls.Roles, Allowed: m.cfg.Allowed,
 		Clock: uint64(time.Now().UnixMilli()), Syncing: ls.Syncing,
 	}
 	if ls.Draining {
@@ -354,6 +360,11 @@ func (m *Membership) setMeta(ctx context.Context, leaving bool) error {
 	if m.cfg.Written != nil {
 		meta.Written = m.cfg.Written()
 	}
+	// Once leave began, the metadata says so whoever sets it, and none set
+	// before is stored after the leave's.
+	m.metaMu.Lock()
+	defer m.metaMu.Unlock()
+	meta.Leaving = leaving || m.leaving.Load()
 	b, err := json.Marshal(meta)
 	if err != nil {
 		return err
@@ -520,6 +531,9 @@ func (m *Membership) leave() {
 	start := time.Now()
 	deadline := start.Add(gossipLeaveBudget)
 	wait := func() {}
+	// A role change or a CA rotation racing the leave keeps saying it leaves:
+	// announced otherwise, the peers would take the leave for a crash (#502).
+	m.leaving.Store(true)
 	if err := m.setMeta(context.Background(), true); err == nil {
 		// A refute that takes a newer incarnation first drops the
 		// announcement (#454): announce once more if it did not hold.

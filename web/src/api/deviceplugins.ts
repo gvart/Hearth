@@ -4,7 +4,8 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, request } from './client.ts';
-import type { PluginCommand, PluginCommandSpec, PolicyClass, PolicyDecision } from './plugins.ts';
+import { needsPassword } from '../plugincommands.ts';
+import type { PluginCommandRun, PluginCommandSpec, PolicyClass, PolicyDecision } from './plugins.ts';
 import { useWithReauth } from './reauth.ts';
 
 export interface DevicePlugin {
@@ -117,16 +118,20 @@ export function useDevicePlugins(id: string) {
   });
 }
 
-/** Runs a command of a plugin on the device, through policy. */
+/** Runs a command of a plugin on the device, through policy; a dangerous one asks for the password again first, any one the hub refuses for want of it asks then. */
 export function useDevicePluginCommand(id: string, plugin: string) {
   const qc = useQueryClient();
+  const withReauth = useWithReauth();
   return useMutation({
-    mutationFn: (cmd: PluginCommand) =>
-      request<{ output: string }>(
-        'POST',
-        `/devices/${encodeURIComponent(id)}/plugins/${encodeURIComponent(plugin)}/commands`,
-        cmd,
-      ),
+    mutationFn: ({ class: cls, ...cmd }: PluginCommandRun) => {
+      const send = () =>
+        request<{ output: string }>(
+          'POST',
+          `/devices/${encodeURIComponent(id)}/plugins/${encodeURIComponent(plugin)}/commands`,
+          cmd,
+        );
+      return withReauth(send, needsPassword(cls));
+    },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: deviceKey(id) });
     },

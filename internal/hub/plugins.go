@@ -57,7 +57,8 @@ func (a *api) listPlugins(w http.ResponseWriter, r *http.Request) {
 }
 
 // pluginCommand runs a command of a plugin, through policy. One policy holds
-// for approval answers once it is decided.
+// for approval answers once it is decided. A dangerous one needs the session
+// to have entered the admin password again within ReauthTTL.
 func (a *api) pluginCommand(w http.ResponseWriter, r *http.Request) {
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "content type must be application/json")
@@ -68,7 +69,7 @@ func (a *api) pluginCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", `body must be a command: {"command": "turn_on", "device": "lamp", "args": {}}`)
 		return
 	}
-	res, err := a.plugins.Command(r.Context(), policy.ActorWeb, remoteHost(r), r.PathValue("name"), req)
+	res, err := a.plugins.CommandReauth(r.Context(), policy.ActorWeb, remoteHost(r), r.PathValue("name"), req, a.recentAuth(r))
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, res)
@@ -76,6 +77,10 @@ func (a *api) pluginCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such plugin")
 	case errors.Is(err, plugins.ErrBadRequest):
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+	// errReauthRequired wraps policy.ErrDenied: it goes first, so the web UI
+	// asks for the password.
+	case errors.Is(err, errReauthRequired):
+		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
 	case errors.Is(err, policy.ErrDenied):
 		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
 	case errors.Is(err, automation.ErrOutcomeUnknown):

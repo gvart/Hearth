@@ -1,7 +1,9 @@
 // Typed client and hooks for the hub's exec plugins (/api/v1/plugins).
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { needsPassword } from '../plugincommands.ts';
 import { request } from './client.ts';
+import { useWithReauth } from './reauth.ts';
 
 export type PolicyClass = 'read' | 'safe' | 'dangerous';
 
@@ -82,6 +84,9 @@ export interface PluginCommand {
   dry_run?: boolean;
 }
 
+/** A command to run, with the class its manifest declares: a dangerous one asks for the password again first. */
+export type PluginCommandRun = PluginCommand & { class?: PolicyClass };
+
 /** What a plugin's command did. */
 export interface PluginCommandResult {
   output: string;
@@ -108,11 +113,16 @@ export function usePlugins(enabled = true) {
   return useQuery({ queryKey: key, queryFn: pluginsApi.list, refetchInterval: refreshMs, enabled });
 }
 
-/** Runs a plugin command. It answers once policy decided (and, if held, an operator approved) and the plugin answered. */
+/**
+ * Runs a plugin command. It answers once policy decided (and, if held, an operator approved) and the plugin answered.
+ * A dangerous one asks for the admin password again first; any one the hub refuses with reauth_required asks then (reauth.ts).
+ */
 export function usePluginCommand(plugin: string) {
   const qc = useQueryClient();
+  const withReauth = useWithReauth();
   return useMutation({
-    mutationFn: (cmd: PluginCommand) => pluginsApi.command(plugin, cmd),
+    mutationFn: ({ class: cls, ...cmd }: PluginCommandRun) =>
+      withReauth(() => pluginsApi.command(plugin, cmd), needsPassword(cls)),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });
     },

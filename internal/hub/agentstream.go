@@ -169,7 +169,6 @@ func (s *AgentStream) Connect(ctx context.Context, stream *connect.BidiStream[ag
 		// A failed registry update is logged, not fatal: the next heartbeat retries.
 		switch p := msg.GetPayload().(type) {
 		case *agentv1.AgentMessage_Heartbeat:
-			log.DebugContext(ctx, "heartbeat")
 			if err := s.recheckCert(ctx, log, deviceID); err != nil {
 				return err
 			}
@@ -189,6 +188,9 @@ func (s *AgentStream) Connect(ctx context.Context, stream *connect.BidiStream[ag
 			s.syncCeiling(ctx, log, sess)
 			s.syncLocalRules(ctx, log, sess)
 			s.syncPlugins(ctx, log, sess)
+			// Logged once handled, so that a test that waits for it does not
+			// time what follows against the rest of the handler (#499).
+			log.DebugContext(ctx, "heartbeat")
 		case *agentv1.AgentMessage_Facts:
 			log.DebugContext(ctx, "facts")
 			sess.setCeiling(p.Facts.GetCeiling())

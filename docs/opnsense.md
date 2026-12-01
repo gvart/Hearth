@@ -136,7 +136,7 @@ the last read if it is under 2 minutes old, else reads the firewall again.
 **Restart Unbound** restarts the firewall's DNS resolver (`POST /api/unbound/service/restart`). For a
 moment no device can resolve names, Unbound's cache is emptied, and a broken configuration keeps it
 down, so it is a **dangerous** command, for the web UI only: automations and MCP clients cannot ask
-for it. Policy decides (`plugin.command.dangerous`), and the audit log keeps the decision. To hold it
+for it. The web UI asks for the admin password again first, then policy decides (`plugin.command.dangerous`); the audit log keeps the decision. To hold it
 for approval, set `dangerous: confirm` for `web` in [`policy.yaml`](guardrails.md).
 
 If the firewall does not answer the restart in time, Hearth cannot tell whether it ran: it says so

@@ -163,7 +163,9 @@ A command the manifest does not declare is denied, and audited as a denied
 `plugin.command.dangerous`. The plugin never sees it. An installed plugin's commands keep the
 class of its installed manifest while it starts, as after a hub restart: a command sent before it
 runs is decided at that class and fails as not started yet (503 in the API), and is not sent. With no `policy.yaml`, a signed-in admin may
-run commands of every class, as they may stop a Proxmox guest. To hold the dangerous ones for
+run commands of every class, as they may stop a Proxmox guest, but a dangerous one from the web UI
+asks for the admin password again first (see [Dangerous plugin commands ask for the password
+again](guardrails.md#dangerous-plugin-commands-ask-for-the-password-again)). To hold the dangerous ones for
 approval, or deny them, set the class's mode for `web` in [`policy.yaml`](guardrails.md):
 
 ```yaml
@@ -176,13 +178,17 @@ Every caller gets the class from the manifest; none can choose it:
 
 - **Web UI.** The Devices page lists each plugin's devices and entities under *From plugins*, with
   a button for each command the plugin declares. A command policy would hold says so before it
-  runs, and the dialog waits for the approval; one policy denies is shown disabled.
+  runs, and the dialog waits for the approval; one policy denies is shown disabled. A dangerous
+  command, from any button (a plugin's page, its README, a device panel or the command dialog),
+  asks for the admin password again before it is sent.
 - **Automations and runbooks.** The `plugin_command` action, actor `automation/<id>` (see
   [automations.md](automations.md#plugin-commands)). A dangerous command needs the automation's
   grant, as `exec` does. The `plugin_state` trigger and the runbook check `plugin_check` read a
   plugin (below).
 - **MCP.** The `list_plugins`, `plugin_command` (with `instance` and `dry_run`), `plugin_check` and
-  `plugin_state` tools, actor `mcp/<token>`, capped by the token's scope (see [mcp.md](mcp.md)).
+  `plugin_state` tools, actor `mcp/<token>`, capped by the token's scope (see [mcp.md](mcp.md)). A
+  dangerous command is held for approval unless `policy.yaml` says otherwise, and approving it takes
+  the admin password.
 
 **How long a command may take.** The hub waits 30 seconds for a command's answer. A command that
 waits on something slow, such as a Kubernetes drain waiting for its pods, may declare its own
@@ -260,7 +266,7 @@ In the SDK: `sdk.Device{ID: "vm101", Links: map[string]string{"mac": "bc:24:11:0
 | | |
 | --- | --- |
 | `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`, or `elsewhere` for a protocol 2 plugin no instance of which runs on this master), the last error, restarts, its commands, devices (with `links`, `linked_device` and, for a plugin with instances, the `instance` each belongs to) and entities with their last state, `instances` (each with the `master` it runs on, and `here`), and the tail of its stderr. In a cluster, a plugin that runs elsewhere is listed with the state and devices its master reports. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
-| `POST /api/v1/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "instance": "pve1", "args": {}}`. Answers `{"output": "..."}`, 403 when policy denies it, 503 when the plugin is not running or already runs 32 commands, 502 when the plugin reports it failed, or `outcome_unknown` when it was forwarded to another master and the answer was lost. |
+| `POST /api/v1/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "instance": "pve1", "args": {}}`. Answers `{"output": "..."}`, 403 when policy denies it (`reauth_required` for a dangerous command when the session has not entered the admin password again in the last 5 minutes), 503 when the plugin is not running or already runs 32 commands, 502 when the plugin reports it failed, or `outcome_unknown` when it was forwarded to another master and the answer was lost. |
 
 Both need the admin session. Plugins installed from a [plugin index](#hub-plugins-tiers-and-sources) are listed
 and run commands here too.
@@ -1448,7 +1454,8 @@ process speaking the same protocol, one process per command.
 4. **Run its commands** from the device page's **Plugins** card, or with MCP's `device_plugin_command`
    tool. Each one goes through policy as `device.plugin.command.read`, `.safe` or `.dangerous`, after
    the class the manifest declares, with the device as target; a command the manifest does not declare
-   is denied as a dangerous one. The hub denies a command above the plugin's class in the device's
+   is denied as a dangerous one. A dangerous one from the web UI asks for the admin password again
+   first, as on the hub. The hub denies a command above the plugin's class in the device's
    ceiling before it is held for approval or sent, and the agent checks it again against the manifest
    it installed and the ceiling it holds, whatever the hub decided. An agent runs at most 4 plugin
    commands at once.
@@ -1475,7 +1482,7 @@ commands only.
 | `POST /api/v1/device-plugins?os=linux&arch=arm64` | Uploads one: a multipart form, the `manifest` part first, then the `program`. Needs the password again. |
 | `DELETE /api/v1/device-plugins/{id}` | Removes one. |
 | `GET /api/v1/devices/{id}/plugins` | The plugins the device's ceiling allows, whether its agent installed each, their commands and what policy decides for each class. |
-| `POST /api/v1/devices/{id}/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "args": {}}`. 409 when the plugin is not installed, 502 when it reports it failed. |
+| `POST /api/v1/devices/{id}/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "args": {}}`. A dangerous one needs the password again (403 `reauth_required`). 409 when the plugin is not installed, 502 when it reports it failed. |
 
 ## Not yet
 

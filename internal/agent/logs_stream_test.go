@@ -7,6 +7,7 @@ package agent_test
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -22,15 +23,22 @@ import (
 )
 
 // fakeDocker puts a docker on PATH whose `logs` prints a timestamped line
-// every 50 ms and writes its pid to the returned file.
+// every 50 ms and writes its pid to the returned file. It runs it once
+// first: macOS assesses an executable the first time it runs, which delays
+// that start by a few hundred ms, past a second under load (#499). The
+// stream's first line would measure that, not the agent.
 func fakeDocker(t *testing.T) (pidFile string) {
 	t.Helper()
 	dir := t.TempDir()
 	pidFile = filepath.Join(dir, "pid")
-	script := "#!/bin/sh\necho $$ > '" + pidFile + "'\n" +
+	script := "#!/bin/sh\n[ \"$1\" = logs ] || exit 0\necho $$ > '" + pidFile + "'\n" +
 		"i=0; while :; do echo \"2024-05-01T10:00:00Z line $i\"; i=$((i+1)); sleep 0.05; done\n"
-	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil { //nolint:gosec // an executable test fake
+	docker := filepath.Join(dir, "docker")
+	if err := os.WriteFile(docker, []byte(script), 0o755); err != nil { //nolint:gosec // an executable test fake
 		t.Fatal(err)
+	}
+	if out, err := exec.Command(docker, "version").CombinedOutput(); err != nil {
+		t.Fatalf("run the fake docker once: %v: %s", err, out)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return pidFile

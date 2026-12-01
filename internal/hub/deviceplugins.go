@@ -512,6 +512,15 @@ func installedRelease(st *agentv1.PluginStatus, name string) (plugins.Release, b
 // command it does not declare is denied, and audited as a denied dangerous
 // command. The arguments are never audited: they may hold secrets.
 func (p DevicePluginRunner) Run(ctx context.Context, actorKind, actorID, device, name string, req plugins.CommandRequest) (plugins.CommandResult, error) {
+	return p.RunReauth(ctx, actorKind, actorID, device, name, req, nil)
+}
+
+// RunReauth runs a command as Run does. reauth, if not nil, is checked in the
+// Precheck of a dangerous command (the web UI's re-authentication): a refusal
+// is a denial, audited, before policy can hold the command for approval.
+func (p DevicePluginRunner) RunReauth(ctx context.Context, actorKind, actorID, device, name string, req plugins.CommandRequest,
+	reauth func(context.Context) error,
+) (plugins.CommandResult, error) {
 	if !policy.ValidPluginName(name) {
 		return plugins.CommandResult{}, fmt.Errorf("%w: invalid plugin name", plugins.ErrBadRequest)
 	}
@@ -548,6 +557,11 @@ func (p DevicePluginRunner) Run(ctx context.Context, actorKind, actorID, device,
 		Precheck: func(ctx context.Context) error {
 			if i < 0 {
 				return fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
+			}
+			if class == policy.Dangerous && reauth != nil {
+				if err := reauth(ctx); err != nil {
+					return err
+				}
 			}
 			return p.Agents.CheckPlugin(ctx, id, name, digest, class)
 		},
@@ -608,7 +622,9 @@ func (a *api) deviceDevicePlugins(w http.ResponseWriter, r *http.Request) {
 
 // devicePluginCommand serves POST /api/v1/devices/{id}/plugins/{name}/commands
 // with a plugins.CommandRequest: a command of the device's plugin, through
-// policy. One policy holds for approval answers once it is decided.
+// policy. One policy holds for approval answers once it is decided. A
+// dangerous one needs the session to have entered the admin password again
+// within ReauthTTL.
 func (a *api) devicePluginCommand(w http.ResponseWriter, r *http.Request) {
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "content type must be application/json")
@@ -623,10 +639,14 @@ func (a *api) devicePluginCommand(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := a.devicePlugins().Run(r.Context(), policy.ActorWeb, remoteHost(r), d.ID, r.PathValue("name"), req)
+	res, err := a.devicePlugins().RunReauth(r.Context(), policy.ActorWeb, remoteHost(r), d.ID, r.PathValue("name"), req, a.recentAuth(r))
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, res)
+	// errReauthRequired wraps policy.ErrDenied: it goes first, so the web UI
+	// asks for the password.
+	case errors.Is(err, errReauthRequired):
+		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
 	case errors.Is(err, plugins.ErrBadRequest):
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 	case errors.Is(err, ErrPluginNotInstalled):
