@@ -25,8 +25,8 @@ func newPluginCheckArchiveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: the plugins archive of release %s, %d modules, as this binary pins\n",
-				args[0], release, n)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: release %s, %d modules, as this binary pins (%s)\n",
+				plugins.ArchiveAccepted, release, n, args[0])
 			return err
 		},
 	}

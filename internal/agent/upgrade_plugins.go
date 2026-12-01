@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -135,19 +136,33 @@ func (u *upgrader) installPlugins(ctx context.Context, bin string, pa *pluginsAr
 }
 
 // checkPluginsArchive has the new binary bin check the plugins archive at p
-// against the modules it pins.
+// against the modules it pins. Only its plugins.ArchiveAccepted line
+// accepts it: a binary without the command exits 0 too.
 func checkPluginsArchive(ctx context.Context, bin, p string) error {
 	ctx, cancel := context.WithTimeout(ctx, pluginsCheckTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "plugin", "check-archive", p).CombinedOutput()
-	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if len(msg) > maxCheckOutput {
-			msg = msg[:maxCheckOutput] + "..."
-		}
-		return fmt.Errorf("the new binary refuses it: %s (%w)", msg, err)
+	out, err := exec.CommandContext(ctx, bin, "plugin", "check-archive", p).Output()
+	if err == nil && strings.HasPrefix(string(out), plugins.ArchiveAccepted+":") {
+		return nil
 	}
-	return nil
+	msg := string(out)
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		msg = string(ee.Stderr)
+	}
+	msg = strings.TrimSpace(msg)
+	if len(msg) > maxCheckOutput {
+		msg = msg[:maxCheckOutput] + "..."
+	}
+	if err == nil {
+		return fmt.Errorf("the new binary does not accept it: it cannot check a plugins archive (%q)", firstLine(msg))
+	}
+	return fmt.Errorf("the new binary refuses it: %s (%w)", msg, err)
+}
+
+func firstLine(s string) string {
+	l, _, _ := strings.Cut(s, "\n")
+	return l
 }
 
 // prunePlugins removes the plugins archives in pa's dir of releases other

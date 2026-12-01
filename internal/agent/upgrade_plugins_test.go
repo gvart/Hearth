@@ -32,7 +32,7 @@ func fakePinningRelease(t *testing.T, version string) ([]byte, string) {
 	t.Helper()
 	script := []byte("#!/bin/sh\n" +
 		"if [ \"$1\" = plugin ] && [ \"$2\" = check-archive ]; then\n" +
-		"  grep -q " + pinnedMark + " \"$3\" && exit 0\n" +
+		"  grep -q " + pinnedMark + " \"$3\" && { echo 'hearth: plugins archive accepted: release 1.2.3, 2 modules'; exit 0; }\n" +
 		"  echo 'the plugins archive is refused: zz.wasm has SHA-256 0000, this binary pins 1111' >&2; exit 1\n" +
 		"fi\n" +
 		"echo 'hearth " + version + "'\n")
@@ -69,6 +69,9 @@ type pluginsRelease struct {
 	missing bool
 	// handler, if set, serves the plugins archive.
 	handler http.HandlerFunc
+	// oldBinary makes the new binary one without `plugin check-archive`,
+	// which exits 0 for any arguments.
+	oldBinary bool
 }
 
 const pluginsVersion = "v1.2.3"
@@ -77,6 +80,9 @@ const pluginsVersion = "v1.2.3"
 func (r pluginsRelease) serve(t *testing.T) string {
 	t.Helper()
 	bin, binSum := fakePinningRelease(t, pluginsVersion)
+	if r.oldBinary {
+		bin, binSum = fakeRelease(t, "hearth", pluginsVersion)
+	}
 	pname := "hearth-plugins_" + strings.TrimPrefix(pluginsVersion, "v") + ".tar.gz"
 	sums := binSum + "  " + assetName(pluginsVersion, testTarget) + "\n"
 	switch r.listed {
@@ -190,6 +196,11 @@ func TestUpgradePluginsArchive(t *testing.T) {
 			name: "hub: the new binary refuses the archive", hub: "join",
 			rel:     pluginsRelease{plugins: []byte("tampered, though checksums.txt lists it")},
 			wantErr: "the new binary refuses it", wantDir: []string{olderName, oldName},
+		},
+		{
+			name: "hub: a new binary that cannot check the archive", hub: "join",
+			rel:     pluginsRelease{plugins: good, oldBinary: true},
+			wantErr: "cannot check a plugins archive", wantDir: []string{olderName, oldName},
 		},
 		{
 			name: "hub: the archive listed but missing", hub: "join",

@@ -292,6 +292,12 @@ func readArchiveEntry(p, file, want string) ([]byte, error) {
 	}
 }
 
+// ArchiveAccepted starts the line `hearth plugin check-archive` prints on
+// stdout for an archive it accepts. The upgrading agent requires it, not only
+// a zero exit status: a binary without the command prints its help and exits
+// 0.
+const ArchiveAccepted = "hearth: plugins archive accepted"
+
 // CheckArchive reads the plugins archive at p as a hub with the bundle would,
 // and also refuses one that lacks a module the bundle pins: an agent
 // upgrading a hub's device asks the new binary this before it installs the

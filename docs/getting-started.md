@@ -327,7 +327,8 @@ against it, replaces `/usr/local/bin/hearth` (keeping the old one as `hearth.pre
 The device is back on the new version within seconds; the dialog's **Release** field takes another
 release instead of the hub's. On a device that is also a hub, the agent first installs the new
 release's plugins archive into `/var/lib/hearth/hub/plugins-bundle/`, checked like the binary; if it
-cannot, nothing changes and the upgrade says why. The hub there runs the new version once its
+cannot, nothing changes and the upgrade says why (an agent of v0.0.1-rc.13 or older does not do
+this yet: re-run the installer on such a hub once). The hub there runs the new version once its
 service restarts (`systemctl restart hearth-hub`). From a terminal, on any machine that reaches
 the hub's web address:
 
