@@ -132,7 +132,7 @@ again.
 **Restart** beside an access point restarts it (`cmd/devmgr restart`). Every Wi-Fi client of that
 access point drops off for a minute or two, and one that does not come back leaves its area without
 Wi-Fi, so it is a **dangerous** command, for the web UI only: automations and MCP clients cannot ask
-for it. Policy decides (`plugin.command.dangerous`), and the audit log keeps the decision with the
+for it. The web UI asks for the admin password again first, then policy decides (`plugin.command.dangerous`); the audit log keeps the decision with the
 access point's MAC. To hold it for approval, set `dangerous: confirm` for `web` in
 [`policy.yaml`](guardrails.md). Only an access point the last read listed can be restarted, never a
 gateway or a switch.

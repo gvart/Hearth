@@ -150,7 +150,7 @@ turning it on is `plugin.registry.install` and adding or changing a Pi-hole `plu
 or `.update` (dangerous, the password again), its commands `plugin.command.read`,
 `plugin.command.safe` (`enable_blocking`) and `plugin.command.dangerous` (`disable_blocking`: it
 weakens filtering for the whole LAN, so under the default policy an automation or MCP client may not
-turn blocking off, while it may turn it back on) with target `pihole/<command>` (the instance in the detail), and its http
+turn blocking off, while it may turn it back on, and the web UI asks for the admin password again) with target `pihole/<command>` (the instance in the detail), and its http
 calls are rolled up into one `plugin.host.net` entry per host and hour.
 
 ## In a cluster

@@ -137,6 +137,8 @@ first; a start, which is safe, runs at once unless policy holds it.
 
 - **Web UI only.** Automations and MCP clients cannot start, stop or reboot guests, as before the
   plugin: the hub denies them before policy runs, and audits the denial.
+- **The password again.** A stop or reboot asks for the admin password again first, unless you
+  entered it in the last 5 minutes; without it nothing is sent, and the refusal is audited.
 - **Policy decides first.** A denied action never reaches Proxmox VE. With `dangerous: confirm` for
   `web` in [`policy.yaml`](guardrails.md), a stop or reboot waits on the **Approvals** page and is sent
   only once approved.
