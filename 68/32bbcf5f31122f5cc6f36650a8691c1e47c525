@@ -1,0 +1,34 @@
+internal/plugins/conns_test.go
+  s_18b57982fdff93::t_c1d65f125a0e36 219
+plugins/talos/talosmock/talosmock.go
+  s_18b57982fdff93::t_2baa8afbce1695 15
+  s_18b57982fdff93::t_386843c8e91080 144-169,173
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_f786fa59ff8f5d 154-165
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_0a4c75e2d1d2f7 65-67,140-144,577-579,617-624,633-634
+  s_18b57982fdff93::t_c1d65f125a0e36 68-71
+internal/plugins/instances_test.go
+  s_18b57982fdff93::t_f786fa59ff8f5d 288-328
+plugins/talos/README.md
+  s_18b57982fdff93::t_21b3bdc5263f32 15
+plugins/talos/hearth-plugin.yaml
+  s_18b57982fdff93::t_576f4dcbd08a5d 46,52,58
+  s_18b57982fdff93::t_da7373521b73af 30,32,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6832bbcf5f31122f5cc6f36650a8691c1e47c525",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
