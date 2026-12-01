@@ -24,9 +24,10 @@ network mappers discover. Nothing **acts**. Hearth adds the missing layer:
 - **Automations that heal** — "Pi-hole stopped answering → restart it → fail over → ping my phone." A
   watchdog can run on the device itself, so it keeps working while the hub is down.
 - **Runbooks as actions** — "Add a Talos node" becomes a guided, repeatable flow.
-- **Adopt, don't replace** — plugs into your kubeconfig, talosconfig, Pi-hole, Prometheus and Proxmox,
-  and reads ESPHome devices, OpenWrt routers, OPNsense firewalls and UniFi controllers through official
-  plugins (those four tested against fakes so far, not real hardware).
+- **Adopt, don't replace** — plugs into your Kubernetes, Talos, Pi-hole, Prometheus, Proxmox VE, Beszel
+  and NetAlertX, and reads ESPHome devices, OpenWrt routers, OPNsense firewalls and UniFi controllers,
+  each through an official plugin that ships with the release (Talos, Proxmox VE, ESPHome, OpenWrt,
+  OPNsense and UniFi tested against fakes so far, not real hardware).
 - **Plugins from sources you trust** — install sandboxed WASM plugins from a signed plugin index
   (**Settings → Plugins** or `hearth plugin install`) or a GitHub release
   (`hearth plugin install github.com/owner/repo`), or drop your own into the
@@ -69,6 +70,8 @@ Tagged releases (`vX.Y.Z`, with `-rc.N` tags marked as pre-releases) publish to
 
 - `hearth_<version>_<os>_<arch>.tar.gz` for linux (amd64, arm64, armv7) and darwin (amd64, arm64),
   `hearth_<version>_windows_amd64.zip` for Windows, each with the `hearth` binary at its root;
+- `hearth-plugins_<version>.tar.gz`, the official plugins a hub runs that are not built into the
+  binary (see [Official plugins](docs/plugins.md#official-plugins));
 - `checksums.txt` with the SHA-256 of every archive;
 - `checksums.txt.sigstore.json`, a keyless [cosign](https://github.com/sigstore/cosign) signature
   bundle for `checksums.txt` (see [Verifying releases](#verifying-releases)).

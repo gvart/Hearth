@@ -1240,7 +1240,7 @@ The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/m
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
 library (and, to decode protobuf, `google.golang.org/protobuf/encoding/protowire`, never Hearth's
 `internal/`), and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
-The built-in integrations move there one by one. Today there are:
+The integrations that were built into the hub moved there. Today there are:
 
 - [`pihole`](pihole.md): a Pi-hole v6's network table and DHCP leases feed network discovery, and
   each Pi-hole is a device with its blocking state and today's queries, with commands to turn
@@ -1293,6 +1293,9 @@ The built-in integrations move there one by one. Today there are:
   holds: a device with its sensors, binary sensors, switches, buttons and text sensors, live, a page
   of its entities, and turning a switch on or off or pressing a button as a safe command for the web
   UI only, on a device added with calls allowed. It replaced the built-in ESPHome devices.
+- [`openai`](ai.md) and [`anthropic`](ai.md): kind `llm`, an instance per model endpoint (a local
+  Ollama or any OpenAI-compatible server, or Anthropic); **Settings, AI** picks the one Explain and
+  the drafts use. They replaced the hub's built-in AI providers.
 - `hello`, a placeholder that reports one device saying hello, and the example of every README
   block. Its manifest says `example: true`: a
   plugin marked so is listed and installable, labelled **Example**, but never suggested.

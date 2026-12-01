@@ -25,7 +25,7 @@ Anything Hearth does not do on `main` today is marked **planned**, with a link t
 | Automations         | No                                                   | Procedures and TypeScript Actions; schedules, git webhooks         | Workflows on device records                                   | No                                                          | YAML triggers (device, metric, HTTP/DNS/TCP checks, schedule) to actions; on-device rules run while the hub is down |
 | Kubernetes          | No                                                   | No (Docker and Swarm)                                              | No                                                            | Service discovery from Ingress annotations; pod CPU/memory  | Adopts via kubeconfig: watch, restart, scale, cordon, drain                 |
 | Access control      | Multi-user, OAuth/OIDC                               | Users, roles, OAuth/OIDC, audit trail                              | Optional login password (SETPWD plugin)                       | Opt-in OIDC or password login; meant to sit behind an auth proxy | One admin account; deny-by-default policy for every action; audit log      |
-| Maturity            | v0.21.2, 27k stars                                   | v2.3.4, 13k stars                                                  | v26.10.28, 7k stars                                           | v2.8.0, 34k stars                                           | v0.0.1-rc.13, pre-alpha                                                      |
+| Maturity            | v0.21.2, 27k stars                                   | v2.3.4, 13k stars                                                  | v26.10.28, 7k stars                                           | v2.8.0, 34k stars                                           | v0.0.1-rc.14, pre-alpha                                                      |
 | License             | MIT                                                  | GPL-3.0                                                            | GPL-3.0                                                       | GPL-3.0                                                     | AGPL-3.0 (`pkg/` Apache-2.0)                                                |
 
 Versions and star counts as of 2026-11-18; see [Sources](#sources).
@@ -163,9 +163,9 @@ On `main`, Hearth has:
 - device charts and metric triggers from an existing Prometheus, read-only, through its official plugin ([Prometheus](prometheus.md));
 - Kubernetes adopted through its official plugin, from a kubeconfig, with nothing installed in the cluster: nodes, workloads,
   pods, events, pod logs, and day-two actions ([Kubernetes](kubernetes.md)); and, as a first slice
-  tested only against fakes, Proxmox VE servers, ESPHome devices, OpenWrt routers, OPNsense firewalls
+  tested only against fakes, Talos clusters, Proxmox VE servers, ESPHome devices, OpenWrt routers, OPNsense firewalls
   and UniFi controllers, which Hearth changes only when you ask, through policy
-  ([Proxmox VE](proxmox.md), [ESPHome](esphome.md), [OpenWrt](openwrt.md), [OPNsense](opnsense.md), [UniFi](unifi.md));
+  ([Talos](talos.md), [Proxmox VE](proxmox.md), [ESPHome](esphome.md), [OpenWrt](openwrt.md), [OPNsense](opnsense.md), [UniFi](unifi.md));
 - a leaderless cluster of hubs that keeps working when one dies or the network splits ([Cluster mode](cluster.md));
 - an MCP server, so Claude Code and other AI assistants can see and operate the lab with scoped
   tokens, through the same policy, approvals and audit log, Docker containers included ([MCP](mcp.md));

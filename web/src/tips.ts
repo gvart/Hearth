@@ -157,7 +157,7 @@ export const tips: Record<TipId, TipText> = {
     lines: [
       "Plugins teach the hub new kinds of device. Each is Official, Community or Custom, which says who vouches for it; Custom ones (a GitHub release, a drop-in, an index you add) are reviewed by no one.",
       "A plugin runs in the hub's sandbox and reaches only the hosts shown before you install, yours included. Pick any version; an older one is a labelled downgrade.",
-      "Installs and changes ask for your password again; updates are never automatic.",
+      "Installs, changes and Risky commands ask for your password again; no update is automatic.",
     ],
     docs: "plugins.md",
   },
