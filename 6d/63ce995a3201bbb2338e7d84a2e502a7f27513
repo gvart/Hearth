@@ -1,0 +1,86 @@
+docs/plugins.md
+  s_18b57982fdff93::t_c97c92ed225e86 258,1464
+  s_18b57982fdff93::t_4fcfd1aa82b2dd 1436-1437
+  s_18b57982fdff93::t_ce278b1c2352c9 181-183,189-191
+  s_18b57982fdff93::t_1b81fb9cf80b19 166-168
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_115b1f155d0db1 4,6
+  s_18b57982fdff93::t_8296fea764ff56 85-87
+  s_18b57982fdff93::t_1a9d2084c94499 114-117,120,122-123
+docs/pihole.md
+  s_18b57982fdff93::t_47a58f6c30775e 153
+web/src/plugincommands.ts
+  s_18b57982fdff93::t_a5ad4e8aad9b9a 9-17,19-21
+  s_18b57982fdff93::t_d4bb3b0cb0ef63 18
+docs/security.md
+  s_18b57982fdff93::t_bb363c6247a931 459
+  s_18b57982fdff93::t_a4ea72ab2d2570 425,444,451
+  s_18b57982fdff93::t_7638892038cd31 186-187
+internal/hub/pluginreauth_test.go
+  s_18b57982fdff93::t_03e7b2cc12baa5 1-12,14-134,138-171
+  s_18b57982fdff93::t_4eaad9430031b2 13
+  s_18b57982fdff93::t_54a5ab1ae490eb 135-137
+web/src/components/PluginCommandDialog.tsx
+  s_18b57982fdff93::t_310c9997801342 4
+  s_18b57982fdff93::t_4bf54ce3eda1b3 58
+  s_18b57982fdff93::t_579a04da24c617 81-85
+docs/guardrails.md
+  s_18b57982fdff93::t_59b84c52ecbf47 86-87
+  s_18b57982fdff93::t_726d691fd2335f 76
+  s_18b57982fdff93::t_b84284f4492891 69-75,77-85,88-90
+internal/plugins/commandreauth_test.go
+  s_18b57982fdff93::t_fd4406b32da21f 49
+  s_18b57982fdff93::t_668d9ab5412cea 54-75
+  s_18b57982fdff93::t_f32eccfd41f1d2 1-48,50-53,76-93
+docs/unifi.md
+  s_18b57982fdff93::t_1936c6faf6b768 135
+web/src/components/DevicePlugins.tsx
+  s_18b57982fdff93::t_077eedd267f437 152
+  s_18b57982fdff93::t_4bf54ce3eda1b3 139
+  s_18b57982fdff93::t_310c9997801342 6
+web/src/api/deviceplugins.ts
+  s_18b57982fdff93::t_26576e069920a1 121,124,126-134
+  s_18b57982fdff93::t_f1ce4030296279 7-8
+internal/plugins/manager.go
+  s_18b57982fdff93::t_6933f8d54ca504 392-401
+  s_18b57982fdff93::t_60567a24af45ac 451-452
+internal/hub/deviceplugins.go
+  s_18b57982fdff93::t_73f71d4a2a7899 515-523
+  s_18b57982fdff93::t_12bde5b9d19ac3 561-565
+  s_18b57982fdff93::t_9495f569221ebe 625-627
+  s_18b57982fdff93::t_3d5da0859cf2d8 642,646-649
+web/src/components/PluginActionDialog.tsx
+  s_18b57982fdff93::t_19ae10d8168e5d 6
+  s_18b57982fdff93::t_22fb0191c20c9b 112-116
+docs/proxmox.md
+  s_18b57982fdff93::t_1bd5fb28deb037 140-141
+internal/hub/plugins.go
+  s_18b57982fdff93::t_8de7d44f56428f 80-83
+  s_18b57982fdff93::t_bbef191272c1e0 60-61
+  s_18b57982fdff93::t_0fde31cdf4a3ef 72
+web/src/components/pluginActions.tsx
+  s_18b57982fdff93::t_c088354d162671 3-4
+  s_18b57982fdff93::t_4bf54ce3eda1b3 61
+web/test/plugincommands.test.mjs
+  s_18b57982fdff93::t_c62012deaf732f 1-40
+docs/openwrt.md
+  s_18b57982fdff93::t_1936c6faf6b768 155
+docs/opnsense.md
+  s_18b57982fdff93::t_1936c6faf6b768 139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6d63ce995a3201bbb2338e7d84a2e502a7f27513",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
