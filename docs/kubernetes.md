@@ -83,11 +83,12 @@ kubectl create token hearth -n kube-system --duration=8760h
 ### On a 32-bit hub
 
 On a 64-bit hub (amd64, arm64) the plugin is compiled to native code when it starts. Measured on an
-M2 Pro: the first list of a cluster of 1,000 pods takes about 2 seconds, and a cluster changing 200
-times a second is followed within tens of milliseconds. On a 32-bit hub, such as a Raspberry Pi with
-a 32-bit (armv7) system, it runs in an interpreter, about ten times slower: the first list of 1,000
-pods takes about 17 seconds, and a cluster changing 20 times a second is followed within a third of a
-second. Everything works otherwise; a homelab cluster of a few hundred pods lists in a few seconds.
+M2 Pro: the first list of a cluster of 1,000 pods takes under half a second, and a cluster changing
+200 times a second is followed within tens of milliseconds. On a 32-bit hub, such as a Raspberry Pi
+with a 32-bit (armv7) system, it runs in an interpreter, about ten times slower: the first list of
+1,000 pods takes about 5 seconds on the same machine (slower on the Pi itself), and a cluster
+changing 20 times a second is followed within a third of a second. Everything works otherwise; a
+homelab cluster of a few hundred pods lists in a second or two.
 
 ## Actions
 

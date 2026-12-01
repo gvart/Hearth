@@ -86,11 +86,17 @@ In a runbook, wait for a node to be Ready with `plugin_check`:
 ## On a 32-bit hub
 
 On a 64-bit hub (amd64, arm64) the plugin is compiled to native code: the first list of a cluster
-of 1,000 pods takes about 2 seconds, and a cluster changing 200 times a second is followed within
-tens of milliseconds. On a 32-bit hub, such as a Raspberry Pi running a 32-bit (armv7) system, the
-plugin runs in an interpreter, about ten times slower: the first list of 1,000 pods takes about
-17 seconds, and a cluster changing 20 times a second is followed within a third of a second.
-Everything works otherwise; a homelab cluster of a few hundred pods lists in a few seconds.
+of 1,000 pods takes under half a second, and a cluster changing 200 times a second is followed
+within tens of milliseconds. On a 32-bit hub, such as a Raspberry Pi running a 32-bit (armv7)
+system, the plugin runs in an interpreter, about ten times slower: the first list of 1,000 pods
+takes about 5 seconds on an M2 Pro (slower on the Pi itself), and a cluster changing 20 times a
+second is followed within a third of a second. Everything works otherwise; a homelab cluster of a
+few hundred pods lists in a second or two.
+
+Pods, most of a cluster's objects, are read by a small hand-written JSON reader
+(`fastjson.go`) that keeps only the fields the plugin shows and skips the rest without
+reflection: in the interpreter, encoding/json was most of what a first list cost. Other kinds
+use encoding/json; tests compare the two readers on the same pods, and fuzz them.
 
 ## How it works
 

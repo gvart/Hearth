@@ -45,6 +45,9 @@ func podCases(t testing.TB) [][]byte {
 		`{"metadata":{"name":"dup","name":"dup2","labels":{"a":"1"},"labels":{"b":"2"}}}`,
 		`{"status":{"containerStatuses":[{"name":"a"}],"containerStatuses":[{"name":"b"},{"name":"c"}]}}`,
 		`{"spec":{"containers":[{"name":"x"}],"containers":null}}`,
+		// encoding/json decodes a key given twice into what the first left.
+		`{"status":{"containerStatuses":[{"name":"0"}],"containerStatuses":[{}]}}`,
+		`{"metadata":{"ownerReferences":[{"kind":"A","controller":true},{"kind":"B"}],"ownerReferences":[{"name":"n"}]}}`,
 		// Of the wrong type: left out, and reported.
 		`{"status":{"containerStatuses":[{"restartCount":"many","name":"a"}]}}`,
 		`{"status":{"containerStatuses":[{"restartCount":1.5}]}}`,
@@ -102,9 +105,9 @@ func TestDecodeList(t *testing.T) {
 	var meta listMeta
 	var names []string
 	// One byte at a time: the reader reads more as it needs it.
-	skipped, err := decodeList(iotest.OneByteReader(bytes.NewReader(body)), &meta, func(raw []byte) error {
+	skipped, err := decodeList(iotest.OneByteReader(bytes.NewReader(body)), &meta, func(r *jr) error {
 		var p pod
-		if err := decodePod(raw, &p); err != nil {
+		if err := readPod(r, &p); err != nil {
 			return err
 		}
 		names = append(names, p.Metadata.Name)
@@ -113,7 +116,7 @@ func TestDecodeList(t *testing.T) {
 	if err != nil || skipped != 1 || meta.ResourceVersion != "42" || meta.Continue != "c1" || strings.Join(names, ",") != "a,c" {
 		t.Errorf("decodeList = %d, %v, %+v, %v", skipped, err, meta, names)
 	}
-	none := func([]byte) error { return nil }
+	none := func(r *jr) error { r.skip(); return nil }
 	big := `{"items":[{"metadata":{"name":"` + strings.Repeat("x", maxObject) + `"}}]}`
 	for _, tc := range []struct{ body, want string }{
 		{big, "larger than"},
@@ -134,7 +137,7 @@ func TestDecodeList(t *testing.T) {
 		t.Errorf("items null: %d, %v", n, err)
 	}
 	stop := errors.New("stop")
-	if _, err := decodeList(strings.NewReader(`{"items":[{},{}]}`), &meta, func([]byte) error { return stop }); !errors.Is(err, stop) {
+	if _, err := decodeList(strings.NewReader(`{"items":[{},{}]}`), &meta, func(*jr) error { return stop }); !errors.Is(err, stop) {
 		t.Errorf("an item's error: %v", err)
 	}
 }
@@ -146,29 +149,45 @@ func TestNextEvent(t *testing.T) {
 {"object": {"x":[1,2]} ,"type":"BOOKMARK","extra":1}
 {"type":"ERROR","object":{"code":410}}
 `
+	pods := resources()[2].decode
 	r := newStream(iotest.HalfReader(strings.NewReader(stream)))
 	var got []string
 	for {
-		typ, obj, err := r.nextEvent()
+		ev, err := r.nextEvent(pods)
 		if err != nil {
 			if !errors.Is(err, io.ErrUnexpectedEOF) {
 				t.Errorf("end: %v", err)
 			}
 			break
 		}
-		got = append(got, typ+" "+string(obj))
+		if ev.decoded {
+			got = append(got, fmt.Sprintf("%s %s %v", ev.typ, ev.key, ev.err))
+			continue
+		}
+		got = append(got, ev.typ+" "+string(ev.object))
 	}
-	want := []string{`ADDED {"metadata":{"name":"a"}}`, `BOOKMARK {"x":[1,2]}`, `ERROR {"code":410}`}
+	want := []string{`ADDED /a <nil>`, `BOOKMARK {"x":[1,2]}`, `ERROR {"code":410}`}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("events = %q", got)
 	}
 	r = newStream(strings.NewReader(`{"type":"ADDED","object":{"metadata":{"name":"` + strings.Repeat("x", maxObject) + `"}}}`))
-	if _, _, err := r.nextEvent(); !errors.Is(err, errTooLarge) {
+	if _, err := r.nextEvent(pods); !errors.Is(err, errTooLarge) {
 		t.Errorf("an oversize event: %v", err)
 	}
 	r = newStream(strings.NewReader(`{"type":7}`))
-	if _, _, err := r.nextEvent(); err == nil {
+	if _, err := r.nextEvent(pods); err == nil {
 		t.Error("a type that is not a string: no error")
+	}
+	// A pod of the wrong type is the event's, not the stream's: the watch
+	// goes on.
+	r = newStream(strings.NewReader(`{"type":"MODIFIED","object":{"metadata":{"name":7}}}{"type":"DELETED","object":{"metadata":{"name":"b","namespace":"n"}}}`))
+	ev, err := r.nextEvent(pods)
+	var te *json.UnmarshalTypeError
+	if err != nil || !ev.decoded || !errors.As(ev.err, &te) {
+		t.Errorf("a pod of the wrong type: %+v, %v", ev, err)
+	}
+	if ev, err := r.nextEvent(pods); err != nil || ev.key != "n/b" || ev.err != nil {
+		t.Errorf("the next event: %+v, %v", ev, err)
 	}
 }
 
@@ -247,9 +266,10 @@ func TestDecodeListPodsMatchReflect(t *testing.T) {
 		func(p *pod) any { return podOf(p) })
 	var want, got []any
 	var meta listMeta
-	if _, err := decodeList(bytes.NewReader(body), &meta, func(raw []byte) error {
-		k1, rv1, v1, err1 := reflectPod(raw)
-		k2, rv2, v2, err2 := resources()[2].decode(raw)
+	if _, err := decodeList(bytes.NewReader(body), &meta, func(r *jr) error {
+		raw := r.item()
+		k1, rv1, v1, err1 := reflectPod(&jr{b: raw})
+		k2, rv2, v2, err2 := resources()[2].decode(&jr{b: raw})
 		if err1 != nil || err2 != nil || k1 != k2 || rv1 != rv2 {
 			t.Errorf("%s %s / %s %s: %v %v", k1, rv1, k2, rv2, err1, err2)
 		}

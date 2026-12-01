@@ -32,21 +32,27 @@ const (
 	maxBackoff  = 30 * time.Second
 )
 
-// decoder decodes one API object from its JSON into its key, resource
+// decoder reads one API object from r, all of it, into its key, resource
 // version and entity.
-type decoder func(raw []byte) (key, rv string, v any, err error)
+type decoder func(r *jr) (key, rv string, v any, err error)
 
 // decodeAs adapts conv to API objects of type T, decoded with
 // encoding/json.
 func decodeAs[T any](meta func(*T) *objectMeta, key func(*T) string, conv func(*T) any) decoder {
-	return decodeWith(func(raw []byte, t *T) error { return json.Unmarshal(raw, t) }, meta, key, conv)
+	return decodeWith(func(r *jr, t *T) error {
+		raw := r.item()
+		if r.err != nil {
+			return r.err
+		}
+		return json.Unmarshal(raw, t)
+	}, meta, key, conv)
 }
 
-// decodeWith adapts conv to API objects of type T, decoded with dec.
-func decodeWith[T any](dec func([]byte, *T) error, meta func(*T) *objectMeta, key func(*T) string, conv func(*T) any) decoder {
-	return func(raw []byte) (string, string, any, error) {
+// decodeWith adapts conv to API objects of type T, read with read.
+func decodeWith[T any](read func(*jr, *T) error, meta func(*T) *objectMeta, key func(*T) string, conv func(*T) any) decoder {
+	return func(r *jr) (string, string, any, error) {
 		var t T
-		if err := dec(raw, &t); err != nil {
+		if err := read(r, &t); err != nil {
 			return "", "", nil, err
 		}
 		return key(&t), meta(&t).ResourceVersion, conv(&t), nil
@@ -80,7 +86,7 @@ func resources() []*resource {
 			func(n *namespace) string { return n.Metadata.Name },
 			func(n *namespace) any { return namespaceOf(n) })},
 		// Pods are most of a cluster's objects: read without reflection.
-		{kind: KindPod, path: "/api/v1/pods", decode: decodeWith(decodePod,
+		{kind: KindPod, path: "/api/v1/pods", decode: decodeWith(readPod,
 			func(p *pod) *objectMeta { return &p.Metadata },
 			func(p *pod) string { return nsName(&p.Metadata) },
 			func(p *pod) any { return podOf(p) })},
@@ -195,8 +201,8 @@ func (w *watcher) reflect(ctx context.Context, r *resource) {
 // relist replaces r's cache with a fresh list.
 func (w *watcher) relist(ctx context.Context, r *resource) (string, error) {
 	items := map[string]any{}
-	rv, skipped, err := w.c.list(ctx, r.path, "", func(raw []byte) error {
-		key, _, v, err := r.decode(raw)
+	rv, skipped, err := w.c.list(ctx, r.path, "", func(j *jr) error {
+		key, _, v, err := r.decode(j)
 		if err != nil {
 			return err
 		}
@@ -248,7 +254,8 @@ func (w *watcher) watchOnce(ctx context.Context, r *resource, rv string) (string
 	w.ok()
 	events := newStream(body)
 	for {
-		typ, object, err := events.nextEvent()
+		ev, err := events.nextEvent(r.decode)
+		typ, object := ev.typ, ev.object
 		if err != nil {
 			if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 				return rv, true, nil
@@ -260,7 +267,10 @@ func (w *watcher) watchOnce(ctx context.Context, r *resource, rv string) (string
 		}
 		switch typ {
 		case "ADDED", "MODIFIED", "DELETED":
-			key, objRV, v, err := r.decode(object)
+			key, objRV, v, err := ev.key, ev.rv, ev.v, ev.err
+			if !ev.decoded {
+				key, objRV, v, err = r.decode(&jr{b: object})
+			}
 			var te *json.UnmarshalTypeError
 			if errors.As(err, &te) {
 				r.mu.Lock()

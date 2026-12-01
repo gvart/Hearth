@@ -289,10 +289,22 @@ func (r *jr) skip() {
 	}
 }
 
+// key reads an object's key: valid until the next discard.
+func (r *jr) key() []byte {
+	raw := r.rawString()
+	if len(raw) < 2 {
+		return nil // rawString failed
+	}
+	if inner := raw[1 : len(raw)-1]; bytes.IndexByte(inner, '\\') < 0 {
+		return inner
+	}
+	return []byte(r.unquote(raw))
+}
+
 // object reads an object, calling field with each key, which must read
 // the key's value. A null reads nothing; another value is of the wrong
 // type t.
-func (r *jr) object(t reflect.Type, field func(key string)) {
+func (r *jr) object(t reflect.Type, field func(key []byte)) {
 	if r.null() {
 		return
 	}
@@ -306,7 +318,7 @@ func (r *jr) object(t reflect.Type, field func(key string)) {
 		return
 	}
 	for r.err == nil {
-		key := r.unquote(r.rawString())
+		key := r.key()
 		if r.peek() != ':' {
 			r.fail("want a colon")
 			return
@@ -441,16 +453,16 @@ func (r *jr) strMap(dst *map[string]string) {
 	if r.peek() == '{' && *dst == nil {
 		*dst = map[string]string{}
 	}
-	r.object(reflect.TypeFor[map[string]string](), func(k string) {
+	r.object(reflect.TypeFor[map[string]string](), func(k []byte) {
 		var v string
 		r.str(&v)
-		(*dst)[k] = v
+		(*dst)[string(k)] = v
 	})
 }
 
 func (r *jr) meta(m *objectMeta) {
-	r.object(reflect.TypeFor[objectMeta](), func(k string) {
-		switch k {
+	r.object(reflect.TypeFor[objectMeta](), func(k []byte) {
+		switch string(k) {
 		case "name":
 			r.str(&m.Name)
 		case "namespace":
@@ -470,11 +482,11 @@ func (r *jr) meta(m *objectMeta) {
 				m.OwnerReferences = nil
 				return
 			}
-			var refs []ownerReference
+			refs := m.OwnerReferences[:0]
 			if r.array(reflect.TypeFor[[]ownerReference](), func() {
-				var o ownerReference
-				r.object(reflect.TypeFor[ownerReference](), func(k string) {
-					switch k {
+				o := reused(refs)
+				r.object(reflect.TypeFor[ownerReference](), func(k []byte) {
+					switch string(k) {
 					case "kind":
 						r.str(&o.Kind)
 					case "name":
@@ -502,6 +514,16 @@ func (r *jr) meta(m *objectMeta) {
 	})
 }
 
+// reused is the element after s's in its array, which encoding/json
+// decodes into as it is: an earlier value of the same key left it.
+func reused[T any](s []T) T {
+	if len(s) < cap(s) {
+		return s[:len(s)+1][len(s)]
+	}
+	var zero T
+	return zero
+}
+
 func nonNilSlice[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -514,11 +536,11 @@ func (r *jr) containers(dst *[]container) {
 		*dst = nil
 		return
 	}
-	var out []container
+	out := (*dst)[:0]
 	if r.array(reflect.TypeFor[[]container](), func() {
-		var c container
-		r.object(reflect.TypeFor[container](), func(k string) {
-			if k == "name" {
+		c := reused(out)
+		r.object(reflect.TypeFor[container](), func(k []byte) {
+			if string(k) == "name" {
 				r.str(&c.Name)
 				return
 			}
@@ -535,11 +557,11 @@ func (r *jr) containerStatuses(dst *[]containerStatus) {
 		*dst = nil
 		return
 	}
-	var out []containerStatus
+	out := (*dst)[:0]
 	if r.array(reflect.TypeFor[[]containerStatus](), func() {
-		var cs containerStatus
-		r.object(reflect.TypeFor[containerStatus](), func(k string) {
-			switch k {
+		cs := reused(out)
+		r.object(reflect.TypeFor[containerStatus](), func(k []byte) {
+			switch string(k) {
 			case "name":
 				r.str(&cs.Name)
 			case "ready":
@@ -559,8 +581,8 @@ func (r *jr) containerStatuses(dst *[]containerStatus) {
 }
 
 func (r *jr) containerState(st *containerState) {
-	r.object(reflect.TypeFor[containerState](), func(k string) {
-		switch k {
+	r.object(reflect.TypeFor[containerState](), func(k []byte) {
+		switch string(k) {
 		case "waiting":
 			if r.null() {
 				st.Waiting = nil
@@ -569,8 +591,8 @@ func (r *jr) containerState(st *containerState) {
 			if st.Waiting == nil {
 				st.Waiting = &stateWaiting{}
 			}
-			r.object(reflect.TypeFor[stateWaiting](), func(k string) {
-				if k == "reason" {
+			r.object(reflect.TypeFor[stateWaiting](), func(k []byte) {
+				if string(k) == "reason" {
 					r.str(&st.Waiting.Reason)
 					return
 				}
@@ -584,8 +606,8 @@ func (r *jr) containerState(st *containerState) {
 			if st.Running == nil {
 				st.Running = &stateRunning{}
 			}
-			r.object(reflect.TypeFor[stateRunning](), func(k string) {
-				if k == "startedAt" {
+			r.object(reflect.TypeFor[stateRunning](), func(k []byte) {
+				if string(k) == "startedAt" {
 					r.time(&st.Running.StartedAt)
 					return
 				}
@@ -599,8 +621,8 @@ func (r *jr) containerState(st *containerState) {
 			if st.Terminated == nil {
 				st.Terminated = &stateTerminated{}
 			}
-			r.object(reflect.TypeFor[stateTerminated](), func(k string) {
-				switch k {
+			r.object(reflect.TypeFor[stateTerminated](), func(k []byte) {
+				switch string(k) {
 				case "reason":
 					r.str(&st.Terminated.Reason)
 				case "exitCode":
@@ -618,13 +640,28 @@ func (r *jr) containerState(st *containerState) {
 // decodePod decodes a pod from raw as json.Unmarshal would.
 func decodePod(raw []byte, p *pod) error {
 	r := &jr{b: raw}
-	r.object(reflect.TypeFor[pod](), func(k string) {
-		switch k {
+	err := readPod(r, p)
+	if r.err == nil {
+		if r.ws(); r.i != len(r.b) {
+			r.fail("data after the object")
+		}
+	}
+	if r.err != nil {
+		return r.err
+	}
+	return err
+}
+
+// readPod reads a pod from r, where it is next. It returns the first value
+// of the wrong type, or the error that stopped r.
+func readPod(r *jr, p *pod) error {
+	r.object(reflect.TypeFor[pod](), func(k []byte) {
+		switch string(k) {
 		case "metadata":
 			r.meta(&p.Metadata)
 		case "spec":
-			r.object(reflect.TypeOf(p.Spec), func(k string) {
-				switch k {
+			r.object(reflect.TypeOf(p.Spec), func(k []byte) {
+				switch string(k) {
 				case "nodeName":
 					r.str(&p.Spec.NodeName)
 				case "containers":
@@ -636,8 +673,8 @@ func decodePod(raw []byte, p *pod) error {
 				}
 			})
 		case "status":
-			r.object(reflect.TypeOf(p.Status), func(k string) {
-				switch k {
+			r.object(reflect.TypeOf(p.Status), func(k []byte) {
+				switch string(k) {
 				case "phase":
 					r.str(&p.Status.Phase)
 				case "reason":
@@ -656,11 +693,6 @@ func decodePod(raw []byte, p *pod) error {
 			r.skip()
 		}
 	})
-	if r.err == nil {
-		if r.ws(); r.i != len(r.b) {
-			r.fail("data after the object")
-		}
-	}
 	if r.err != nil {
 		return r.err
 	}
@@ -676,37 +708,52 @@ func newStream(body io.Reader) *jr {
 	return &jr{b: make([]byte, 0, 32<<10), src: body, max: maxObject}
 }
 
-// item reads one value, the next item of a list or event of a watch, and
-// returns its bytes: valid until the next item.
+// item reads the value next, an item of a list or the object of a watch
+// event, and returns its bytes: valid until the next item.
 func (r *jr) item() []byte {
 	r.discard()
 	r.skip()
 	if r.err != nil {
 		return nil
 	}
-	if r.i > maxObject {
-		r.err, r.i = errTooLarge, len(r.b)
-		return nil
-	}
 	return r.b[:r.i]
 }
 
+// readItem reads the value next with read, which must read all of it, as
+// one object of at most maxObject bytes. A value of the wrong type in it
+// is read's to return: it is not kept for the reading around it.
+func (r *jr) readItem(read func(r *jr) error) error {
+	r.discard()
+	outer := r.typeErr
+	r.typeErr = nil
+	err := read(r)
+	r.typeErr = outer
+	switch {
+	case r.err != nil:
+		return r.err
+	case r.i > maxObject:
+		r.err, r.i = errTooLarge, len(r.b)
+		return r.err
+	}
+	return err
+}
+
 // decodeList reads a list's body as it comes: its metadata into meta, and
-// each item's bytes with each. A *json.UnmarshalTypeError from each counts
-// the item as skipped, and the list goes on; it returns how many were.
-// Items are read one at a time, yielding, so that the hub's pings are
-// answered during a long list.
+// each item with each. A *json.UnmarshalTypeError from each counts the
+// item as skipped, and the list goes on; it returns how many were. Items
+// are read one at a time, yielding, so that the hub's pings are answered
+// during a long list.
 func decodeList(body io.Reader, meta *listMeta, each itemFunc) (int, error) {
 	r := newStream(body)
 	if r.peek() != '{' {
 		return 0, fmt.Errorf("not a list: %w", cmp.Or(r.err, errors.New("unexpected JSON")))
 	}
 	skipped := 0
-	r.object(nil, func(k string) {
-		switch k {
+	r.object(nil, func(k []byte) {
+		switch string(k) {
 		case "metadata":
-			r.object(reflect.TypeFor[listMeta](), func(k string) {
-				switch k {
+			r.object(reflect.TypeFor[listMeta](), func(k []byte) {
+				switch string(k) {
 				case "resourceVersion":
 					r.str(&meta.ResourceVersion)
 				case "continue":
@@ -717,11 +764,7 @@ func decodeList(body io.Reader, meta *listMeta, each itemFunc) (int, error) {
 			})
 		case "items":
 			r.array(reflect.TypeFor[[]any](), func() {
-				raw := r.item()
-				if r.err != nil {
-					return
-				}
-				if err := each(raw); err != nil {
+				if err := r.readItem(each); err != nil && r.err == nil {
 					var te *json.UnmarshalTypeError
 					if !errors.As(err, &te) {
 						r.err, r.i = err, len(r.b)
@@ -741,29 +784,49 @@ func decodeList(body io.Reader, meta *listMeta, each itemFunc) (int, error) {
 	return skipped, r.err
 }
 
-// nextEvent reads a watch's next event: its type, and its object's bytes,
-// valid until the next event.
-func (r *jr) nextEvent() (typ string, object []byte, err error) {
-	raw := r.item()
-	if r.err != nil {
-		return "", nil, r.err
-	}
-	ev := &jr{b: raw}
-	ev.object(reflect.TypeFor[watchEvent](), func(k string) {
-		switch k {
-		case "type":
-			ev.str(&typ)
-		case "object":
-			ev.ws()
-			start := ev.i
-			ev.skip()
-			object = ev.b[start:ev.i]
-		default:
-			ev.skip()
+// watchItem is one event of a watch.
+type watchItem struct {
+	typ string
+	// key, rv, v and err are its object decoded, when decoded is set.
+	decoded bool
+	key, rv string
+	v       any
+	err     error
+	// object is its object's bytes otherwise: valid until the next event.
+	object []byte
+}
+
+// nextEvent reads a watch's next event. The object of an ADDED, MODIFIED
+// or DELETED event is decoded with decode as it is read, when the event's
+// type comes first, as the API server writes it; any other is kept as
+// bytes.
+func (r *jr) nextEvent(decode decoder) (watchItem, error) {
+	var ev watchItem
+	err := r.readItem(func(r *jr) error {
+		r.object(reflect.TypeFor[watchEvent](), func(k []byte) {
+			switch string(k) {
+			case "type":
+				r.str(&ev.typ)
+			case "object":
+				if ev.typ == "ADDED" || ev.typ == "MODIFIED" || ev.typ == "DELETED" {
+					typeErr := r.typeErr
+					r.typeErr = nil
+					ev.key, ev.rv, ev.v, ev.err = decode(r)
+					ev.decoded, r.typeErr = true, typeErr
+					return
+				}
+				r.ws()
+				start := r.i
+				r.skip()
+				ev.object = r.b[start:r.i]
+			default:
+				r.skip()
+			}
+		})
+		if r.typeErr != nil {
+			return r.typeErr
 		}
+		return nil
 	})
-	if ev.err == nil && ev.typeErr != nil {
-		ev.err = ev.typeErr
-	}
-	return typ, object, ev.err
+	return ev, err
 }

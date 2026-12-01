@@ -13,7 +13,7 @@ import (
 
 // benchPods is the body of a list of n pods as kubemock.Populate makes
 // them (about 3.9 KB of JSON each, managedFields included).
-func benchPods(b *testing.B, n int) []byte {
+func benchPods(b testing.TB, n int) []byte {
 	b.Helper()
 	items := make([]any, n)
 	for i := range n {
@@ -35,8 +35,8 @@ func benchDecode(b *testing.B, decode decoder) {
 	for b.Loop() {
 		var meta listMeta
 		n := 0
-		if _, err := decodeList(bytes.NewReader(body), &meta, func(raw []byte) error {
-			_, _, _, err := decode(raw)
+		if _, err := decodeList(bytes.NewReader(body), &meta, func(r *jr) error {
+			_, _, _, err := decode(r)
 			n++
 			return err
 		}); err != nil || n != 1000 || meta.ResourceVersion != "9" {

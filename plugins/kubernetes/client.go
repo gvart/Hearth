@@ -469,21 +469,21 @@ func timedOut(code int, reason string) bool {
 		(code == http.StatusInternalServerError && reason == "ServerTimeout")
 }
 
-// itemFunc decodes one item of a list from its bytes, which are valid
-// only during the call. A type error (a field of an unexpected type)
-// skips the item: the list goes on.
-type itemFunc func(raw []byte) error
+// itemFunc reads one item of a list from r, all of it: with r.item() for
+// its bytes, valid only during the call. A type error (a field of an
+// unexpected type) skips the item: the list goes on.
+type itemFunc func(r *jr) error
 
 // list reads every item of path with each, page by page, and returns the
 // list's resource version.
 func (c *client) list(ctx context.Context, path, fieldSelector string, each itemFunc) (string, int, error) {
 	cont, skipped, items := "", 0, 0
-	counted := func(raw []byte) error {
+	counted := func(r *jr) error {
 		// A server that never ends its pages cannot fill the module.
 		if items++; items > c.maxItems {
 			return fmt.Errorf("more than %d items", c.maxItems)
 		}
-		return each(raw)
+		return each(r)
 	}
 	for {
 		q := url.Values{"limit": {strconv.Itoa(pageSize)}}

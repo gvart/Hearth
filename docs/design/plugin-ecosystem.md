@@ -1257,11 +1257,16 @@ Kubernetes (`plugins/kubernetes`, row 13 of the plan, the last) settled these:
   | Watch, 200 events/s for 10 s | lag p50 6 ms, p99 24 ms; ping p99 15 ms; about 3 ms CPU an event, module and hub; 0 restarts |
   | Module memory | about 9 MiB (Go `Sys`); runs at `memory: 16`, not 12; the manifest asks 64 |
   | Interpreter (an armv7 hub) | list 16.8 s; at 20 events/s lag p99 330 ms, ping p99 200 ms (max 570 ms); 0 restarts |
+  | After the pod reader (below), same load, before / after | list 18.0 s / 4.8 s interpreted, 3.0 s / 0.39 s compiled; watch lag p99 at 20/s interpreted 400 / 330 ms, at 200/s compiled 890 / 26 ms |
 
-  The cost that remains is stop on cancel: it makes the module's work about 5 times slower. No exec
-  fallback was built. The 32-bit (armv7) hub runs the interpreter, and the docs say what that gives:
-  a slow first list, and works otherwise. Whether that is enough is the owner's call, with a
-  read-only run on a real cluster, both pending.
+  **Every platform runs WASM** (the owner's call): one sandbox, and an exec fallback on armv7 would
+  bypass the hub's network grants. To make the interpreter cheap enough, pods (most of a cluster's
+  objects) are read by a hand-written JSON reader that keeps only the fields the plugin shows and
+  skips the rest without reflection, decoding each item in place as the body comes; other kinds keep
+  encoding/json. Measured first: a 1,000-pod list took 14.3 s of interpreted CPU to decode with
+  encoding/json and 3.0 s with the reader (1.0 s of it is scanning the bytes at all). Protobuf
+  (`application/vnd.kubernetes.protobuf`) would skip unread fields by length, but its framing could
+  not be checked against a real API server here, so JSON stays.
 - **The commands keep the built-in actions' classes and actors.** `restart_workload`,
   `scale_workload`, `delete_pod`, `cordon`, `uncordon` (safe; web, automation, MCP), `drain`
   (dangerous; web, automation, MCP), `delete_node` (dangerous; automation), `node_check` (read;
