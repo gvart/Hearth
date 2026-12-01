@@ -67,16 +67,22 @@ type container struct {
 }
 
 type containerState struct {
-	Waiting *struct {
-		Reason string `json:"reason"`
-	} `json:"waiting"`
-	Running *struct {
-		StartedAt time.Time `json:"startedAt"`
-	} `json:"running"`
-	Terminated *struct {
-		Reason   string `json:"reason"`
-		ExitCode int32  `json:"exitCode"`
-	} `json:"terminated"`
+	Waiting    *stateWaiting    `json:"waiting"`
+	Running    *stateRunning    `json:"running"`
+	Terminated *stateTerminated `json:"terminated"`
+}
+
+type stateWaiting struct {
+	Reason string `json:"reason"`
+}
+
+type stateRunning struct {
+	StartedAt time.Time `json:"startedAt"`
+}
+
+type stateTerminated struct {
+	Reason   string `json:"reason"`
+	ExitCode int32  `json:"exitCode"`
 }
 
 type containerStatus struct {

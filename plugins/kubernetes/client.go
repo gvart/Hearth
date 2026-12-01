@@ -469,46 +469,21 @@ func timedOut(code int, reason string) bool {
 		(code == http.StatusInternalServerError && reason == "ServerTimeout")
 }
 
-// limitReader fails a read past limit: it bounds what one object of a list
-// or a watch may take, the decoder moving limit on after each.
-type limitReader struct {
-	r     io.Reader
-	n     int64
-	limit int64
-}
-
-func (l *limitReader) Read(b []byte) (int, error) {
-	if l.n >= l.limit {
-		return 0, errTooLarge
-	}
-	if left := l.limit - l.n; int64(len(b)) > left {
-		b = b[:left]
-	}
-	n, err := l.r.Read(b)
-	l.n += int64(n)
-	return n, err
-}
-
-// allow lets the reader take maxObject bytes more: one object, past what
-// the decoder holds already.
-func (l *limitReader) allow() { l.limit = l.n + maxObject }
-
-// itemFunc decodes one item of a list from dec. A type error (a field of
-// an unexpected type) is returned after the item was consumed: the list
-// goes on.
-type itemFunc func(dec *json.Decoder) error
+// itemFunc decodes one item of a list from its bytes, which are valid
+// only during the call. A type error (a field of an unexpected type)
+// skips the item: the list goes on.
+type itemFunc func(raw []byte) error
 
 // list reads every item of path with each, page by page, and returns the
-// list's resource version. Items are decoded one at a time, yielding, so
-// that the hub's pings are answered during a long list.
+// list's resource version.
 func (c *client) list(ctx context.Context, path, fieldSelector string, each itemFunc) (string, int, error) {
 	cont, skipped, items := "", 0, 0
-	counted := func(dec *json.Decoder) error {
+	counted := func(raw []byte) error {
 		// A server that never ends its pages cannot fill the module.
 		if items++; items > c.maxItems {
 			return fmt.Errorf("more than %d items", c.maxItems)
 		}
-		return each(dec)
+		return each(raw)
 	}
 	for {
 		q := url.Values{"limit": {strconv.Itoa(pageSize)}}
@@ -539,67 +514,6 @@ func (c *client) list(ctx context.Context, path, fieldSelector string, each item
 		}
 		cont = next
 	}
-}
-
-// decodeList decodes a list's body: its metadata into meta, and each item
-// with each. It returns the number of items skipped for a type error.
-func decodeList(body io.Reader, meta *listMeta, each itemFunc) (int, error) {
-	lr := &limitReader{r: body, limit: maxObject}
-	dec := json.NewDecoder(lr)
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return 0, fmt.Errorf("not a list: %w", tokenErr(err))
-	}
-	skipped := 0
-	for dec.More() {
-		lr.allow()
-		t, err := dec.Token()
-		if err != nil {
-			return skipped, err
-		}
-		key, _ := t.(string)
-		switch key {
-		case "metadata":
-			if err := dec.Decode(meta); err != nil {
-				return skipped, err
-			}
-		case "items":
-			if t, err := dec.Token(); err != nil || t == nil {
-				if err != nil {
-					return skipped, err
-				}
-				continue // "items": null
-			} else if t != json.Delim('[') {
-				return skipped, errors.New("items is not an array")
-			}
-			for dec.More() {
-				lr.allow()
-				if err := each(dec); err != nil {
-					var te *json.UnmarshalTypeError
-					if !errors.As(err, &te) {
-						return skipped, err
-					}
-					skipped++
-				}
-				sdk.Yield()
-			}
-			if _, err := dec.Token(); err != nil {
-				return skipped, err
-			}
-		default:
-			var skip json.RawMessage
-			if err := dec.Decode(&skip); err != nil {
-				return skipped, err
-			}
-		}
-	}
-	return skipped, nil
-}
-
-func tokenErr(err error) error {
-	if err == nil {
-		return errors.New("unexpected JSON")
-	}
-	return err
 }
 
 // watch streams the changes of path after resource version rv. The caller

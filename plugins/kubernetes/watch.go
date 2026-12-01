@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,15 +32,21 @@ const (
 	maxBackoff  = 30 * time.Second
 )
 
-// decoder decodes one API object from dec into its key, resource version
-// and entity.
-type decoder func(dec *json.Decoder) (key, rv string, v any, err error)
+// decoder decodes one API object from its JSON into its key, resource
+// version and entity.
+type decoder func(raw []byte) (key, rv string, v any, err error)
 
-// decodeAs adapts conv to API objects of type T.
+// decodeAs adapts conv to API objects of type T, decoded with
+// encoding/json.
 func decodeAs[T any](meta func(*T) *objectMeta, key func(*T) string, conv func(*T) any) decoder {
-	return func(dec *json.Decoder) (string, string, any, error) {
+	return decodeWith(func(raw []byte, t *T) error { return json.Unmarshal(raw, t) }, meta, key, conv)
+}
+
+// decodeWith adapts conv to API objects of type T, decoded with dec.
+func decodeWith[T any](dec func([]byte, *T) error, meta func(*T) *objectMeta, key func(*T) string, conv func(*T) any) decoder {
+	return func(raw []byte) (string, string, any, error) {
 		var t T
-		if err := dec.Decode(&t); err != nil {
+		if err := dec(raw, &t); err != nil {
 			return "", "", nil, err
 		}
 		return key(&t), meta(&t).ResourceVersion, conv(&t), nil
@@ -74,7 +79,8 @@ func resources() []*resource {
 			func(n *namespace) *objectMeta { return &n.Metadata },
 			func(n *namespace) string { return n.Metadata.Name },
 			func(n *namespace) any { return namespaceOf(n) })},
-		{kind: KindPod, path: "/api/v1/pods", decode: decodeAs(
+		// Pods are most of a cluster's objects: read without reflection.
+		{kind: KindPod, path: "/api/v1/pods", decode: decodeWith(decodePod,
 			func(p *pod) *objectMeta { return &p.Metadata },
 			func(p *pod) string { return nsName(&p.Metadata) },
 			func(p *pod) any { return podOf(p) })},
@@ -189,8 +195,8 @@ func (w *watcher) reflect(ctx context.Context, r *resource) {
 // relist replaces r's cache with a fresh list.
 func (w *watcher) relist(ctx context.Context, r *resource) (string, error) {
 	items := map[string]any{}
-	rv, skipped, err := w.c.list(ctx, r.path, "", func(dec *json.Decoder) error {
-		key, _, v, err := r.decode(dec)
+	rv, skipped, err := w.c.list(ctx, r.path, "", func(raw []byte) error {
+		key, _, v, err := r.decode(raw)
 		if err != nil {
 			return err
 		}
@@ -240,12 +246,10 @@ func (w *watcher) watchOnce(ctx context.Context, r *resource, rv string) (string
 	}
 	defer func() { _ = body.Close() }()
 	w.ok()
-	lr := &limitReader{r: body, limit: maxObject}
-	dec := json.NewDecoder(lr)
+	events := newStream(body)
 	for {
-		lr.allow()
-		var ev watchEvent
-		if err := dec.Decode(&ev); err != nil {
+		typ, object, err := events.nextEvent()
+		if err != nil {
 			if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 				return rv, true, nil
 			}
@@ -254,9 +258,9 @@ func (w *watcher) watchOnce(ctx context.Context, r *resource, rv string) (string
 			}
 			return rv, true, fmt.Errorf("watch %s: %w", r.path, err)
 		}
-		switch ev.Type {
+		switch typ {
 		case "ADDED", "MODIFIED", "DELETED":
-			key, objRV, v, err := r.decode(json.NewDecoder(bytes.NewReader(ev.Object)))
+			key, objRV, v, err := r.decode(object)
 			var te *json.UnmarshalTypeError
 			if errors.As(err, &te) {
 				r.mu.Lock()
@@ -268,12 +272,12 @@ func (w *watcher) watchOnce(ctx context.Context, r *resource, rv string) (string
 				return rv, true, fmt.Errorf("watch %s: %w", r.path, err)
 			}
 			rv = objRV
-			w.apply(r, ev.Type, key, v, rv)
+			w.apply(r, typ, key, v, rv)
 		case "BOOKMARK":
 			var b struct {
 				Metadata listMeta `json:"metadata"`
 			}
-			if json.Unmarshal(ev.Object, &b) == nil && b.Metadata.ResourceVersion != "" {
+			if json.Unmarshal(object, &b) == nil && b.Metadata.ResourceVersion != "" {
 				rv = b.Metadata.ResourceVersion
 				r.mu.Lock()
 				r.rv = rv
@@ -281,7 +285,7 @@ func (w *watcher) watchOnce(ctx context.Context, r *resource, rv string) (string
 			}
 		case "ERROR":
 			var st status
-			_ = json.Unmarshal(ev.Object, &st)
+			_ = json.Unmarshal(object, &st)
 			if st.Code == http.StatusGone {
 				return rv, true, errGone
 			}

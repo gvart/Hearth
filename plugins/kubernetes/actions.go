@@ -460,10 +460,9 @@ func planDeleteNode(ctx context.Context, c *client, name string) (*plan, error) 
 		return nil, err
 	}
 	pods := 0
-	if _, _, err := c.list(ctx, "/api/v1/pods", "spec.nodeName="+name, func(dec *json.Decoder) error {
-		var skip json.RawMessage
+	if _, _, err := c.list(ctx, "/api/v1/pods", "spec.nodeName="+name, func([]byte) error {
 		pods++
-		return dec.Decode(&skip)
+		return nil
 	}); err != nil {
 		return nil, err
 	}
@@ -523,11 +522,7 @@ func (x *kube) planDrain(ctx context.Context, c *client, name string, wait time.
 	}
 	var evict []pod
 	var daemons, mirrors, unmanaged, emptyDir []string
-	_, skipped, err := c.list(ctx, "/api/v1/pods", "spec.nodeName="+name, func(dec *json.Decoder) error {
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return err
-		}
+	_, skipped, err := c.list(ctx, "/api/v1/pods", "spec.nodeName="+name, func(raw []byte) error {
 		var p drainPod
 		if err := json.Unmarshal(raw, &p.pod); err != nil {
 			return err
