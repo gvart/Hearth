@@ -31,10 +31,12 @@ settings:
     ca:
       type: string
       max_length: 16384
+      trust: true
       title: CA
       description: "The kubeconfig cluster's certificate-authority-data, as it is (the base64 of a PEM certificate), or the PEM. Empty trusts the system's roots."
     tls_server_name:
       type: string
+      trust: true
       title: TLS server name
       description: "Optional: the name the server's certificate holds, if not the server's host (the kubeconfig's tls-server-name)."
     client_cert:

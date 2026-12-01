@@ -369,3 +369,34 @@ func TestOfficialKubernetesRawCallsBusy(t *testing.T) {
 		t.Errorf("%s, %d restarts (%s)", s.State, s.Restarts, s.Error)
 	}
 }
+
+// A drain a PodDisruptionBudget keeps refusing answers partial, and a write
+// the cluster never answered unknown: the caller gets the result with its
+// outcome, and the audit records neither as ok.
+func TestOfficialKubernetesOutcomeAudited(t *testing.T) {
+	r := runKubernetes(t, policy.Config{})
+	r.api.Refuse("apps/web-a", 1000)
+	res, err := r.command(t, policy.ActorWeb, "lab", "drain", map[string]any{"node": "pi-1", "timeout_seconds": 1})
+	if err != nil || res.Outcome != OutcomePartial || !strings.Contains(res.Output, "apps/web-a") {
+		t.Fatalf("drain = %+v, %v", res, err)
+	}
+	r.api.SetNoAnswer(true)
+	res, err = r.command(t, policy.ActorMCP, "lab", "uncordon", map[string]any{"node": "pi-1"})
+	if err != nil || res.Outcome != OutcomeUnknown {
+		t.Fatalf("uncordon without an answer = %+v, %v", res, err)
+	}
+	for action, want := range map[policy.Action]string{
+		policy.PluginCommandDangerous: "answered partial",
+		policy.PluginCommandSafe:      "answered unknown",
+	} {
+		var outcome *store.AuditEntry
+		for _, e := range r.audit.find(string(action), policy.Allow) {
+			if strings.Contains(string(e.Detail), "audit_outcome_of") {
+				outcome = &e
+			}
+		}
+		if outcome == nil || !strings.HasPrefix(outcome.Result, "error: ") || !strings.Contains(outcome.Result, want) {
+			t.Errorf("%s outcome audited as %+v", action, outcome)
+		}
+	}
+}

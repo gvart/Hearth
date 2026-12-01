@@ -6,6 +6,8 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -323,6 +325,109 @@ func TestPlanInstanceMaxLength(t *testing.T) {
 		}
 		if tt.ok && tt.field == "key" && len(c.secrets["key"]) != tt.n {
 			t.Errorf("key: %d bytes sealed, want %d", len(c.secrets["key"]), tt.n)
+		}
+	}
+}
+
+// A changed trust field (a CA, a TLS server name) trusts another server on
+// the same address: like a changed pin, it clears the secrets not given
+// again, so a token sent on every request does not follow it.
+func TestPlanInstanceTrustChangeClearsSecrets(t *testing.T) {
+	e := IndexEntry{
+		Name: "kube", Instances: InstancesMany,
+		Permissions: &Permissions{Net: []NetGrant{{Setting: "server"}}},
+		Schema: &SettingsSchema{Type: "object", Required: []string{"server"}, Properties: map[string]SettingField{
+			"server":          {Type: "string", Format: FormatURL},
+			"ca":              {Type: "string", Trust: true},
+			"tls_server_name": {Type: "string", Trust: true},
+			"label":           {Type: "string"},
+			"token":           {Type: "string", Secret: true},
+		}},
+	}
+	prev := func(settings map[string]string) *store.PluginInstance {
+		s, _ := json.Marshal(settings)
+		return &store.PluginInstance{Plugin: "kube", Instance: "lab", Settings: s, Hosts: []string{"10.0.0.2:6443"}, Secrets: []string{"token"}}
+	}
+	base := map[string]string{"server": "https://10.0.0.2:6443", "ca": "CA-A", "label": "a"}
+	for _, tt := range []struct {
+		name    string
+		after   map[string]string
+		token   string
+		changed []string
+		cleared []string
+	}{
+		{"nothing changed", map[string]string{"ca": "CA-A", "label": "a"}, "", []string{}, nil},
+		{"a plain field changed", map[string]string{"ca": "CA-A", "label": "b"}, "", []string{}, nil},
+		{"ca changed", map[string]string{"ca": "CA-B"}, "", []string{"ca"}, []string{"token"}},
+		{"ca removed", map[string]string{}, "", []string{"ca"}, []string{"token"}},
+		{"ca emptied", map[string]string{"ca": ""}, "", []string{"ca"}, []string{"token"}},
+		{"server name set", map[string]string{"ca": "CA-A", "tls_server_name": "kube.lan"}, "", []string{"tls_server_name"}, []string{"token"}},
+		{"ca changed, token given", map[string]string{"ca": "CA-B"}, "a-new-token-0123456789", []string{"ca"}, nil},
+	} {
+		in := map[string]string{"server": `"https://10.0.0.2:6443"`}
+		for k, v := range tt.after {
+			in[k] = `"` + v + `"`
+		}
+		if tt.token != "" {
+			in["token"] = `"` + tt.token + `"`
+		}
+		c, err := PlanInstance(e, "lab", InstanceInput{Settings: raw(in)}, prev(base), 1)
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if c.HostsChanged || len(c.PinsChanged) > 0 {
+			t.Errorf("%s: hosts or pins changed", tt.name)
+		}
+		if !slices.Equal(c.TrustChanged, tt.changed) {
+			t.Errorf("%s: trust changed %v, want %v", tt.name, c.TrustChanged, tt.changed)
+		}
+		if !slices.Equal(c.Cleared, tt.cleared) && (len(c.Cleared) != 0 || len(tt.cleared) != 0) {
+			t.Errorf("%s: cleared %v, want %v", tt.name, c.Cleared, tt.cleared)
+		}
+		if tt.token == "" && len(tt.cleared) > 0 && slices.Contains(c.Secrets, "token") {
+			t.Errorf("%s: the token is kept", tt.name)
+		}
+		if detail := c.Request().Detail; !slices.Equal(detail["trust_changed"].([]string), c.TrustChanged) { //nolint:forcetypeassert // the test's own detail
+			t.Errorf("%s: audit detail %v", tt.name, detail)
+		}
+	}
+	// A required secret is to be given again, and the error says why.
+	e.Schema.Required = []string{"server", "token"}
+	_, err := PlanInstance(e, "lab", InstanceInput{Settings: raw(map[string]string{"server": `"https://10.0.0.2:6443"`, "ca": `"CA-B"`})}, prev(base), 1)
+	if !errors.Is(err, ErrInstance) || !strings.Contains(err.Error(), "token is required: ca changed") {
+		t.Errorf("required token after a ca change: %v", err)
+	}
+	// A secret is not a trust field: it is entered again anyway.
+	f := SettingField{Type: "string", Secret: true, Trust: true}
+	if errs := f.validate("token", e.Schema); len(errs) == 0 {
+		t.Error("a secret trust field was accepted")
+	}
+}
+
+// The official plugins that take a CA mark it, and a TLS server name, as
+// trust fields.
+func TestOfficialTrustFields(t *testing.T) {
+	for plugin, want := range map[string][]string{
+		"kubernetes": {"ca", "tls_server_name"},
+		"talos":      {"ca"},
+	} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "plugins", plugin, "hearth-plugin.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := ParseManifestV2(b)
+		if err != nil {
+			t.Fatalf("%s: %v", plugin, err)
+		}
+		var got []string
+		for name, f := range m.Settings.Properties {
+			if f.Trust {
+				got = append(got, name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s trust fields = %v, want %v", plugin, got, want)
 		}
 	}
 }

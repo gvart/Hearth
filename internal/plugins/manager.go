@@ -35,6 +35,10 @@ var (
 	ErrBusy = fmt.Errorf("plugin busy: %w", ErrUnavailable)
 	// ErrCommandFailed is a command the plugin ran and reported as failed.
 	ErrCommandFailed = errors.New("plugin command failed")
+	// ErrOutcomeNotDone is a command the plugin answered with outcome
+	// unknown or partial: it is audited as not done, and the caller still
+	// gets the result.
+	ErrOutcomeNotDone = errors.New("plugin command not done")
 )
 
 // Policy decides and audits plugin starts and commands: *policy.Engine.
@@ -443,9 +447,26 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 	err = m.pol.Do(ctx, preq, func(ctx context.Context) error {
 		var err error
 		res, err = m.run(ctx, p, man, master, req)
+		if err == nil {
+			err = notDone(name, req.Command, res)
+		}
 		return err
 	})
+	if errors.Is(err, ErrOutcomeNotDone) && !errors.Is(err, policy.ErrOutcomeNotRecorded) {
+		// Audited as not done; the caller shows the result and its outcome.
+		return res, nil
+	}
 	return res, err
+}
+
+// notDone is the error a result answered unknown or partial is audited with,
+// as the built-in integrations recorded an unfinished drain or a write never
+// answered; nil for any other result.
+func notDone(name, command string, res CommandResult) error {
+	if res.Outcome != OutcomeUnknown && res.Outcome != OutcomePartial {
+		return nil
+	}
+	return fmt.Errorf("%w: plugin %s command %s answered %s: %s", ErrOutcomeNotDone, name, command, res.Outcome, truncate(res.Output, 256))
 }
 
 // CommandPolicy returns the policy action of plugin name's command:
