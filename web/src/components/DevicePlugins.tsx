@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Device } from '../api/client.ts';
 import { useDevicePluginCommand, useDevicePlugins, type DevicePluginState } from '../api/deviceplugins.ts';
 import type { PluginCommandSpec, PolicyDecision } from '../api/plugins.ts';
-import { classPill, parseArgs } from '../plugincommands.ts';
+import { classPill, parseArgs, passwordNote } from '../plugincommands.ts';
 import { Modal } from './Modal.tsx';
 import './PluginDevices.css';
 
@@ -136,7 +136,7 @@ function CommandDialog({ deviceId, picked, onClose }: { deviceId: string; picked
         onSubmit={(e) => {
           e.preventDefault();
           if (!parsed.error) {
-            run.mutate({ command: command.name, args: parsed.args });
+            run.mutate({ command: command.name, args: parsed.args, class: command.class });
           }
         }}
       >
@@ -149,7 +149,7 @@ function CommandDialog({ deviceId, picked, onClose }: { deviceId: string; picked
         </section>
         {dangerous ? (
           <div className="warn-box" role="note">
-            This command is risky: it can change the device.
+            This command is risky: it can change the device. {passwordNote(command.class)}
           </div>
         ) : null}
         {decision === 'confirm' ? (

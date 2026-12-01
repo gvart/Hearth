@@ -66,6 +66,28 @@ way back in), and approving or denying an approval itself.
 
 In a cluster the file is per hub, not replicated: keep it the same on every hub.
 
+### Dangerous plugin commands ask for the password again
+
+A dangerous plugin command (`plugin.command.dangerous`, or `device.plugin.command.dangerous` for a
+plugin on a device), such as stopping a Proxmox guest or restarting a router's service, is like the
+other sensitive web actions ([security](security.md#sensitive-actions-ask-for-the-password-again)):
+from the web UI it needs the admin password entered again within the last 5 minutes, whatever button
+runs it (a plugin's page or README, a device panel, the command dialog). Without it the hub answers
+`403 reauth_required`, audits the command as denied and sends nothing; the web UI then asks
+for the password and sends the command again. The check comes before policy can hold the command, so
+with `actors: {web: {dangerous: confirm}}` the requester enters the password and the approver enters it
+again to approve. A dry run of a dangerous command asks too. Read and safe commands never ask.
+
+Other actors have no web session to enter the password in, and keep their own guard:
+
+- **MCP.** A dangerous command is held for approval unless `policy.yaml` says otherwise, and approving
+  takes the password ([Approving asks for the password again](#approving-asks-for-the-password-again)).
+- **Automations and runbooks.** A dangerous command is denied unless the automation is granted in
+  `dangerous_automations` (saving the policy from the web UI asks for the password too), or
+  `policy.yaml` holds it for an approval and it is approved.
+- A command's manifest `actors` still decides first who may run it at all: any other actor is denied
+  and audited before policy or the password.
+
 ## Approvals
 
 A `confirm` action is held as a pending approval and the requester waits: the CLI command, the API

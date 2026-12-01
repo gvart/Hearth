@@ -183,7 +183,8 @@ proxy every login comes from the proxy's address and shares one limit.
 
 A signed-in session is not enough for the most sensitive actions of the web UI: revoking a device,
 creating or revoking a hub-eligible enrollment token, creating or revoking an MCP token, saving the policy, changing a notification channel, downloading
-a backup, creating a cluster join token (**Add hub**), upgrading a device's agent, opening a terminal recorded for a runbook, and starting, finishing or
+a backup, creating a cluster join token (**Add hub**), upgrading a device's agent, running a dangerous plugin command (on the hub or on a device, see
+[guardrails](guardrails.md#dangerous-plugin-commands-ask-for-the-password-again)), opening a terminal recorded for a runbook, and starting, finishing or
 aborting a hub CA rotation. Each asks for the admin password again, then goes through policy like any other action.
 
 - An answer is good for **5 minutes**, for that session only, and is held in the hub's memory: a hub
@@ -421,7 +422,7 @@ does.
   (it refuses an `http://` URL before sending anything); the hub verifies the certificate against the
   system roots or the certificate the admin pinned ([Certificate pins](plugins.md#certificate-pins)).
   Starting a guest is `plugin.command.safe`; stopping and rebooting one are `plugin.command.dangerous`;
-  all three are for the web UI only, and the guest is read again right before each. The token's
+  all three are for the web UI only (stopping and rebooting with the admin password again), and the guest is read again right before each. The token's
   privileges are the ceiling. See [Proxmox VE](proxmox.md).
 - **ESPHome** (an official plugin): API encryption keys (and legacy passwords) are plugin instance
   secrets, sealed with AES-256-GCM, never logged, served or audited, and cleared when the address
@@ -440,14 +441,14 @@ does.
   the router URL an admin typed in; https is verified by the hub against the system roots or the
   certificate the admin pinned ([Certificate pins](plugins.md#certificate-pins)); plain http sends
   the password in the clear. It only reads, but for restarting dnsmasq (`restart_dnsmasq`,
-  `plugin.command.dangerous`, web UI only). The router's rpcd ACL is the ceiling. See
+  `plugin.command.dangerous`, web UI only, with the admin password again). The router's rpcd ACL is the ceiling. See
   [OpenWrt](openwrt.md).
 - **OPNsense** (the official plugin): the API key and secret are plugin instance secrets, sealed and
   never logged, served or audited. The plugin reaches only the firewall URL an admin typed in, over
   https only (it refuses an `http://` URL before sending anything); the hub verifies the certificate
   against the system roots or the certificate the admin pinned
   ([Certificate pins](plugins.md#certificate-pins)). It only reads, but for restarting Unbound
-  (`restart_unbound`, `plugin.command.dangerous`, web UI only). The key's user privileges are the
+  (`restart_unbound`, `plugin.command.dangerous`, web UI only, with the admin password again). The key's user privileges are the
   ceiling. See [OPNsense](opnsense.md).
 - **UniFi** (the official plugin): the API key or local password is a plugin instance secret, sealed
   and never logged, served or audited; the session cookie and CSRF token of a login stay in the
@@ -455,7 +456,7 @@ does.
   refuses an `http://` URL before sending anything); the hub verifies the certificate against the
   system roots or the certificate the admin pinned ([Certificate pins](plugins.md#certificate-pins)).
   It only reads, but for restarting an access point (`restart_ap`, `plugin.command.dangerous`, web UI
-  only). The account's UniFi role is the ceiling. See [UniFi](unifi.md).
+  only, with the admin password again). The account's UniFi role is the ceiling. See [UniFi](unifi.md).
 - **AI** (off by default): the model is an instance of the official `openai` or `anthropic` plugin,
   which `ai.yaml` names. Its API key is a sealed secret of the instance, never logged, served or
   audited, and sent only to the instance's own API: an update that points the instance at another

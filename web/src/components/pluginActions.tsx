@@ -1,6 +1,7 @@
 // How a hub plugin's buttons run (its pages' sections and its README): a command the manifest
 // declares, through the command API, so through policy with its declared class. A risky one, or one
-// policy holds, asks first in a dialog that waits for the approval.
+// policy holds, asks first in a dialog that waits for the approval; a risky one then asks for the
+// admin password again (usePluginCommand).
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
@@ -57,7 +58,7 @@ export function useActionRunner(ctx: SectionContext): Runner {
   const send = (p: Pending, onDone?: () => void) => {
     setBusy(keyOf(p));
     run.mutate(
-      { ...p.req, instance: p.instance },
+      { ...p.req, instance: p.instance, class: p.spec.class },
       {
         onSuccess: (res) => {
           if (!onDone) {

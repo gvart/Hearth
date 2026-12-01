@@ -152,7 +152,7 @@ among where each host was learned. The import runs every discovery interval and 
 **Restart dnsmasq** restarts the router's DNS and DHCP server (`rc init dnsmasq restart`). For a
 moment no device can resolve names or renew a lease, and a broken configuration keeps dnsmasq down,
 so it is a **dangerous** command, for the web UI only: automations and MCP clients cannot ask for
-it. Policy decides (`plugin.command.dangerous`), and the audit log keeps the decision. To hold it
+it. The web UI asks for the admin password again first, then policy decides (`plugin.command.dangerous`); the audit log keeps the decision. To hold it
 for approval, set `dangerous: confirm` for `web` in [`policy.yaml`](guardrails.md).
 
 If the router does not answer the restart in time, Hearth cannot tell whether it ran: it says so

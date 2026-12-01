@@ -3,6 +3,7 @@
 import { classHint, classLabel, classTone } from '../actionclass.ts';
 import type { PolicyDecision } from '../api/plugins.ts';
 import { navPage } from '../nav.ts';
+import { passwordNote } from '../plugincommands.ts';
 import { Modal } from './Modal.tsx';
 import { TierBadge } from './PluginBits.tsx';
 import type { Pending, SectionContext } from './pluginActions.tsx';
@@ -107,6 +108,11 @@ export function ActionDialog({
           </div>
         ) : held ? (
           <p className="muted small">Policy holds {classLabel(p.spec.class).toLowerCase()} plugin commands for approval: it runs once an operator approves it.</p>
+        ) : null}
+        {state === 'idle' && passwordNote(p.spec.class) ? (
+          <p className="muted small" role="note">
+            {passwordNote(p.spec.class)}
+          </p>
         ) : null}
         <div className="form-actions">
           <button className="btn btn-ghost" type="button" onClick={onClose}>

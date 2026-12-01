@@ -1,7 +1,7 @@
 import { classHint, classLabel } from '../actionclass.ts';
 import { useState } from 'react';
 import { usePluginCommand, type Plugin, type PluginCommandSpec, type PluginDevice, type PolicyDecision } from '../api/plugins.ts';
-import { parseArgs } from '../plugincommands.ts';
+import { parseArgs, passwordNote } from '../plugincommands.ts';
 import { Modal } from './Modal.tsx';
 
 const pillOf = { read: 'pill-ok', safe: 'pill-ok', dangerous: 'pill-bad' } as const;
@@ -55,7 +55,7 @@ export function PluginCommandDialog({
           if (parsed.error) {
             return;
           }
-          run.mutate({ command: command.name, device: device?.id, args: parsed.args });
+          run.mutate({ command: command.name, device: device?.id, args: parsed.args, class: command.class });
         }}
       >
         <section className="plan" aria-label="What this does">
@@ -77,6 +77,11 @@ export function PluginCommandDialog({
             Policy holds {command.class} plugin commands for approval: this one runs once an operator approves it on the
             Approvals page.
           </div>
+        ) : null}
+        {!denied && passwordNote(command.class) ? (
+          <p className="muted small" role="note">
+            {passwordNote(command.class)}
+          </p>
         ) : null}
         {stopped && !denied ? (
           <div className="warn-box" role="note">
