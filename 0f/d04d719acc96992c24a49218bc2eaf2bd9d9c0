@@ -1,0 +1,21 @@
+internal/agent/logs_stream_test.go
+  s_18b57982fdff93::t_7e1746e1d8750d 26-29,34,36-37,40-41
+  s_18b57982fdff93::t_38b0893f9bab62 10
+  s_18b57982fdff93::t_21a878485826c4 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0fd04d719acc96992c24a49218bc2eaf2bd9d9c0",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
