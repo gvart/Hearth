@@ -1,0 +1,24 @@
+internal/cluster/membership.go
+  s_18b57982fdff93::t_cabbb25abd68ba 145-148,534-536
+  s_18b57982fdff93::t_e765d4ce9ec8b9 143-144,345,363-367
+internal/cluster/membership_test.go
+  s_18b57982fdff93::t_e786c4871bfe7b 250-251,253-260,296-299
+  s_18b57982fdff93::t_4282f8447e0f6a 267-271,288
+  s_18b57982fdff93::t_2a2899d987c640 242-249,252,261-266,272-287,289-295,300-312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "71acb64d9d3a30c5d055884475da46b7abdb6d03",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
