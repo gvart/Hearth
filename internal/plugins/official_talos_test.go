@@ -140,6 +140,18 @@ func TestOfficialTalosPlugin(t *testing.T) {
 	if err != nil || res.Output != "lab: 2 of 3 nodes answer, 1 healthy" {
 		t.Errorf("status = %+v, %v", res, err)
 	}
+	// A burst: 100 checks back to back, 600 gRPC calls on one HTTP/2
+	// connection, about 1,250 net.write and net.read calls a second on an
+	// M2 Pro, under the 2,000 the hub allows (maxRawCalls). Over it, a call
+	// is busy and the SDK tries again a moment later: never a failure.
+	for i := range 100 {
+		if _, err := r.command(t, policy.ActorWeb, "lab", "node_check", map[string]any{"node": "10.0.0.1"}); err != nil {
+			t.Fatalf("check %d: %v", i, err)
+		}
+	}
+	if s := status(m, "talos"); s.Restarts != 0 || s.State != StateRunning {
+		t.Errorf("after the burst: %s, %d restarts (%s)", s.State, s.Restarts, s.Error)
+	}
 	// A runbook's plugin_check runs node_check as an automation.
 	res, err = r.command(t, policy.ActorAutomation, "lab", "node_check", map[string]any{"node": "10.0.0.1", "version": "v1.12.7", "healthy": true})
 	if err != nil || !strings.Contains(res.Output, "runs v1.12.7 and is healthy") {

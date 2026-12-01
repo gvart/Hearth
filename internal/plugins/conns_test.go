@@ -5,12 +5,18 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/tetratelabs/wazero/api"
+
+	"github.com/gvart/hearth/internal/policy"
+	"github.com/gvart/hearth/plugins/talos/talosmock"
 )
 
 // errConn reads data, then fails with err.
@@ -136,5 +142,126 @@ func TestConnReadErrorIsNotEOF(t *testing.T) {
 				t.Fatalf("read after the end = %d, want %d", n, c.lastRaw)
 			}
 		})
+	}
+}
+
+// net.read and net.write each take maxRawCalls calls a second, counted
+// apart; one more is busy, which the SDK takes as "a moment, and again",
+// and the next second starts afresh. A Talos burst of 600 gRPC calls
+// makes about 1,250 a second (official_talos_test.go).
+func TestRawCallBudget(t *testing.T) {
+	now := time.Unix(1000, 0)
+	p := &plugin{m: Manifest{Name: "p"}, now: func() time.Time { return now }}
+	table := newConnTable(t.Context(), p, make(chan []byte, 1))
+	for i := range maxRawCalls {
+		if !table.rawCall(true) {
+			t.Fatalf("write %d refused", i+1)
+		}
+	}
+	if table.rawCall(true) {
+		t.Fatalf("write %d taken, want busy", maxRawCalls+1)
+	}
+	if !table.rawCall(false) {
+		t.Fatal("a read counted against the writes")
+	}
+	now = now.Add(time.Second)
+	if !table.rawCall(true) {
+		t.Fatal("a write refused in the next second")
+	}
+	if maxRawCalls < 2000 {
+		t.Fatalf("maxRawCalls %d: a Talos burst needs about 1,250 a second", maxRawCalls)
+	}
+}
+
+// A tls.dial's client certificate: two secret fields of an instance the
+// plugin runs, presented only to a host that instance grants, base64 of
+// PEM or PEM; anything else is refused naming fields only, never a value.
+func TestDialClientCert(t *testing.T) {
+	pki, err := talosmock.NewPKI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	crt, key, err := pki.Client(time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &plugin{
+		m: Manifest{Name: "talos", Protocol: 2, Instances: []RunInstance{
+			{ID: "lab", Hosts: []string{"10.0.0.2:50000"}, Secrets: []string{"crt", "key", "token"}},
+			{ID: "home", Hosts: []string{"10.0.1.2:50000"}, Secrets: []string{"crt"}},
+		}},
+		now: time.Now,
+		opened: map[string]map[string]string{
+			"lab":  {"crt": talosmock.Base64(crt), "key": talosmock.Base64(key), "token": "not-a-key"},
+			"home": {"crt": string(crt)},
+		},
+	}
+	values := []string{talosmock.Base64(key), talosmock.Base64(crt), string(key), "not-a-key"}
+	for _, c := range []struct {
+		name string
+		tls  *dialTLS
+		host string
+		want string
+	}{
+		{"none", &dialTLS{}, "10.0.0.2:50000", ""},
+		{"base64 of PEM", &dialTLS{Instance: "lab", ClientCert: "crt", ClientKey: "key"}, "10.0.0.2:50000", ""},
+		{"the key alone", &dialTLS{Instance: "lab", ClientKey: "key"}, "10.0.0.2:50000", "needs instance, client_cert and client_key"},
+		{"no instance", &dialTLS{ClientCert: "crt", ClientKey: "key"}, "10.0.0.2:50000", "needs instance"},
+		{"an instance it does not run", &dialTLS{Instance: "nope", ClientCert: "crt", ClientKey: "key"}, "10.0.0.2:50000", `runs no instance "nope"`},
+		{"another instance's host", &dialTLS{Instance: "lab", ClientCert: "crt", ClientKey: "key"}, "10.0.1.2:50000", "does not grant 10.0.1.2:50000"},
+		{"a field that is no secret set", &dialTLS{Instance: "home", ClientCert: "crt", ClientKey: "key"}, "10.0.1.2:50000", `"key" is not a secret`},
+		{"a field that is no setting", &dialTLS{Instance: "lab", ClientCert: "crt", ClientKey: "endpoint"}, "10.0.0.2:50000", `"endpoint" is not a secret`},
+		{"not a key", &dialTLS{Instance: "lab", ClientCert: "crt", ClientKey: "token"}, "10.0.0.2:50000", "are not a certificate and its key"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			why := p.clientCert(c.tls, c.host)
+			if c.want == "" && why != "" || c.want != "" && !strings.Contains(why, c.want) {
+				t.Fatalf("why = %q, want %q", why, c.want)
+			}
+			for _, v := range values {
+				if strings.Contains(why, v) {
+					t.Fatalf("the refusal shows a secret: %q", why)
+				}
+			}
+			cfg, err := c.tls.config("10.0.0.2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if wantCert := c.want == "" && c.tls.ClientCert != ""; (len(cfg.Certificates) == 1) != wantCert {
+				t.Errorf("certificates %d, want one: %v", len(cfg.Certificates), wantCert)
+			}
+		})
+	}
+}
+
+// A dial whose client certificate is refused is denied and audited, with
+// the fields and the instance it named, never a value.
+func TestDialClientCertDeniedAudited(t *testing.T) {
+	audit := &memAudit{}
+	p := &plugin{
+		m: Manifest{Name: "talos", Version: "1", Protocol: 2, Instances: []RunInstance{
+			{ID: "lab", Hosts: []string{"10.0.0.2:50000"}, Secrets: []string{"crt", "key"}},
+			{ID: "home", Hosts: []string{"10.0.1.2:50000"}, Secrets: []string{"crt", "key"}},
+		}},
+		pol: policy.New(audit), now: time.Now, log: slog.New(slog.DiscardHandler),
+		opened: map[string]map[string]string{"lab": {"crt": "c-secret", "key": "k-secret"}},
+		scrub:  NewScrubber("c-secret", "k-secret"),
+	}
+	req, _ := json.Marshal(map[string]any{"addr": "10.0.1.2:50000", "tls": map[string]any{
+		"ca": "x", "instance": "lab", "client_cert": "crt", "client_key": "key",
+	}})
+	if _, err := p.host(t.Context(), &wasmInstance{}, hostTLSDial, req); !errors.Is(err, policy.ErrDenied) {
+		t.Fatalf("err = %v, want denied", err)
+	}
+	denied := auditDetails(audit.find(string(policy.PluginHostCall), policy.Deny))
+	if len(denied) != 1 || !strings.Contains(denied[0], `"client_cert":"crt,key"`) || !strings.Contains(denied[0], `"instance":"lab"`) {
+		t.Fatalf("denials %v", denied)
+	}
+	audit.mu.Lock()
+	defer audit.mu.Unlock()
+	for _, e := range audit.entries {
+		if s := e.Result + string(e.Detail); strings.Contains(s, "secret") {
+			t.Errorf("the audit shows a secret: %s", s)
+		}
 	}
 }
