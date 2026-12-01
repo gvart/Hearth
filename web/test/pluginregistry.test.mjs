@@ -136,6 +136,27 @@ const esphome = entry({
   risk: { level: 'medium', reasons: ['reaches the host you set in address'] },
 });
 
+// Talos: two host:port endpoints, reached over TLS the hub does (tls.dial), never HTTP.
+const talos = entry({
+  http_allow: [],
+  permissions: ['inventory:write', 'net:setting:endpoint', 'net:setting:endpoint_2'],
+  settings_schema: {
+    type: 'object',
+    properties: {
+      endpoint: { type: 'string', format: 'hostport', default_port: 50000, title: 'Endpoint' },
+      endpoint_2: { type: 'string', format: 'hostport', default_port: 50000, title: 'Second endpoint' },
+      crt: { type: 'string', secret: true, max_length: 16384, title: 'Client certificate' },
+    },
+  },
+  risk: { level: 'medium', reasons: ['reaches the host you set in endpoint'] },
+});
+
+test('the Talos endpoints are disclosed as TCP or TLS', () => {
+  assert.deepEqual(settingReach(talos, 'tcp'), ['Endpoint', 'Second endpoint']);
+  assert.equal(accessLines(talos)[0], 'Open TCP or TLS connections to the address you set as Endpoint and Second endpoint, once you set it up');
+  assert.equal(riskOf(talos).words, 'Sandboxed. May reach the address you set as Endpoint and Second endpoint over TCP or TLS; no files.');
+});
+
 test('a host:port setting is disclosed as TCP or TLS, a URL one as HTTP', () => {
   assert.deepEqual(settingReach(esphome), ['Address']);
   assert.deepEqual(settingReach(esphome, 'tcp'), ['Address']);
