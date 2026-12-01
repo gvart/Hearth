@@ -325,7 +325,10 @@ against its signature with the Hearth release key built into the agent, checks t
 against it, replaces `/usr/local/bin/hearth` (keeping the old one as `hearth.prev`) and restarts
 (on Windows, `C:\Program Files\Hearth\hearth.exe`: see [Windows](#windows)).
 The device is back on the new version within seconds; the dialog's **Release** field takes another
-release instead of the hub's. From a terminal, on any machine that reaches
+release instead of the hub's. On a device that is also a hub, the agent first installs the new
+release's plugins archive into `/var/lib/hearth/hub/plugins-bundle/`, checked like the binary; if it
+cannot, nothing changes and the upgrade says why. The hub there runs the new version once its
+service restarts (`systemctl restart hearth-hub`). From a terminal, on any machine that reaches
 the hub's web address:
 
 ```sh

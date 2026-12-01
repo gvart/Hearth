@@ -75,6 +75,10 @@ type Config struct {
 	// upgrades from, as <base>/<tag>/<asset>, in place of the project's
 	// releases (--release-mirror, checked with release.MirrorBase).
 	ReleaseMirror string
+	// HubDataDir is the data dir of a hub on this device, if it may have
+	// one: on an upgrade, the release's plugins archive goes there when it
+	// holds a hub (upgrade_plugins.go).
+	HubDataDir string
 	// DockerSocket is the Docker or Podman engine's unix socket, for
 	// Ceiling.Docker; empty tries DefaultDockerSocket, then Podman's.
 	DockerSocket string
@@ -171,6 +175,10 @@ func Run(ctx context.Context, cfg Config) error {
 	up := cfg.upgrader
 	if up == nil {
 		up = newUpgrader(cfg.Executable, cfg.DataDir, cfg.Version, cfg.ReleaseMirror, cfg.LocalCeiling, os.Getenv)
+		up.hubDir = cfg.HubDataDir
+	}
+	if up.log == nil {
+		up.log = cfg.Log
 	}
 	// First thing: an upgraded binary that fails anywhere before a hub
 	// welcomes it, its identity included, counts a start.

@@ -483,3 +483,45 @@ func TestArchiveKeepsDocs(t *testing.T) {
 		t.Fatalf("docs %+v %q %v", d, digest, err)
 	}
 }
+
+// TestCheckArchive: the check an upgrading agent asks of the new binary
+// takes exactly the archive the binary pins, every module of it, and
+// refuses anything else, a partial archive too.
+func TestCheckArchive(t *testing.T) {
+	sb := newSplitBundle(t)
+	one, two := string(sb.modules["zz-one.wasm"]), string(sb.modules["zz-two.wasm"])
+	for _, tc := range []struct {
+		name    string
+		archive []byte
+		want    string // "" for accepted
+	}{
+		{"every pinned module", tarGz(t, []tarEntry{reg("release", testRelease+"\n"), reg("zz-one.wasm", one), reg("zz-two.wasm", two)}), ""},
+		{"a pinned module missing", tarGz(t, []tarEntry{reg("release", testRelease), reg("zz-one.wasm", one)}), "holds no zz-two.wasm"},
+		{"tampered module", tarGz(t, []tarEntry{reg("release", testRelease), reg("zz-one.wasm", one+"x"), reg("zz-two.wasm", two)}), "SHA-256"},
+		{"another release", tarGz(t, []tarEntry{reg("release", "1.1.0"), reg("zz-one.wasm", one), reg("zz-two.wasm", two)}), "of release 1.1.0"},
+		{"not gzip", []byte("not an archive"), "not a gzip file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(tempDir(t), "download.tmp")
+			if err := os.WriteFile(p, tc.archive, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			release, n, err := NewBundle(sb.fsys).CheckArchive(p)
+			if tc.want == "" {
+				if err != nil || release != testRelease || n != 2 {
+					t.Fatalf("CheckArchive = %q, %d, %v; want %s, 2", release, n, err, testRelease)
+				}
+				return
+			}
+			if !errors.Is(err, ErrArchiveRefused) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("CheckArchive: %v, want refused: %s", err, tc.want)
+			}
+		})
+	}
+	// A binary that pins no archive takes none.
+	noRelease := fstest.MapFS{BundleIndexFile: sb.fsys[BundleIndexFile]}
+	p := sb.writeTestArchive(t, tempDir(t))
+	if _, _, err := NewBundle(noRelease).CheckArchive(p); !errors.Is(err, ErrNotAvailableOffline) {
+		t.Fatalf("a binary pinning no archive: %v", err)
+	}
+}

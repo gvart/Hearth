@@ -1286,6 +1286,12 @@ Who gets the archive:
   install learns it becomes a hub at its enrollment, so it is checked after that, before any service
   starts. A bad archive stops the installer; a missing one (an older release, a mirror or a hub's
   `--assets-dir` without it) only warns, since the hub runs without it and it can be put in later.
+- **Upgrade agent** on a device that is also a hub fetches the new release's archive too, checked
+  against the signed `checksums.txt` and then by the new binary against its pins, into
+  `/var/lib/hearth/hub/plugins-bundle/` before it swaps the binary; a missing or bad archive fails
+  the upgrade and keeps the old version (see [remote agent upgrades](security.md#remote-agent-upgrades)).
+  It keeps the running release's archive, for the hub until it restarts, and removes older ones. A
+  plain agent's upgrade never downloads it.
 - **The Docker image** holds it, in `/usr/share/hearth/plugins` (`HEARTH_PLUGINS_BUNDLE` points there).
 - **A hub you start yourself** finds it in `<data-dir>/plugins-bundle/` or next to the `hearth`
   executable: download `hearth-plugins_<version>.tar.gz` of the same release with the binary

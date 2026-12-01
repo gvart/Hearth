@@ -286,6 +286,20 @@ automation or an MCP client.
 - On a device that is also a hub, the hub runs the same `/usr/local/bin/hearth`: it keeps running the
   old version until its service restarts, and then runs the one the agent installed. Upgrade the
   hubs of a cluster first.
+- On such a device (its hub data dir, `/var/lib/hearth/hub` or `--hub-data-dir`, holds a `join` or
+  `cluster/node.crt`, as the installer checks), the upgrade also installs the new release's
+  [plugins archive](plugins.md#official-plugins), `hearth-plugins_<version>.tar.gz`, before the
+  binary. The agent takes its SHA-256 from the same signed `checksums.txt` as the binary's archive
+  (same URL base, same HTTPS-only client, same size cap) and refuses a mismatch; then the new binary,
+  once it named the right version, checks every module in it against the SHA-256 it pins
+  (`hearth plugin check-archive`, the hub's own check, which also refuses an archive missing a module).
+  The archive downloads to a temporary file in the hub's `plugins-bundle/` directory and is renamed
+  into place, so the hub never reads a partial file. Only then does the binary go in; if it does not,
+  the archive comes out again. A release whose `checksums.txt` lists an archive that is missing,
+  differs or is refused fails the whole upgrade, with the reason in its result and audit entry, and
+  leaves the old binary and the old archive running. The running release's archive stays (the hub
+  runs the old binary until it restarts, and a rollback needs it); other releases' archives go. A
+  plain agent never downloads it.
 - `--release-mirror URL` (or `HEARTH_RELEASE_MIRROR`) makes an agent download releases from a
   [local release mirror](getting-started.md#devices-that-cannot-reach-github) instead of GitHub. It is
   set on the device (the installer writes it into the service), never by the hub. It may be plain

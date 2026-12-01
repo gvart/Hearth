@@ -292,6 +292,28 @@ func readArchiveEntry(p, file, want string) ([]byte, error) {
 	}
 }
 
+// CheckArchive reads the plugins archive at p as a hub with the bundle would,
+// and also refuses one that lacks a module the bundle pins: an agent
+// upgrading a hub's device asks the new binary this before it installs the
+// archive (`hearth plugin check-archive`). It returns the release the archive
+// is of and how many modules it holds.
+func (b *Bundle) CheckArchive(p string) (string, int, error) {
+	release, pins, err := b.archivePins()
+	if err != nil {
+		return "", 0, err
+	}
+	found, err := readArchiveFile(p, release, pins)
+	if err != nil {
+		return "", 0, err
+	}
+	for f := range pins {
+		if _, ok := found[f]; !ok {
+			return "", 0, fmt.Errorf("%w: it holds no %s, which this binary pins", ErrArchiveRefused, f)
+		}
+	}
+	return release, len(found), nil
+}
+
 func readArchiveFile(p, release string, pins map[string]string) (map[string]string, error) {
 	f, err := os.Open(p)
 	if err != nil {
