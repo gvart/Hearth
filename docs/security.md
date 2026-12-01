@@ -123,8 +123,8 @@ the admin password entered again, audited. What it does and does not protect aga
   rotate.
 - Backups taken before the finish with the CA key still hold the old key. Destroy them if its leak is
   why you rotate.
-- A leaked database also leaked the Kubernetes, Proxmox and ESPHome credentials and the plugin instance
-  secrets (the ntfy and Telegram tokens, OpenWrt passwords, OPNsense API keys and UniFi logins among them) sealed in it, whatever the key: rotate them at their source.
+- A leaked database also leaked the Kubernetes and ESPHome credentials and the plugin instance
+  secrets (the ntfy and Telegram tokens, OpenWrt passwords, OPNsense API keys, UniFi logins and Proxmox VE API tokens among them) sealed in it, whatever the key: rotate them at their source.
 - Enrollment and join tokens created before the finish stop working.
 - A cluster of one can also replace its CA without a rotation: delete `ca.crt` and `ca.key` and enroll
   every agent again.
@@ -416,9 +416,13 @@ does.
   they reach the database. Credential plugins (`exec`, `auth-provider`) and `tokenFile` are refused,
   as they would run programs or read files on the hub. Each Kubernetes action is a policy decision;
   draining a node is dangerous. See [Kubernetes](kubernetes.md).
-- **Proxmox VE**: API tokens only, sealed with AES-256-GCM under a key of their own. TLS is always
-  verified, against a configured CA, a pinned certificate fingerprint or the system roots. Starting a
-  guest is safe; stopping and rebooting one are dangerous. See [Proxmox VE](proxmox.md).
+- **Proxmox VE** (the official plugin): API tokens only, a plugin instance secret, sealed and never
+  logged, served or audited. The plugin reaches only the server URL an admin typed in, over https only
+  (it refuses an `http://` URL before sending anything); the hub verifies the certificate against the
+  system roots or the certificate the admin pinned ([Certificate pins](plugins.md#certificate-pins)).
+  Starting a guest is `plugin.command.safe`; stopping and rebooting one are `plugin.command.dangerous`;
+  all three are for the web UI only, and the guest is read again right before each. The token's
+  privileges are the ceiling. See [Proxmox VE](proxmox.md).
 - **ESPHome**: API encryption keys (and legacy passwords) are sealed with AES-256-GCM under a key of
   their own, and never logged, served or audited. A device is read-only unless it was adopted with
   calls allowed; each switch or button call is a policy decision (`esphome.call`, safe) and audited.

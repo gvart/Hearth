@@ -209,18 +209,6 @@ const (
 	// versions, services, memory, load and boot time, through the Talos API;
 	// on its own, or for a runbook's talos_node check.
 	TalosRead Action = "talos.read"
-	// ProxmoxServerAdd adopts a Proxmox VE server: the hub stores its API
-	// token, sealed, and starts reading it.
-	ProxmoxServerAdd Action = "proxmox.server.add"
-	// ProxmoxServerRemove forgets an adopted Proxmox VE server and its token.
-	ProxmoxServerRemove Action = "proxmox.server.remove"
-	// ProxmoxGuestStart starts a stopped VM or LXC container.
-	ProxmoxGuestStart Action = "proxmox.guest.start"
-	// ProxmoxGuestStop stops a VM or LXC container at once, without a clean
-	// shutdown.
-	ProxmoxGuestStop Action = "proxmox.guest.stop"
-	// ProxmoxGuestReboot shuts a VM or LXC container down and starts it again.
-	ProxmoxGuestReboot Action = "proxmox.guest.reboot"
 	// RunbookStart starts a run of a runbook from a signed-in session. Every
 	// action step of the run is decided on its own.
 	RunbookStart Action = "runbook.start"
@@ -631,17 +619,6 @@ var rules = map[Action]rule{
 	// nothing on any node. The hub reads on its own, and for a runbook's
 	// talos_node check.
 	TalosRead: {class: Read, actors: []string{ActorHub, ActorAutomation}},
-	// Adding a server hands the hub a credential to it; the hub only reads
-	// with it, except for the proxmox.guest actions below, each decided and
-	// audited on its own.
-	ProxmoxServerAdd:    {class: Safe, actors: []string{ActorWeb}},
-	ProxmoxServerRemove: {class: Safe, actors: []string{ActorWeb}},
-	// Starting a guest brings a service up and loses nothing.
-	ProxmoxGuestStart: {class: Safe, actors: []string{ActorWeb}},
-	// A stop pulls the plug and may damage the guest's data; a reboot takes
-	// down whatever the guest serves.
-	ProxmoxGuestStop:   {class: Dangerous, actors: []string{ActorWeb}},
-	ProxmoxGuestReboot: {class: Dangerous, actors: []string{ActorWeb}},
 	// Starting a run does nothing by itself: each action step goes through
 	// policy again, as the runbook.
 	RunbookStart: {class: Safe, actors: []string{ActorWeb}},

@@ -229,6 +229,12 @@ func (m *Manager) RunForwarded(ctx context.Context, f Forwarded) (CommandResult,
 	case releaseDigest(p.m) != f.Digest:
 		return CommandResult{}, fmt.Errorf("plugin %s runs another release here: %w", f.Plugin, ErrNotHere)
 	}
+	// The deciding master sent its args canonical; read them as it did.
+	canon, err := canonicalArgs(f.Request.Args, spec.Audit)
+	if err != nil {
+		return CommandResult{}, fmt.Errorf("plugin %s command %s: %w: %w", f.Plugin, f.Request.Command, err, policy.ErrDenied)
+	}
+	f.Request.Args = canon
 	return p.command(ctx, f.Request)
 }
 

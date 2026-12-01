@@ -60,7 +60,6 @@ var globalTables = map[string]bool{
 	"hub_certs":       true,
 	"ca_rotations":    true,
 	"kube_clusters":   true,
-	"proxmox_servers": true,
 	"esphome_devices": true,
 	// Exec plugins for devices (#223): every master hands them to its agents.
 	"device_plugins": true,
@@ -450,7 +449,7 @@ func RouteOf(cmd Command) (Route, error) {
 		r, err := master()
 		r.First, r.Majority = true, true
 		return r, err
-	case AddKubeCluster, RemoveKubeCluster, AddProxmoxServer, RemoveProxmoxServer,
+	case AddKubeCluster, RemoveKubeCluster,
 		SetTelemetry, MarkTelemetrySent, RecordNetworkScan, SetNetworkHostState, RecordNetworkImport:
 		return global(false)
 	case AddESPHomeDevice, RemoveESPHomeDevice:

@@ -151,7 +151,8 @@ instead of claiming it failed.
 | `controller`      | read      | web, automation, MCP |
 | `restart_ap`      | dangerous | web                  |
 
-Each is `plugin.command.<class>` in the audit log, target `unifi/<command>`. Its network calls are the
+Each is `plugin.command.<class>` in the audit log, target `unifi/<command>`; a restart's entry, and its
+approval when one is asked for, name the access point's MAC. Its network calls are the
 `plugin.host.call` decisions of its `http` host function, allowed only to the host and port of its
 **Controller URL**, and rolled up into one `plugin.host.net` audit entry per hour; a call to any other
 host, or to the controller with a certificate that is not the one pinned, is denied and audited at

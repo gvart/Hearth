@@ -14,7 +14,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/pki"
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/seal"
@@ -69,12 +68,12 @@ func newServerCert(ctx context.Context, ca *pki.CA, hosts []string, epoch string
 }
 
 // hubSealers seal secrets in the store with keys derived from the hub CA
-// key, which every hub of a cluster holds: kubeconfigs, Proxmox and ESPHome connections,
+// key, which every hub of a cluster holds: kubeconfigs, ESPHome connections,
 // runbook runs' files, the notify configuration document, the audit keys of earlier CAs and the secrets of hub plugin
 // instances. During a hub CA
 // rotation they open with either CA's key and seal with the one the hub serves.
 type hubSealers struct {
-	kube, proxmox, runbook, notify, esphome, audit *seal.Sealer
+	kube, runbook, notify, esphome, audit *seal.Sealer
 	// plugin seals the secrets of hub plugin instances.
 	plugin *seal.Sealer
 }
@@ -86,9 +85,6 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 	}
 	var s hubSealers
 	if s.kube, err = seal.New(keys[0], kubernetes.SealInfo); err != nil {
-		return nil, err
-	}
-	if s.proxmox, err = seal.New(keys[0], proxmox.SealInfo); err != nil {
 		return nil, err
 	}
 	if s.runbook, err = seal.New(keys[0], runbookSealInfo); err != nil {
@@ -122,7 +118,7 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 }
 
 func (s *hubSealers) rekey(keys [][]byte) error {
-	for _, sealer := range []*seal.Sealer{s.kube, s.proxmox, s.runbook, s.notify, s.esphome, s.audit, s.plugin} {
+	for _, sealer := range []*seal.Sealer{s.kube, s.runbook, s.notify, s.esphome, s.audit, s.plugin} {
 		if err := sealer.SetSecrets(keys...); err != nil {
 			return err
 		}
@@ -137,8 +133,6 @@ func (s *hubSealers) reseal(_ context.Context, secrets []store.SealedSecret) ([]
 	for _, sec := range secrets {
 		sealer, id := s.kube, sec.ID
 		switch sec.Table {
-		case store.SealedProxmoxServers:
-			sealer = s.proxmox
 		case store.SealedESPHomeDevices:
 			sealer = s.esphome
 		case store.SealedRunbookRuns:

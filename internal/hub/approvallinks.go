@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gvart/hearth/internal/notify"
@@ -85,6 +87,31 @@ func withoutPlan(detail json.RawMessage) (map[string]json.RawMessage, bool) {
 	return m, had
 }
 
+// maxMessageDetail caps the detail an approval's message shows, in bytes.
+const maxMessageDetail = 300
+
+// argsLast is m as a JSON object, its keys sorted but a plugin command's
+// args last: cut to fit a message, the command, plugin and instance stay.
+func argsLast(m map[string]json.RawMessage) json.RawMessage {
+	keys := slices.Sorted(maps.Keys(m))
+	if i := slices.Index(keys, "args"); i >= 0 {
+		keys = append(slices.Delete(keys, i, i+1), "args")
+	}
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		kj, _ := json.Marshal(k)
+		b.Write(kj)
+		b.WriteByte(':')
+		b.Write(m[k]) // raw messages that were just read
+	}
+	b.WriteByte('}')
+	return json.RawMessage(b.String())
+}
+
 // approvalMessage describes a held action. The detail is the request's audit
 // detail, which never holds secrets; the plan is left out.
 func approvalMessage(ap store.Approval) notify.Message {
@@ -94,12 +121,12 @@ func approvalMessage(ap store.Approval) notify.Message {
 	}
 	body += fmt.Sprintf(" (%s).", ap.Class)
 	detail := ap.Detail
-	if m, had := withoutPlan(detail); had {
-		detail, _ = json.Marshal(m) // raw messages that were just read
+	if m, _ := withoutPlan(detail); m != nil {
+		detail = argsLast(m)
 	}
 	if d := string(detail); d != "" && d != "{}" {
-		if len(d) > 300 {
-			d = d[:300] + "…"
+		if len(d) > maxMessageDetail {
+			d = strings.ToValidUTF8(d[:maxMessageDetail], "") + "…"
 		}
 		body += "\n" + d
 	}

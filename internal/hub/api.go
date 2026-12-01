@@ -26,7 +26,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/pki"
@@ -87,7 +86,6 @@ func newAPI(cfg Config) *api {
 		talos:           cfg.Talos,
 		tailnet:         cfg.Tailnet,
 		kube:            cfg.Kube,
-		proxmox:         cfg.Proxmox,
 		esphome:         cfg.ESPHome,
 		protocol:        cfg.DeviceProtocol,
 		plugins:         cfg.Plugins,
@@ -189,7 +187,6 @@ func (a *api) routes() http.Handler {
 	mux.Handle("GET /api/v1/tokens", a.auth(a.listTokens))
 	mux.Handle("DELETE /api/v1/tokens/{id}", a.auth(a.revokeToken))
 	a.kubeRoutes(mux)
-	a.proxmoxRoutes(mux)
 	a.esphomeRoutes(mux)
 	a.deviceProtocolRoutes(mux)
 	a.pluginRoutes(mux)
@@ -291,8 +288,6 @@ type api struct {
 	netEdges *NetEdges
 	// kube is Config.Kube; nil when Kubernetes clusters are not served.
 	kube *kubernetes.Manager
-	// proxmox is Config.Proxmox; nil when Proxmox servers are not served.
-	proxmox *proxmox.Manager
 	// esphome is Config.ESPHome; nil when ESPHome devices are not served.
 	esphome *esphome.Manager
 	// protocol is Config.DeviceProtocol; nil when Device Protocol commands

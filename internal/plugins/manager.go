@@ -385,7 +385,8 @@ type CommandResult struct {
 // policy: the action is plugin.command.<class>, of the class the plugin's
 // manifest declares for the command. A command the manifest does not
 // declare is denied, and audited as a denied dangerous command. Policy
-// errors match policy.ErrDenied. The arguments are not audited: they may
+// errors match policy.ErrDenied. Only the arguments the command's manifest
+// lists under audit are audited, and shown on its approval: the others may
 // hold secrets.
 func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, req CommandRequest) (CommandResult, error) {
 	p, man, master, err := m.route(name, req)
@@ -408,15 +409,34 @@ func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, 
 	if req.DryRun {
 		preq.Detail["dry_run"] = true
 	}
-	if !declared {
+	spec, _ := man.command(req.Command)
+	// The args are decoded once and sent as encoded again: what is audited
+	// and approved is what the plugin runs.
+	canon, argsErr := canonicalArgs(req.Args, spec.Audit)
+	if argsErr == nil {
+		req.Args = canon
+		if args := spec.auditArgs(req.Args); args != nil {
+			// Only the arguments the manifest names for the audit, such as
+			// the guest a stop is for: the approver sees them before it runs.
+			preq.Detail["args"] = args
+		}
+	}
+	switch {
+	case !declared:
 		preq.Precheck = func(context.Context) error {
 			return fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 		}
-	} else if spec, _ := man.command(req.Command); !spec.AllowsActor(actorKind) {
+	case !spec.AllowsActor(actorKind):
 		// The manifest names who may run it: any other actor is denied
 		// before policy runs, and audited.
 		preq.Precheck = func(context.Context) error {
 			return fmt.Errorf("plugin %s command %s: actor %s may not run it: %w", name, req.Command, actorKind, policy.ErrDenied)
+		}
+	case argsErr != nil:
+		// Args the audit and the plugin could read apart: denied, and
+		// audited.
+		preq.Precheck = func(context.Context) error {
+			return fmt.Errorf("plugin %s command %s: %w: %w", name, req.Command, argsErr, policy.ErrDenied)
 		}
 	}
 	var res CommandResult
@@ -498,13 +518,20 @@ func (m *Manager) RunGranted(ctx context.Context, name string, req CommandReques
 	if !declared {
 		return CommandResult{}, fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 	}
-	if spec, _ := man.command(req.Command); !spec.AllowsActor(policy.ActorAutomation) {
+	spec, _ := man.command(req.Command)
+	if !spec.AllowsActor(policy.ActorAutomation) {
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: an automation may not run it: %w", name, req.Command, policy.ErrDenied)
 	}
 	if !policy.Granted(ctx, action) {
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: %s was not granted by policy: %w",
 			name, req.Command, action, policy.ErrDenied)
 	}
+	// Sent as Command sends it: decoded once, encoded again.
+	canon, err := canonicalArgs(req.Args, spec.Audit)
+	if err != nil {
+		return CommandResult{}, fmt.Errorf("plugin %s command %s: %w: %w", name, req.Command, err, policy.ErrDenied)
+	}
+	req.Args = canon
 	return m.run(ctx, p, man, master, req)
 }
 

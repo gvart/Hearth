@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -189,6 +190,69 @@ type CommandSpec struct {
 	DryRun bool `yaml:"dry_run,omitempty" json:"dry_run,omitempty"`
 	// Args is the JSON Schema of its arguments (manifest v2).
 	Args json.RawMessage `yaml:"-" json:"args,omitempty"`
+	// Audit names arguments the hub records in the command's audit entry
+	// and shows on its approval, such as the guest a stop is for (manifest
+	// v2). Each is a declared string, number or integer argument that is
+	// not secret; every other argument stays out of the audit log.
+	Audit []string `yaml:"audit,omitempty" json:"audit,omitempty"`
+}
+
+// maxAuditArgs bounds a command's audited arguments, and maxAuditArgLen the
+// bytes of each audited string, clipped.
+const (
+	maxAuditArgs   = 8
+	maxAuditArgLen = 128
+)
+
+// auditArgs are the arguments of args that c's manifest names in Audit, for
+// the audit detail: strings clipped to maxAuditArgLen bytes, numbers as
+// they are; any other value, and anything Audit does not name, is left out.
+// Nil when there is none.
+func (c CommandSpec) auditArgs(args json.RawMessage) map[string]any {
+	if len(c.Audit) == 0 || len(args) == 0 {
+		return nil
+	}
+	var all map[string]json.RawMessage
+	if json.Unmarshal(args, &all) != nil {
+		return nil
+	}
+	out := map[string]any{}
+	for _, name := range c.Audit {
+		raw, ok := all[name]
+		if !ok {
+			continue
+		}
+		// json.Number keeps a number as written: as a float64, an integer
+		// past 2^53 would be audited as another one.
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.UseNumber()
+		var v any
+		if d.Decode(&v) != nil {
+			continue
+		}
+		switch v := v.(type) {
+		case string:
+			out[name] = clipUTF8(v, maxAuditArgLen)
+		case json.Number:
+			out[name] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// clipUTF8 is s cut to at most n bytes, on a rune boundary.
+func clipUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
 }
 
 // AllowsActor reports whether actor kind may run c.
