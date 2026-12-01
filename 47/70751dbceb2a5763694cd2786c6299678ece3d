@@ -1,0 +1,58 @@
+internal/agent/run.go
+  s_18b57982fdff93::t_2f55a69f2f5f2a 78-81,178-181
+internal/plugins/archive_test.go
+  s_18b57982fdff93::t_d71613f7386874 486-527
+cmd/hearth/plugin_checkarchive.go
+  s_18b57982fdff93::t_8ffd959434f10d 1-33
+docs/threat-model.md
+  s_18b57982fdff93::t_b732f25c0ee9e9 175
+cmd/hearth/plugin.go
+  s_18b57982fdff93::t_4882e3113c4219 42
+internal/agent/upgrade.go
+  s_18b57982fdff93::t_bed78d526d2d12 460-473
+  s_18b57982fdff93::t_e6a4ce01ebcb47 389-390,396,398,402,404
+  s_18b57982fdff93::t_fcb483f51bd8c7 519-521,528,536,539
+  s_18b57982fdff93::t_453997bb9d525d 306-309
+  s_18b57982fdff93::t_2f55a69f2f5f2a 118-119
+  s_18b57982fdff93::t_b732f25c0ee9e9 50-52
+  s_18b57982fdff93::t_c7e9f333c8aecc 301-304,315-320
+  s_18b57982fdff93::t_267a978c2259b1 114-117
+  s_18b57982fdff93::t_6105cc10d1a1fd 368-370,374,378,383,385-388,408-411
+  s_18b57982fdff93::t_15b604daff3aa5 305,494,496-498
+  s_18b57982fdff93::t_e3bb694e73bf60 417
+internal/plugins/archive.go
+  s_18b57982fdff93::t_34a6f4500fe629 295-316
+docs/security.md
+  s_18b57982fdff93::t_b732f25c0ee9e9 289-302
+cmd/hearth/plugin_checkarchive_test.go
+  s_18b57982fdff93::t_cd11f296e0c431 1-44
+internal/agent/upgrade_plugins_test.go
+  s_18b57982fdff93::t_a66a71f0a1bab1 130,134
+  s_18b57982fdff93::t_0edd0c7749f5e0 1-129,131-133,135-314
+internal/agent/upgrade_plugins.go
+  s_18b57982fdff93::t_2f55a69f2f5f2a 70,72-75,128,168-173
+  s_18b57982fdff93::t_2a39e8b68baefd 166
+  s_18b57982fdff93::t_af597bb70573e3 1-69,71,76-127,129-165,167,174-175
+docs/plugins.md
+  s_18b57982fdff93::t_b732f25c0ee9e9 1289-1294
+docs/getting-started.md
+  s_18b57982fdff93::t_b732f25c0ee9e9 328-331
+cmd/hearth/agent.go
+  s_18b57982fdff93::t_9412559d6ff5c8 33,75-76,139,178-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4770751dbceb2a5763694cd2786c6299678ece3d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
