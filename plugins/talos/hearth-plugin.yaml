@@ -1,0 +1,118 @@
+# The official Talos plugin (docs/talos.md): built by `task plugins:build`, shipped in the plugins
+# archive and suggested under Platforms → Connect platform. It reads the nodes of a Talos cluster
+# through the Talos API (apid), with the client certificate of a talosconfig context: their version,
+# system services and health, memory, load and uptime. It reaches only the endpoints an admin types
+# into an instance's settings; the hub does the TLS handshake, checks the API against the instance's
+# CA and presents its client certificate, which stays sealed in the hub. Every command only reads,
+# for the web UI and automations (a runbook's plugin_check), as the built-in talos.read was.
+manifest: 2
+name: talos
+version: 0.1.0
+runtime: wasm
+module: talos.wasm
+memory: 64
+description: Your Talos Linux nodes as devices, read through the Talos API with a talosconfig, read-only.
+kinds: [integration]
+instances: many
+permissions:
+  # The endpoints an admin types in are the only hosts it may reach, over TLS the hub does.
+  net:
+    - setting: endpoint
+    - setting: endpoint_2
+  inventory: write
+settings:
+  type: object
+  required: [endpoint, ca, crt, key]
+  properties:
+    endpoint:
+      type: string
+      format: hostport
+      title: Endpoint
+      description: "A control-plane node's Talos API, as host:port: such as 10.0.0.2:50000 (one of the talosconfig context's endpoints)."
+    endpoint_2:
+      type: string
+      format: hostport
+      title: Second endpoint
+      description: "Optional: another control-plane node's Talos API, tried when the first does not answer."
+    nodes:
+      type: array
+      items: {type: string}
+      title: Nodes
+      description: "The nodes to read through the endpoint, one per line, by address or name (the talosconfig context's nodes). Empty reads the endpoint's own node."
+    ca:
+      type: string
+      title: CA
+      description: "The talosconfig context's ca, as it is (the base64 of a PEM certificate), or the PEM: it checks the Talos API."
+    crt:
+      type: string
+      secret: true
+      title: Client certificate
+      description: "The talosconfig context's crt, as it is. An os:reader one is enough. Sealed on the hub, which presents it only to the endpoints above."
+    key:
+      type: string
+      secret: true
+      title: Client key
+      description: "The talosconfig context's key, as it is. Sealed on the hub, which uses it only in the handshake with the endpoints above."
+commands:
+  - name: status
+    class: read
+    # As the built-in talos.read: the web UI and automations, never an MCP client.
+    actors: [web, automation]
+    description: The cluster's nodes, read now
+  - name: services
+    class: read
+    actors: [web, automation]
+    description: The system services of each node, and their health
+  - name: node
+    class: read
+    actors: [web, automation]
+    description: One node, as last read
+  - name: node_check
+    class: read
+    actors: [web, automation]
+    description: "A runbook check: reads the cluster now and fails unless the node answers, runs version (if given) and, with healthy, has every service healthy"
+    args:
+      type: object
+      required: [node]
+      properties:
+        node: {type: string, maxLength: 253}
+        version: {type: string, maxLength: 64}
+        healthy: {type: boolean}
+ui:
+  nav: {label: Talos, icon: server}
+  pages:
+    - id: overview
+      title: Overview
+      sections:
+        - {type: stats, view: status, poll: 30s}
+        - type: table
+          title: Nodes
+          view: devices
+          columns:
+            - {field: name, title: Node, link: device}
+            - {field: status, title: Status, format: status}
+            - {field: version, title: Talos}
+            - {field: health, title: Health, format: status}
+            - {field: services, title: Services healthy}
+            - {field: memory, title: Memory, format: percent}
+            - {field: load, title: Load}
+            - {field: uptime, title: Uptime}
+    - id: services
+      title: Services
+      sections:
+        - type: table
+          title: System services
+          view: services
+          poll: 30s
+          columns:
+            - {field: node, title: Node}
+            - {field: service, title: Service}
+            - {field: state, title: State}
+            - {field: health, title: Health, format: status}
+            - {field: message, title: Message}
+  device_panels:
+    - match: {plugin_device: true}
+      title: Talos
+      sections:
+        - {type: card, view: node}
+        - {type: table, title: Services, view: services}

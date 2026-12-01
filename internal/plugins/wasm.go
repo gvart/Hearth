@@ -511,7 +511,18 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 				if dr.TLS.ServerName != "" {
 					preq.Detail["server_name"] = scrub.ScrubFold(dr.TLS.ServerName)
 				}
+				if dr.TLS.ClientCert != "" || dr.TLS.ClientKey != "" {
+					// The fields it names, never their values.
+					preq.Detail["client_cert"] = scrub.ScrubFold(dr.TLS.ClientCert + "," + dr.TLS.ClientKey)
+					preq.Detail["instance"] = scrub.ScrubFold(dr.TLS.Instance)
+				}
 			}
+		}
+		// A client certificate is checked once the host is: it goes only
+		// to a host its instance grants.
+		why := ""
+		if p.m.Protocol >= 2 && err == nil && p.httpAllowed(hostport) {
+			why = p.clientCert(dr.TLS, hostport)
 		}
 		switch {
 		case p.m.Protocol < 2:
@@ -520,6 +531,8 @@ func (p *plugin) host(ctx context.Context, inst *wasmInstance, name string, req 
 			return nil, err
 		case !p.httpAllowed(hostport):
 			deny("its grants do not allow %s", hostport)
+		case why != "":
+			deny("%s", why)
 		default:
 			_, static := p.hostGrant(hostport)
 			run = func(context.Context) (any, error) {

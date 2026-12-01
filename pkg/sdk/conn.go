@@ -28,6 +28,16 @@ type TLSConfig struct {
 	CA string `json:"ca,omitempty"`
 	// Fingerprint pins the server's certificate by its SHA-256, in hex.
 	Fingerprint string `json:"fingerprint,omitempty"`
+	// ClientCert and ClientKey name the secret settings fields of
+	// instance Instance that hold a client certificate and its key (PEM,
+	// or the base64 of PEM, as a talosconfig or a kubeconfig holds them):
+	// the handshake presents that certificate. Set both or neither. In a
+	// WASM plugin the hub reads the two secrets itself and presents them
+	// only to a host that instance's settings grant: the plugin names the
+	// fields, never sends a key.
+	Instance   string `json:"instance,omitempty"`
+	ClientCert string `json:"client_cert,omitempty"`
+	ClientKey  string `json:"client_key,omitempty"`
 }
 
 // Dial opens a TCP connection to addr, host:port (protocol 2). In a WASM
@@ -256,13 +266,26 @@ func (c *hostConn) Read(b []byte) (int, error) {
 
 // failure is why c failed.
 func (c *hostConn) failure() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.err != nil {
-		return c.err
+	// The hub's error event, which says why, may still be on its way: such
+	// as a TLS 1.3 server refusing the client certificate after the
+	// handshake.
+	deadline := time.Now().Add(failureWait)
+	for {
+		c.mu.Lock()
+		err := c.err
+		c.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		if c.wait(deadline) != nil {
+			return fmt.Errorf("sdk: connection to %s failed", c.addr)
+		}
 	}
-	return fmt.Errorf("sdk: connection to %s failed", c.addr)
 }
+
+// failureWait is how long a failed connection waits for the hub to say
+// why.
+const failureWait = 200 * time.Millisecond
 
 // Write implements net.Conn: the hub queues what it takes at once; when it
 // has as much as it takes queued, Write waits a moment and tries again.

@@ -162,6 +162,9 @@ type Plugin struct {
 	// calls are an exec plugin's host calls waiting for their call.result,
 	// by id.
 	calls map[string]chan message
+	// secrets are the secrets of each instance configured, by instance:
+	// an exec plugin's DialTLS reads a client certificate from them.
+	secrets map[string]map[string]string
 }
 
 // message is one line of the protocol, in either direction.
@@ -388,6 +391,12 @@ func (p *Plugin) run(ctx context.Context, m message) error {
 		}
 		return p.write(message{Type: "devices", ID: m.ID, Devices: &devs})
 	case "configure":
+		p.mu.Lock()
+		if p.secrets == nil {
+			p.secrets = map[string]map[string]string{}
+		}
+		p.secrets[m.Instance] = m.Secrets
+		p.mu.Unlock()
 		if p.Configure == nil {
 			return nil
 		}
