@@ -1,0 +1,78 @@
+internal/plugins/official_talos_test.go
+  s_18b57982fdff93::t_6b5991d45140fc 88-89
+  s_18b57982fdff93::t_7e0f0bdfe21c6b 189
+  s_18b57982fdff93::t_6adf1589b880e1 1-87,90-188,190-202,204-210
+  s_18b57982fdff93::t_7a108c89211a2b 203
+plugins/talos/nodes.go
+  s_18b57982fdff93::t_4a77dcda14c18c 76,85
+  s_18b57982fdff93::t_2a5f54173f6f3a 1-73,75,77-82,84,87-273
+  s_18b57982fdff93::t_cb522618286e30 74,83,86
+pkg/sdk/conn.go
+  s_18b57982fdff93::t_7b5b9f24a322f3 31-40
+  s_18b57982fdff93::t_bafe743f2ff55b 269-282,286-288
+  s_18b57982fdff93::t_86762b879e9eb7 289
+pkg/sdk/plugin.go
+  s_18b57982fdff93::t_7b5b9f24a322f3 165-167,394-399
+plugins/talos/main.go
+  s_18b57982fdff93::t_8b558176c2ed99 1-495,499-500,502-543
+  s_18b57982fdff93::t_3f4411225252ec 496-498,501
+plugins/talos/check.go
+  s_18b57982fdff93::t_052bd783acbc7f 69
+  s_18b57982fdff93::t_e581a31e88da1a 1-68,70-124
+plugins/talos/client.go
+  s_18b57982fdff93::t_13544fddab58fa 129-130
+  s_18b57982fdff93::t_02257aa9951f7f 140
+  s_18b57982fdff93::t_bab0255b66c009 6,10,14,17
+  s_18b57982fdff93::t_6940814f2e0901 18
+  s_18b57982fdff93::t_bf6e7c84041922 1-5,7-9,11-13,15-16,19-128,131-139,141-241,244,250,260-261,267-268,288,292-296,305,307,309,321,353,355-360,362-372
+  s_18b57982fdff93::t_50cd376a100c76 242-243,245-249,251-259,262-266,269-287,289-291,297-304,306,308,310-320,322-352,354
+  s_18b57982fdff93::t_923dbd006e9416 361
+plugins/talos/talosmock/talosmock.go
+  s_18b57982fdff93::t_a88a953e888170 250-251
+  s_18b57982fdff93::t_59db991f38ca02 1-22,25-249,252-436
+  s_18b57982fdff93::t_f5a786b21b42b5 23-24
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_826fc8752161a2 243
+  s_18b57982fdff93::t_93cfe120bd7223 131-133
+internal/plugins/conns.go
+  s_18b57982fdff93::t_025c7b7724df78 84-93
+  s_18b57982fdff93::t_ebed116ca8bd2a 141-143,147-199
+  s_18b57982fdff93::t_1a657ffa00a808 10,17
+  s_0526d2c5f3549d::t_4f66443b5beb7f 200
+plugins/talos/hearth-plugin.yaml
+  s_18b57982fdff93::t_a869972dcc91b6 1-118
+plugins/talos/decode.go
+  s_18b57982fdff93::t_543bde7c9ad5ae 1-173
+internal/plugins/wasm.go
+  s_18b57982fdff93::t_794ac4e91c30b2 514-518,535
+  s_18b57982fdff93::t_d450a7d4cde5e1 521-526,534
+pkg/sdk/conn_other.go
+  s_18b57982fdff93::t_b4bf8d45a68b26 61-67,70-101
+  s_18b57982fdff93::t_b294de1005cdac 12
+plugins/talos/talos_test.go
+  s_18b57982fdff93::t_cb0ccb90e6240a 1-509
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "97f270208953c36f6219a000dbeacbba94d91cde",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    },
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
