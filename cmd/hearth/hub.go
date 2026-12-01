@@ -362,6 +362,11 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	} else {
 		log.InfoContext(ctx, "official plugins archive found", "path", p)
 	}
+	// An agent upgrading this device keeps the archive this hub runs with
+	// until it restarts.
+	if err := plugins.MarkRunning(filepath.Join(opts.dataDir, plugins.ArchiveDirName), opts.version); err != nil {
+		log.WarnContext(ctx, "mark the running release in the plugins dir", "err", err)
+	}
 	registryPlugins := newRegistrySync(opts.dataDir, st, pluginMgr, pluginBundle, log)
 	registryPlugins.Master, registryPlugins.Self, registryPlugins.Fetcher = node.IsMaster, node.ID(), pluginBlobs
 	// A master that dies hands its plugin instances over at once.

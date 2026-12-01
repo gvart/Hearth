@@ -30,6 +30,7 @@ func newAgentCmd() *cobra.Command {
 func newAgentRunCmd() *cobra.Command {
 	var (
 		dataDir      string
+		hubDataDir   string
 		ceiling      agent.Ceiling
 		dockerSocket string
 		localCeiling bool
@@ -71,7 +72,8 @@ func newAgentRunCmd() *cobra.Command {
 			"--local-ceiling ignores the capabilities the hub sets for this device, and any it saved before.\n\n" +
 			"--release-mirror URL makes the agent upgrade itself from a local release mirror, laid out as the\n" +
 			"project's GitHub releases (<URL>/<tag>/<asset>; `hearth release mirror` fills one), instead of\n" +
-			"GitHub. It still checks the release's signature with the key compiled in.",
+			"GitHub. It still checks the release's signature with the key compiled in. On a device that is also a\n" +
+			"hub (--hub-data-dir holds one), an upgrade also installs the release's plugins archive for the hub.",
 		Example: "  hearth agent run --allow-restart systemd:pihole-FTL.service --allow-restart docker:jellyfin \\\n" +
 			"    --allow-exec /usr/bin/df --allow-logs 'systemd:pihole-FTL.service' --allow-logs 'docker:*'",
 		Args: cobra.NoArgs,
@@ -134,6 +136,7 @@ func newAgentRunCmd() *cobra.Command {
 					LocalCeiling:  localCeiling,
 					ReleaseMirror: mirror,
 					DockerSocket:  dockerSocket,
+					HubDataDir:    hubDataDir,
 					Connected:     connected,
 					Failed:        failed,
 				})
@@ -172,6 +175,8 @@ func newAgentRunCmd() *cobra.Command {
 	cmd.Flags().StringVar(&mirror, "release-mirror", os.Getenv(releaseMirrorEnv),
 		"base URL of a local release mirror to upgrade from, as <URL>/<tag>/<asset>, instead of GitHub\n(env "+
 			releaseMirrorEnv+")")
+	cmd.Flags().StringVar(&hubDataDir, "hub-data-dir", defaultDataDir("hub"),
+		"the data directory of this device's hub, if it has one: an upgrade puts the release's plugins archive there")
 	cmd.Flags().StringVar(&dockerSocket, "docker-socket", "",
 		"the container engine's unix socket, for Docker (default "+agent.DefaultDockerSocket+
 			", then Podman's\n$XDG_RUNTIME_DIR/podman/podman.sock and /run/podman/podman.sock)")
