@@ -189,8 +189,22 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 			c.PinsChanged = pinsChanged(e.Permissions.Net, prev.Settings, pins)
 		}
 	}
+	// The hosts the instance reached, in the one form grants have now: one
+	// saved before as [::ffff:10.0.0.5]:443 is 10.0.0.5:443, not a new host.
+	var prevHosts []string
+	if prev != nil {
+		prevHosts = make([]string, 0, len(prev.Hosts))
+		for _, h := range prev.Hosts {
+			if canon, err := allowedHost(h); err == nil {
+				h = canon
+			}
+			if !slices.Contains(prevHosts, h) {
+				prevHosts = append(prevHosts, h)
+			}
+		}
+	}
 	for _, h := range c.Hosts {
-		if prev == nil || !slices.Contains(prev.Hosts, h) {
+		if prev == nil || !slices.Contains(prevHosts, h) {
 			c.Added = append(c.Added, h)
 		}
 	}
@@ -199,7 +213,7 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 	// secret not given again, so none goes where it was not typed for. So
 	// does a changed certificate pin: the same host:port, but another
 	// server trusted to be it.
-	if prev != nil && !slices.Equal(slices.Sorted(slices.Values(prev.Hosts)), c.Hosts) {
+	if prev != nil && !slices.Equal(slices.Sorted(slices.Values(prevHosts)), c.Hosts) {
 		c.HostsChanged = true
 	}
 	if c.HostsChanged || len(c.PinsChanged) > 0 {
@@ -257,7 +271,7 @@ func settingHosts(e IndexEntry, settings map[string]any) ([]string, error) {
 		if f.Format == FormatURL {
 			h, err = urlHost(v)
 		} else {
-			h, err = CheckHost(v)
+			h, err = f.host(v)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", g.Setting, err)

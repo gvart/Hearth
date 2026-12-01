@@ -40,12 +40,13 @@ const (
 	OpenWrt    = "openwrt"
 	OPNsense   = "opnsense"
 	UniFi      = "unifi"
+	ESPHome    = "esphome"
 	DHCP       = "dhcp"
 	Discovery  = "discovery"
 	Talos      = "talos"
 )
 
-var allowed = []string{Beszel, DHCP, Discovery, Kubernetes, NetAlertX, OpenWrt, OPNsense, PiHole, Prometheus, Proxmox, Talos, UniFi}
+var allowed = []string{Beszel, DHCP, Discovery, ESPHome, Kubernetes, NetAlertX, OpenWrt, OPNsense, PiHole, Prometheus, Proxmox, Talos, UniFi}
 
 // Payload is everything sent, and nothing else may be. Its JSON keys are the
 // collector's whole schema.
@@ -96,7 +97,7 @@ type Config struct {
 	Leader  Leader
 	Version string
 	// Integrations names the integrations the hub's flags turn on; Kubernetes,
-	// Proxmox, Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt, OPNsense and UniFi (their official
+	// Proxmox, Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt, OPNsense, UniFi and ESPHome (their official
 	// plugins) are added when the store holds any.
 	Integrations []string
 	// Client sends the payload; nil uses a client with a short timeout.
@@ -221,6 +222,9 @@ func (s *Sender) payload(ctx context.Context, installID string) (Payload, error)
 	}
 	if c.UniFiInstances > 0 {
 		names = append(names, UniFi)
+	}
+	if c.ESPHomeInstances > 0 {
+		names = append(names, ESPHome)
 	}
 	return Payload{
 		InstallID:    installID,

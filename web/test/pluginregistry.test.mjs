@@ -128,6 +128,36 @@ test('a fixed host and a set address are both disclosed, by name', () => {
   assert.match(riskOf(entry({ http_allow: ['a:1', 'b:2', 'c:3'] })).words, /May reach 3 hosts it names over HTTP/);
 });
 
+// ESPHome: a host:port an admin sets, reached over a raw connection (its native API), not HTTP.
+const esphome = entry({
+  http_allow: [],
+  permissions: ['inventory:write', 'net:setting:address'],
+  settings_schema: { type: 'object', properties: { address: { type: 'string', format: 'hostport', title: 'Address' } } },
+  risk: { level: 'medium', reasons: ['reaches the host you set in address'] },
+});
+
+test('a host:port setting is disclosed as TCP or TLS, a URL one as HTTP', () => {
+  assert.deepEqual(settingReach(esphome), ['Address']);
+  assert.deepEqual(settingReach(esphome, 'tcp'), ['Address']);
+  assert.deepEqual(settingReach(esphome, 'http'), []);
+  assert.deepEqual(settingReach(lamp, 'http'), ['Relay URL']);
+  assert.deepEqual(settingReach(lamp, 'tcp'), []);
+  assert.equal(accessLines(esphome)[0], 'Open TCP or TLS connections to the address you set as Address, once you set it up');
+  assert.ok(!accessLines(esphome).some((l) => /HTTP/.test(l)));
+  assert.equal(riskOf(esphome).words, 'Sandboxed. May reach the address you set as Address over TCP or TLS; no files.');
+  assert.equal(accessSummary(esphome), 'Network: the address set as Address');
+  // Both kinds at once say each.
+  const both = entry({
+    http_allow: ['api.example.com:443'],
+    permissions: ['net:setting:address'],
+    settings_schema: esphome.settings_schema,
+  });
+  assert.equal(
+    riskOf(both).words,
+    'Sandboxed. May reach api.example.com:443 over HTTP and the address you set as Address over TCP or TLS; no files.',
+  );
+});
+
 test('the risk level is the hub’s; the UI computes one only for an entry without it', () => {
   assert.equal(riskOf(lamp).level, 'medium');
   assert.equal(riskOf(lamp).label, 'Medium risk');

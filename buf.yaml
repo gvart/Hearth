@@ -14,3 +14,8 @@ lint:
 breaking:
   use:
     - FILE
+  ignore_only:
+    # hearth/esphome was our copy of the ESPHome device's own native API, not a Hearth RPC
+    # contract: it moved into plugins/esphome as a hand-written codec (#506).
+    FILE_NO_DELETE:
+      - proto/hearth/esphome

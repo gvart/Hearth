@@ -5,8 +5,10 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,6 +62,28 @@ func TestHostRawReadBadPointerKeepsData(t *testing.T) {
 	}
 	if got := p.hostRaw(inst, mem, false, 1, 8, 32); got != 5 || string(mem.b[8:13]) != "hello" {
 		t.Fatalf("read = %d, %q: the bytes were lost", got, mem.b[8:13])
+	}
+}
+
+// A plugin holds 16 connections for each of its instances, at most 256:
+// one module serves them all, such as an ESPHome device each. One more is
+// refused, before anything is dialled.
+func TestConnLimitPerInstance(t *testing.T) {
+	for _, c := range []struct{ instances, want int }{{0, 16}, {1, 16}, {3, 48}, {16, 256}, {100, 256}} {
+		p := &plugin{m: Manifest{Name: "p"}, now: time.Now}
+		for i := range c.instances {
+			p.m.Instances = append(p.m.Instances, RunInstance{ID: fmt.Sprint(i)})
+		}
+		if got := p.connLimit(); got != c.want {
+			t.Errorf("%d instances: limit %d, want %d", c.instances, got, c.want)
+		}
+		table := newConnTable(t.Context(), p, make(chan []byte, 1))
+		for i := range c.want {
+			table.conns[i+1] = &hostConn{id: i + 1}
+		}
+		if _, err := table.open(hostNetDial, "10.0.0.5:6053", false, nil); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%d connections open already", c.want)) {
+			t.Errorf("%d instances: connection %d = %v, want refused", c.instances, c.want+1, err)
+		}
 	}
 }
 

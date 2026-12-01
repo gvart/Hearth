@@ -55,6 +55,22 @@ test('each field says what is wrong with it', () => {
   assert.match(validate(schema, s).url, /http\(s\) URL/);
 });
 
+test('a hostport field with a default port takes a host without one, as the hub grants it', () => {
+  const esp = { type: 'object', properties: { address: { type: 'string', format: 'hostport', default_port: 6053 } } };
+  const s = initialForm(esp, undefined, undefined);
+  for (const ok of ['192.168.1.50', '192.168.1.50:7000', 'fe80::1', '[fe80::1]', '[fe80::1]:6053']) {
+    s.values.address = ok;
+    assert.deepEqual(validate(esp, s), {}, ok);
+  }
+  for (const bad of ['192.168.1.50:0', 'a b']) {
+    s.values.address = bad;
+    assert.equal(validate(esp, s).address, 'Enter a host and port, such as 10.0.0.5:8080.', bad);
+  }
+  // Without a default port, the port is required.
+  s.values.address = '192.168.1.50';
+  assert.ok(validate({ ...esp, properties: { address: { type: 'string', format: 'hostport' } } }, s).address);
+});
+
 test('a secret already set satisfies required; a short one or a cleared required one does not', () => {
   const s = initialForm(schema, { url: 'https://10.0.0.5:8006' }, { token: 'set' });
   assert.deepEqual(validate(schema, s), {});

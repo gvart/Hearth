@@ -4,7 +4,10 @@
 // native API on a loopback port, in plaintext or with Noise encryption, as
 // the device side does (esphome/components/api/api_frame_helper_*.cpp). It
 // lists entities, streams their states, answers and sends pings, and
-// records the commands it receives.
+// records the commands it receives. It can also misbehave as a device on a
+// bad day does: stall, or send what the API does not allow. Its messages are
+// encoded by hand (protowire), with the field numbers of ESPHome's
+// api.proto.
 package esphomemock
 
 import (
@@ -15,14 +18,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"sync"
 	"time"
 
 	"github.com/flynn/noise"
-	"google.golang.org/protobuf/proto"
-
-	esphomev1 "github.com/gvart/hearth/internal/proto/hearth/esphome/v1"
+	"google.golang.org/protobuf/encoding/protowire"
 )
 
 // Entity kinds.
@@ -41,6 +43,8 @@ type Entity struct {
 	Name     string
 	Kind     string
 	Unit     string
+	// Disabled is disabled_by_default: a client leaves it out.
+	Disabled bool
 	// State is float32 for a sensor, bool for a binary sensor or a switch,
 	// string for a text sensor; nil for none yet.
 	State any
@@ -59,6 +63,8 @@ type Config struct {
 	// PingEvery makes the device ping each client this often, and drop one
 	// that does not answer before the next ping. Zero sends no pings.
 	PingEvery time.Duration
+	// Addr is where it listens: 127.0.0.1:0 when empty.
+	Addr string
 }
 
 // Command is a command the device received.
@@ -80,11 +86,13 @@ type Device struct {
 	states   map[uint32]any
 	commands []Command
 	pongs    int
+	accepted int
 	conns    map[*conn]bool
 	closed   bool
+	stalled  bool
 }
 
-// Start serves cfg on 127.0.0.1 until Close.
+// Start serves cfg until Close.
 func Start(cfg Config) (*Device, error) {
 	d := &Device{cfg: cfg, states: map[uint32]any{}, conns: map[*conn]bool{}}
 	if cfg.Key != "" {
@@ -97,7 +105,11 @@ func Start(cfg Config) (*Device, error) {
 	for _, e := range cfg.Entities {
 		d.states[e.Key] = e.State
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	addr := cfg.Addr
+	if addr == "" {
+		addr = "127.0.0.1:0"
+	}
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, err
 	}
@@ -130,6 +142,21 @@ func (d *Device) DropClients() {
 	}
 }
 
+// Stall makes the device stop answering, as one that hangs does: it keeps
+// its connections open, reads what comes, and sends nothing, pings and
+// answers included. Stall(false) wakes it for new connections.
+func (d *Device) Stall(on bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.stalled = on
+}
+
+func (d *Device) isStalled() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.stalled
+}
+
 // Clients is how many clients are subscribed to states.
 func (d *Device) Clients() int {
 	d.mu.Lock()
@@ -141,6 +168,13 @@ func (d *Device) Clients() int {
 		}
 	}
 	return n
+}
+
+// Accepted is how many connections the device has taken so far.
+func (d *Device) Accepted() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.accepted
 }
 
 // Commands returns the commands received so far.
@@ -162,17 +196,48 @@ func (d *Device) Pongs() int {
 func (d *Device) SetState(key uint32, state any) {
 	d.mu.Lock()
 	d.states[key] = state
+	subs := d.subscribed()
+	d.mu.Unlock()
+	for _, c := range subs {
+		if p, ok := d.statePacket(key); ok {
+			_ = c.send(p)
+		}
+	}
+}
+
+// subscribed are the clients subscribed to states. mu is held.
+func (d *Device) subscribed() []*conn {
 	var subs []*conn
 	for c := range d.conns {
 		if c.subscribed {
 			subs = append(subs, c)
 		}
 	}
+	return subs
+}
+
+// SendPacket sends every subscribed client a message of type typ whose
+// encoding is data, framed (and encrypted) as the session is: a message
+// whose content is malformed, or one of a type the client does not know.
+func (d *Device) SendPacket(typ uint16, data []byte) {
+	d.mu.Lock()
+	subs := d.subscribed()
 	d.mu.Unlock()
 	for _, c := range subs {
-		if p, ok := d.statePacket(key); ok {
-			_ = c.send(p)
-		}
+		_ = c.send(packet{typ: typ, data: data})
+	}
+}
+
+// SendRaw writes b as it is to every subscribed client: a frame the API
+// does not allow.
+func (d *Device) SendRaw(b []byte) {
+	d.mu.Lock()
+	subs := d.subscribed()
+	d.mu.Unlock()
+	for _, c := range subs {
+		c.wmu.Lock()
+		_, _ = c.nc.Write(b)
+		c.wmu.Unlock()
 	}
 }
 
@@ -190,6 +255,7 @@ func (d *Device) accept() {
 			return
 		}
 		d.conns[c] = true
+		d.accepted++
 		d.mu.Unlock()
 		d.wg.Go(func() {
 			defer func() {
@@ -209,9 +275,119 @@ type packet struct {
 	data []byte
 }
 
-func msg(typ uint16, m proto.Message) packet {
-	data, _ := proto.Marshal(m)
-	return packet{typ: typ, data: data}
+// Field is one field of a message: its number and value (string, uint32,
+// int32, bool, float32 or Fixed32). Zero values are left out, as protobuf
+// does.
+type Field struct {
+	num protowire.Number
+	v   any
+}
+
+// Fixed32 is a fixed32 field's value, such as an entity's key.
+type Fixed32 uint32
+
+// Encode encodes fields as a message, for SendPacket.
+func Encode(fields ...Field) []byte { return msg(0, fields...).data }
+
+// F is a field of number num, for Encode.
+func F(num int, v any) Field { return Field{protowire.Number(num), v} } //nolint:gosec // test field numbers
+
+func msg(typ uint16, fields ...Field) packet {
+	var b []byte
+	for _, f := range fields {
+		switch v := f.v.(type) {
+		case string:
+			if v != "" {
+				b = protowire.AppendTag(b, f.num, protowire.BytesType)
+				b = protowire.AppendString(b, v)
+			}
+		case uint32:
+			if v != 0 {
+				b = protowire.AppendTag(b, f.num, protowire.VarintType)
+				b = protowire.AppendVarint(b, uint64(v))
+			}
+		case int32:
+			if v != 0 {
+				b = protowire.AppendTag(b, f.num, protowire.VarintType)
+				b = protowire.AppendVarint(b, uint64(int64(v))) //nolint:gosec // as protobuf encodes a negative int32
+			}
+		case bool:
+			if v {
+				b = protowire.AppendTag(b, f.num, protowire.VarintType)
+				b = protowire.AppendVarint(b, 1)
+			}
+		case float32:
+			if v != 0 || math.Signbit(float64(v)) {
+				b = protowire.AppendTag(b, f.num, protowire.Fixed32Type)
+				b = protowire.AppendFixed32(b, math.Float32bits(v))
+			}
+		case Fixed32:
+			if v != 0 {
+				b = protowire.AppendTag(b, f.num, protowire.Fixed32Type)
+				b = protowire.AppendFixed32(b, uint32(v))
+			}
+		default:
+			panic(fmt.Sprintf("esphomemock: field %d: %T", f.num, f.v))
+		}
+	}
+	return packet{typ: typ, data: b}
+}
+
+// numbers reads a message's varint and fixed32 fields, by number: the last
+// value of each. Its other fields are skipped.
+func numbers(b []byte) (map[protowire.Number]uint64, error) {
+	out := map[protowire.Number]uint64{}
+	for len(b) > 0 {
+		num, typ, n := protowire.ConsumeTag(b)
+		if n < 0 {
+			return nil, protowire.ParseError(n)
+		}
+		b = b[n:]
+		switch typ {
+		case protowire.VarintType:
+			v, n := protowire.ConsumeVarint(b)
+			if n < 0 {
+				return nil, protowire.ParseError(n)
+			}
+			out[num], b = v, b[n:]
+		case protowire.Fixed32Type:
+			v, n := protowire.ConsumeFixed32(b)
+			if n < 0 {
+				return nil, protowire.ParseError(n)
+			}
+			out[num], b = uint64(v), b[n:]
+		default:
+			n := protowire.ConsumeFieldValue(num, typ, b)
+			if n < 0 {
+				return nil, protowire.ParseError(n)
+			}
+			b = b[n:]
+		}
+	}
+	return out, nil
+}
+
+// text is the string field want of b, if any.
+func text(b []byte, want protowire.Number) string {
+	s := ""
+	for len(b) > 0 {
+		num, typ, n := protowire.ConsumeTag(b)
+		if n < 0 {
+			return s
+		}
+		b = b[n:]
+		if num == want && typ == protowire.BytesType {
+			if v, n := protowire.ConsumeString(b); n >= 0 {
+				s = v
+			}
+		}
+		n = protowire.ConsumeFieldValue(num, typ, b)
+		if n < 0 {
+			return s
+		}
+		b = b[n:]
+	}
+	return s
 }
 
 // conn is one client.
@@ -224,12 +400,17 @@ type conn struct {
 	encrypt *noise.CipherState
 	decrypt *noise.CipherState
 
-	// subscribed and authed are guarded by d.mu.
+	// subscribed and pinged are guarded by d.mu.
 	subscribed bool
 	pinged     bool
 }
 
 func (c *conn) serve() error {
+	if c.d.isStalled() {
+		// A hung device takes the connection and says nothing.
+		_, err := io.Copy(io.Discard, c.nc)
+		return err
+	}
 	if c.d.psk != nil {
 		if err := c.handshake(); err != nil {
 			return err
@@ -246,26 +427,25 @@ func (c *conn) serve() error {
 		if err != nil {
 			return err
 		}
+		if c.d.isStalled() {
+			continue
+		}
 		switch p.typ {
 		case 1: // HelloRequest
-			if err := c.send(msg(2, &esphomev1.HelloResponse{
-				ApiVersionMajor: 1, ApiVersionMinor: 10, ServerInfo: "esphomemock", Name: c.d.cfg.Name,
-			})); err != nil {
+			if err := c.send(msg(2, F(1, uint32(1)), F(2, uint32(10)), F(3, "esphomemock"), F(4, c.d.cfg.Name))); err != nil {
 				return err
 			}
 		case 3: // AuthenticationRequest
-			var m esphomev1.AuthenticationRequest
-			_ = proto.Unmarshal(p.data, &m)
-			if m.GetPassword() != c.d.cfg.Password {
-				_ = c.send(msg(4, &esphomev1.AuthenticationResponse{InvalidPassword: true}))
+			if text(p.data, 1) != c.d.cfg.Password {
+				_ = c.send(msg(4, F(1, true)))
 				return errors.New("invalid password")
 			}
 			authed = true
 		case 5: // DisconnectRequest
-			_ = c.send(msg(6, &esphomev1.DisconnectResponse{}))
+			_ = c.send(msg(6))
 			return nil
 		case 7: // PingRequest
-			if err := c.send(msg(8, &esphomev1.PingResponse{})); err != nil {
+			if err := c.send(msg(8)); err != nil {
 				return err
 			}
 		case 8: // PingResponse
@@ -274,10 +454,8 @@ func (c *conn) serve() error {
 			c.pinged = false
 			c.d.mu.Unlock()
 		case 9: // DeviceInfoRequest
-			if err := c.send(msg(10, &esphomev1.DeviceInfoResponse{
-				Name: c.d.cfg.Name, MacAddress: c.d.cfg.MAC, EsphomeVersion: "2026.11.0", Model: "esp32dev",
-				Manufacturer: "Espressif", FriendlyName: c.d.cfg.Name,
-			})); err != nil {
+			if err := c.send(msg(10, F(2, c.d.cfg.Name), F(3, c.d.cfg.MAC), F(4, "2026.11.0"), F(6, "esp32dev"),
+				F(12, "Espressif"), F(13, c.d.cfg.Name))); err != nil {
 				return err
 			}
 		case 11, 20, 33, 62:
@@ -300,7 +478,7 @@ func (c *conn) handle(p packet) error {
 		for _, e := range c.d.cfg.Entities {
 			pkts = append(pkts, listPacket(e))
 		}
-		pkts = append(pkts, msg(19, &esphomev1.ListEntitiesDoneResponse{}))
+		pkts = append(pkts, msg(19))
 		return c.send(pkts...)
 	case 20: // SubscribeStatesRequest
 		c.d.mu.Lock()
@@ -314,22 +492,23 @@ func (c *conn) handle(p packet) error {
 		}
 		return c.send(pkts...)
 	case 33: // SwitchCommandRequest
-		var m esphomev1.SwitchCommandRequest
-		if err := proto.Unmarshal(p.data, &m); err != nil {
+		m, err := numbers(p.data)
+		if err != nil {
 			return err
 		}
+		key, on := uint32(m[1]), m[2] != 0 //nolint:gosec // a fixed32
 		c.d.mu.Lock()
-		c.d.commands = append(c.d.commands, Command{Key: m.GetKey(), Kind: Switch, On: m.GetState()})
+		c.d.commands = append(c.d.commands, Command{Key: key, Kind: Switch, On: on})
 		c.d.mu.Unlock()
 		// A switch reports its new state, as a real one does.
-		c.d.SetState(m.GetKey(), m.GetState())
+		c.d.SetState(key, on)
 	case 62: // ButtonCommandRequest
-		var m esphomev1.ButtonCommandRequest
-		if err := proto.Unmarshal(p.data, &m); err != nil {
+		m, err := numbers(p.data)
+		if err != nil {
 			return err
 		}
 		c.d.mu.Lock()
-		c.d.commands = append(c.d.commands, Command{Key: m.GetKey(), Kind: Button})
+		c.d.commands = append(c.d.commands, Command{Key: uint32(m[1]), Kind: Button}) //nolint:gosec // a fixed32
 		c.d.mu.Unlock()
 	}
 	return nil
@@ -344,6 +523,9 @@ func (c *conn) pingLoop(every time.Duration, stop <-chan struct{}) {
 			return
 		case <-t.C:
 		}
+		if c.d.isStalled() {
+			continue
+		}
 		c.d.mu.Lock()
 		missed := c.pinged
 		c.pinged = true
@@ -353,26 +535,25 @@ func (c *conn) pingLoop(every time.Duration, stop <-chan struct{}) {
 			_ = c.nc.Close()
 			return
 		}
-		if c.send(msg(7, &esphomev1.PingRequest{})) != nil {
+		if c.send(msg(7)) != nil {
 			return
 		}
 	}
 }
 
 func listPacket(e Entity) packet {
+	common := []Field{F(1, e.ObjectID), F(2, Fixed32(e.Key)), F(3, e.Name)}
 	switch e.Kind {
 	case Sensor:
-		return msg(16, &esphomev1.ListEntitiesSensorResponse{
-			ObjectId: e.ObjectID, Key: e.Key, Name: e.Name, UnitOfMeasurement: e.Unit, AccuracyDecimals: 1,
-		})
+		return msg(16, append(common, F(6, e.Unit), F(7, int32(1)), F(12, e.Disabled))...)
 	case BinarySensor:
-		return msg(12, &esphomev1.ListEntitiesBinarySensorResponse{ObjectId: e.ObjectID, Key: e.Key, Name: e.Name})
+		return msg(12, append(common, F(7, e.Disabled))...)
 	case Switch:
-		return msg(17, &esphomev1.ListEntitiesSwitchResponse{ObjectId: e.ObjectID, Key: e.Key, Name: e.Name})
+		return msg(17, append(common, F(7, e.Disabled))...)
 	case Button:
-		return msg(61, &esphomev1.ListEntitiesButtonResponse{ObjectId: e.ObjectID, Key: e.Key, Name: e.Name})
+		return msg(61, append(common, F(6, e.Disabled))...)
 	case TextSensor:
-		return msg(18, &esphomev1.ListEntitiesTextSensorResponse{ObjectId: e.ObjectID, Key: e.Key, Name: e.Name})
+		return msg(18, append(common, F(6, e.Disabled))...)
 	}
 	panic(fmt.Sprintf("esphomemock: unknown kind %q", e.Kind))
 }
@@ -387,19 +568,20 @@ func (d *Device) statePacket(key uint32) (packet, bool) {
 		if e.Key != key {
 			continue
 		}
+		k := F(1, Fixed32(key))
 		switch e.Kind {
 		case Sensor:
 			v, ok := state.(float32)
-			return msg(25, &esphomev1.SensorStateResponse{Key: key, State: v, MissingState: !ok}), true
+			return msg(25, k, F(2, v), F(3, !ok)), true
 		case BinarySensor:
 			v, ok := state.(bool)
-			return msg(21, &esphomev1.BinarySensorStateResponse{Key: key, State: v, MissingState: !ok}), true
+			return msg(21, k, F(2, v), F(3, !ok)), true
 		case Switch:
 			v, ok := state.(bool)
-			return msg(26, &esphomev1.SwitchStateResponse{Key: key, State: v, MissingState: !ok}), true
+			return msg(26, k, F(2, v), F(4, !ok)), true
 		case TextSensor:
 			v, ok := state.(string)
-			return msg(27, &esphomev1.TextSensorStateResponse{Key: key, State: v, MissingState: !ok}), true
+			return msg(27, k, F(2, v), F(3, !ok)), true
 		}
 	}
 	return packet{}, false
@@ -434,7 +616,7 @@ func (c *conn) readPlain() (packet, error) {
 	if b != 0x00 {
 		// A Noise client on a plaintext device: answer as the device does,
 		// in plaintext, and close.
-		_ = c.send(msg(5, &esphomev1.DisconnectRequest{}))
+		_ = c.send(msg(5))
 		return packet{}, errors.New("not plaintext")
 	}
 	size, err := binary.ReadUvarint(c.r)

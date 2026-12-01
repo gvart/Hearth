@@ -331,20 +331,17 @@ const (
 	// SealedConfigDocs holds the sealed notify and ai documents; its other
 	// documents are not secret.
 	SealedConfigDocs = "config_docs"
-	// SealedESPHomeDevices holds the ESPHome devices' connections.
-	SealedESPHomeDevices = "esphome_devices"
 	// SealedAuditKeys holds the audit MAC keys of earlier hub CAs (#387).
 	SealedAuditKeys = "audit_keys"
 )
 
 // sealedColumns maps each table of sealed secrets to its sealed column.
 var sealedColumns = map[string]string{
-	SealedKubeClusters:   "kubeconfig",
-	SealedRunbookRuns:    "source",
-	SealedConfigDocs:     "content",
-	SealedESPHomeDevices: "connection",
-	SealedAuditKeys:      "sealed",
-	SealedPluginSecrets:  "sealed",
+	SealedKubeClusters:  "kubeconfig",
+	SealedRunbookRuns:   "source",
+	SealedConfigDocs:    "content",
+	SealedAuditKeys:     "sealed",
+	SealedPluginSecrets: "sealed",
 }
 
 // sealedWhere narrows a table of sealedColumns to its sealed rows, and
@@ -352,7 +349,7 @@ var sealedColumns = map[string]string{
 var (
 	sealedWhere = map[string]string{SealedConfigDocs: ` AND kind IN ('` + ConfigNotify + `', '` + ConfigAI + `')`}
 	sealedSince = map[string]int64{
-		SealedConfigDocs: configDocsSchema, SealedESPHomeDevices: esphomeDevicesSchema,
+		SealedConfigDocs:    configDocsSchema,
 		SealedAuditKeys:     auditChainSchema,
 		SealedPluginSecrets: pluginInstancesSchema,
 	}
@@ -402,7 +399,7 @@ type sealedQuerier interface {
 
 func readSealed(ctx context.Context, q sealedQuerier) ([]SealedSecret, error) {
 	return readSealedTables(ctx, q, SealedKubeClusters, SealedRunbookRuns, SealedConfigDocs,
-		SealedESPHomeDevices, SealedAuditKeys,
+		SealedAuditKeys,
 		SealedPluginSecrets)
 }
 

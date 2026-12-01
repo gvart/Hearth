@@ -29,7 +29,6 @@ import (
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/integrations/talos"
 	"github.com/gvart/hearth/internal/mcpserver"
@@ -407,7 +406,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Sources: pluginSources, Installs: registryPlugins.Installs, Policy: pol, Revoked: registryPlugins.Revoked,
 		Changed: registryPlugins.Sync, Log: log.With("component", "plugin-refresh"),
 	}
-	esp := esphome.NewManager(esphome.Config{Store: st, Sealer: sealers.esphome, Policy: pol, Log: log})
 	if opts.newDeviceAlerts != "" && !notifier.Has(opts.newDeviceAlerts) {
 		return fmt.Errorf("--new-device-alerts: no notification channel %q (see --notify-config)", opts.newDeviceAlerts)
 	}
@@ -485,7 +483,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		NetEdges:          hub.NewNetEdges(),
 		Agents:            agents,
 		Kube:              kube,
-		ESPHome:           esp,
 		Plugins:           pluginMgr,
 		PluginSources:     pluginSources,
 		PluginRefresher:   pluginRefresher,
@@ -706,8 +703,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	g.Go(func() error { return networkScans.Run(gctx) })
 	// Every hub of a cluster watches the Kubernetes clusters itself.
 	g.Go(func() error { return kube.Run(gctx) })
-	// And keeps a connection to every ESPHome device itself.
-	g.Go(func() error { return esp.Run(gctx) })
 	// And runs the exec plugins itself, if any: commands may reach any hub.
 	g.Go(func() error { return pluginMgr.Run(gctx) })
 	// And the hub plugins installed in the cluster, as they come and go.

@@ -143,6 +143,14 @@ func TestParseManifestV2Refuses(t *testing.T) {
 			"token: {type: string, secret: true, enum: [a, b]}", "enum",
 		},
 		{"bad default", "default: system", "default: other", "default"},
+		{
+			"default_port on a url", "url:   {type: string, format: url, title: Server URL}",
+			"url:   {type: string, format: url, title: Server URL, default_port: 8006}", "default_port",
+		},
+		{
+			"default_port out of range", "url:   {type: string, format: url, title: Server URL}",
+			"url:   {type: string, format: hostport, title: Server URL, default_port: 70000}", "default_port",
+		},
 		{"format v3", "manifest: 2", "manifest: 3", "format 3"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

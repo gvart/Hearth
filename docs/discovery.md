@@ -15,7 +15,6 @@ and the rest in its **⋯** menu:
   under **Name, expiry and labels** before you click **Create install command**.
 - **Track**, on any other host, lists it with your devices without an agent: see
   [Tracking a host](#adopting-a-host).
-- **Connect ESPHome**, on a host announcing ESPHome's native API: see [ESPHome](esphome.md).
 - In the menu: the other of Install agent and Track, and **Mark as known** and **Ignore** (see
   [New-device alerts](#new-device-alerts)).
 
@@ -133,8 +132,9 @@ The first rule that matches decides:
    (`_apple-mobdev2._tcp`, `_remotepairing._tcp`) a `phone`.
 6. Anything else is `unknown`.
 
-A host announcing ESPHome's native API (`_esphomelib._tcp`) gets a **Connect ESPHome** action, which
-reads its sensors and switches with its encryption key: see [ESPHome](esphome.md).
+A host announcing ESPHome's native API (`_esphomelib._tcp`) is classified `iot`. Its IP is the
+address to give the official ESPHome plugin, which reads its sensors and switches with its encryption
+key: see [ESPHome](esphome.md).
 
 Each host also gets `agent_capable`: true for a `computer`, and for anything offering a shell or
 announcing itself as a workstation (a NAS or router with SSH on, say). It is a hint for where an

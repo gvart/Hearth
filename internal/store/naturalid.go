@@ -16,9 +16,6 @@ import (
 // KubeClusterID is the id of the Kubernetes cluster named name.
 func KubeClusterID(name string) string { return naturalID("kube_clusters", []byte(name)) }
 
-// ESPHomeDeviceID is the id of the ESPHome device named name.
-func ESPHomeDeviceID(name string) string { return naturalID("esphome_devices", []byte(name)) }
-
 // PanelLinkID is the id of the share link whose secret is secret: derived
 // from the secret's hash, the link's unique key, and telling nothing of it.
 func PanelLinkID(secret string) string {

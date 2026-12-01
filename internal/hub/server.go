@@ -16,7 +16,6 @@ import (
 
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
@@ -93,9 +92,6 @@ type Config struct {
 	// Kube serves adopted Kubernetes clusters under /api/v1/kube and streams
 	// their changes on /api/v1/events. Nil disables both.
 	Kube *kubernetes.Manager
-	// ESPHome serves adopted ESPHome devices under /api/v1/esphome. Nil
-	// disables it.
-	ESPHome *esphome.Manager
 	// DeviceProtocol serves commands to Device Protocol devices under
 	// /api/v1/devices/{id}/commands. Nil disables it.
 	DeviceProtocol *DeviceProtocol

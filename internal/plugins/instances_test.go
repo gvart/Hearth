@@ -234,3 +234,54 @@ func TestScrubJSON(t *testing.T) {
 		}
 	}
 }
+
+// A hostport field with a default port grants a value typed without one at
+// that port, as the plugin dials it; an IP literal is granted in its one
+// form. Without a default port a bare host is refused.
+// Hosts saved before grants had one form are compared in it: an instance
+// stored as [::ffff:10.0.0.5]:8006 that is edited, its URL unchanged, keeps
+// its secrets; one moved to another IP still loses them.
+func TestPlanInstanceNonCanonicalPrevHosts(t *testing.T) {
+	e := instanceEntry()
+	prev := &store.PluginInstance{Plugin: "pve", Instance: "a", Hosts: []string{"[::ffff:10.0.0.5]:08006"}, Secrets: []string{"token"}}
+	c, err := PlanInstance(e, "a", InstanceInput{Settings: raw(map[string]string{"url": `"https://[::ffff:10.0.0.5]:8006"`})}, prev, 1)
+	if err != nil || c.HostsChanged || len(c.Cleared) != 0 || len(c.Added) != 0 || !slices.Equal(c.Secrets, []string{"token"}) {
+		t.Fatalf("same host: %+v, %v; want the secret kept", c, err)
+	}
+	c, err = PlanInstance(e, "a", InstanceInput{Settings: raw(map[string]string{"url": `"https://10.0.0.6:8006"`})}, prev, 1)
+	if err != nil || !c.HostsChanged || !slices.Equal(c.Cleared, []string{"token"}) {
+		t.Fatalf("another host: %+v, %v; want the secret cleared", c, err)
+	}
+}
+
+func TestPlanInstanceDefaultPort(t *testing.T) {
+	e := IndexEntry{
+		Name: "esphome", Runtime: RuntimeWasm, Instances: InstancesMany,
+		Schema: &SettingsSchema{Type: "object", Properties: map[string]SettingField{
+			"address": {Type: "string", Format: FormatHostPort, DefaultPort: 6053},
+			"other":   {Type: "string", Format: FormatHostPort},
+		}},
+		Permissions: &Permissions{Net: []NetGrant{{Setting: "address"}, {Setting: "other"}}},
+	}
+	for in, want := range map[string]string{
+		`"192.168.1.50"`:               "192.168.1.50:6053",
+		`"192.168.1.50:7000"`:          "192.168.1.50:7000",
+		`"[fe80:0::1]"`:                "[fe80::1]:6053",
+		`"fe80::1"`:                    "[fe80::1]:6053",
+		`"[::ffff:192.168.1.50]:6053"`: "192.168.1.50:6053",
+	} {
+		c, err := PlanInstance(e, "kitchen", InstanceInput{Settings: raw(map[string]string{"address": in})}, nil, 0)
+		if err != nil || !slices.Equal(c.Hosts, []string{want}) {
+			t.Errorf("address %s: hosts %v, %v; want %s", in, c.Hosts, err, want)
+		}
+	}
+	for _, in := range []map[string]string{
+		{"other": `"192.168.1.50"`},
+		{"address": `"*.lan"`},
+		{"address": `"192.168.1.50:0"`},
+	} {
+		if _, err := PlanInstance(e, "kitchen", InstanceInput{Settings: raw(in)}, nil, 0); !errors.Is(err, ErrInstance) {
+			t.Errorf("%v: err = %v, want ErrInstance", in, err)
+		}
+	}
+}

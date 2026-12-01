@@ -110,13 +110,17 @@ export const connectPlatformHash = '#/integrations/connect';
  * Where an old link leads now. Docs, tips and bookmarks still name the places pages had before the
  * navigation was redrawn: Kubernetes and Proxmox had pages of their own, then lived under Platforms,
  * and the overview of integrations was a Settings page. Proxmox VE is the Proxmox plugin's now: a
- * link to a built-in server leads to the plugin's page. Undefined when the hash is current.
+ * link to a built-in server leads to the plugin's page, and so does a link to a built-in ESPHome
+ * device. Undefined when the hash is current.
  */
 export function canonicalHash(hash: string): string | undefined {
   for (const old of ['#/proxmox', '#/platforms/proxmox', '#/integrations/proxmox']) {
     if (hash === old || hash.startsWith(`${old}/`)) {
       return '#/integrations/plugins/proxmox';
     }
+  }
+  if (hash === '#/integrations/esphome' || hash.startsWith('#/integrations/esphome/')) {
+    return '#/integrations/plugins/esphome';
   }
   for (const old of ['#/kubernetes']) {
     if (hash === old || hash.startsWith(`${old}/`)) {

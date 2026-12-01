@@ -39,8 +39,14 @@ const (
 
 // Connection limits.
 const (
-	// maxConns is the most connections a plugin holds at once.
-	maxConns = 16
+	// The cap is the module's, not an instance's: one module serves every
+	// instance (an ESPHome device each), so it may hold maxConns times its
+	// instances (one, for a plugin without any), at most maxConnsTotal, and
+	// any instance's code may use all of them. At the most, with connBuffer
+	// read ahead and queued each way, that is 128 MiB of buffers a plugin.
+	// There is no cap across plugins.
+	maxConns      = 16
+	maxConnsTotal = 256
 	// connBuffer is how much the hub reads ahead of a connection, and how
 	// much a plugin may have queued to write.
 	connBuffer = 256 << 10
@@ -129,6 +135,12 @@ func (t *dialTLS) config(host string) (*tls.Config, error) {
 	return cfg, nil
 }
 
+// connLimit is the most connections the plugin may hold at once: maxConns
+// for each of its instances, at most maxConnsTotal.
+func (p *plugin) connLimit() int {
+	return min(maxConns*max(1, len(p.m.Instances)), maxConnsTotal)
+}
+
 // connTable holds the connections of one run of a plugin's module: they
 // end with it.
 type connTable struct {
@@ -206,8 +218,8 @@ func (t *connTable) open(function, hostport string, static bool, tlsc *dialTLS) 
 	if t.closed {
 		return 0, ErrUnavailable
 	}
-	if len(t.conns) >= maxConns {
-		return 0, fmt.Errorf("net: %d connections open already", maxConns)
+	if limit := t.p.connLimit(); len(t.conns) >= limit {
+		return 0, fmt.Errorf("net: %d connections open already", limit)
 	}
 	t.next++
 	ctx, cancel := context.WithCancel(t.ctx)

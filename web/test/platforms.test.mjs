@@ -8,24 +8,20 @@ const clusters = [
   { id: 'c1', name: 'homelab', server: 'https://10.0.0.10:6443', state: 'connected', error: '', nodes: 3, pods: 41 },
   { id: 'c2', name: 'edge', server: 'https://10.0.9.1:6443', state: 'error', error: 'dial tcp: timeout', nodes: 0, pods: 0 },
 ];
-const devices = [
-  { id: 'e3', name: 'attic', address: '192.168.1.42:6053', state: 'connecting', error: '', entities: 0, control: false },
-  { id: 'e4', name: 'pantry', address: '192.168.1.43:6053', state: 'connected', error: '', entities: 2, control: false },
-];
 
 test('platformHash and platformOfHash round-trip, and refuse anything else', () => {
   assert.equal(platformHash('kubernetes', 'c1'), '#/integrations/kubernetes/c1');
-  assert.deepEqual(platformOfHash(platformHash('esphome', 'a b/c')), { kind: 'esphome', id: 'a b/c' });
-  for (const hash of ['', '#/integrations', '#/integrations/', '#/integrations/talos/x', '#/integrations/all', '#/integrations/connect', '#/integrations/esphome/', '#/integrations/esphome/a/b', '#/integrations/esphome/%E0%A4%A', '#/kubernetes/c1']) {
+  assert.deepEqual(platformOfHash(platformHash('kubernetes', 'a b/c')), { kind: 'kubernetes', id: 'a b/c' });
+  for (const hash of ['', '#/integrations', '#/integrations/', '#/integrations/talos/x', '#/integrations/all', '#/integrations/connect', '#/integrations/kubernetes/', '#/integrations/kubernetes/a/b', '#/integrations/kubernetes/%E0%A4%A', '#/kubernetes/c1']) {
     assert.equal(platformOfHash(hash), undefined, hash);
   }
 });
 
 test('platformCards lists every platform, the unreachable first', () => {
-  const cards = platformCards(clusters, devices);
+  const cards = platformCards(clusters);
   assert.deepEqual(
     cards.map((c) => `${c.kind}:${c.name}:${c.state}`),
-    ['kubernetes:edge:unreachable', 'esphome:attic:connecting', 'kubernetes:homelab:connected', 'esphome:pantry:connected'],
+    ['kubernetes:edge:unreachable', 'kubernetes:homelab:connected'],
   );
   const homelab = cards.find((c) => c.name === 'homelab');
   assert.equal(homelab.line, '3 nodes · 41 pods');
@@ -36,23 +32,13 @@ test('platformCards lists every platform, the unreachable first', () => {
 
 test('platformSummary counts what is connected and what cannot be reached', () => {
   assert.equal(platformSummary([]), 'None connected yet');
-  assert.equal(platformSummary(platformCards(clusters, devices)), '4 connected · 1 unreachable');
-  assert.equal(platformSummary(platformCards([], devices)), '2 connected');
+  assert.equal(platformSummary(platformCards(clusters)), '2 connected · 1 unreachable');
+  assert.equal(platformSummary(platformCards(clusters.slice(0, 1))), '1 connected');
 });
 
-test('an ESPHome device is a platform card, read-only unless calls are allowed', () => {
-  const cards = platformCards([], [
-    { id: 'e1', name: 'kitchen', address: '192.168.1.40:6053', state: 'connected', error: '', entities: 5, control: false },
-    { id: 'e2', name: 'porch', address: '192.168.1.41:6053', state: 'unavailable', error: 'the device rejected the encryption key', entities: 0, control: true },
-  ]);
-  assert.deepEqual(
-    cards.map((c) => [c.name, c.state, c.line, c.hash]),
-    [
-      ['porch', 'unreachable', '0 entities · calls allowed', '#/integrations/esphome/e2'],
-      ['kitchen', 'connected', '5 entities · read-only', '#/integrations/esphome/e1'],
-    ],
-  );
-  assert.deepEqual(platformOfHash('#/integrations/esphome/e1'), { kind: 'esphome', id: 'e1' });
+test('integrations moved into plugins have no built-in platform page', () => {
+  // ESPHome devices are the ESPHome plugin's now.
+  assert.equal(platformOfHash('#/integrations/esphome/e1'), undefined);
   // OpenWrt routers are the OpenWrt plugin's now: no built-in platform page.
   assert.equal(platformOfHash('#/integrations/openwrt/o1'), undefined);
   // Nor OPNsense firewalls, the OPNsense plugin's.

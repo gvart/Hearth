@@ -13,7 +13,6 @@ test('with nothing set up, every integration is off or only known on the hub', (
     list.map((i) => `${i.id}:${i.state}`),
     [
       'kubernetes:off',
-      'esphome:off',
       'talos:off',
       'plugins:off',
       'dhcp:host',
@@ -43,16 +42,15 @@ test('what is connected is on, with counts', () => {
 test('what is set up but cannot be read is failing, with the reason', () => {
   const list = integrations({
     clusters: [{ state: 'error' }],
-    esphome: [{ state: 'unavailable' }, { state: 'unavailable' }],
     talos: { status: 'unavailable', error: 'x509: certificate has expired', nodes: [] },
     plugins: [{ state: 'restarting' }],
   });
   const i = by(list);
-  for (const id of ['kubernetes', 'esphome', 'talos', 'plugins']) {
+  for (const id of ['kubernetes', 'talos', 'plugins']) {
     assert.equal(i[id].state, 'trouble', id);
   }
   assert.equal(i.talos.detail, 'Cannot be read: x509: certificate has expired');
-  assert.equal(integrationSummary(list), '0 on · 4 failing');
+  assert.equal(integrationSummary(list), '0 on · 3 failing');
 });
 
 test('docsURL points into the docs on GitHub', () => {
