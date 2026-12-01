@@ -7,12 +7,14 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,6 +87,16 @@ type dialTLS struct {
 	ALPN        []string `json:"alpn,omitempty"`
 	CA          string   `json:"ca,omitempty"`
 	Fingerprint string   `json:"fingerprint,omitempty"`
+	// Instance, ClientCert and ClientKey name a client certificate: two
+	// secret fields of one of the plugin's instances, which the hub reads
+	// itself and presents only to a host that instance grants
+	// (clientCert). The plugin names them; it never sends a key.
+	Instance   string `json:"instance,omitempty"`
+	ClientCert string `json:"client_cert,omitempty"`
+	ClientKey  string `json:"client_key,omitempty"`
+
+	// cert is the client certificate they name, once checked.
+	cert *tls.Certificate
 }
 
 // mode is how the handshake checks the server, for the audit.
@@ -132,7 +144,64 @@ func (t *dialTLS) config(host string) (*tls.Config, error) {
 		}
 		cfg.RootCAs = pool
 	}
+	if t.cert != nil {
+		cfg.Certificates = []tls.Certificate{*t.cert}
+	}
 	return cfg, nil
+}
+
+// clientCert checks the client certificate t names, for a dial to
+// hostport: both fields set, of an instance the plugin runs, which grants
+// hostport and has both secrets set. It sets t.cert, or returns why the
+// dial is refused, naming fields only, never a value.
+func (p *plugin) clientCert(t *dialTLS, hostport string) string {
+	if t == nil || t.ClientCert == "" && t.ClientKey == "" {
+		return ""
+	}
+	if t.ClientCert == "" || t.ClientKey == "" || t.Instance == "" {
+		return "a client certificate needs instance, client_cert and client_key"
+	}
+	i := slices.IndexFunc(p.m.Instances, func(in RunInstance) bool { return in.ID == t.Instance })
+	if i < 0 {
+		return fmt.Sprintf("it runs no instance %q", t.Instance)
+	}
+	in := p.m.Instances[i]
+	granted := false
+	for _, h := range in.Hosts {
+		if n, err := allowedHost(h); err == nil && n == hostport {
+			granted = true
+		}
+	}
+	if !granted {
+		// One instance's certificate never goes to another's host.
+		return fmt.Sprintf("instance %s does not grant %s: its client certificate goes only to its own hosts", t.Instance, hostport)
+	}
+	for _, f := range []string{t.ClientCert, t.ClientKey} {
+		if !slices.Contains(in.Secrets, f) {
+			return fmt.Sprintf("%q is not a secret instance %s has set", f, t.Instance)
+		}
+	}
+	p.mu.Lock()
+	sec := p.opened[t.Instance]
+	p.mu.Unlock()
+	pair, err := tls.X509KeyPair(pemOrBase64(sec[t.ClientCert]), pemOrBase64(sec[t.ClientKey]))
+	if err != nil {
+		return fmt.Sprintf("secrets %s and %s of instance %s are not a certificate and its key", t.ClientCert, t.ClientKey, t.Instance)
+	}
+	t.cert = &pair
+	return ""
+}
+
+// pemOrBase64 is s as PEM: s itself, or what it decodes to when it is the
+// base64 of PEM, as a talosconfig or a kubeconfig holds a certificate.
+func pemOrBase64(s string) []byte {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "-----") {
+		if b, err := base64.StdEncoding.DecodeString(s); err == nil {
+			return b
+		}
+	}
+	return []byte(s)
 }
 
 // connLimit is the most connections the plugin may hold at once: maxConns
@@ -435,7 +504,11 @@ func (t *connTable) rawCall(write bool) bool {
 		*start, *count = now, 0
 	}
 	*count++
-	return *count <= maxRawCalls
+	limit := maxRawCalls
+	if t.p.o.rawCalls > 0 {
+		limit = t.p.o.rawCalls
+	}
+	return *count <= limit
 }
 
 func (t *connTable) get(id int) *hostConn {

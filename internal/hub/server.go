@@ -72,10 +72,6 @@ type Config struct {
 	// device's series from first, such as Prometheus. The zero value has
 	// none: charts read the hub's own metrics.
 	MetricsSources PluginMetricsSources
-	// Talos holds what the hub last read from the Talos API. Nil means no
-	// talosconfig is configured: GET /api/v1/talos/nodes reports
-	// not_configured.
-	Talos TalosSnapshotter
 	// NetEdges keeps the network edges agents report and serves them under
 	// /api/v1/devices/{id}/net-edges. Nil drops them.
 	NetEdges *NetEdges

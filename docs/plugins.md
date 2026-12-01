@@ -140,7 +140,8 @@ A command runs through policy as `plugin.command.read`, `plugin.command.safe` or
 command's arguments may hold secrets, so they stay out, except those its manifest lists under
 `audit` (manifest v2): those go in the detail as `args`, so the audit log and a held approval (the
 **Approvals** page, the approval link and its notification) name what the command is for, such as
-the guest a stop is for, before it runs. An audited argument must be one the command declares, a
+the guest a stop is for, before it runs. So does the decision an automation's `plugin_command` or
+a runbook's `plugin_check` takes on the command, such as the node a Talos `node_check` is for. An audited argument must be one the command declares, a
 string, number or integer, and not `secret: true`, `writeOnly: true`, `format: password` or named
 like a credential (`password`, `token`, `key`, `secret`...): a manifest that lists another is
 refused at install. An audited string is clipped to 128 bytes; a value that is not a string or a
@@ -771,7 +772,9 @@ Unknown fields are refused, and so are a `default` or a `format` on a secret fie
 that names a secret field or a field that is not a `url` or `hostport` string, and a `url` with
 credentials in it, and an `audit` argument that is not a declared, non-secret string or number (see
 [Commands and policy](#commands-and-policy)). A `hostport` field may declare a `default_port` (1 to 65535): a value
-typed without a port, such as `192.168.1.50`, is then granted at that port, `192.168.1.50:6053`. The
+typed without a port, such as `192.168.1.50`, is then granted at that port, `192.168.1.50:6053`. A
+string field takes at most 1,024 bytes unless it declares a `max_length` of up to 16,384, for a
+certificate chain or an RSA key (secret or not); a longer value is refused. The
 hub grants an IP address in one form (`[::ffff:192.168.1.50]` is `192.168.1.50`, `[fe80:0::1]` is
 `[fe80::1]`), and matches a dial or a request to it in that same form. A command's `actors` are enforced before policy: any
 other actor is denied, and audited. `permissions`, `actors`, `dry_run` and `audit` are for hub plugins: a device plugin's manifest with
@@ -1035,11 +1038,11 @@ imports of the `hearth` module never block:
 | Host function | Grant | Request | Result |
 | --- | --- | --- | --- |
 | `net.dial` | a static host of `host.http.allow`, or a host an instance's `net: setting:` field grants | `{"addr":"10.0.0.5:6443"}` | `{"conn":3}`, then an `open` or `error` event |
-| `tls.dial` | the same | `{"addr":…,"tls":{"server_name":…,"alpn":["h2"],"ca":"<PEM>","fingerprint":"<sha256 hex>"}}`: the system's roots, the roots of `ca`, or the leaf certificate pinned by `fingerprint` | the same; `open` names the protocol ALPN chose |
+| `tls.dial` | the same | `{"addr":…,"tls":{"server_name":…,"alpn":["h2"],"ca":"<PEM>","fingerprint":"<sha256 hex>","instance":…,"client_cert":"crt","client_key":"key"}}`: the system's roots, the roots of `ca`, or the leaf certificate pinned by `fingerprint`; and, optionally, a client certificate (below) | the same; `open` names the protocol ALPN chose |
 | `net.close` | none | `{"conn":3}` | `{}` |
 
 A dial is decided by policy and audited (`plugin.host.call`, with the `host:port`, the TLS mode,
-server name and ALPN);
+server name and ALPN, and the instance and field names of a client certificate);
 so is the end of every connection, closed by the plugin or the hub, with its duration and the bytes
 that went each way. Reads and writes are not decided one by one: the dial granted them. A plugin
 module holds at most 16 connections times its instances (one module serves every instance of an
@@ -1062,7 +1065,17 @@ denied `plugin.host.call`. LAN addresses stay allowed. A host an admin typed int
 setting is not checked: the admin chose it, and may mean a service on the hub's own machine. A host
 both grant is taken as the instance's.
 
-Not yet: TLS client certificates, and TLS without checking the server.
+**A client certificate** (mutual TLS) is named, never sent: `client_cert` and `client_key` are the
+names of two `secret` settings of `instance`, each holding a PEM, or the base64 of a PEM as a
+talosconfig writes it. The hub takes them from that instance's sealed secrets and presents them in the
+handshake, only when the plugin runs that instance and the address is a host that instance's settings
+grant: the certificate of one instance never goes to another instance's host, nor to a static host. A
+dial that names anything else (one field without the other, a field that is not a secret set on the
+instance, a pair that is not a certificate and its key) is denied and audited, naming the fields,
+never their values. With TLS 1.3, a server that refuses the certificate says so on the first read,
+not at the dial. The [Talos plugin](talos.md) uses it.
+
+Not yet: TLS without checking the server.
 
 ### In a cluster
 
@@ -1202,7 +1215,8 @@ Paid plugins and license keys are not part of the registry: a business decision 
 
 The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
-library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
+library (and, to decode protobuf, `google.golang.org/protobuf/encoding/protowire`, never Hearth's
+`internal/`), and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
 The built-in integrations move there one by one. Today there are:
 
 - [`pihole`](pihole.md): a Pi-hole v6's network table and DHCP leases feed network discovery, and
@@ -1233,6 +1247,12 @@ The built-in integrations move there one by one. Today there are:
   storage, and starting (safe), stopping and rebooting (dangerous) a guest, for the web UI only, each
   checked against a fresh read of the guest; its certificate pinned by the admin. It replaced the
   built-in Proxmox servers.
+- [`talos`](talos.md): an instance per Talos cluster, read through the Talos API (gRPC over HTTP/2)
+  with a talosconfig's client certificate, which the hub holds sealed and presents in the TLS
+  handshake only to the instance's endpoints (`tls.dial` with a client certificate): its nodes as
+  devices with their version, services and health, memory, load and uptime, a page of their system
+  services, and `node_check`, the runbook check that replaced `talos_node`. Read-only, for the web UI
+  and automations only. It replaced the hub's `--talosconfig` flags.
 - [`unifi`](unifi.md): an instance per UniFi site, read through the Network API of a UniFi OS
   console or a self-hosted controller, with an API key or a local login over https only: a device
   with its devices, clients and WAN health, pages of its gateways, switches and access points, its
@@ -1290,7 +1310,7 @@ other (`plugin.registry.install`, dangerous, the password again, audited with `t
 against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # anthropic, beszel, esphome, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, proxmox, telegram, unifi: tier official, from bundled
+hearth plugin search                 # anthropic, beszel, esphome, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, proxmox, talos, telegram, unifi: tier official, from bundled
 hearth plugin install pihole         # no download: from the plugins archive
 ```
 

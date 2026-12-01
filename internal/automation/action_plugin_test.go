@@ -4,6 +4,7 @@ package automation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -17,9 +18,36 @@ import (
 // them only inside their grant, as *plugins.Manager does.
 type fakePlugins struct {
 	classes map[string]policy.Action
-	err     error
-	mu      sync.Mutex
-	runs    []string
+	// audit names, by command, the args its manifest audits.
+	audit map[string][]string
+	err   error
+	mu    sync.Mutex
+	runs  []string
+}
+
+func (f *fakePlugins) AuditArgs(plugin string, req plugins.CommandRequest) map[string]any {
+	if _, ok := f.CommandPolicy(plugin, req.Command); !ok {
+		return nil
+	}
+	return pickArgs(req.Args, f.audit[req.Command])
+}
+
+// pickArgs are the keys of args, a JSON object, among keys; nil if none.
+func pickArgs(args json.RawMessage, keys []string) map[string]any {
+	var all map[string]any
+	if json.Unmarshal(args, &all) != nil {
+		return nil
+	}
+	out := map[string]any{}
+	for _, k := range keys {
+		if v, ok := all[k]; ok {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func (f *fakePlugins) CommandPolicy(plugin, command string) (policy.Action, bool) {
@@ -86,6 +114,21 @@ func TestPluginCommandAutomation(t *testing.T) {
 	}
 	if strings.Contains(string(es[0].Detail), "level") {
 		t.Errorf("the audit entry holds the args: %s", es[0].Detail)
+	}
+}
+
+// The args the command's manifest names for the audit are in the decision's
+// entry, as the web UI's command records them: RunGranted records none.
+func TestPluginCommandAuditArgs(t *testing.T) {
+	pl := lampPlugins()
+	pl.audit = map[string][]string{"turn_on": {"level"}}
+	rec, audit := runOnce(t, pluginAutomation("turn_on"), ActionDeps{Plugins: pl})
+	if run := rec.all()[0]; run.Status != StatusSucceeded {
+		t.Fatalf("run = %+v", run)
+	}
+	es := audit.all()
+	if len(es) != 1 || !strings.Contains(string(es[0].Detail), `"args":{"level":3}`) {
+		t.Fatalf("audit = %+v, want the level", es)
 	}
 }
 

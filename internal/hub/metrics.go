@@ -3,7 +3,6 @@
 package hub
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -154,27 +153,4 @@ func (a *api) deviceMetrics(w http.ResponseWriter, r *http.Request) {
 // metricsStep spreads window over about metricsPoints points, in whole seconds.
 func metricsStep(window time.Duration) time.Duration {
 	return max((window / metricsPoints).Truncate(time.Second), minMetricsStep)
-}
-
-// deviceAddrs is a device's hostname and the addresses of its facts.
-type deviceAddrs struct {
-	Hostname string
-	// Addrs are its IP addresses, in CIDR notation as facts carry them.
-	Addrs []string
-}
-
-// promDevice is what matching a device to an integration's nodes (Talos)
-// knows of d: its hostname and the addresses from its facts.
-func promDevice(d store.Device) deviceAddrs {
-	out := deviceAddrs{Hostname: d.Hostname}
-	var f Facts
-	if json.Unmarshal(d.Facts, &f) == nil {
-		if out.Hostname == "" {
-			out.Hostname = f.Hostname
-		}
-		for _, i := range f.Interfaces {
-			out.Addrs = append(out.Addrs, i.IPs...)
-		}
-	}
-	return out
 }

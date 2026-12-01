@@ -22,6 +22,23 @@ type Plugins interface {
 	// hub does not have.
 	CommandPolicy(plugin, command string) (action policy.Action, declared bool)
 	RunGranted(ctx context.Context, plugin string, req plugins.CommandRequest) (plugins.CommandResult, error)
+	// AuditArgs are the args of a command its manifest names for the audit:
+	// RunGranted records none, so the decision on it does.
+	AuditArgs(plugin string, req plugins.CommandRequest) map[string]any
+}
+
+// argsAuditor is an action whose decision records some of its args.
+type argsAuditor interface {
+	auditArgs() map[string]any
+}
+
+// withAuditArgs puts the args impl names for the audit into detail.
+func withAuditArgs(detail map[string]any, impl any) {
+	if a, ok := impl.(argsAuditor); ok {
+		if args := a.auditArgs(); args != nil {
+			detail["args"] = args
+		}
+	}
 }
 
 // pluginAction runs a command an exec plugin's manifest declares. Its
@@ -99,6 +116,15 @@ func (a *pluginAction) Describe() string {
 		return d + "; this hub's plugins declare no such command, so it is denied"
 	}
 	return d
+}
+
+// auditArgs are the args the command's manifest names for the audit, as
+// the web UI's command records them.
+func (a *pluginAction) auditArgs() map[string]any {
+	if a.plugins == nil {
+		return nil
+	}
+	return a.plugins.AuditArgs(a.plugin, plugins.CommandRequest{Command: a.command, Instance: a.instance, Args: a.args})
 }
 
 func (a *pluginAction) Policy() policy.Action {

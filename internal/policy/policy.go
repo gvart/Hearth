@@ -205,10 +205,6 @@ const (
 	// discovery-source plugins (such as Pi-hole and NetAlertX) know, by the
 	// hub.
 	NetworkImport Action = "network.import"
-	// TalosRead is one read by the hub of the Talos nodes of a talosconfig:
-	// versions, services, memory, load and boot time, through the Talos API;
-	// on its own, or for a runbook's talos_node check.
-	TalosRead Action = "talos.read"
 	// RunbookStart starts a run of a runbook from a signed-in session. Every
 	// action step of the run is decided on its own.
 	RunbookStart Action = "runbook.start"
@@ -607,10 +603,6 @@ var rules = map[Action]rule{
 	// An import reads lease files and what discovery-source plugins know;
 	// it changes nothing.
 	NetworkImport: {class: Read, actors: []string{ActorHub}},
-	// A Talos read calls only read methods of the Talos API; it changes
-	// nothing on any node. The hub reads on its own, and for a runbook's
-	// talos_node check.
-	TalosRead: {class: Read, actors: []string{ActorHub, ActorAutomation}},
 	// Starting a run does nothing by itself: each action step goes through
 	// policy again, as the runbook.
 	RunbookStart: {class: Safe, actors: []string{ActorWeb}},

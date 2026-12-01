@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -57,5 +58,44 @@ func (p *Plugin) dial(ctx context.Context, addr string, cfg *TLSConfig) (net.Con
 		}
 		tc.RootCAs = pool
 	}
+	if cfg.ClientCert != "" || cfg.ClientKey != "" {
+		pair, err := p.clientCert(cfg)
+		if err != nil {
+			return nil, err
+		}
+		tc.Certificates = []tls.Certificate{pair}
+	}
 	return (&tls.Dialer{NetDialer: d, Config: tc}).DialContext(ctx, "tcp", addr)
+}
+
+// clientCert is the client certificate cfg names: two secrets of one of
+// the plugin's instances. Errors name the fields, never their values.
+func (p *Plugin) clientCert(cfg *TLSConfig) (tls.Certificate, error) {
+	if cfg.ClientCert == "" || cfg.ClientKey == "" || cfg.Instance == "" {
+		return tls.Certificate{}, errors.New("sdk: tls: a client certificate needs instance, client_cert and client_key")
+	}
+	p.mu.Lock()
+	sec := p.secrets[cfg.Instance]
+	p.mu.Unlock()
+	crt, key := sec[cfg.ClientCert], sec[cfg.ClientKey]
+	if crt == "" || key == "" {
+		return tls.Certificate{}, fmt.Errorf("sdk: tls: instance %s has no secrets %s and %s set", cfg.Instance, cfg.ClientCert, cfg.ClientKey)
+	}
+	pair, err := tls.X509KeyPair(pemOrBase64(crt), pemOrBase64(key))
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("sdk: tls: %s and %s are not a certificate and its key", cfg.ClientCert, cfg.ClientKey)
+	}
+	return pair, nil
+}
+
+// pemOrBase64 is s as PEM: s itself, or what it decodes to when it is the
+// base64 of PEM.
+func pemOrBase64(s string) []byte {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "-----") {
+		if b, err := base64.StdEncoding.DecodeString(s); err == nil {
+			return b
+		}
+	}
+	return []byte(s)
 }

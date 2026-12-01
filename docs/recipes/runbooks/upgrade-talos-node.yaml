@@ -8,10 +8,11 @@
 #       hearth device capabilities <device-id> --set exec=/usr/local/bin/talosctl
 #   - /etc/talos/talosconfig (client config with the cluster endpoints) exists
 #     on that machine. Hearth never sees its content.
-#   - The hub reads the Talos nodes (hearth hub --talosconfig, see docs/talos.md):
-#     the talos_node checks read the node's version and services through it. The
-#     node-ip var must be one of the nodes the hub reads: a node of the
-#     talosconfig context, or of --talos-nodes. An os:reader talosconfig is enough.
+#   - The official Talos plugin reads the cluster (Integrations, Talos, Add
+#     instance, from your talosconfig; see docs/talos.md): the node_check checks
+#     read the node's version and services through it. Set talos-instance to
+#     that instance's name. The node-ip var must be one of the nodes it reads
+#     (its Nodes setting). An os:reader talosconfig is enough.
 #   - The cluster is adopted on the hub's Platforms page, so the hub can check
 #     that the node is Ready.
 #   - Edit the vars below: the device with talosctl, the node's name and address,
@@ -28,8 +29,8 @@
 #     old version never rebooted, and talosctl rollback would boot the version
 #     before that one.
 #   - talosctl health stays an exec step: it checks the whole cluster (etcd
-#     members, every node, the control plane), which a talos_node check of one
-#     node does not.
+#     members, every node, the control plane), which a node_check of one node
+#     does not.
 #
 # The talosctl steps are exec actions, which are dangerous: they are held or
 # denied until the hub grants them, for example:
@@ -46,6 +47,7 @@ vars:
   installer-image: ghcr.io/siderolabs/installer:v1.12.8
   version: v1.12.8
   cluster: homelab
+  talos-instance: homelab
 steps:
   - id: ready
     type: prompt
@@ -85,9 +87,13 @@ steps:
     type: check
     description: The node answers through the Talos API and every service on it is healthy.
     check:
-      type: talos_node
-      node: ${{ vars.node-ip }}
-      healthy: true
+      type: plugin_check
+      plugin: talos
+      instance: ${{ vars.talos-instance }}
+      command: node_check
+      args:
+        node: ${{ vars.node-ip }}
+        healthy: true
     within: 2m
     every: 10s
 
@@ -153,10 +159,14 @@ steps:
       back only if the node runs the new version and misbehaves: if it never rebooted and still runs
       the old version, do NOT roll back, as talosctl rollback would boot the version before that one.
     check:
-      type: talos_node
-      node: ${{ vars.node-ip }}
-      version: ${{ vars.version }}
-      healthy: true
+      type: plugin_check
+      plugin: talos
+      instance: ${{ vars.talos-instance }}
+      command: node_check
+      args:
+        node: ${{ vars.node-ip }}
+        version: ${{ vars.version }}
+        healthy: true
     within: 20m
     every: 15s
 

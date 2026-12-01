@@ -187,6 +187,21 @@ func TestTelemetryCounts(t *testing.T) {
 	if got, err := s.Telemetry().Counts(ctx); err != nil || got.ESPHomeInstances != 2 || got.ProxmoxInstances != 1 {
 		t.Errorf("Counts = %+v, %v; want 2 ESPHome instances", got, err)
 	}
+	// And two of the official Talos plugin.
+	if err := s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "talos", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "fd",
+		Entry: []byte(`{}`), InstalledAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"home", "lab"} {
+		if err := s.PluginInstances().Set(ctx, PluginInstance{Plugin: "talos", Instance: id, Settings: []byte(`{}`), UpdatedAt: time.Now()}, true, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.Telemetry().Counts(ctx); err != nil || got.TalosInstances != 2 || got.ESPHomeInstances != 2 {
+		t.Errorf("Counts = %+v, %v; want 2 Talos instances", got, err)
+	}
 }
 
 // Before the schema that added the table the admin has not answered, and no

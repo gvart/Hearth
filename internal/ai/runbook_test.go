@@ -33,16 +33,13 @@ func TestRunbookChecksParse(t *testing.T) {
 	values := map[string]string{
 		"url": "http://pi.lan/health", "status": "200", "address": "pi.lan:22", "name": "example.com",
 		"server": "192.0.2.1", "from": "pi4", "timeout": "5s", "cluster": "homelab", "node": "pi-3",
-		"version": "v1.12.8", "healthy": "true",
+		"plugin": "talos", "instance": "homelab", "command": "node_check", "args": "{node: 192.0.2.50, healthy: true}",
 	}
 	for _, c := range ai.RunbookChecks {
 		var b strings.Builder
 		fmt.Fprintf(&b, "id: c\nsteps:\n  - id: s\n    type: check\n    check:\n      type: %s\n", c.Type)
 		for _, f := range c.Fields {
 			v := values[f.Key]
-			if c.Type == "talos_node" && f.Key == "node" {
-				v = "192.0.2.50"
-			}
 			fmt.Fprintf(&b, "      %s: %s\n", f.Key, v)
 		}
 		if _, err := automation.ParseRunbook("c.yaml", []byte(b.String()), runbookKinds()); err != nil {
@@ -58,7 +55,7 @@ func TestPrepareRunbook(t *testing.T) {
 		Device: "pi5", Notes: "installed docker", Transcript: transcript,
 		Inventory: []ai.Section{{ID: "devices", Title: "Devices", Body: "pi5 (may run /usr/bin/apt-get)\n"}},
 	}, 0)
-	if p.Request.System != ai.RunbookSystem() || !strings.Contains(p.Request.System, "talos_node") ||
+	if p.Request.System != ai.RunbookSystem() || !strings.Contains(p.Request.System, "node_check") ||
 		!strings.Contains(p.Request.System, "kube_drain") {
 		t.Fatal("the system prompt lacks the reference")
 	}

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
+	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -88,9 +89,6 @@ type RunbooksConfig struct {
 	// KubeNodes runs the kube_node check steps. Without it, such a step
 	// fails.
 	KubeNodes KubeNodes
-	// TalosNodes runs the talos_node check steps. Without it, such a step
-	// fails.
-	TalosNodes TalosNodes
 	// Plugins run the plugin_check steps, forwarded to the master running
 	// the plugin's instance. Without them, such a step fails.
 	Plugins Plugins
@@ -261,9 +259,6 @@ func checkAction(c *checkTrigger) (policy.Action, string) {
 	}
 	if c.kubeNode != nil {
 		return policy.KubeNodeReady, c.target
-	}
-	if c.talosNode != nil {
-		return policy.TalosRead, c.target
 	}
 	if c.pluginCheck != nil {
 		// A read command only: run under this decision (RunGranted).
@@ -1086,14 +1081,19 @@ func (r *Runbooks) policedCheck(ctx context.Context, rb *Runbook, run *store.Run
 		req.Detail["check"] = d.Check.what
 		req.Precheck = func(ctx context.Context) error { return r.checkProbe(ctx, d.Check.from) }
 	}
+	if c := d.Check.pluginCheck; c != nil && r.cfg.Plugins != nil {
+		// What the check is for, such as the node: RunGranted records none.
+		if args := r.cfg.Plugins.AuditArgs(c.plugin, plugins.CommandRequest{Command: c.command, Instance: c.instance, Args: c.args}); args != nil {
+			req.Detail["args"] = args
+		}
+	}
 	return r.cfg.Policy.Do(decideCtx, req, func(granted context.Context) error { return r.runCheck(policy.WithGrant(ctx, granted), d) })
 }
 
 // runCheck repeats a check until it passes or its time is up. A check from a
 // device that cannot run at all (the device is unknown, its agent offline or
 // refusing probes) fails at once: it never falls back to the hub. So does a
-// kube_node check on a cluster the hub has not adopted, and a talos_node
-// check on a hub without a talosconfig.
+// kube_node check on a cluster the hub has not adopted.
 func (r *Runbooks) runCheck(ctx context.Context, d *RunbookStep) error {
 	c := *d.Check
 	if c.from != "" {
@@ -1122,12 +1122,6 @@ func (r *Runbooks) runCheck(ctx context.Context, d *RunbookStep) error {
 		if err != nil {
 			return fmt.Errorf("%s: the Kubernetes clusters did not load within %s", cannot, d.Within)
 		}
-	}
-	if c.talosNode != nil {
-		if r.cfg.TalosNodes == nil {
-			return errNoTalos
-		}
-		once = func(ctx context.Context) (bool, error) { return true, c.talosNode.run(ctx, r.cfg.TalosNodes) }
 	}
 	if c.pluginCheck != nil {
 		if r.cfg.Plugins == nil {
@@ -1182,6 +1176,7 @@ func (r *Runbooks) runAction(ctx context.Context, rb *Runbook, run *store.Runboo
 		DryRun: r.cfg.DryRun,
 		OnHold: func(string, time.Time) { context.AfterFunc(ctx, cancel) },
 	}
+	withAuditArgs(req.Detail, a.Impl)
 	ran := false
 	err = doAction(decideCtx, ctx, r.cfg.Policy, req, a.Impl, ev, func(ctx context.Context, ev Event) error {
 		ran = true

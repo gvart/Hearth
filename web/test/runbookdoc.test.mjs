@@ -79,6 +79,47 @@ test('a valid file has its steps, in order, with what each does', () => {
   );
 });
 
+test('a plugin_check reads as what it checks: a Talos node through the Talos plugin, or any read command', () => {
+  const src = `id: talos-check
+vars:
+  node: 10.0.0.12
+steps:
+  - id: upgraded
+    type: check
+    check:
+      type: plugin_check
+      plugin: talos
+      instance: homelab
+      command: node_check
+      args:
+        node: \${{ vars.node }}
+        version: v1.12.8
+        healthy: true
+    within: 20m
+  - id: healthy
+    type: check
+    check: {type: plugin_check, plugin: talos, instance: homelab, command: node_check, args: {node: 10.0.0.13, healthy: true}}
+  - id: other
+    type: check
+    check: {type: plugin_check, plugin: lamp, command: status}
+`;
+  const a = analyze(src, []);
+  assert.deepEqual(a.problems, []);
+  assert.deepEqual(
+    a.steps.map((s) => [s.guide, s.summary, s.title]),
+    [
+      ['plugin_check', 'Talos node 10.0.0.12 runs v1.12.8, up to 20 min', 'Check: a plugin command succeeds'],
+      ['plugin_check', 'Talos node 10.0.0.13 is healthy', 'Check: a plugin command succeeds'],
+      ['plugin_check', 'lamp status succeeds', 'Check: a plugin command succeeds'],
+    ],
+  );
+  // It needs a plugin and a command, and always runs from the hub.
+  assert.ok(errors(src.replace('plugin: lamp, ', '')).includes('error L22 A plugin_check check needs "plugin".'));
+  assert.ok(
+    errors(src.replace('command: status}', 'command: status, from: pi5}')).some((e) => e.includes('always runs from the hub')),
+  );
+});
+
 test('problems the hub would refuse a file for, each on its line', () => {
   const cases = [
     [

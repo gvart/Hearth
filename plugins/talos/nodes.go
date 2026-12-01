@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package talos
+package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -13,15 +15,15 @@ import (
 
 // Service health, as Node.Services report it.
 const (
-	HealthHealthy   = "healthy"
-	HealthUnhealthy = "unhealthy"
-	HealthUnknown   = "unknown"
+	healthHealthy   = "healthy"
+	healthUnhealthy = "unhealthy"
+	healthUnknown   = "unknown"
 )
 
 // Node is what the Talos API reports for one node.
 type Node struct {
-	// Address is the address or name the node is read at, as the talosconfig
-	// (or --talos-nodes) names it.
+	// Address is the address or name the node is read at, as the
+	// instance's nodes name it.
 	Address string `json:"address"`
 	// Hostname is the node's own hostname.
 	Hostname string `json:"hostname"`
@@ -49,19 +51,46 @@ type Node struct {
 type Service struct {
 	ID    string `json:"id"`
 	State string `json:"state"`
-	// Health is HealthHealthy, HealthUnhealthy or HealthUnknown (a service
+	// Health is healthHealthy, healthUnhealthy or healthUnknown (a service
 	// without a health check).
 	Health  string `json:"health"`
 	Message string `json:"message,omitempty"`
 }
 
-// maxServices caps the services read for one node.
-const maxServices = 100
+const (
+	// maxServices caps the services read for one node.
+	maxServices = 100
+	// maxNodes caps the nodes an instance reads.
+	maxNodes = 64
+)
 
-// Read reads every node once: one call per read method, each fanned out to
-// all nodes by apid. A node apid cannot reach comes back with its Error
-// set; Read fails only when no endpoint answers.
-func (c *Client) Read(ctx context.Context) ([]Node, error) {
+// read reads every node once through the first endpoint that answers: one
+// call per read method, each fanned out to all nodes by apid. A node apid
+// cannot reach comes back with its Error set; read fails only when no
+// endpoint answers.
+func (c *client) read(ctx context.Context) ([]Node, error) {
+	var errs []error
+	for _, ep := range c.order() {
+		actx, cancel := context.WithTimeout(ctx, c.attempt)
+		nodes, err := c.readAt(actx, ep)
+		timedOut := actx.Err() != nil
+		cancel()
+		if err == nil {
+			c.answered(ep)
+			return nodes, nil
+		}
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("%s: no answer in time", ep)
+		}
+		if timedOut {
+			err = fmt.Errorf("no answer within %s", c.attempt)
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", ep, err))
+	}
+	return nil, errors.Join(errs...)
+}
+
+func (c *client) readAt(ctx context.Context, endpoint string) ([]Node, error) {
 	byNode := map[string]*Node{}
 	var order []string
 	get := func(m meta) *Node {
@@ -88,16 +117,19 @@ func (c *Client) Read(ctx context.Context) ([]Node, error) {
 		{methodLoadAvg, decodeLoad},
 		{methodSystemStat, decodeStat},
 	} {
-		b, err := c.call(ctx, step.method, c.cfg.Nodes)
+		b, err := c.callAt(ctx, endpoint, step.method)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", step.method, err)
 		}
 		metas, err := replies(b, func(m meta, f field) error { return step.fn(get(m), f) })
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", step.method, err)
 		}
 		for _, m := range metas {
 			get(m) // a reply with no fields but an error
+		}
+		if len(order) > maxNodes {
+			return nil, fmt.Errorf("%s: more than %d nodes answered", step.method, maxNodes)
 		}
 	}
 	out := make([]Node, 0, len(order))
@@ -119,7 +151,7 @@ func healthy(svcs []Service) bool {
 		return false
 	}
 	for _, s := range svcs {
-		if s.State != "Running" && s.State != "Finished" || s.Health == HealthUnhealthy {
+		if s.State != "Running" && s.State != "Finished" || s.Health == healthUnhealthy {
 			return false
 		}
 	}
@@ -160,7 +192,7 @@ func decodeServices(n *Node, f field) error {
 	if f.num != fServices || f.typ != protowire.BytesType || len(n.Services) >= maxServices {
 		return nil
 	}
-	s := Service{Health: HealthUnknown}
+	s := Service{Health: healthUnknown}
 	err := walk(f.bytes, func(v field) error {
 		switch v.num {
 		case fServiceID:
@@ -187,11 +219,11 @@ func decodeServices(n *Node, f field) error {
 			}
 			switch {
 			case unknown:
-				s.Health = HealthUnknown
+				s.Health = healthUnknown
 			case ok:
-				s.Health = HealthHealthy
+				s.Health = healthHealthy
 			default:
-				s.Health = HealthUnhealthy
+				s.Health = healthUnhealthy
 			}
 		}
 		return nil

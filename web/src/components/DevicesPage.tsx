@@ -6,7 +6,6 @@ import { adoptedHosts } from '../adopt.ts';
 import { useDevices, useMetricsSparklines, useNetworkHosts, useNetworkScan } from '../api/hooks.ts';
 import { displayName, formatUptime, osArch, primaryIP, relativeTime, statusLabel } from '../format.ts';
 import { AddDeviceDialog } from './AddDeviceDialog.tsx';
-import { TalosNodes } from './TalosNodes.tsx';
 import { DeviceSparklines } from './DeviceSparklines.tsx';
 import { Meter } from './Meter.tsx';
 import { NetworkDevices } from './NetworkDevices.tsx';
@@ -257,7 +256,6 @@ export function DevicesPage() {
           </div>
         )}
         <NetworkDevices now={now} />
-        <TalosNodes now={now} onSelect={open} />
         <PluginDevices />
       </main>
 

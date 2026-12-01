@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,5 +39,18 @@ func TestLeaseSources(t *testing.T) {
 				t.Fatalf("leaseSources = %d sources, %v; want %d", len(got), err, tt.sources)
 			}
 		})
+	}
+}
+
+// The built-in Talos integration's environment is no longer read: the hub
+// names what is set, for its one startup warning, and never a value.
+func TestLegacyTalosEnv(t *testing.T) {
+	env := map[string]string{"HEARTH_TALOSCONFIG": "/etc/hearth/talosconfig", "HEARTH_TALOS_NODES": "10.0.0.2"}
+	got := legacyTalosEnv(func(k string) string { return env[k] })
+	if !slices.Equal(got, []string{"HEARTH_TALOSCONFIG", "HEARTH_TALOS_NODES"}) {
+		t.Errorf("legacyTalosEnv = %v", got)
+	}
+	if got := legacyTalosEnv(func(string) string { return "" }); len(got) != 0 {
+		t.Errorf("legacyTalosEnv of nothing = %v", got)
 	}
 }

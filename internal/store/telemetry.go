@@ -174,11 +174,13 @@ type TelemetryCounts struct {
 	// ESPHomeInstances are the instances of the official ESPHome plugin: a
 	// device each.
 	ESPHomeInstances int
+	// TalosInstances are the instances of the official Talos plugin.
+	TalosInstances int
 }
 
 // Counts counts devices, adopted Kubernetes clusters and the instances of
 // the Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt, OPNsense, UniFi,
-// Proxmox and ESPHome plugins.
+// Proxmox, ESPHome and Talos plugins.
 // It needs schema 47, which an enabled setting implies on a hub of this
 // version.
 func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
@@ -194,9 +196,10 @@ func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'opnsense'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'unifi'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'proxmox'),
-		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'esphome')`).Scan(&c.Devices, &c.KubeClusters,
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'esphome'),
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'talos')`).Scan(&c.Devices, &c.KubeClusters,
 		&c.PiholeInstances, &c.NetAlertXInstances, &c.BeszelInstances, &c.PrometheusInstances, &c.OpenWrtInstances,
-		&c.OPNsenseInstances, &c.UniFiInstances, &c.ProxmoxInstances, &c.ESPHomeInstances); err != nil {
+		&c.OPNsenseInstances, &c.UniFiInstances, &c.ProxmoxInstances, &c.ESPHomeInstances, &c.TalosInstances); err != nil {
 		return TelemetryCounts{}, fmt.Errorf("count for telemetry: %w", err)
 	}
 	return c, nil

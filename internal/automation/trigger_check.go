@@ -60,9 +60,6 @@ type checkTrigger struct {
 	// kubeNode, for a runbook's kube_node check, reads a Node instead of
 	// sending req.
 	kubeNode *kubeNodeCheck
-	// talosNode, for a runbook's talos_node check, reads a Talos node
-	// instead of sending req.
-	talosNode *talosNodeCheck
 	// pluginCheck, for a runbook's plugin_check, runs a read command of a
 	// hub plugin instead of sending req.
 	pluginCheck *pluginCheck

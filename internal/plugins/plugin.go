@@ -68,6 +68,9 @@ type Options struct {
 
 	// allowLocalStatic lets static hosts reach loopback: tests only.
 	allowLocalStatic bool
+	// rawCalls replaces maxRawCalls when set: tests only, to drive a
+	// module past it.
+	rawCalls int
 	// wasmCache shares compiled WASM modules between the plugins that share
 	// it; withDefaults makes one.
 	wasmCache *wasmCache
@@ -128,6 +131,9 @@ type plugin struct {
 	// scrub scrubs the secrets of the instances it runs with from what it
 	// writes: its stderr, its errors, its commands' output.
 	scrub *Scrubber
+	// opened are the secrets of the instances it runs with, by instance
+	// and field: a tls.dial's client certificate is read from them.
+	opened map[string]map[string]string
 
 	// wasm is a WASM plugin's runtime, once it started; only run's
 	// goroutine and the module's host calls touch it.
@@ -237,6 +243,7 @@ func (p *plugin) openInstances(ctx context.Context) (map[string]map[string]strin
 	}
 	p.mu.Lock()
 	p.scrub = NewScrubber(values...)
+	p.opened = out
 	p.mu.Unlock()
 	return out, nil
 }
