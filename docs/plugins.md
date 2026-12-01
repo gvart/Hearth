@@ -140,7 +140,8 @@ A command runs through policy as `plugin.command.read`, `plugin.command.safe` or
 command's arguments may hold secrets, so they stay out, except those its manifest lists under
 `audit` (manifest v2): those go in the detail as `args`, so the audit log and a held approval (the
 **Approvals** page, the approval link and its notification) name what the command is for, such as
-the guest a stop is for, before it runs. An audited argument must be one the command declares, a
+the guest a stop is for, before it runs. So does the decision an automation's `plugin_command` or
+a runbook's `plugin_check` takes on the command, such as the node a Talos `node_check` is for. An audited argument must be one the command declares, a
 string, number or integer, and not `secret: true`, `writeOnly: true`, `format: password` or named
 like a credential (`password`, `token`, `key`, `secret`...): a manifest that lists another is
 refused at install. An audited string is clipped to 128 bytes; a value that is not a string or a
@@ -771,7 +772,9 @@ Unknown fields are refused, and so are a `default` or a `format` on a secret fie
 that names a secret field or a field that is not a `url` or `hostport` string, and a `url` with
 credentials in it, and an `audit` argument that is not a declared, non-secret string or number (see
 [Commands and policy](#commands-and-policy)). A `hostport` field may declare a `default_port` (1 to 65535): a value
-typed without a port, such as `192.168.1.50`, is then granted at that port, `192.168.1.50:6053`. The
+typed without a port, such as `192.168.1.50`, is then granted at that port, `192.168.1.50:6053`. A
+string field takes at most 1,024 bytes unless it declares a `max_length` of up to 16,384, for a
+certificate chain or an RSA key (secret or not); a longer value is refused. The
 hub grants an IP address in one form (`[::ffff:192.168.1.50]` is `192.168.1.50`, `[fe80:0::1]` is
 `[fe80::1]`), and matches a dial or a request to it in that same form. A command's `actors` are enforced before policy: any
 other actor is denied, and audited. `permissions`, `actors`, `dry_run` and `audit` are for hub plugins: a device plugin's manifest with

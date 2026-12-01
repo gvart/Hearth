@@ -39,7 +39,7 @@ include: turning it on needs no download and works on a hub with no internet acc
 
    | Field | From the talosconfig context |
    | --- | --- |
-   | Endpoint | One of `endpoints`, **with the port**: `10.0.0.2:50000` |
+   | Endpoint | One of `endpoints`, as it is: `10.0.0.2`. The port is 50000 unless it names another |
    | Second endpoint | Optional: another of `endpoints`, tried when the first does not answer |
    | Nodes | `nodes`, one per line. Empty reads the endpoint's own node |
    | CA | `ca`, as it is (the base64 of a PEM certificate), or the PEM |
@@ -135,7 +135,8 @@ started with them set logs one warning that points here. To move:
 
 3. `GET /api/v1/talos/nodes` and the audit action `talos.read` are gone: read the plugin's devices
    from `GET /api/v1/plugins`, and its reads from the `plugin.command.read` and `plugin.host.call`
-   audit entries.
+   audit entries. A check's entry names the node and the version it was for (`args`), as
+   `talos.read`'s target named the node.
 
 ## Run the agent as a DaemonSet
 

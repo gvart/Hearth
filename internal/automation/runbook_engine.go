@@ -1080,6 +1080,12 @@ func (r *Runbooks) policedCheck(ctx context.Context, rb *Runbook, run *store.Run
 		req.Detail["check"] = d.Check.what
 		req.Precheck = func(ctx context.Context) error { return r.checkProbe(ctx, d.Check.from) }
 	}
+	if c := d.Check.pluginCheck; c != nil && r.cfg.Plugins != nil {
+		// What the check is for, such as the node: RunGranted records none.
+		if args := r.cfg.Plugins.AuditArgs(c.plugin, c.command, c.args); args != nil {
+			req.Detail["args"] = args
+		}
+	}
 	return r.cfg.Policy.Do(decideCtx, req, func(granted context.Context) error { return r.runCheck(policy.WithGrant(ctx, granted), d) })
 }
 
@@ -1169,6 +1175,7 @@ func (r *Runbooks) runAction(ctx context.Context, rb *Runbook, run *store.Runboo
 		DryRun: r.cfg.DryRun,
 		OnHold: func(string, time.Time) { context.AfterFunc(ctx, cancel) },
 	}
+	withAuditArgs(req.Detail, a.Impl)
 	ran := false
 	err = doAction(decideCtx, ctx, r.cfg.Policy, req, a.Impl, ev, func(ctx context.Context, ev Event) error {
 		ran = true

@@ -196,7 +196,8 @@ every service healthy if `healthy: true` is set:
   passed their health check, as they may run with their health still unknown right after a reboot.
   The error names the services that are not healthy.
 - Each attempt at the step is decided as `plugin.command.read` (class `read`) on `talos/node_check`,
-  with one audit entry, however often it polls.
+  with one audit entry, however often it polls. The entry names the node and the version checked
+  (`args`); a policy that denies an automation read commands denies the step.
 - A node that cannot be read, a version that does not match, an unhealthy service, a node not among
   those read, and a Talos API that does not answer at all fail the check, so the step keeps trying
   while the node reboots. A hub without the Talos plugin, or without that instance, fails it too.

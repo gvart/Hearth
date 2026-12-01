@@ -1215,12 +1215,20 @@ Talos (`plugins/talos`, row 12 of the plan) settled these:
   one import outside `pkg/sdk` and the standard library; the build tool refuses only `internal/`. Only the six read
   methods can be called, whatever the certificate allows.
 - **Two endpoint fields.** A grant is one setting, so the talosconfig's endpoints become `endpoint`
-  and an optional `endpoint_2`, tried in turn; `nodes` is an array, read through the endpoint that
-  answers, as `talosctl -n` does.
+  and an optional `endpoint_2`, tried in turn, each with `default_port: 50000` so an endpoint goes in
+  as the talosconfig writes it; `nodes` is an array, read through the endpoint that answers, as
+  `talosctl -n` does. The client certificate goes to a host in the one form grants and dials have
+  (`allowedHost`): `[::ffff:10.0.0.2]` is `10.0.0.2`.
+- **`max_length` on string settings.** A string field took at most 1,024 bytes, short of an RSA
+  certificate or key (PEM 1.7 to 3.3 KB, more as base64 or with a chain). A field may declare
+  `max_length` up to 16 KiB, checked at install; the default stays 1,024. `ca`, `crt` and `key`
+  declare 16,384. The instance body cap (64 KiB) holds the three.
 - **`node_check` replaces `talos_node`.** A read command for `plugin_check`, args `node`, `version`,
   `healthy`, with the old check's rules and messages; it reads the cluster live on every attempt.
   `talos.read` is gone: a check is `plugin.command.read` on `talos/node_check`, and a command names
-  the node in its audit detail (`audit: [node, version]`). The commands keep the
+  the node in its audit detail (`audit: [node, version]`), a runbook's `plugin_check` and an
+  automation's `plugin_command` too: `RunGranted` records nothing, so the decision before it takes
+  the args from `Manager.AuditArgs`. The commands keep the
   old action's actors, `[web, automation]`: no MCP. The recipes moved to it; a runbook with a
   `talos_node` check no longer loads (pre-1.0, no shim).
 - **No table, no migration.** The built-in kept nodes in memory, so nothing is dropped; the flags and

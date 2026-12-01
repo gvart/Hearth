@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,9 @@ func runTalos(t *testing.T, cfg policy.Config, opts ...func(*Options)) *talosRun
 		t.Fatal(err)
 	}
 	t.Cleanup(foreignAPI.Close)
-	crt, key, err := pki.Client(time.Now().Add(time.Hour))
+	// lab's is RSA: its base64 is past the 1024 bytes a field takes
+	// without max_length.
+	crt, key, err := pki.ClientRSA(time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,5 +257,104 @@ func TestOfficialTalosRawCallsBusy(t *testing.T) {
 	}
 	if s := status(r.m, "talos"); s.Restarts != 0 || s.State != StateRunning {
 		t.Errorf("%s, %d restarts (%s)", s.State, s.Restarts, s.Error)
+	}
+}
+
+// The settings of a talosconfig context go in as they are: an endpoint
+// without its port reaches 50000, and an RSA certificate and key, in
+// base64, fit the fields' max_length; past it, a value is refused.
+func TestOfficialTalosSettings(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "plugins", "talos", RepoManifestAsset))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mv2, err := ParseManifestV2(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := mv2.Entry()
+	pki, err := talosmock.NewPKI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	crt, key, err := pki.ClientRSA(time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := func(over map[string]any) map[string]json.RawMessage {
+		v := map[string]any{
+			"endpoint": "10.0.0.2", "endpoint_2": "[::ffff:10.0.0.3]", "ca": talosmock.Base64(pki.CAPEM),
+			"crt": talosmock.Base64(crt), "key": talosmock.Base64(key),
+		}
+		for k, x := range over {
+			v[k] = x
+		}
+		out := map[string]json.RawMessage{}
+		for k, x := range v {
+			out[k], _ = json.Marshal(x)
+		}
+		return out
+	}
+	if n := len(talosmock.Base64(key)); n <= maxSettingsArg {
+		t.Fatalf("the RSA key's base64 is %d bytes: want it past %d", n, maxSettingsArg)
+	}
+	c, err := PlanInstance(e, "lab", InstanceInput{Settings: settings(nil)}, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"10.0.0.2:50000", "10.0.0.3:50000"}; !slices.Equal(c.Hosts, want) {
+		t.Errorf("hosts = %v, want %v", c.Hosts, want)
+	}
+	for _, f := range []string{"ca", "crt", "key"} {
+		_, err := PlanInstance(e, "lab", InstanceInput{Settings: settings(map[string]any{f: strings.Repeat("A", maxSettingLength+1)})}, nil, 0)
+		if !errors.Is(err, ErrInstance) || strings.Contains(err.Error(), "AAAA") {
+			t.Errorf("%s past max_length: err = %v, want ErrInstance without the value", f, err)
+		}
+	}
+}
+
+// Policy that denies an automation read commands denies node_check to it:
+// the API is never asked, the denial names the node, and the web UI still
+// reads. RunGranted outside a grant is refused too, and AuditArgs gives a
+// runbook's decision the node and version the manifest audits.
+func TestOfficialTalosAutomationDenied(t *testing.T) {
+	r := runTalos(t, policy.Config{Actors: map[string]map[policy.Class]policy.Mode{
+		policy.ActorAutomation: {policy.Read: policy.ModeDeny},
+	}})
+	waitFor(t, "the nodes read", func() bool { return entityState(r.m, "talos", "lab.10.0.0.1", "version") == `"v1.12.7"` })
+	args := map[string]any{"node": "10.0.0.1", "version": "v1.12.7", "healthy": true}
+	raw, _ := json.Marshal(args)
+	before, _ := r.api.Calls()
+	if _, err := r.command(t, policy.ActorAutomation, "lab", "node_check", args); !errors.Is(err, policy.ErrDenied) {
+		t.Fatalf("automation node_check = %v, want denied", err)
+	}
+	if _, err := r.m.RunGranted(t.Context(), "talos", CommandRequest{Command: "node_check", Instance: "lab", Args: raw}); !errors.Is(err, policy.ErrDenied) {
+		t.Fatalf("RunGranted without a grant = %v, want denied", err)
+	}
+	if after, _ := r.api.Calls(); len(after) != len(before) {
+		t.Errorf("a denied check reached the API: %v", after[len(before):])
+	}
+	denied := auditDetails(r.audit.find(string(policy.PluginCommandRead), policy.Deny))
+	if len(denied) != 1 || !strings.Contains(denied[0], `"args":{"node":"10.0.0.1","version":"v1.12.7"}`) {
+		t.Errorf("denials %v; want one naming the node and version", denied)
+	}
+	if _, err := r.command(t, policy.ActorWeb, "lab", "node_check", args); err != nil {
+		t.Errorf("web node_check = %v", err)
+	}
+	for _, tt := range []struct {
+		plugin, command string
+		args            json.RawMessage
+		want            string
+	}{
+		{"talos", "node_check", raw, `{"node":"10.0.0.1","version":"v1.12.7"}`},
+		{"talos", "node_check", json.RawMessage(`{"node":"a","Node":"b"}`), "null"},
+		{"talos", "status", nil, "null"},
+		{"talos", "nope", raw, "null"},
+		{"nope", "node_check", raw, "null"},
+	} {
+		got, _ := json.Marshal(r.m.AuditArgs(tt.plugin, tt.command, tt.args))
+		if string(got) != tt.want {
+			t.Errorf("AuditArgs(%s, %s, %s) = %s, want %s", tt.plugin, tt.command, tt.args, got, tt.want)
+		}
 	}
 }

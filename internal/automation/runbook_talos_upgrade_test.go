@@ -45,6 +45,14 @@ func (f *fakeTalosPlugin) CommandPolicy(plugin, command string) (policy.Action, 
 	return policy.PluginCommandRead, true
 }
 
+// AuditArgs are node and version, as the plugin's manifest names them.
+func (f *fakeTalosPlugin) AuditArgs(plugin, command string, args json.RawMessage) map[string]any {
+	if _, ok := f.CommandPolicy(plugin, command); !ok {
+		return nil
+	}
+	return pickArgs(args, []string{"node", "version"})
+}
+
 func (f *fakeTalosPlugin) RunGranted(ctx context.Context, plugin string, req plugins.CommandRequest) (plugins.CommandResult, error) {
 	if a, ok := f.CommandPolicy(plugin, req.Command); !ok || !policy.Granted(ctx, a) {
 		return plugins.CommandResult{}, policy.ErrDenied
@@ -106,6 +114,12 @@ func isNodeCheck(c *checkTrigger, args string) bool {
 // the device.
 func talosUpgradeHarness(t *testing.T, version string, edits map[string]string) (*rbHarness, *recordingAgents, *fakeTalosPlugin) {
 	t.Helper()
+	return talosUpgradeHarnessWith(t, version, edits, policy.Config{DangerousAutomations: []string{"runbook/upgrade-talos-node"}})
+}
+
+// talosUpgradeHarnessWith is talosUpgradeHarness under the policy cfg.
+func talosUpgradeHarnessWith(t *testing.T, version string, edits map[string]string, cfg policy.Config) (*rbHarness, *recordingAgents, *fakeTalosPlugin) {
+	t.Helper()
 	b, err := fs.ReadFile(os.DirFS(recipesDir), "upgrade-talos-node.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +133,7 @@ func talosUpgradeHarness(t *testing.T, version string, edits map[string]string) 
 		src = strings.Replace(src, old, repl, 1)
 	}
 	agents := &recordingAgents{}
-	h := newRBHarness(t, src, policy.Config{DangerousAutomations: []string{"runbook/upgrade-talos-node"}})
+	h := newRBHarness(t, src, cfg)
 	maps.Copy(h.kinds.Actions, Actions(ActionDeps{Agents: agents}))
 	h.kubeNodes = &fakeNodes{nodes: map[string]error{"talos-worker-1": nil}}
 	tal := &fakeTalosPlugin{nodes: []talosNode{{address: "192.0.2.50", hostname: "talos-worker-1", version: version, healthy: true}}}
@@ -197,6 +211,15 @@ func TestTalosUpgradeRecipeRunsInOrder(t *testing.T) {
 		if e.ActorKind != policy.ActorAutomation || e.ActorID != RunbookActor("upgrade-talos-node") || e.Target != "talos/node_check" {
 			t.Errorf("plugin.command.read entry = %+v", e)
 		}
+		// The node checked is in the entry: the args the plugin's
+		// manifest audits, node and version, not healthy.
+		var d struct{ Args map[string]any }
+		if err := json.Unmarshal(e.Detail, &d); err != nil || d.Args["node"] != "192.0.2.50" || len(d.Args) > 2 {
+			t.Errorf("plugin.command.read detail = %s; want the node checked", e.Detail)
+		}
+	}
+	if d := string(reads[1].Detail); !strings.Contains(d, `"version":"v1.12.8"`) {
+		t.Errorf("version-after detail = %s; want the version checked", d)
 	}
 	if got := tal.checked(); !slices.Equal(got, []string{"192.0.2.50", "192.0.2.50"}) {
 		t.Errorf("checked %v; want the node twice", got)
@@ -293,5 +316,39 @@ func TestTalosUpgradeRecipeWaitsAndWarns(t *testing.T) {
 		if !seen[id] {
 			t.Errorf("no step %s", id)
 		}
+	}
+}
+
+// Policy that denies an automation read commands denies the recipe's
+// node_check: the step fails as denied, the plugin is never asked, and the
+// denial is audited with the node it was for. talosctl ran only before it.
+func TestTalosUpgradeRecipeNodeCheckDenied(t *testing.T) {
+	h, agents, tal := talosUpgradeHarnessWith(t, "v1.12.8", map[string]string{}, policy.Config{
+		DangerousAutomations: []string{"runbook/upgrade-talos-node"},
+		Actors:               map[string]map[policy.Class]policy.Mode{policy.ActorAutomation: {policy.Read: policy.ModeDeny}},
+	})
+	id := h.start("upgrade-talos-node")
+	answerAt(h, id, "ready", ConfirmYes)
+	answerAt(h, id, "quorum", ConfirmYes)
+	run := h.await(id, RunbookFailed)
+	var denied []string
+	for _, s := range run.Steps {
+		if s.Status == stepDenied || s.Status == stepFailed {
+			denied = append(denied, s.Status+" "+s.ID)
+		}
+	}
+	if !slices.Equal(denied, []string{"denied node-healthy-before"}) {
+		t.Errorf("steps %v; want node-healthy-before denied", denied)
+	}
+	if got := tal.checked(); len(got) != 0 {
+		t.Errorf("the plugin checked %v; want nothing", got)
+	}
+	if got := agents.all(); !reflect.DeepEqual(got, [][]string{talosHealth}) {
+		t.Errorf("ran %q; want the health check before it only", got)
+	}
+	reads := h.audited(policy.PluginCommandRead)
+	if len(reads) != 1 || reads[0].Decision != string(policy.Deny) || reads[0].Target != "talos/node_check" ||
+		!strings.Contains(string(reads[0].Detail), `"args":{"node":"192.0.2.50"}`) {
+		t.Fatalf("plugin.command.read entries = %+v; want one denial naming the node", reads)
 	}
 }

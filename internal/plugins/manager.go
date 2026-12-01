@@ -475,6 +475,38 @@ func (m *Manager) CommandPolicy(name, command string) (action policy.Action, dec
 	return policy.PluginCommandDangerous, false
 }
 
+// AuditArgs are the args of plugin name's command that its manifest names
+// for the audit (its audit list), as Command records them: for a caller of
+// RunGranted to put in the detail of its own decision. Nil when the command
+// names none, is not declared, or args are not canonical (RunGranted then
+// refuses them). A nil Manager has none.
+func (m *Manager) AuditArgs(name, command string, args json.RawMessage) map[string]any {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	full, ok := m.full[name]
+	specs, installed := m.installed[name]
+	m.mu.Unlock()
+	man := full
+	if !ok {
+		if p := m.find(name); p != nil {
+			man = p.m
+		} else if installed {
+			man = Manifest{Commands: specs}
+		}
+	}
+	spec, declared := man.command(command)
+	if !declared {
+		return nil
+	}
+	canon, err := canonicalArgs(args, spec.Audit)
+	if err != nil {
+		return nil
+	}
+	return spec.auditArgs(canon)
+}
+
 // SetInstalled tells m the commands of the plugins installed in the cluster,
 // by plugin, and forgets those it was told before: the classes CommandPolicy
 // gives a plugin that does not run here yet. A revoked plugin must not be
