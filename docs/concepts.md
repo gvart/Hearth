@@ -120,4 +120,5 @@ a notification, call a webhook). They act through the same policy and audit log 
 
 **Integrations** bring in what you already run instead of replacing it: device charts and metric
 triggers from [Prometheus](prometheus.md), and nodes, workloads and day-two actions from
-[Kubernetes](kubernetes.md).
+[Kubernetes](kubernetes.md). Each is an official [plugin](plugins.md) that ships with the release and
+runs in the hub's sandbox; you turn it on and add an instance per server or cluster.

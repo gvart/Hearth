@@ -23,7 +23,7 @@ It does **not** hold:
 - **Cluster state** (`cluster/`: the node ID, the node certificate, roles and the written schema), nor
   `hints.db`. A restored hub starts as a cluster of one, with no peers.
 - **The hub's own host metrics** (`metrics.db`). Charts of the hub start empty after a restore.
-- **Files outside the hub's configuration**, such as `--beszel-password-file`, DHCP lease files and
+- **Files outside the hub's configuration**, such as DHCP lease files and
   `--assets-dir`. Keep your hub's start command and these files somewhere else.
 
 ## Taking a backup

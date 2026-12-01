@@ -314,13 +314,8 @@ laptop as a hub of the cluster by starting it again later.
 
 ## 8. Upgrade the agents
 
-Before you upgrade a hub started with `--talosconfig`, `--talos-context` or `--talos-nodes`: those
-flags are gone, and a hub started with one of them does not start (`unknown flag`). Remove them from
-its unit first, then add the Talos plugin instead ([Talos](talos.md#from-the-built-in-integration)).
-
-The Kubernetes clusters added under **Platforms** are dropped by the upgrade, with their kubeconfigs:
-add each again as an instance of the Kubernetes plugin, and move automations and runbooks that used
-them to its commands ([Kubernetes](kubernetes.md#from-the-built-in-integration)).
+Upgrading a hub from v0.0.1-rc.13? Read [Upgrading from v0.0.1-rc.13](#upgrading-from-v001-rc13)
+first: some hub flags are gone, and a hub started with one does not start.
 
 After you upgrade the hub, the **Devices** page marks each device whose agent is older with **Out of
 date**. On the device's page, **Overview** says a newer agent is available and **Upgrade** leads to the **Agent version** card on the **Settings** tab, with **Upgrade agent**: after your admin
@@ -362,7 +357,8 @@ anything, and each archive against its SHA-256:
 ```sh
 hearth release mirror v0.0.1-rc.14 /srv/hearth-releases
 # /srv/hearth-releases/v0.0.1-rc.14/: checksums.txt, checksums.txt.sig,
-#   checksums.txt.sigstore.json and hearth_0.0.1-rc.14_<os>_<arch>.tar.gz for every platform
+#   checksums.txt.sigstore.json, hearth_0.0.1-rc.14_<os>_<arch>.tar.gz for every platform
+#   and hearth-plugins_0.0.1-rc.14.tar.gz
 cd /srv/hearth-releases && python3 -m http.server 8000   # or any web server
 ```
 
@@ -385,6 +381,44 @@ carry no credentials, query or `%`-escapes: an agent reports where it downloaded
 audit log keeps it. With cosign installed on the device, the installer also checks the release's
 Sigstore bundle, which may need to reach Sigstore: without cosign, it checks the SHA-256 only, and
 the agent the signature on every upgrade.
+
+### Upgrading from v0.0.1-rc.13
+
+The integrations that were built into the hub are official plugins now: Pi-hole, NetAlertX, Beszel,
+Prometheus, ntfy, Telegram, the AI providers (OpenAI-compatible and Anthropic), OpenWrt, OPNsense,
+UniFi, Proxmox VE, ESPHome, Talos and Kubernetes. Nothing is migrated (Hearth is before 1.0): set
+each one up again as a plugin instance. Before you upgrade a hub:
+
+- **Remove the old flags from its unit** (systemd, launchd or your container's command). These are
+  unknown flags now, and `hearth hub` exits at once with `unknown flag`: `--pihole-url`,
+  `--pihole-password-file`, `--netalertx-url`, `--netalertx-token-file`, `--beszel-url`,
+  `--beszel-email`, `--beszel-password-file`, `--prometheus-url`, `--talosconfig`,
+  `--talos-context` and `--talos-nodes`. Their `HEARTH_*` variables are ignored (the Talos ones log
+  a warning); remove them too.
+- **Re-add what the upgrade drops.** The Kubernetes clusters, Proxmox VE servers, OpenWrt routers,
+  OPNsense firewalls, UniFi controllers and ESPHome devices added under **Platforms** are dropped,
+  with their sealed credentials, and the hub logs a warning naming them once. ntfy and Telegram
+  channels are skipped, with a warning, and listed on the **Notifications** page to add again. An
+  old `ai.yaml` leaves AI off until you pick an AI plugin instance under **Settings, AI**.
+- **Move automations and runbooks.** `kube_*` actions become `plugin_command` actions of the
+  Kubernetes plugin, and the `kube_node` and `talos_node` runbook checks become `plugin_check`. Until
+  you move them, the hub leaves those automations and runbooks out and says why.
+- **Get the plugins archive.** The plugins other than ntfy ship in the release's
+  `hearth-plugins_<version>.tar.gz` ([step 1](#1-download-hearth-on-the-hub-machine)). A hub you run
+  from a downloaded binary needs it next to `hearth`; the Docker image includes it. **Upgrade agent**
+  from v0.0.1-rc.13 does not fetch it, so re-run the installer once on each device that is a hub.
+
+Each page says what moves and how: [Pi-hole](pihole.md), [NetAlertX](netalertx.md),
+[Beszel](beszel.md), [Prometheus](prometheus.md), [Notifications](notifications.md),
+[Explain with AI](ai.md), [OpenWrt](openwrt.md), [OPNsense](opnsense.md), [UniFi](unifi.md),
+[Proxmox VE](proxmox.md), [ESPHome](esphome.md),
+[Talos](talos.md#from-the-built-in-integration) and
+[Kubernetes](kubernetes.md#from-the-built-in-integration).
+
+Also new since v0.0.1-rc.13: **Settings → Plugins** installs plugins from the official and community
+indexes, a GitHub release or the hub's `plugins.d/` ([Hub plugins](plugins.md#hub-plugins-tiers-and-sources)),
+each plugin's README shows on its page, and a dangerous plugin command run from the web UI asks for
+the admin password again ([Guardrails](guardrails.md)).
 
 ## If it does not show up
 
