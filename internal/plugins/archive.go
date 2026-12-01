@@ -292,6 +292,51 @@ func readArchiveEntry(p, file, want string) ([]byte, error) {
 	}
 }
 
+// runningPrefix starts the marker a hub writes in its plugins dir naming the
+// release it runs: .running-<release>. An agent upgrading the device keeps
+// that release's archive while the hub has not restarted (#493).
+const runningPrefix = ".running-"
+
+// MarkRunning records, in the plugins dir dir, that a hub of release runs
+// from it, replacing any earlier marker. A dir that does not exist holds no
+// archive to keep, and gets no marker.
+func MarkRunning(dir, release string) error {
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) || release == "" {
+		return nil
+	}
+	name := runningPrefix + strings.TrimPrefix(release, "v")
+	if !fs.ValidPath(name) || strings.ContainsAny(name, `/\`) {
+		return fmt.Errorf("mark the running release: %q is not a release", release)
+	}
+	tmp, err := os.CreateTemp(dir, ".running.tmp-*")
+	if err != nil {
+		return fmt.Errorf("mark the running release: %w", err)
+	}
+	_ = tmp.Close()
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("mark the running release: %w", err)
+	}
+	old, _ := filepath.Glob(filepath.Join(dir, runningPrefix+"*"))
+	for _, p := range old {
+		if filepath.Base(p) != name {
+			_ = os.Remove(p)
+		}
+	}
+	return nil
+}
+
+// RunningArchives are the archive names of the releases the markers in dir
+// say a hub runs.
+func RunningArchives(dir string) []string {
+	marks, _ := filepath.Glob(filepath.Join(dir, runningPrefix+"*"))
+	var out []string
+	for _, m := range marks {
+		out = append(out, ArchiveName(strings.TrimPrefix(filepath.Base(m), runningPrefix)))
+	}
+	return out
+}
+
 // ArchiveAccepted starts the line `hearth plugin check-archive` prints on
 // stdout for an archive it accepts. The upgrading agent requires it, not only
 // a zero exit status: a binary without the command prints its help and exits

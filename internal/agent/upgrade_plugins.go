@@ -28,11 +28,21 @@ import (
 //
 // The archive of the release being replaced stays: the hub keeps running the
 // old binary until its service restarts, and a rollback puts the old binary
-// back. Archives of other releases go once the new binary is in.
+// back. So does the archive of the release the hub marked as running at its
+// start (plugins.MarkRunning), which an earlier upgrade without a hub restart
+// may have left older still. Archives of other releases go once the new
+// binary is in, and so do partial downloads over an hour old.
 
 // pluginsCheckTimeout bounds `<new binary> plugin check-archive`, which
 // reads the whole archive (some 60 MB at most).
 const pluginsCheckTimeout = 2 * time.Minute
+
+// partialPattern names an archive being downloaded, in the plugins dir; a
+// prune removes one older than stalePartial, left by a crashed upgrade.
+const (
+	partialPattern = ".hearth-plugins-*.partial"
+	stalePartial   = time.Hour
+)
 
 // maxCheckOutput caps what of the check's output goes into an error.
 const maxCheckOutput = 512
@@ -92,7 +102,7 @@ func (u *upgrader) installPlugins(ctx context.Context, bin string, pa *pluginsAr
 		return fail(err)
 	}
 	// In the plugins dir, for the rename; the hub only ever opens pa.name.
-	tmp, err := os.CreateTemp(pa.dir, ".hearth-plugins-*.partial")
+	tmp, err := os.CreateTemp(pa.dir, partialPattern)
 	if err != nil {
 		return fail(err)
 	}
@@ -172,13 +182,21 @@ func (u *upgrader) prunePlugins(pa *pluginsArchive) {
 	if u.current != "" {
 		keep[plugins.ArchiveName(u.current)] = true
 	}
-	matches, err := filepath.Glob(filepath.Join(pa.dir, "hearth-plugins_*.tar.gz"))
-	if err != nil {
-		return
+	// The release a hub that has not restarted since still runs.
+	for _, n := range plugins.RunningArchives(pa.dir) {
+		keep[n] = true
 	}
+	matches, _ := filepath.Glob(filepath.Join(pa.dir, "hearth-plugins_*.tar.gz"))
 	for _, m := range matches {
 		if !keep[filepath.Base(m)] {
 			_ = os.Remove(m)
+		}
+	}
+	// Partial downloads an upgrade that crashed left behind.
+	partials, _ := filepath.Glob(filepath.Join(pa.dir, partialPattern))
+	for _, p := range partials {
+		if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) > stalePartial {
+			_ = os.Remove(p)
 		}
 	}
 }

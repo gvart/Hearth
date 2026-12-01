@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -523,5 +524,40 @@ func TestCheckArchive(t *testing.T) {
 	p := sb.writeTestArchive(t, tempDir(t))
 	if _, _, err := NewBundle(noRelease).CheckArchive(p); !errors.Is(err, ErrNotAvailableOffline) {
 		t.Fatalf("a binary pinning no archive: %v", err)
+	}
+}
+
+// TestMarkRunning: a hub's marker names the release it runs, one at a time;
+// a plugins dir that does not exist gets none.
+func TestMarkRunning(t *testing.T) {
+	dir := tempDir(t)
+	for _, tc := range []struct {
+		release string
+		want    []string
+	}{
+		{"v1.0.0", []string{ArchiveName("1.0.0")}},
+		{"v1.1.0", []string{ArchiveName("1.1.0")}}, // replaces the earlier marker
+		{"", []string{ArchiveName("1.1.0")}},       // no version: nothing changes
+	} {
+		if err := MarkRunning(dir, tc.release); err != nil {
+			t.Fatalf("%q: %v", tc.release, err)
+		}
+		if got := RunningArchives(dir); !slices.Equal(got, tc.want) {
+			t.Fatalf("%q: running %v, want %v", tc.release, got, tc.want)
+		}
+	}
+	if err := MarkRunning(dir, "v1/../../x"); err == nil {
+		t.Fatal("a path for a release is accepted")
+	}
+	missing := filepath.Join(tempDir(t), "none")
+	if err := MarkRunning(missing, "v1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the plugins dir was created: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("plugins dir holds %v (%v), want only the marker", entries, err)
 	}
 }

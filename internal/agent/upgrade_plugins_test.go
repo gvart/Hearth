@@ -16,7 +16,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gvart/hearth/internal/plugins"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 	"github.com/gvart/hearth/internal/release"
 )
@@ -321,5 +323,41 @@ func TestUpgradePluginsArchiveAtomic(t *testing.T) {
 	slices.Sort(after)
 	if want := []string{"hearth-plugins_0.9.0.tar.gz", "hearth-plugins_1.0.0.tar.gz"}; !slices.Equal(after, want) {
 		t.Errorf("plugins dir after a cut download = %v, want %v", after, want)
+	}
+}
+
+// TestUpgradePluginsPrune: after an upgrade the plugins dir keeps the new
+// release's archive, the running agent's, and the one the hub marked as
+// running (a hub not restarted since an earlier upgrade); it drops other
+// releases' archives and partial downloads over an hour old, and keeps a
+// fresh one (another upgrade may be writing it).
+func TestUpgradePluginsPrune(t *testing.T) {
+	t.Parallel()
+	u, _, dir := hubUpgrader(t, pluginsRelease{plugins: []byte("archive " + pinnedMark)}.serve(t), "join")
+	// v1.0.0 runs as the agent; the hub still runs v0.9.0; v0.8.0 is stale.
+	if err := os.WriteFile(filepath.Join(dir, "hearth-plugins_0.8.0.tar.gz"), []byte("old 0.8.0"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := plugins.MarkRunning(dir, "v0.9.0"); err != nil {
+		t.Fatal(err)
+	}
+	stale, fresh := filepath.Join(dir, ".hearth-plugins-1.partial"), filepath.Join(dir, ".hearth-plugins-2.partial")
+	for _, p := range []string{stale, fresh} {
+		if err := os.WriteFile(p, []byte("part"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if res := u.upgrade(t.Context(), &agentv1.UpgradeRequest{Version: pluginsVersion}); !res.GetOk() {
+		t.Fatalf("upgrade = %v", res)
+	}
+	got := pluginsDir(t, dir)
+	slices.Sort(got)
+	want := []string{".hearth-plugins-2.partial", ".running-0.9.0", "hearth-plugins_0.9.0.tar.gz", "hearth-plugins_1.0.0.tar.gz", "hearth-plugins_1.2.3.tar.gz"}
+	if !slices.Equal(got, want) {
+		t.Errorf("plugins dir = %v, want %v", got, want)
 	}
 }

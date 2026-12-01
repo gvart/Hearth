@@ -298,9 +298,13 @@ automation or an MCP client.
   into place, so the hub never reads a partial file. Only then does the binary go in; if it does not,
   the archive comes out again. A release whose `checksums.txt` lists an archive that is missing,
   differs or is refused fails the whole upgrade, with the reason in its result and audit entry, and
-  leaves the old binary and the old archive running. The running release's archive stays (the hub
-  runs the old binary until it restarts, and a rollback needs it); other releases' archives go. A
-  plain agent never downloads it. The agent that runs the upgrade is the old one: an agent of
+  leaves the old binary and the old archive running. The running agent's release's archive stays (a
+  rollback needs it), and so does the one of the release the hub runs: each hub start writes
+  `plugins-bundle/.running-<version>`, so a hub not restarted since an earlier upgrade keeps its
+  archive. Other releases' archives go, and so do partial downloads over an hour old (a crashed
+  upgrade's). A plain agent never downloads it. The agent finds the hub's data dir as
+  `--hub-data-dir` (default `/var/lib/hearth/hub` as root, where the installer puts it): a hub you
+  run with another `--data-dir` needs the agent started with the same `--hub-data-dir`. The agent that runs the upgrade is the old one: an agent of
   v0.0.1-rc.13 or older does not fetch the archive, so a hub's device upgraded from one needs the
   installer re-run once (or the archive put in by hand).
 - `--release-mirror URL` (or `HEARTH_RELEASE_MIRROR`) makes an agent download releases from a

@@ -1290,7 +1290,9 @@ Who gets the archive:
   against the signed `checksums.txt` and then by the new binary against its pins, into
   `/var/lib/hearth/hub/plugins-bundle/` before it swaps the binary; a missing or bad archive fails
   the upgrade and keeps the old version (see [remote agent upgrades](security.md#remote-agent-upgrades)).
-  It keeps the running release's archive, for the hub until it restarts, and removes older ones. A
+  It keeps the archive of the release the hub runs (`.running-<version>`, written at each hub start)
+  until the hub restarts, and removes older ones. A hub with a custom `--data-dir` needs the agent
+  run with the same `--hub-data-dir`. A
   plain agent's upgrade never downloads it.
 - **The Docker image** holds it, in `/usr/share/hearth/plugins` (`HEARTH_PLUGINS_BUNDLE` points there).
 - **A hub you start yourself** finds it in `<data-dir>/plugins-bundle/` or next to the `hearth`
