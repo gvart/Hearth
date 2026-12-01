@@ -356,6 +356,11 @@ func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.Role
 		log.WarnContext(ctx, "the built-in Proxmox VE servers are gone: add each again as an instance of the Proxmox plugin (docs/proxmox.md)",
 			"servers", dropped)
 	}
+	if dropped := st.DroppedKubeClusters(); len(dropped) > 0 {
+		// And the Kubernetes clusters.
+		log.WarnContext(ctx, "the built-in Kubernetes clusters are gone: add each again as an instance of the Kubernetes plugin (docs/kubernetes.md)",
+			"clusters", dropped)
+	}
 	if err := node.Bind(ctx, st); err != nil {
 		_ = ln.Close()
 		_ = st.Close()

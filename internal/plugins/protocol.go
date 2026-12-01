@@ -37,6 +37,9 @@ const (
 	// typeConfigure gives the plugin one instance's settings and secrets,
 	// after hello.
 	typeConfigure = "configure"
+	// typeCancel tells the plugin the hub no longer waits for the command
+	// of its id: the plugin may stop it. Nothing answers it.
+	typeCancel = "cancel"
 	// typeIO is an event of a connection a WASM plugin dialled: open,
 	// readable, eof or error.
 	typeIO = "io"

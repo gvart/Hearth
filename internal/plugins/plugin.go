@@ -71,6 +71,11 @@ type Options struct {
 	// rawCalls replaces maxRawCalls when set: tests only, to drive a
 	// module past it.
 	rawCalls int
+	// interpreter runs WASM modules in wazero's interpreter, as on a
+	// platform without its compiler (linux/armv7), and noStopOnCancel
+	// without stop on cancel: tests only, to measure them
+	// (official_kubernetes_bench_test.go).
+	interpreter, noStopOnCancel bool
 	// wasmCache shares compiled WASM modules between the plugins that share
 	// it; withDefaults makes one.
 	wasmCache *wasmCache
@@ -829,6 +834,14 @@ func (pr *proc) request(ctx context.Context, m message, want string, timeout tim
 	case <-t.C:
 		return message{}, errNoReply
 	case <-ctx.Done():
+		if m.Type == typeCommand {
+			// The caller gave up: the plugin may stop the command too. A
+			// plugin that does not know cancel ignores it.
+			select {
+			case pr.send <- line(message{Type: typeCancel, ID: m.ID}):
+			default:
+			}
+		}
 		return message{}, ctx.Err()
 	}
 }

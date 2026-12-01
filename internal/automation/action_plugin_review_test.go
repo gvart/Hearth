@@ -67,7 +67,7 @@ steps:
 // command could act on more than the action names.
 func TestPluginCommandEmptyDeviceIsNotSent(t *testing.T) {
 	pl := lampPlugins()
-	y := kubeAutomation("lamp-auto", "  - type: plugin_command\n    plugin: lamp\n    command: turn_on\n    device: '{{ \"\" }}'\n")
+	y := manualAutomation("lamp-auto", "  - type: plugin_command\n    plugin: lamp\n    command: turn_on\n    device: '{{ \"\" }}'\n")
 	rec, _ := runOnce(t, y, ActionDeps{Plugins: pl})
 	if run := rec.all()[0]; run.Status != StatusFailed || !strings.Contains(run.Error, "rendered empty") {
 		t.Errorf("run = %+v, want failed", run)
@@ -80,7 +80,7 @@ func TestPluginCommandEmptyDeviceIsNotSent(t *testing.T) {
 // Plugin and command fix the class when the file loads: no templates.
 func TestPluginCommandNamesAreNotTemplates(t *testing.T) {
 	kinds := actionKinds(ActionDeps{Plugins: lampPlugins()})
-	y := kubeAutomation("x", "  - type: plugin_command\n    plugin: lamp\n    command: '{{ \"turn_on\" }}'\n")
+	y := manualAutomation("x", "  - type: plugin_command\n    plugin: lamp\n    command: '{{ \"turn_on\" }}'\n")
 	if _, err := Parse("a.yaml", []byte(y), kinds); err == nil || !strings.Contains(err.Error(), "template") {
 		t.Errorf("err = %v", err)
 	}

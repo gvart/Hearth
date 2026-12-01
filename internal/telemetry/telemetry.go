@@ -196,7 +196,7 @@ func (s *Sender) payload(ctx context.Context, installID string) (Payload, error)
 		return Payload{}, err
 	}
 	names := slices.Clone(s.cfg.Integrations)
-	if c.KubeClusters > 0 {
+	if c.KubernetesInstances > 0 {
 		names = append(names, Kubernetes)
 	}
 	if c.ProxmoxInstances > 0 {

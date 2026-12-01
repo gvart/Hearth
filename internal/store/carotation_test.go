@@ -85,7 +85,7 @@ func TestCARotations(t *testing.T) {
 		t.Errorf("a second Start = %v, want a domain ErrCARotationActive", err)
 	}
 	// Re-sealing is refused before the cutover.
-	if err := rots.Reseal(ctx, "new", []SealedSecret{{Table: SealedKubeClusters, ID: "k1", Sealed: []byte{1}, Resealed: []byte{2}}}); !errors.Is(err, ErrCARotationConflict) {
+	if err := rots.Reseal(ctx, "new", []SealedSecret{{Table: SealedPluginSecrets, ID: "p/lab/k1", Sealed: []byte{1}, Resealed: []byte{2}}}); !errors.Is(err, ErrCARotationConflict) {
 		t.Errorf("Reseal before the cutover = %v, want ErrCARotationConflict", err)
 	}
 	for _, step := range [][2]string{{CAStageStarted, CAStageFinished}, {CAStageCutover, CAStageFinished}, {CAStageFinished, CAStageStarted}, {CAStageCutover, CAStageAborted}, {CAStageAborted, CAStageStarted}} {
@@ -96,11 +96,14 @@ func TestCARotations(t *testing.T) {
 	must(rots.Advance(ctx, "new", CAStageStarted, CAStageCutover, now))
 
 	// Sealed secrets of every kind, re-sealed all or none.
-	must(s.KubeClusters().Add(ctx, KubeCluster{ID: "k1", Name: "lab", Sealed: []byte{1}, CreatedAt: now}))
-	must(s.KubeClusters().Add(ctx, KubeCluster{ID: "k9", Name: "rack", Sealed: []byte{2}, CreatedAt: now}))
+	must(s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "p", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "fc", Entry: []byte(`{}`), InstalledAt: now,
+	}))
+	must(s.PluginInstances().Set(ctx, PluginInstance{Plugin: "p", Instance: "lab", Settings: []byte(`{}`), UpdatedAt: now}, true,
+		[]PluginSecret{{Field: "k1", Sealed: []byte{1}}, {Field: "k9", Sealed: []byte{2}}}, nil))
 	sealed, err := rots.Sealed(ctx)
 	must(err)
-	if len(sealed) != 2 || sealed[0].Table != SealedKubeClusters || sealed[1].Table != SealedKubeClusters {
+	if len(sealed) != 2 || sealed[0].Table != SealedPluginSecrets || sealed[1].Table != SealedPluginSecrets {
 		t.Fatalf("Sealed = %+v", sealed)
 	}
 	sealed[0].Resealed, sealed[1].Resealed = []byte{11}, []byte{12}
@@ -127,7 +130,8 @@ func TestCARotations(t *testing.T) {
 		t.Errorf("finish without the sealed digest = %v, want ErrCARotationConflict", err)
 	}
 	checked := SealedDigest(again)
-	must(s.KubeClusters().Add(ctx, KubeCluster{ID: "k2", Name: "late", Sealed: []byte{3}, CreatedAt: now}))
+	must(s.PluginInstances().Set(ctx, PluginInstance{Plugin: "p", Instance: "lab", Settings: []byte(`{}`), UpdatedAt: now}, false,
+		[]PluginSecret{{Field: "k2", Sealed: []byte{3}}}, nil))
 	if err := rots.Finish(ctx, "new", checked, now); !errors.Is(err, ErrCARotationConflict) {
 		t.Errorf("finish after a secret was sealed since the check = %v, want ErrCARotationConflict", err)
 	}

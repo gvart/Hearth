@@ -14,8 +14,8 @@ import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
 
 const scopes: { value: McpScope; label: string }[] = [
-  { value: 'read', label: 'read: list and read devices, metrics, Kubernetes, pod logs' },
-  { value: 'safe', label: 'safe: also restart services and act on Kubernetes' },
+  { value: 'read', label: 'read: list and read devices, metrics, plugins' },
+  { value: 'safe', label: 'safe: also restart services and run safe plugin commands' },
   { value: 'dangerous', label: 'dangerous: also run commands and apply automations' },
 ];
 

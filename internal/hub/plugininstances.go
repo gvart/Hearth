@@ -86,6 +86,9 @@ type PluginInstanceReviewJSON struct {
 	// or removes: their secrets not given again are among SecretsCleared.
 	Pins        map[string]string `json:"pins"`
 	PinsChanged []string          `json:"pins_changed"`
+	// TrustChanged are the trust fields (a CA, a TLS server name) an update
+	// changes: their secrets not given again are among SecretsCleared.
+	TrustChanged []string `json:"trust_changed"`
 }
 
 func (a *api) pluginInstanceRoutes(mux *http.ServeMux) {
@@ -212,6 +215,7 @@ func (a *api) reviewPluginInstance(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, PluginInstanceReviewJSON{
 		Action: string(c.Action), Settings: c.Settings, Hosts: c.Hosts, HostsAdded: c.Added, SecretsSet: c.SetSecrets,
 		SecretsCleared: c.Cleared, HostsChanged: c.HostsChanged, Pins: c.Pins, PinsChanged: c.PinsChanged,
+		TrustChanged: c.TrustChanged,
 	})
 }
 

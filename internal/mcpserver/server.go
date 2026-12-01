@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/automation"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 	"github.com/gvart/hearth/internal/store"
@@ -51,22 +50,12 @@ type Agents interface {
 	Docker(ctx context.Context, device string, req *agentv1.DockerRequest, timeout time.Duration) (*agentv1.DockerResult, error)
 }
 
-// Kube reads and acts on adopted Kubernetes clusters: *kubernetes.Manager.
-type Kube interface {
-	Clusters() []kubernetes.ClusterInfo
-	Snapshot(ctx context.Context, id string) (kubernetes.Snapshot, error)
-	Logs(ctx context.Context, actorKind, actorID, id, namespace, pod, container string, tail int) (string, error)
-	Act(ctx context.Context, actorKind, actorID, id string, req kubernetes.ActionRequest) (kubernetes.ActionResult, error)
-}
-
 // Config holds the server's dependencies.
 type Config struct {
 	Devices Devices
 	Tokens  Tokens
 	Policy  *policy.Engine
 	Agents  Agents
-	// Kube is nil when Kubernetes clusters are not served.
-	Kube Kube
 	// Plugins is nil when the hub runs no exec plugins.
 	Plugins Plugins
 	// DevicePlugins are the exec plugins on devices; nil offers no tool of
@@ -166,7 +155,7 @@ func (s *session) doOn(ctx context.Context, e *policy.Engine, req policy.Request
 }
 
 // scoped returns ctx capped by the token's scope, for calls that go
-// through policy on their own (the Kubernetes manager's).
+// through policy on their own (a plugin command's).
 func (s *session) scoped(ctx context.Context) context.Context {
 	return policy.WithScope(ctx, policy.Class(s.tok.Scope))
 }

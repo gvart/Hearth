@@ -238,78 +238,43 @@ func TestEngineDo(t *testing.T) {
 			wantResult:   "actor kind not allowed",
 		},
 		{
-			name:         "web session can add a kube cluster",
-			req:          Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: KubeClusterAdd, Target: "lab"},
+			name:         "web session can run a dangerous plugin command",
+			req:          Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: PluginCommandDangerous, Target: "kubernetes/lab"},
 			wantRan:      true,
 			wantDecision: Allow,
 			wantResult:   "ok",
 		},
 		{
-			name:         "agent token cannot add a kube cluster",
-			req:          Request{ActorKind: ActorToken, ActorID: "abc", Action: KubeClusterAdd, Target: "lab"},
-			wantErr:      ErrDenied,
-			wantDecision: Deny,
-			wantResult:   "actor kind not allowed",
-		},
-		{
-			name:         "hub cannot remove a kube cluster",
-			req:          Request{ActorKind: ActorHub, ActorID: "hub-b", Action: KubeClusterRemove, Target: "lab"},
-			wantErr:      ErrDenied,
-			wantDecision: Deny,
-			wantResult:   "actor kind not allowed",
-		},
-		{
-			name:         "web session can read pod logs",
-			req:          Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: KubePodLogs, Target: "lab/default/web"},
-			wantRan:      true,
-			wantDecision: Allow,
-			wantResult:   ReadAllowed,
-		},
-		{
-			name:         "automation cannot read pod logs",
-			req:          Request{ActorKind: ActorAutomation, ActorID: "a", Action: KubePodLogs, Target: "lab/default/web"},
-			wantErr:      ErrDenied,
-			wantDecision: Deny,
-			wantResult:   "actor kind not allowed",
-		},
-		{
-			name:         "web session can drain a node",
-			req:          Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: KubeNodeDrain, Target: "lab/pi-1"},
-			wantRan:      true,
-			wantDecision: Allow,
-			wantResult:   "ok",
-		},
-		{
-			name:         "ungranted automation cannot drain a node",
-			req:          Request{ActorKind: ActorAutomation, ActorID: "nightly", Action: KubeNodeDrain, Target: "lab/pi-1"},
+			name:         "ungranted automation cannot run a dangerous plugin command",
+			req:          Request{ActorKind: ActorAutomation, ActorID: "nightly", Action: PluginCommandDangerous, Target: "kubernetes/lab"},
 			wantErr:      ErrDenied,
 			wantDecision: Deny,
 			wantResult:   "dangerous action not granted to this automation",
 		},
 		{
-			name:         "granted automation can drain a node",
-			req:          Request{ActorKind: ActorAutomation, ActorID: "trusted", Action: KubeNodeDrain, Target: "lab/pi-1"},
+			name:         "granted automation can run a dangerous plugin command",
+			req:          Request{ActorKind: ActorAutomation, ActorID: "trusted", Action: PluginCommandDangerous, Target: "kubernetes/lab"},
 			wantRan:      true,
 			wantDecision: Allow,
 			wantResult:   "ok",
 		},
 		{
-			name:         "automation can restart a workload",
-			req:          Request{ActorKind: ActorAutomation, ActorID: "nightly", Action: KubeWorkloadRestart, Target: "lab/Deployment/default/web"},
+			name:         "automation can run a safe plugin command",
+			req:          Request{ActorKind: ActorAutomation, ActorID: "nightly", Action: PluginCommandSafe, Target: "kubernetes/lab"},
 			wantRan:      true,
 			wantDecision: Allow,
 			wantResult:   "ok",
 		},
 		{
-			name:         "agent token cannot scale a workload",
-			req:          Request{ActorKind: ActorToken, ActorID: "abc", Action: KubeWorkloadScale, Target: "lab/default/web"},
+			name:         "agent token cannot run a plugin command",
+			req:          Request{ActorKind: ActorToken, ActorID: "abc", Action: PluginCommandSafe, Target: "kubernetes/lab"},
 			wantErr:      ErrDenied,
 			wantDecision: Deny,
 			wantResult:   "actor kind not allowed",
 		},
 		{
-			name:         "anonymous web session cannot delete a pod",
-			req:          Request{ActorKind: ActorWeb, Action: KubePodDelete, Target: "lab/default/web-1"},
+			name:         "anonymous web session cannot run a plugin command",
+			req:          Request{ActorKind: ActorWeb, Action: PluginCommandSafe, Target: "kubernetes/lab"},
 			wantErr:      ErrDenied,
 			wantDecision: Deny,
 			wantResult:   "anonymous actor",
@@ -455,15 +420,15 @@ func TestBeyondCeilingIsADenial(t *testing.T) {
 // Only the context Do passes to an allowed action is granted it, and only
 // that action; a denial grants nothing.
 func TestGranted(t *testing.T) {
-	if Granted(t.Context(), KubeNodeDrain) {
+	if Granted(t.Context(), PluginCommandDangerous) {
 		t.Fatal("a plain context is granted")
 	}
 	e := New(&memAudit{})
 	var got, other, carried bool
-	req := Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: KubeNodeDrain, Target: "lab/pi-1"}
+	req := Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: PluginCommandDangerous, Target: "kubernetes/lab"}
 	if err := e.Do(t.Context(), req, func(ctx context.Context) error {
-		got, other = Granted(ctx, KubeNodeDrain), Granted(ctx, KubePodDelete)
-		carried = Granted(WithGrant(context.Background(), ctx), KubeNodeDrain)
+		got, other = Granted(ctx, PluginCommandDangerous), Granted(ctx, PluginCommandSafe)
+		carried = Granted(WithGrant(context.Background(), ctx), PluginCommandDangerous)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -471,14 +436,14 @@ func TestGranted(t *testing.T) {
 	if !got || other || !carried {
 		t.Errorf("granted = %v, other action = %v, carried = %v; want true, false, true", got, other, carried)
 	}
-	if Granted(WithGrant(t.Context(), t.Context()), KubeNodeDrain) {
+	if Granted(WithGrant(t.Context(), t.Context()), PluginCommandDangerous) {
 		t.Error("WithGrant made a grant from nothing")
 	}
 
 	ran := false
-	denied := Request{ActorKind: ActorAutomation, ActorID: "nightly", Action: KubeNodeDrain, Target: "lab/pi-1"}
+	denied := Request{ActorKind: ActorAutomation, ActorID: "nightly", Action: PluginCommandDangerous, Target: "kubernetes/lab"}
 	if err := e.Do(t.Context(), denied, func(context.Context) error { ran = true; return nil }); !errors.Is(err, ErrDenied) || ran {
-		t.Errorf("ungranted automation drain: err = %v, ran = %v", err, ran)
+		t.Errorf("ungranted automation dangerous command: err = %v, ran = %v", err, ran)
 	}
 }
 

@@ -300,7 +300,9 @@ function ReviewLines({
               ? ": it reaches another host, so a stored secret is not sent there. Enter it again to keep it."
               : (review.pins_changed ?? []).length > 0
                 ? ": the certificate it trusts changed, so a stored secret is not sent to another server. Enter it again to keep it."
-                : "."}
+                : (review.trust_changed ?? []).length > 0
+                  ? `: ${(review.trust_changed ?? []).map(title).join(", ")} changed, so a stored secret is not sent to another server. Enter it again to keep it.`
+                  : "."}
           </li>
         ) : null}
         {plain.length > 0 ? (

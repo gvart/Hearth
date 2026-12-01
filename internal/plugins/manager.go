@@ -35,6 +35,10 @@ var (
 	ErrBusy = fmt.Errorf("plugin busy: %w", ErrUnavailable)
 	// ErrCommandFailed is a command the plugin ran and reported as failed.
 	ErrCommandFailed = errors.New("plugin command failed")
+	// ErrOutcomeNotDone is a command the plugin answered with outcome
+	// unknown or partial: it is audited as not done, and the caller still
+	// gets the result.
+	ErrOutcomeNotDone = errors.New("plugin command not done")
 )
 
 // Policy decides and audits plugin starts and commands: *policy.Engine.
@@ -455,9 +459,26 @@ func (m *Manager) CommandReauth(ctx context.Context, actorKind, actorID, name st
 	err = m.pol.Do(ctx, preq, func(ctx context.Context) error {
 		var err error
 		res, err = m.run(ctx, p, man, master, req)
+		if err == nil {
+			err = notDone(name, req.Command, res)
+		}
 		return err
 	})
+	if errors.Is(err, ErrOutcomeNotDone) && !errors.Is(err, policy.ErrOutcomeNotRecorded) {
+		// Audited as not done; the caller shows the result and its outcome.
+		return res, nil
+	}
 	return res, err
+}
+
+// notDone is the error a result answered unknown or partial is audited with,
+// as the built-in integrations recorded an unfinished drain or a write never
+// answered; nil for any other result.
+func notDone(name, command string, res CommandResult) error {
+	if res.Outcome != OutcomeUnknown && res.Outcome != OutcomePartial {
+		return nil
+	}
+	return fmt.Errorf("%w: plugin %s command %s answered %s: %s", ErrOutcomeNotDone, name, command, res.Outcome, truncate(res.Output, 256))
 }
 
 // CommandPolicy returns the policy action of plugin name's command:
@@ -664,14 +685,20 @@ func (p *plugin) command(ctx context.Context, req CommandRequest) (CommandResult
 	default:
 		return CommandResult{}, fmt.Errorf("%w: %d commands in flight", ErrBusy, maxInFlight)
 	}
+	timeout := p.o.CommandTimeout
+	if spec, ok := p.m.command(req.Command); ok && spec.timeout() > 0 {
+		// A command that declares its own timeout, such as a drain, is
+		// waited for that long; every other keeps the hub's.
+		timeout = spec.timeout()
+	}
 	r, err := pr.request(ctx, message{
 		Type: typeCommand, Command: req.Command, Device: req.Device, Args: req.Args, Instance: req.Instance, DryRun: req.DryRun,
-	}, typeResult, p.o.CommandTimeout)
+	}, typeResult, timeout)
 	if err != nil {
 		if errors.Is(err, errNoReply) && p.m.IsWasm() {
 			// A WASM plugin runs one thing at a time: one that does not
 			// answer in time is spinning or stuck, and is stopped.
-			pr.cancel(fmt.Errorf("command %s: no reply within %s", req.Command, p.o.CommandTimeout))
+			pr.cancel(fmt.Errorf("command %s: no reply within %s", req.Command, timeout))
 		}
 		return CommandResult{}, fmt.Errorf("plugin %s command %s: %w", p.m.Name, req.Command, err)
 	}

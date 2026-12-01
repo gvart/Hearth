@@ -59,7 +59,7 @@ func TestRouteOfEveryCommand(t *testing.T) {
 	}
 	// A sharded cluster re-seals one secret per command, a runbook run's on
 	// the masters, by a majority of them (#387).
-	two := ResealSecrets{Secrets: []SealedSecret{{Table: SealedKubeClusters, ID: "a"}, {Table: SealedKubeClusters, ID: "b"}}}
+	two := ResealSecrets{Secrets: []SealedSecret{{Table: SealedPluginSecrets, ID: "a"}, {Table: SealedPluginSecrets, ID: "b"}}}
 	if _, err := RouteOf(two); !errors.Is(err, ErrNoRoute) {
 		t.Errorf("reseal_secrets of two: err = %v, want ErrNoRoute", err)
 	}

@@ -326,8 +326,7 @@ func (s *Store) readEveryString(ctx context.Context, query string, args ...any) 
 // Tables of sealed secrets: each is re-sealed with the new CA's key before a
 // rotation finishes.
 const (
-	SealedKubeClusters = "kube_clusters"
-	SealedRunbookRuns  = "runbook_runs"
+	SealedRunbookRuns = "runbook_runs"
 	// SealedConfigDocs holds the sealed notify and ai documents; its other
 	// documents are not secret.
 	SealedConfigDocs = "config_docs"
@@ -337,7 +336,6 @@ const (
 
 // sealedColumns maps each table of sealed secrets to its sealed column.
 var sealedColumns = map[string]string{
-	SealedKubeClusters:  "kubeconfig",
 	SealedRunbookRuns:   "source",
 	SealedConfigDocs:    "content",
 	SealedAuditKeys:     "sealed",
@@ -398,7 +396,7 @@ type sealedQuerier interface {
 }
 
 func readSealed(ctx context.Context, q sealedQuerier) ([]SealedSecret, error) {
-	return readSealedTables(ctx, q, SealedKubeClusters, SealedRunbookRuns, SealedConfigDocs,
+	return readSealedTables(ctx, q, SealedRunbookRuns, SealedConfigDocs,
 		SealedAuditKeys,
 		SealedPluginSecrets)
 }

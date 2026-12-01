@@ -30,7 +30,6 @@ export type GuideKey =
   | 'http'
   | 'tcp'
   | 'dns'
-  | 'kube_node'
   | 'plugin_check'
   | 'confirm'
   | 'input'
@@ -88,18 +87,11 @@ const knownActions = [
   'notify',
   'restart',
   'exec',
-  'kube_restart',
-  'kube_scale',
-  'kube_delete_pod',
-  'kube_cordon',
-  'kube_uncordon',
-  'kube_drain',
-  'kube_node_delete',
   'plugin_command',
   'vip_claim',
   'vip_release',
 ];
-const dangerousActions = ['exec', 'kube_drain', 'kube_node_delete', 'vip_claim', 'vip_release'];
+const dangerousActions = ['exec', 'vip_claim', 'vip_release'];
 const actionNeeds: Record<string, string[]> = {
   restart: ['device', 'service'],
   exec: ['device', 'command'],
@@ -113,7 +105,6 @@ const checkNeeds: Record<string, string[]> = {
   http: ['url'],
   tcp: ['address'],
   dns: ['name'],
-  kube_node: ['cluster', 'node'],
   plugin_check: ['plugin', 'command'],
 };
 const stepFields: Record<string, string[]> = {
@@ -436,7 +427,7 @@ export function analyze(source: string, devices: DeviceCeiling[]): Analysis {
         const kind = text(c.type);
         const needs = checkNeeds[kind];
         if (!needs) {
-          flag(c, 'type', 'A check is http, tcp, dns, kube_node or plugin_check.');
+          flag(c, 'type', 'A check is http, tcp, dns or plugin_check.');
         } else {
           info.guide = kind as GuideKey;
           info.summary =
@@ -446,16 +437,14 @@ export function analyze(source: string, devices: DeviceCeiling[]): Analysis {
                 ? `port open at ${fill(c.address)}`
                 : kind === 'dns'
                   ? `DNS resolves ${fill(c.name)}`
-                  : kind === 'kube_node'
-                    ? `node ${fill(c.node)} is Ready`
-                    : pluginCheckSummary(c, fill);
+                  : pluginCheckSummary(c, fill);
           for (const k of needs) {
             if (c[k] === undefined || c[k] === null || c[k] === '') {
               flag(c, 'type', `A ${kind} check needs "${k}".`);
             }
           }
           if (c.from !== undefined && c.from !== null) {
-            if (kind === 'kube_node' || kind === 'plugin_check') {
+            if (kind === 'plugin_check') {
               flag(c, 'from', 'This check always runs from the hub: it has no "from".');
             } else {
               device(c, 'from', 'probe');
@@ -633,11 +622,16 @@ export function highlight(source: string): HighlightLine[] {
   });
 }
 
-/** What a plugin_check checks: a Talos node by name for the Talos plugin's node_check. */
+/**
+ * What a plugin_check checks: a node by name for the Talos and Kubernetes plugins' node_check.
+ */
 function pluginCheckSummary(c: PlainMap, fill: (v: Plain | undefined) => string): string {
   const args: PlainMap = isPlainMap(c.args) ? c.args : {};
   if (text(c.plugin) === 'talos' && text(c.command) === 'node_check' && text(args.node) !== '') {
     return `Talos node ${fill(args.node)}${text(args.version) !== '' ? ` runs ${fill(args.version)}` : ' is healthy'}`;
+  }
+  if (text(c.plugin) === 'kubernetes' && text(c.command) === 'node_check' && text(args.node) !== '') {
+    return `node ${fill(args.node)} is Ready`;
   }
   return `${fill(c.plugin)} ${fill(c.command)} succeeds`;
 }
@@ -649,7 +643,7 @@ const keyDocs: Record<string, string> = {
   steps: 'What happens, in order. At most 100.',
   action: 'What an action step does: restart, exec, webhook, notify or log.',
   rollback: 'Another action, which undoes this step when you roll a stopped run back.',
-  check: 'What a check step waits for: http, tcp, dns, kube_node or plugin_check.',
+  check: 'What a check step waits for: http, tcp, dns or plugin_check.',
   within: 'How long to keep trying before the step fails, such as 2m.',
   every: 'How often to try again, such as 5s.',
   prompt: 'confirm asks yes or no. input asks for a line of text.',
@@ -663,14 +657,13 @@ const keyDocs: Record<string, string> = {
     "An exec action: a list, the program, then each argument. Never a shell line. The device's agent must allow the program. A plugin_check: the plugin's read command, such as node_check.",
   plugin: 'The hub plugin whose read command a plugin_check runs, such as talos.',
   instance: "The plugin's instance, by its name under Integrations.",
-  args: "The command's arguments, as {name: value}. Talos node_check: node, version, healthy.",
+  args: "The command's arguments, as {name: value}. Talos node_check: node, version, healthy. Kubernetes node_check: node.",
   url: 'Where a webhook is sent, or what an http check asks.',
   method: 'The HTTP method. POST unless you say otherwise.',
   headers: 'HTTP headers, as {Name: value}.',
   body: 'The request body. It may use a prompt answer, as {{ .Input.step-id }}.',
   channel: 'A notification channel of this hub.',
   title: 'An optional title for the notification.',
-  cluster: 'A Kubernetes cluster, by its name on the Platforms page.',
   node: 'The node to check: its name for Kubernetes, its address or hostname for Talos.',
   name: 'The DNS name to look up.',
   server: 'Which DNS server to ask.',
@@ -717,7 +710,7 @@ export function keyHelp(
     key === 'type'
       ? depth(cur) <= 4
         ? 'The kind of step: action, check, prompt or wait.'
-        : 'What to do or to check: restart, exec, webhook, notify, log, or http, tcp, dns, kube_node, plugin_check.'
+        : 'What to do or to check: restart, exec, webhook, notify, log, or http, tcp, dns, plugin_check.'
       : depth(cur) === 2 && has(vars, key)
         ? `A var. Use it in any step as \${{ vars.${key} }}.`
         : keyDocs[key];
@@ -829,13 +822,18 @@ export const snippets: Snippet[] = [
     body: ['type: check', 'check: {type: dns, name: example.com}', 'within: 2m'],
   },
   {
-    key: 'kube_node',
+    key: 'kubernetes_node',
     group: 'Check the result',
     tone: 'check',
     label: 'Kubernetes node is Ready',
-    hint: 'In a cluster the hub has adopted',
+    hint: 'Through the official Kubernetes plugin',
     id: 'node-ready',
-    body: ['type: check', 'check: {type: kube_node, cluster: CLUSTER, node: NODE}', 'within: 15m', 'every: 15s'],
+    body: [
+      'type: check',
+      'check: {type: plugin_check, plugin: kubernetes, instance: INSTANCE, command: node_check, args: {node: NODE}}',
+      'within: 15m',
+      'every: 15s',
+    ],
   },
   {
     key: 'plugin_check',
@@ -1007,7 +1005,7 @@ export const guide: Record<GuideKey, GuideEntry> = {
   },
   action: {
     title: stepTitles.action,
-    lead: 'An action from the automation reference: Kubernetes restarts, scaling, cordon and drain, or a plugin command.',
+    lead: 'An action from the automation reference, or a plugin command, such as the Kubernetes plugin’s drain.',
     fields: [],
     notes: ['See docs/automations.md for their fields.'],
   },
@@ -1049,29 +1047,21 @@ export const guide: Record<GuideKey, GuideEntry> = {
     ],
     notes: [],
   },
-  kube_node: {
-    title: stepTitles.kube_node,
-    lead: 'Passes when the node is Ready in a cluster the hub has adopted.',
-    policy: 'read',
-    fields: [
-      ['cluster', 'Its name in Hearth.'],
-      ['node', "The node's name."],
-      ['within', 'How long to keep trying.'],
-    ],
-    notes: ['A node that is not there yet counts as not Ready, so the step keeps waiting while a new node joins.'],
-  },
   plugin_check: {
     title: stepTitles.plugin_check,
     lead: 'Runs a read command of a hub plugin, and passes when it succeeds.',
     policy: 'read',
     fields: [
-      ['plugin', 'The plugin, such as talos.'],
+      ['plugin', 'The plugin, such as talos or kubernetes.'],
       ['instance', 'Its instance, by name.'],
       ['command', 'A read command it declares, such as node_check.'],
-      ['args', 'Its arguments. Talos node_check: node, and optionally version and healthy.'],
+      ['args', 'Its arguments. Talos node_check: node, and optionally version and healthy. Kubernetes node_check: node.'],
       ['within', 'How long to keep trying.'],
     ],
-    notes: ['The Talos plugin’s node_check reads the node live: it fails until the node answers, runs the version and is healthy.'],
+    notes: [
+      'The Talos plugin’s node_check reads the node live: it fails until the node answers, runs the version and is healthy.',
+      'The Kubernetes plugin’s node_check fails until the node is in the cluster and Ready, so the step keeps waiting while a new node joins.',
+    ],
   },
   confirm: {
     title: stepTitles.confirm,

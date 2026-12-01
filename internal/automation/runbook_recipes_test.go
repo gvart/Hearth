@@ -32,7 +32,8 @@ var readOnlySteps = map[string]bool{
 	"upgrade-talos-node/health-after":  true,
 }
 
-// addNodeRecipes add a node, and wait for it with a kube_node check.
+// addNodeRecipes add a node, and wait for it with a node_check of the
+// kubernetes plugin.
 var addNodeRecipes = map[string]bool{"add-talos-node": true, "add-k3s-node": true}
 
 // deleteNodeRecipes delete the new node's Node object on a rollback, after
@@ -215,9 +216,10 @@ func TestRecipesPlanInADryRun(t *testing.T) {
 	}
 }
 
-// The node recipes wait for the node with a kube_node check; the k3s recipe
-// deletes its Node object on a rollback, after the step that uninstalls it;
-// every recipe names its targets once, in vars.
+// The node recipes wait for the node with the kubernetes plugin's
+// node_check; the k3s recipe deletes its Node object on a rollback (the
+// plugin's delete_node), after the step that uninstalls it; every recipe
+// names its targets once, in vars.
 func TestRecipesUseVarsAndTheKubernetesSteps(t *testing.T) {
 	kinds := recipeKinds()
 	for _, f := range recipeFiles(t) {
@@ -233,21 +235,22 @@ func TestRecipesUseVarsAndTheKubernetesSteps(t *testing.T) {
 		}
 		deleteAt, lastExecRollback, kubeCheck := -1, -1, false
 		for i, s := range rb.Steps {
-			if s.Check != nil && s.Check.kubeNode != nil {
+			if c := s.Check; c != nil && c.pluginCheck != nil && c.pluginCheck.plugin == "kubernetes" &&
+				c.pluginCheck.command == "node_check" && c.pluginCheck.instance == rb.Vars["cluster"] {
 				kubeCheck = true
 			}
 			if s.Rollback == nil {
 				continue
 			}
-			switch s.Rollback.Impl.Policy() {
-			case policy.KubeNodeDelete:
+			if a, ok := s.Rollback.Impl.(*pluginAction); ok && a.plugin == "kubernetes" && a.command == "delete_node" {
 				deleteAt = i
-			case policy.AutomationExec:
+			}
+			if s.Rollback.Impl.Policy() == policy.AutomationExec {
 				lastExecRollback = i
 			}
 		}
 		if !kubeCheck {
-			t.Errorf("%s has no kube_node check", rb.ID)
+			t.Errorf("%s has no node_check of the kubernetes plugin on its cluster", rb.ID)
 		}
 		if !deleteNodeRecipes[rb.ID] {
 			continue
@@ -255,7 +258,7 @@ func TestRecipesUseVarsAndTheKubernetesSteps(t *testing.T) {
 		// Rollback runs last step first: the Node is deleted after the node
 		// is reset or uninstalled, so its kubelet cannot register it again.
 		if deleteAt < 0 || deleteAt > lastExecRollback {
-			t.Errorf("%s: kube_node_delete rollback at step %d, want before the reset at %d", rb.ID, deleteAt, lastExecRollback)
+			t.Errorf("%s: delete_node rollback at step %d, want before the reset at %d", rb.ID, deleteAt, lastExecRollback)
 		}
 	}
 }

@@ -13,11 +13,13 @@
 #     read the node's version and services through it. Set talos-instance to
 #     that instance's name. The node-ip var must be one of the nodes it reads
 #     (its Nodes setting). An os:reader talosconfig is enough.
-#   - The cluster is adopted on the hub's Platforms page, so the hub can check
-#     that the node is Ready.
+#   - The official Kubernetes plugin reads the cluster (Integrations,
+#     Kubernetes, Add instance, from a kubeconfig; see docs/kubernetes.md), so
+#     the hub can check that the node is Ready. Set cluster to that instance's
+#     name.
 #   - Edit the vars below: the device with talosctl, the node's name and address,
 #     a control-plane address to run the health checks from, the installer image
-#     and the version it installs, and the cluster's name on the Platforms page.
+#     and the version it installs, and the Kubernetes plugin's instance of the cluster.
 #   - Upgrade one node at a time: workers first, then control planes, one by one.
 #   - The upgrade step waits for talosctl to finish, at most 9 minutes (exec
 #     actions run for 10 at most). A slower upgrade ends the step as unknown:
@@ -101,9 +103,12 @@ steps:
     type: check
     description: The node is Ready before it is upgraded.
     check:
-      type: kube_node
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_check
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: node_check
+      args:
+        node: ${{ vars.node-name }}
     within: 2m
     every: 10s
 
@@ -174,9 +179,12 @@ steps:
     type: check
     description: The node is Ready again.
     check:
-      type: kube_node
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_check
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: node_check
+      args:
+        node: ${{ vars.node-name }}
     within: 20m
     every: 15s
 

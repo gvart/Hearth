@@ -191,7 +191,7 @@ AI** card, such as "restart pihole-FTL on the dns pi when DNS fails 3 times, the
 1. builds a prompt from the automation schema (the step types and fields of the visual editor, the same
    list the editor's forms use) and the names of what it has: its devices, with the services their agents
    let automations restart, the programs they may run and whether they run checks; its notification
-   channels; its Kubernetes clusters; its plugins and their commands; and the automation ids already
+   channels; its plugins and their commands; and the automation ids already
    taken. Names only, no facts, metrics or logs, redacted like an explanation;
 2. asks the model, takes the YAML out of its answer, and validates it with the same validator a save from
    the editor uses;

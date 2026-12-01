@@ -156,6 +156,9 @@ type Plugin struct {
 	// configuring are the Configure calls begun, each closed once it
 	// returned: only Serve's loop touches it.
 	configuring []chan struct{}
+	// running cancels the context of each command running, by id: the hub
+	// sends cancel when it no longer waits for one (protocol 2).
+	running map[string]context.CancelFunc
 	// conns are the connections the plugin dialled, by handle (protocol 2,
 	// WASM).
 	conns connRouter
@@ -300,6 +303,15 @@ func (p *Plugin) handle(ctx context.Context, m message) error {
 	case "call.result":
 		p.callResult(m)
 		return nil
+	case "cancel":
+		// The hub no longer waits for the command: its context is done.
+		p.mu.Lock()
+		stop := p.running[m.ID]
+		p.mu.Unlock()
+		if stop != nil {
+			stop()
+		}
+		return nil
 	case "event":
 		if p.HandleEvent != nil {
 			go p.HandleEvent(ctx, Event{Name: m.Event, Device: m.Device})
@@ -337,9 +349,30 @@ func (p *Plugin) handle(ctx context.Context, m message) error {
 		} else {
 			wait = p.unconfigured()
 		}
+		var finish func()
+		if m.Type == "command" && m.ID != "" {
+			// Its own context, which the hub's cancel ends.
+			var stop context.CancelFunc
+			ctx, stop = context.WithCancel(ctx)
+			p.mu.Lock()
+			if p.running == nil {
+				p.running = map[string]context.CancelFunc{}
+			}
+			p.running[m.ID] = stop
+			p.mu.Unlock()
+			finish = func() {
+				p.mu.Lock()
+				delete(p.running, m.ID)
+				p.mu.Unlock()
+				stop()
+			}
+		}
 		go func() {
 			if done != nil {
 				defer close(done)
+			}
+			if finish != nil {
+				defer finish()
 			}
 			for _, ch := range wait {
 				select {

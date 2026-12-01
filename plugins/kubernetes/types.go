@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package kubernetes
+package main
 
 import "time"
 
-// The Kubernetes API objects the hub reads, reduced to the fields it uses.
-// encoding/json ignores the rest. They are hand-written rather than taken
-// from k8s.io/api: client-go and its API types would grow the one hearth
-// binary by about 9 MB and every idle agent by about 4 MB of RSS (their
-// package inits fault in code pages), past the agent's 25 MB budget.
+// The Kubernetes API objects the plugin reads, reduced to the fields it
+// uses. encoding/json ignores the rest. They are hand-written rather than
+// taken from k8s.io/api: client-go and its API types would grow the module
+// several times over, and its memory with it.
 
 type objectMeta struct {
 	Name              string            `json:"name"`
@@ -30,6 +29,7 @@ type ownerReference struct {
 // listMeta is the metadata of a list, and the object of a watch BOOKMARK.
 type listMeta struct {
 	ResourceVersion string `json:"resourceVersion"`
+	Continue        string `json:"continue"`
 }
 
 type node struct {
@@ -67,16 +67,22 @@ type container struct {
 }
 
 type containerState struct {
-	Waiting *struct {
-		Reason string `json:"reason"`
-	} `json:"waiting"`
-	Running *struct {
-		StartedAt time.Time `json:"startedAt"`
-	} `json:"running"`
-	Terminated *struct {
-		Reason   string `json:"reason"`
-		ExitCode int32  `json:"exitCode"`
-	} `json:"terminated"`
+	Waiting    *stateWaiting    `json:"waiting"`
+	Running    *stateRunning    `json:"running"`
+	Terminated *stateTerminated `json:"terminated"`
+}
+
+type stateWaiting struct {
+	Reason string `json:"reason"`
+}
+
+type stateRunning struct {
+	StartedAt time.Time `json:"startedAt"`
+}
+
+type stateTerminated struct {
+	Reason   string `json:"reason"`
+	ExitCode int32  `json:"exitCode"`
 }
 
 type containerStatus struct {

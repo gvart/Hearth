@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -33,8 +32,6 @@ type ActionDeps struct {
 	// Notifier sends notify actions; nil (as in a dry run) skips checking
 	// that their channels exist.
 	Notifier Notifier
-	// Kube carries out the kube_* actions; nil fails them when they run.
-	Kube Kube
 	// Plugins runs plugin_command actions; nil (as in a dry run) leaves each
 	// one dangerous, and denies it when it runs.
 	Plugins Plugins
@@ -43,9 +40,10 @@ type ActionDeps struct {
 	Probers Probers
 }
 
-// Actions returns the exec, restart, check, vip_claim, vip_release, webhook, notify, plugin_command and
-// kube_* action kinds,
-// to add to Builtin's.
+// Actions returns the exec, restart, check, vip_claim, vip_release, webhook, notify and plugin_command
+// action kinds, to add to Builtin's. The kube_* actions of the built-in
+// Kubernetes integration are refused, naming the plugin command that
+// replaces each.
 func Actions(d ActionDeps) map[string]Builder[Action] {
 	if d.HTTP == nil {
 		d.HTTP = &http.Client{}
@@ -64,8 +62,26 @@ func Actions(d ActionDeps) map[string]Builder[Action] {
 			return buildPluginCommand(p, d.Plugins)
 		},
 	}
-	maps.Copy(out, kubeActions(d.Kube))
+	for typ, command := range removedKubeActions {
+		out[typ] = func(Params) (Action, error) {
+			return nil, fmt.Errorf("%s is gone: use a plugin_command with plugin: kubernetes, instance: the cluster, "+
+				"and command: %s (see docs/kubernetes.md)", typ, command)
+		}
+	}
 	return out
+}
+
+// removedKubeActions map the kube_* actions of the built-in Kubernetes
+// integration to the commands of the official kubernetes plugin that replace
+// them. An automation or runbook with one no longer loads (pre-1.0: no shim).
+var removedKubeActions = map[string]string{
+	"kube_restart":     "restart_workload",
+	"kube_scale":       "scale_workload",
+	"kube_delete_pod":  "delete_pod",
+	"kube_cordon":      "cordon",
+	"kube_uncordon":    "uncordon",
+	"kube_drain":       "drain",
+	"kube_node_delete": "delete_node",
 }
 
 const (

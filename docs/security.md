@@ -13,7 +13,7 @@ rules to the trust boundaries they guard and lists the known residual risks.
 1. **Deny by default.** Every action from the UI, the CLI, an automation or another hub goes through
    one policy engine. An action it does not know is refused. See [Policy](concepts.md#policy).
 2. **Everything is audited.** Each decision, allow or deny, is written to the audit log with the
-   actor, the action and its target. Secrets (tokens, passwords, kubeconfigs, webhook URLs and
+   actor, the action and its target. Secrets (tokens, passwords, plugin secrets, webhook URLs and
    headers, command arguments) never reach the audit log or the hub log. Each entry is sealed by the
    master that writes it (an HMAC with a key derived from the hub CA key, chained per master), so a
    forged or changed entry shows as unverified and a deleted one as a gap: run `hearth audit verify`,
@@ -123,8 +123,8 @@ the admin password entered again, audited. What it does and does not protect aga
   rotate.
 - Backups taken before the finish with the CA key still hold the old key. Destroy them if its leak is
   why you rotate.
-- A leaked database also leaked the Kubernetes credentials and the plugin instance
-  secrets (the ntfy and Telegram tokens, OpenWrt passwords, OPNsense API keys, UniFi logins, Proxmox VE API tokens and ESPHome encryption keys among them) sealed in it, whatever the key: rotate them at their source.
+- A leaked database also leaked the plugin instance
+  secrets (Kubernetes credentials, the ntfy and Telegram tokens, OpenWrt passwords, OPNsense API keys, UniFi logins, Proxmox VE API tokens and ESPHome encryption keys among them) sealed in it, whatever the key: rotate them at their source.
 - Enrollment and join tokens created before the finish stop working.
 - A cluster of one can also replace its CA without a rotation: delete `ca.crt` and `ca.key` and enroll
   every agent again.
@@ -434,10 +434,11 @@ does.
 
 ## Integrations
 
-- **Kubernetes**: kubeconfigs are sealed with AES-256-GCM (key derived from the hub CA key) before
-  they reach the database. Credential plugins (`exec`, `auth-provider`) and `tokenFile` are refused,
-  as they would run programs or read files on the hub. Each Kubernetes action is a policy decision;
-  draining a node is dangerous. See [Kubernetes](kubernetes.md).
+- **Kubernetes** (the official plugin): a client certificate or a token, plugin instance secrets,
+  sealed and never shown again. The hub does the TLS handshake, checks the API server against the
+  instance's CA and presents the client certificate only to its server. No credential plugin
+  (`exec`, `auth-provider`) or file can be named, so nothing runs or is read on the hub. Each command
+  is a policy decision; draining a node is dangerous. See [Kubernetes](kubernetes.md).
 - **Proxmox VE** (the official plugin): API tokens only, a plugin instance secret, sealed and never
   logged, served or audited. The plugin reaches only the server URL an admin typed in, over https only
   (it refuses an `http://` URL before sending anything); the hub verifies the certificate against the

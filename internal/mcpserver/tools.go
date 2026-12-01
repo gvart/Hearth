@@ -19,7 +19,6 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/gvart/hearth/internal/automation"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 	"github.com/gvart/hearth/internal/store"
@@ -83,21 +82,6 @@ func (s *session) tools() []tool {
 			s.applyAutomation),
 	}
 	out = append(out, s.dockerTools()...)
-	if s.cfg.Kube != nil {
-		out = append(out,
-			newTool(policy.Read, "list_kube_objects",
-				"List adopted Kubernetes clusters (no cluster given), or one cluster's objects: nodes, namespaces, "+
-					"workloads (Deployments, StatefulSets, DaemonSets), pods and recent events; filter by namespace and text.",
-				s.listKubeObjects),
-			newTool(policy.Read, "pod_logs",
-				"Read the last lines of a pod container's log in an adopted Kubernetes cluster.",
-				s.podLogs),
-			newTool(policy.Safe, "kube_action",
-				"Act on an adopted Kubernetes cluster: restart (Deployment, StatefulSet or DaemonSet), scale "+
-					"(Deployment or StatefulSet), delete_pod, cordon, uncordon or drain (dangerous) a node. dry_run plans it only.",
-				s.kubeAction),
-		)
-	}
 	out = append(out, s.devicePluginTools()...)
 	return append(out, s.pluginTools()...)
 }
@@ -468,149 +452,4 @@ func (s *session) saveTarget(ctx context.Context, files automation.Files, a *aut
 // the store, or the files of the automations directory.
 func (s *session) automationFiles() automation.Files {
 	return automation.Files{Dir: s.cfg.AutomationsDir, Docs: s.cfg.AutomationDocs, Kinds: s.kinds()}
-}
-
-type kubeObjectsIn struct {
-	Cluster   string `json:"cluster,omitempty" jsonschema:"the cluster's name or id; empty lists the clusters"`
-	Kind      string `json:"kind,omitempty" jsonschema:"nodes, namespaces, workloads, pods or events; empty lists nodes, workloads and pods"`
-	Namespace string `json:"namespace,omitempty" jsonschema:"only objects in this namespace"`
-	Query     string `json:"query,omitempty" jsonschema:"only objects with this text in a field, ignoring case"`
-}
-
-func (s *session) listKubeObjects(ctx context.Context, in kubeObjectsIn) (any, error) {
-	var out any
-	target := in.Cluster
-	if target == "" {
-		target = "clusters"
-	}
-	err := s.do(ctx, policy.Request{
-		Action: policy.KubeRead, Target: target,
-		Detail: map[string]any{"kind": in.Kind, "namespace": in.Namespace, "query": in.Query},
-	}, func(ctx context.Context) error {
-		if in.Cluster == "" {
-			out = s.cfg.Kube.Clusters()
-			return nil
-		}
-		id, err := s.clusterID(in.Cluster)
-		if err != nil {
-			return err
-		}
-		snap, err := s.cfg.Kube.Snapshot(ctx, id)
-		if err != nil {
-			return err
-		}
-		m := map[string]any{}
-		all := in.Kind == ""
-		if all || in.Kind == "nodes" {
-			m["nodes"] = filter(snap.Nodes, in.Namespace, in.Query)
-		}
-		if in.Kind == "namespaces" {
-			m["namespaces"] = filter(snap.Namespaces, "", in.Query)
-		}
-		if all || in.Kind == "workloads" {
-			m["workloads"] = filter(snap.Workloads, in.Namespace, in.Query)
-		}
-		if all || in.Kind == "pods" {
-			m["pods"] = filter(snap.Pods, in.Namespace, in.Query)
-		}
-		if in.Kind == "events" {
-			m["events"] = filter(snap.Events, in.Namespace, in.Query)
-		}
-		if len(m) == 0 {
-			return fmt.Errorf("kind %q must be nodes, namespaces, workloads, pods or events", in.Kind)
-		}
-		out = m
-		return nil
-	})
-	return out, err
-}
-
-// filter keeps the items in namespace (if set; an item without one, such
-// as a node, is left out then) with query in one of their fields.
-func filter[T any](items []T, namespace, query string) []T {
-	q := strings.ToLower(query)
-	out := []T{}
-	for _, it := range items {
-		b, err := json.Marshal(it)
-		if err != nil {
-			continue
-		}
-		var fields map[string]any
-		if json.Unmarshal(b, &fields) != nil {
-			continue
-		}
-		if ns, _ := fields["namespace"].(string); namespace != "" && ns != namespace {
-			continue
-		}
-		if q != "" && !slices.ContainsFunc(slices.Collect(maps.Values(fields)), func(v any) bool {
-			s, ok := v.(string)
-			return ok && strings.Contains(strings.ToLower(s), q)
-		}) {
-			continue
-		}
-		out = append(out, it)
-	}
-	return out
-}
-
-// clusterID returns the id of the adopted cluster whose id or name is ref.
-func (s *session) clusterID(ref string) (string, error) {
-	for _, c := range s.cfg.Kube.Clusters() {
-		if c.ID == ref || c.Name == ref {
-			return c.ID, nil
-		}
-	}
-	return "", fmt.Errorf("no Kubernetes cluster %q: list_kube_objects without a cluster lists them", ref)
-}
-
-type podLogsIn struct {
-	Cluster   string `json:"cluster" jsonschema:"the cluster's name or id"`
-	Namespace string `json:"namespace"`
-	Pod       string `json:"pod"`
-	Container string `json:"container,omitempty" jsonschema:"the container; may be empty for a pod with one container"`
-	Tail      int    `json:"tail,omitempty" jsonschema:"how many of the last lines to read; default 200, at most 5000"`
-}
-
-func (s *session) podLogs(ctx context.Context, in podLogsIn) (any, error) {
-	id, err := s.clusterID(in.Cluster)
-	if err != nil {
-		return nil, err
-	}
-	tail := in.Tail
-	if tail <= 0 {
-		tail = 200
-	}
-	// The manager decides and audits it, as this token.
-	logs, err := s.cfg.Kube.Logs(s.scoped(ctx), policy.ActorMCP, s.tok.Name, id, in.Namespace, in.Pod, in.Container, tail)
-	if err != nil {
-		return nil, err
-	}
-	if logs == "" {
-		return "(no log lines)", nil
-	}
-	return logs, nil
-}
-
-type kubeActionIn struct {
-	Cluster        string `json:"cluster" jsonschema:"the cluster's name or id"`
-	Action         string `json:"action" jsonschema:"restart, scale, delete_pod, cordon, uncordon or drain"`
-	Kind           string `json:"kind,omitempty" jsonschema:"the workload's kind for restart (Deployment, StatefulSet, DaemonSet) or scale (Deployment, StatefulSet)"`
-	Namespace      string `json:"namespace,omitempty" jsonschema:"the workload's or pod's namespace; empty for a node"`
-	Name           string `json:"name" jsonschema:"the workload, pod or node"`
-	Replicas       *int32 `json:"replicas,omitempty" jsonschema:"the target replicas of a scale"`
-	TimeoutSeconds int    `json:"timeout_seconds,omitempty" jsonschema:"how long a drain may take"`
-	DryRun         bool   `json:"dry_run,omitempty" jsonschema:"only plan the action: read what it would touch and change nothing"`
-}
-
-func (s *session) kubeAction(ctx context.Context, in kubeActionIn) (any, error) {
-	id, err := s.clusterID(in.Cluster)
-	if err != nil {
-		return nil, err
-	}
-	// The manager decides and audits it, as this token: a drain is
-	// dangerous, beyond a safe token's scope.
-	return s.cfg.Kube.Act(s.scoped(ctx), policy.ActorMCP, s.tok.Name, id, kubernetes.ActionRequest{
-		Action: in.Action, Kind: in.Kind, Namespace: in.Namespace, Name: in.Name,
-		Replicas: in.Replicas, TimeoutSeconds: in.TimeoutSeconds, DryRun: in.DryRun,
-	})
 }

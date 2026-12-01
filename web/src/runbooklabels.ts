@@ -17,7 +17,6 @@ export const stepTitles = {
   http: 'Check: HTTP answers',
   tcp: 'Check: a port is open',
   dns: 'Check: DNS resolves',
-  kube_node: 'Check: Kubernetes node is Ready',
   plugin_check: 'Check: a plugin command succeeds',
   confirm: 'Ask yes or no',
   input: 'Ask for a line of text',

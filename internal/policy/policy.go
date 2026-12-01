@@ -92,34 +92,6 @@ const (
 	// step, checking from a device: the device's agent runs the check for
 	// the hub.
 	AutomationProbe Action = "automation.probe"
-	// KubeClusterAdd adopts a Kubernetes cluster: the hub stores its
-	// kubeconfig, sealed, and starts watching it read-only.
-	KubeClusterAdd Action = "kube.cluster.add"
-	// KubeClusterRemove forgets an adopted Kubernetes cluster and its
-	// kubeconfig.
-	KubeClusterRemove Action = "kube.cluster.remove"
-	// KubePodLogs reads the recent log lines of a pod's container.
-	KubePodLogs Action = "kube.pod.logs"
-	// KubeWorkloadRestart restarts a Deployment, StatefulSet or DaemonSet
-	// with a rolling update, as `kubectl rollout restart` does.
-	KubeWorkloadRestart Action = "kube.workload.restart"
-	// KubeWorkloadScale sets the replicas of a Deployment or StatefulSet.
-	KubeWorkloadScale Action = "kube.workload.scale"
-	// KubePodDelete deletes a pod; its controller, if any, recreates it.
-	KubePodDelete Action = "kube.pod.delete"
-	// KubeNodeCordon marks a node unschedulable.
-	KubeNodeCordon Action = "kube.node.cordon"
-	// KubeNodeUncordon marks a node schedulable again.
-	KubeNodeUncordon Action = "kube.node.uncordon"
-	// KubeNodeDrain cordons a node and evicts its pods, honouring their
-	// PodDisruptionBudgets.
-	KubeNodeDrain Action = "kube.node.drain"
-	// KubeNodeDelete deletes a Node object from the cluster, such as one
-	// left behind by a machine that was reset or uninstalled.
-	KubeNodeDelete Action = "kube.node.delete"
-	// KubeNodeReady reads whether a Node is Ready: a runbook's kube_node
-	// check.
-	KubeNodeReady Action = "kube.node.ready"
 	// AutomationNotify is an automation's notify action: a message to a
 	// notification channel configured on the hub (a notifier plugin's).
 	AutomationNotify Action = "automation.notify"
@@ -143,9 +115,6 @@ const (
 	// DeviceExec runs a command on a device, through its agent, for an MCP
 	// client.
 	DeviceExec Action = "device.exec"
-	// KubeRead lists the clusters or objects of adopted Kubernetes
-	// clusters, for an MCP client.
-	KubeRead Action = "kube.read"
 	// AutomationPlan checks an automation file and describes what it would
 	// do, for an MCP client. Nothing runs.
 	AutomationPlan Action = "automation.plan"
@@ -508,31 +477,6 @@ var rules = map[Action]rule{
 	// A check from a device only connects and reads: it changes nothing,
 	// and the device's agent runs it only if its ceiling allows probes.
 	AutomationProbe: {class: Read, actors: []string{ActorAutomation}},
-	// Adding a cluster hands the hub a credential to it; the hub only ever
-	// reads with it, except for the kube.workload, kube.pod and kube.node
-	// write actions below, each decided and audited on its own.
-	KubeClusterAdd:    {class: Safe, actors: []string{ActorWeb}},
-	KubeClusterRemove: {class: Safe, actors: []string{ActorWeb}},
-	// Logs may carry secrets, so reading them is audited.
-	KubePodLogs: {class: Read, actors: []string{ActorWeb, ActorMCP}},
-	// A rolling restart, a scale, a pod deletion and a cordon are bounded and
-	// undone by the next one: the controllers keep the workload running.
-	// Automations may take them too (internal/automation's kube.* actions).
-	KubeWorkloadRestart: {class: Safe, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
-	KubeWorkloadScale:   {class: Safe, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
-	KubePodDelete:       {class: Safe, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
-	KubeNodeCordon:      {class: Safe, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
-	KubeNodeUncordon:    {class: Safe, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
-	// A drain takes every workload off a node: on a small homelab cluster
-	// that can be most of the capacity. Being dangerous, an automation's
-	// drain is denied unless it is granted or approved.
-	KubeNodeDrain: {class: Dangerous, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
-	// Deleting a Node object cannot be undone by Hearth: its pods are
-	// deleted with it, and only the node's kubelet can register it again.
-	// It is for runbooks and automations, the clean-up after a rollback.
-	KubeNodeDelete: {class: Dangerous, actors: []string{ActorAutomation}},
-	// Reading one Node's conditions changes nothing.
-	KubeNodeReady: {class: Read, actors: []string{ActorAutomation}},
 	// A notification touches no device: it tells a person something, on a
 	// channel the operator configured.
 	AutomationNotify: {class: Safe, actors: []string{ActorAutomation}},
@@ -547,7 +491,6 @@ var rules = map[Action]rule{
 	// script reads the same.
 	DeviceRead:    {class: Read, actors: []string{ActorMCP, ActorAutomation}},
 	DeviceMetrics: {class: Read, actors: []string{ActorMCP}},
-	KubeRead:      {class: Read, actors: []string{ActorMCP}},
 	// As automation.restart and automation.exec, for an MCP client.
 	// A panel's guest restarts only the service a widget names.
 	DeviceRestart: {class: Safe, actors: []string{ActorMCP, ActorGuest}},
@@ -709,9 +652,8 @@ var rules = map[Action]rule{
 	// known-bad plugin running.
 	PluginRevoke: {class: Dangerous, actors: []string{ActorHub}, fixed: true},
 	// An instance stores credentials and grants the hosts typed into its
-	// settings: dangerous, and the web UI asks for the password again,
-	// stricter on purpose than adding a Kubernetes cluster. Removing one
-	// only takes away.
+	// settings: dangerous, and the web UI asks for the password again.
+	// Removing one only takes away.
 	PluginInstanceCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
 	PluginInstanceUpdate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
 	PluginInstanceRemove: {class: Safe, actors: []string{ActorAdmin, ActorWeb}},

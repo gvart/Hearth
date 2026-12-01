@@ -1,4 +1,4 @@
-import { useKubeClusters, useNetworkHosts } from '../api/hooks.ts';
+import { useNetworkHosts } from '../api/hooks.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
@@ -29,7 +29,6 @@ const pill: Record<IntegrationState, string> = {
  * API does not report says so instead of guessing.
  */
 export function IntegrationsPage() {
-  const clusters = useKubeClusters();
   const plugins = usePlugins();
   const hosts = useNetworkHosts();
   const views = usePluginViews();
@@ -39,12 +38,11 @@ export function IntegrationsPage() {
     Object.fromEntries((views.data?.plugins ?? []).map((v) => [v.name, v.description])),
   );
   const builtIn = integrations({
-    clusters: clusters.data,
     plugins: plugins.data?.plugins,
     hosts: hosts.data,
   });
   const list = [...fromPlugins, ...builtIn];
-  const loading = [clusters, plugins, hosts].some((q) => q.isPending);
+  const loading = [plugins, hosts].some((q) => q.isPending);
 
   return (
     <main className="content">
@@ -53,7 +51,7 @@ export function IntegrationsPage() {
         description={loading ? 'Reading what the hub is connected to…' : integrationSummary(list)}
       />
       <p className="muted small integrations-lead">
-        Hearth adopts what you already run. Kubernetes and the plugins are connected here in the UI; the others are turned on
+        Hearth adopts what you already run. The plugins, Kubernetes among them, are connected here in the UI; the others are turned on
         where the hub is started, with a flag or an environment variable.
       </p>
       <ul className="panel-list integrations">

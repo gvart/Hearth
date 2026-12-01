@@ -188,7 +188,7 @@ func testMergeConverges(t *testing.T, seed int64) {
 		write(t, members[0], CreateCert{Serial: "c2", DeviceID: "d2"}),
 		write(t, members[0], CreatePanel{ID: "p1", Name: "hall", Widgets: "[]", At: 1}),
 		write(t, members[0], CreatePanelLink{ID: "l1", PanelID: "p1", Hash: []byte{1}, CreatedAt: 1}),
-		write(t, members[0], AddKubeCluster{ID: KubeClusterID("lab"), Name: "lab", Sealed: []byte{1}, CreatedAt: 1}),
+		write(t, members[0], SetDevicePlugin{ID: DevicePluginID("lamp", "linux", "arm64"), Name: "lamp", OS: "linux", Arch: "arm64", Version: "1", SHA256: "ab", Size: 1, Manifest: "{}", UploadedAt: 1}),
 		write(t, members[0], CreateMCPToken{Name: "claude", Hash: []byte{2}, Scope: "read", CreatedAt: 1}),
 	)
 	for _, m := range members[1:] {
@@ -224,9 +224,9 @@ func testMergeConverges(t *testing.T, seed int64) {
 		case 8:
 			cmd = RevokePanelLink{PanelID: "p1", ID: "l1", At: int64(2000 + i)}
 		case 9:
-			cmd = RemoveKubeCluster{ID: KubeClusterID("lab")}
+			cmd = RemoveDevicePlugin{ID: DevicePluginID("lamp", "linux", "arm64")}
 		case 10:
-			cmd = AddKubeCluster{ID: KubeClusterID("lab"), Name: "lab", Sealed: []byte{byte(i)}, CreatedAt: int64(i)}
+			cmd = SetDevicePlugin{ID: DevicePluginID("lamp", "linux", "arm64"), Name: "lamp", OS: "linux", Arch: "arm64", Version: "1", SHA256: "ab", Size: 1, Manifest: "{}", UploadedAt: int64(i)}
 		case 11:
 			cmd = RevokeMCPToken{Name: "claude", At: int64(3000 + i)}
 		case 12:
@@ -277,7 +277,7 @@ func testMergeConverges(t *testing.T, seed int64) {
 			checkConvergedReads(t, replica)
 		}
 	}
-	for _, table := range []string{"devices", "certs", "panels", "panel_links", "kube_clusters", "mcp_tokens", "network_hosts", auditTable} {
+	for _, table := range []string{"devices", "certs", "panels", "panel_links", "device_plugins", "mcp_tokens", "network_hosts", auditTable} {
 		if len(want[table]) == 0 {
 			t.Errorf("%s is empty: the comparison proves nothing", table)
 		}
@@ -789,53 +789,11 @@ func TestOpenObservesStoredVersions(t *testing.T) {
 	}
 }
 
-// TestRemoveThenAddKeepsNoName: a deleted cluster's tombstone keeps neither
-// its kubeconfig nor its name, so the name can be added again, also over a
-// cluster stored before natural ids, on every member alike whether or not it
-// still holds the tombstone.
-func TestRemoveThenAddKeepsNoName(t *testing.T) {
-	ctx := t.Context()
-	s := openAtSchema(t, VersionedSchema-1)
-	kc := s.KubeClusters()
-	if err := kc.Add(ctx, KubeCluster{ID: "random01", Name: "lab", Sealed: []byte("secret"), CreatedAt: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.migrateTo(ctx, VersionedSchema); err != nil {
-		t.Fatal(err)
-	}
-	if err := kc.Remove(ctx, "random01"); err != nil {
-		t.Fatal(err)
-	}
-	var name string
-	var cfg []byte
-	if err := s.db.QueryRowContext(ctx, `SELECT name, kubeconfig FROM kube_clusters WHERE id = 'random01'`).Scan(&name, &cfg); err != nil {
-		t.Fatal(err)
-	}
-	if name == "lab" || len(cfg) != 0 {
-		t.Fatalf("tombstone keeps name %q and kubeconfig %q", name, cfg)
-	}
-	if err := kc.Add(ctx, KubeCluster{ID: KubeClusterID("lab"), Name: "lab", Sealed: []byte("x"), CreatedAt: time.Now()}); err != nil {
-		t.Fatalf("Add after Remove: %v", err)
-	}
-	if err := kc.Add(ctx, KubeCluster{ID: KubeClusterID("lab"), Name: "lab", Sealed: []byte("y"), CreatedAt: time.Now()}); !errors.Is(err, ErrExists) || !IsDomainError(err) {
-		t.Fatalf("second Add = %v, want ErrExists", err)
-	}
-	got, err := kc.List(ctx)
-	if err != nil || len(got) != 1 || got[0].ID != KubeClusterID("lab") {
-		t.Fatalf("List = %+v, %v", got, err)
-	}
-	// The CA rotation's view of sealed secrets leaves the tombstone out.
-	sealed, err := s.CARotations().Sealed(ctx)
-	if err != nil || len(sealed) != 1 || sealed[0].ID != KubeClusterID("lab") {
-		t.Fatalf("Sealed = %+v, %v", sealed, err)
-	}
-}
-
 func TestNaturalIDs(t *testing.T) {
-	if a, b := KubeClusterID("lab"), KubeClusterID("lab"); a != b || a == KubeClusterID("lab2") {
-		t.Fatal("KubeClusterID is not a function of the name")
+	if a, b := DevicePluginID("lamp", "linux", "arm64"), DevicePluginID("lamp", "linux", "arm64"); a != b || a == DevicePluginID("lamp", "linux", "amd64") {
+		t.Fatal("DevicePluginID is not a function of the name and platform")
 	}
-	if KubeClusterID("lab") == naturalID("devices", []byte("lab")) {
+	if naturalID("device_plugins", []byte("lab")) == naturalID("devices", []byte("lab")) {
 		t.Fatal("ids of two tables collide")
 	}
 	if id := PanelLinkID("secret"); len(id) != 16 || strings.Contains(id, "secret") || id != PanelLinkID("secret") {

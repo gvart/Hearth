@@ -204,3 +204,37 @@ func serve(t *testing.T, p *Plugin) (hubEnd, pluginOut) {
 	t.Cleanup(func() { _ = inW.Close(); _ = outR.Close() })
 	return hubEnd{w: inW, done: done}, pluginOut{sc: bufio.NewScanner(outR)}
 }
+
+// The hub's cancel ends the context of the command of its id, and of no
+// other; one for a command that is not running is ignored.
+func TestProtocol2CancelEndsTheCommand(t *testing.T) {
+	p := &Plugin{
+		Handle: func(ctx context.Context, c Command) (Result, error) {
+			select {
+			case <-ctx.Done():
+				return Result{Output: c.Name + " cancelled"}, nil
+			case <-time.After(5 * time.Second):
+				return Result{Output: c.Name + " ran out"}, nil
+			}
+		},
+	}
+	hub, out := serve(t, p)
+	hub.send(t, map[string]any{"type": "hello", "protocol": 2})
+	out.next(t)
+	hub.send(t, map[string]any{"type": "command", "id": "1", "command": "a"})
+	hub.send(t, map[string]any{"type": "command", "id": "2", "command": "b"})
+	hub.send(t, map[string]any{"type": "cancel", "id": "9"})
+	hub.send(t, map[string]any{"type": "cancel", "id": "2"})
+	if m := out.next(t); m.ID != "2" || m.Output != "b cancelled" {
+		t.Fatalf("result %+v, want b cancelled", m)
+	}
+	hub.send(t, map[string]any{"type": "ping", "id": "3"})
+	if m := out.next(t); m.Type != "pong" {
+		t.Fatalf("%+v, want the pong: a is still running", m)
+	}
+	hub.send(t, map[string]any{"type": "cancel", "id": "1"})
+	if m := out.next(t); m.ID != "1" || m.Output != "a cancelled" {
+		t.Fatalf("result %+v, want a cancelled", m)
+	}
+	hub.close()
+}

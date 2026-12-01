@@ -27,7 +27,7 @@ func TestScope(t *testing.T) {
 		{Read, DeviceExec, true},
 		{Safe, DeviceRestart, false},
 		{Safe, DeviceExec, true},
-		{Safe, KubeNodeDrain, true},
+		{Safe, PluginCommandDangerous, true},
 		{Dangerous, DeviceExec, false},
 		{"bogus", DeviceRead, true},
 	}

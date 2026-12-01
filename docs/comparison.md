@@ -70,7 +70,7 @@ anything and has no plan to manage Compose stacks or builds. Komodo also has mul
 Hearth does not have yet.
 
 **Use Hearth when** your lab is more than Docker hosts: Kubernetes clusters, systemd services on a
-Pi, a NAS. Hearth adopts a Kubernetes cluster through its kubeconfig and takes day-two actions on it
+Pi, a NAS. Hearth adopts a Kubernetes cluster through its official plugin, from a kubeconfig, and takes day-two actions on it
 (restart, scale, delete a pod, cordon, drain with PodDisruptionBudgets honoured); Komodo covers Docker
 and Swarm. Hearth's automations are driven by what happens (a device goes offline, a check fails, a
 metric runs hot), where Komodo's run on a schedule, by hand or on a git push. And every Hearth action
@@ -161,7 +161,7 @@ On `main`, Hearth has:
   approvals, dry runs, a per-device capability ceiling the agent enforces, and an audit log with its
   own page in the UI ([Guardrails](guardrails.md), [Security model](security.md));
 - device charts and metric triggers from an existing Prometheus, read-only, through its official plugin ([Prometheus](prometheus.md));
-- Kubernetes adopted through a kubeconfig, with nothing installed in the cluster: nodes, workloads,
+- Kubernetes adopted through its official plugin, from a kubeconfig, with nothing installed in the cluster: nodes, workloads,
   pods, events, pod logs, and day-two actions ([Kubernetes](kubernetes.md)); and, as a first slice
   tested only against fakes, Proxmox VE servers, ESPHome devices, OpenWrt routers, OPNsense firewalls
   and UniFi controllers, which Hearth changes only when you ask, through policy

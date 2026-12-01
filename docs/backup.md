@@ -11,7 +11,7 @@ already have: nothing has to be enrolled again.
 
 | Item                  | Notes                                                                       |
 | --------------------- | --------------------------------------------------------------------------- |
-| The CA                | `ca.crt` and `ca.key` (a scheduled backup leaves `ca.key` out by default). Agents trust this CA, and it seals stored kubeconfigs. During a [hub CA rotation](cluster.md#rotating-the-hub-ca) the new CA too (`ca.next.crt`, and `ca.next.key` when `ca.key` is in): both are restored, and the rotation is still under way on the restored hub |
+| The CA                | `ca.crt` and `ca.key` (a scheduled backup leaves `ca.key` out by default). Agents trust this CA, and it seals stored plugin secrets. During a [hub CA rotation](cluster.md#rotating-the-hub-ca) the new CA too (`ca.next.crt`, and `ca.next.key` when `ca.key` is in): both are restored, and the rotation is still under way on the restored hub |
 | The database          | Devices, certificates, tokens, audit log, admin password hash, sessions. In a cluster, the whole cluster store: every shard, pulled from the live members |
 | `policy.yaml`         | If there is one                                                             |
 | `notify.yaml`         | Including the credentials in it                                             |
@@ -220,8 +220,8 @@ so. The hub does not start until the key is there (`CA … is incomplete`). Then
 
 - **Or start with a new CA**: delete `ca.crt` from the restored data dir. The hub creates a new CA, so
   every browser must trust it again (see [HTTPS](https.md)), every agent has to enroll again with a new
-  token, every other hub of a cluster has to join again, and Kubernetes clusters
-  have to be added again, and the secrets of plugin instances (such as an OpenWrt router's password, an OPNsense API key, a UniFi login, a Proxmox VE API token or an ESPHome device's encryption key) entered again: their credentials are sealed with a key derived from the CA key. The audit log,
+  token, every other hub of a cluster has to join again, and the secrets of plugin instances (such as a
+  Kubernetes credential, an OpenWrt router's password, an OPNsense API key, a UniFi login, a Proxmox VE API token or an ESPHome device's encryption key) entered again: their credentials are sealed with a key derived from the CA key. The audit log,
   automations and the rest of the configuration are kept. An agent that enrolls again (remove its agent
   data dir, then `hearth agent join` with a new token) becomes a new device; its old entry stays, offline,
   until you revoke it with `hearth device revoke`.

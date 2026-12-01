@@ -190,6 +190,19 @@ Every caller gets the class from the manifest; none can choose it:
   dangerous command is held for approval unless `policy.yaml` says otherwise, and approving it takes
   the admin password.
 
+**How long a command may take.** The hub waits 30 seconds for a command's answer. A command that
+waits on something slow, such as a Kubernetes drain waiting for its pods, may declare its own
+`timeout` in the manifest: a Go duration from `1s` to `15m`, such as `timeout: 11m`. The hub waits
+that long for that command only, whoever runs it (the web UI, MCP, an automation or a runbook, and
+the master that forwards it to the one running the instance). The install review shows it (**runs
+up to 11 min**). It is decided and audited as any command. A caller that gives up (an automation
+stopped, a request cancelled) still ends the hub's wait, and the hub sends the plugin `cancel` for
+it (see [Protocol, version 2](#protocol-version-2)). A WASM plugin that has not answered by then is
+stopped, as at 30 seconds. While one command runs, the plugin's pings, its other commands and its
+pages go on: with protocol 2 each command runs on its own goroutine. A long `timeout` is also how
+long such a command may run, or spin in its sandbox, before the hub gives up on it, so an update
+that raises one shows it in the review as a change (**Longer timeout**), as it shows new hosts.
+
 ### Read a plugin from automations and runbooks
 
 The `plugin_state` trigger fires when an entity of a plugin's device changes state. It reads the
@@ -321,7 +334,7 @@ plugin has not reported is dropped.
 
 With the `command` capability, only for the commands the manifest declares, and only once policy
 allowed them. `device` and `args` (a JSON object) are there when the caller gave them. Answer with
-the same `id` within 30 seconds: `ok` and an `output` of up to 64 KiB, or an `error`.
+the same `id` within 30 seconds, or the command's own [timeout](#commands-and-policy): `ok` and an `output` of up to 64 KiB, or an `error`.
 
 ```json
 {"type":"command","id":"9","command":"turn_on","device":"lamp","args":{}}
@@ -639,7 +652,7 @@ In the web UI, **Settings → Plugins** has four tabs next to **Device plugins**
 
 | Tab | What it does | CLI |
 | --- | --- | --- |
-| **Installed** | The hub plugins every master runs: tier, source, what each may reach, its state. **Update…** (a **Permissions changed** box lists what a newer version asks for beyond the installed one), **Details** (settings, other versions, and **Remove** in a danger zone). A plugin an index withdrew is shown as **Withdrawn by its publisher, stopped**, with the reason and what to do next. | `plugin list`, `update`, `settings`, `remove` |
+| **Installed** | The hub plugins every master runs: tier, source, what each may reach, its state. **Update…** (a **Permissions changed** box lists what a newer version asks for beyond the installed one, a command given a longer timeout too), **Details** (settings, other versions, and **Remove** in a danger zone). A plugin an index withdrew is shown as **Withdrawn by its publisher, stopped**, with the reason and what to do next. | `plugin list`, `update`, `settings`, `remove` |
 | **Browse** | What the indexes offer, with a search. **Install** shows the review (tier, risk in plain words, hosts, commands, SHA-256) before it asks for the password. A plugin of an expired index cannot be installed. **Install from GitHub** (also in the page header) takes a repo and an optional tag, shows the release's repo, tag and SHA-256, then confirms with the password. | `plugin search`, `install` |
 | **Sources** | The indexes: tier, address, serial, and whether it is current, **expired** (no new installs) or cannot be read. **Add a custom index** takes an https address or a file path and the public key (password again, red notice: all of it is Custom). **Remove** is off while a plugin installed from it is, and says which. | `plugin index list\|add\|remove` |
 | **Drop-ins** | The directories of `plugins.d`: **new**, **enabled**, **changed on disk** (stopped), **refused** (with why) or **name taken**. **Reload** scans again; **Enable…** and **Approve again…** show the review and ask for the password. A program drop-in is marked **High risk**: nothing fences it in. | `plugin reload`, `enable` |
@@ -772,6 +785,7 @@ commands:
     dry_run: true
     args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}
     audit: [vmid]             # args recorded in the audit and shown on an approval; never a secret
+    timeout: 2m               # optional: how long the hub waits for it, 1s to 15m; default 30s
 ```
 
 Unknown fields are refused, and so are a `default` or a `format` on a secret field, a `net: setting:`
@@ -828,7 +842,7 @@ starts with none: it never takes over the instances, or the secrets, of an earli
 A field with `secret: true` is sealed on its own with AES-GCM, with a key derived from the hub CA key
 (purpose `hearth plugin secret v1`) and the instance and field as associated data. The API never
 answers a secret: an instance lists its secret fields as `set` or `unset`, and a secret is replaced by
-sending a new value; one left out of an update keeps its value, unless the update changes the hosts the instance reaches, or a [certificate pin](#certificate-pins): then every secret not sent again is cleared, so none goes to a host, or a server, it was not typed for (the review lists them, with `hosts_changed` or `pins_changed`). Secrets are never logged, audited
+sending a new value; one left out of an update keeps its value, unless the update changes the hosts the instance reaches, a [certificate pin](#certificate-pins), or a field marked `trust: true`: then every secret not sent again is cleared, so none goes to a host, or a server, it was not typed for (the review lists them, with `hosts_changed`, `pins_changed` or `trust_changed`). Mark `trust: true` on a plain field that says whom the instance trusts to be its server, such as a CA or a TLS server name: a new CA trusts another server on the same address, and a token sent on every request should not follow it. A secret field cannot be marked. Secrets are never logged, audited
 (the audit names the fields set or cleared, never a value) or exported in clear. Storage-only
 members hold ciphertext only, and a hub CA rotation re-seals them. The plugin gets its secrets, and no
 one else's, when it is configured.
@@ -1027,6 +1041,9 @@ hub    → plugin  {"type":"io","conn":3,"event":"error","error":"..."}
   `outcome`: `done` (also when empty), `unknown` (the plugin cannot tell whether it acted) or
   `partial`.
 - `io` events are about connections a WASM plugin dialled (below).
+- `cancel`, `{"type":"cancel","id":"7"}`, says the hub no longer waits for command `7`: its caller
+  gave up. Nothing answers it. The SDK ends that command's context; a plugin may ignore it, and an
+  answer sent after it is dropped.
 
 ### Connections
 
@@ -1079,7 +1096,7 @@ grant: the certificate of one instance never goes to another instance's host, no
 dial that names anything else (one field without the other, a field that is not a secret set on the
 instance, a pair that is not a certificate and its key) is denied and audited, naming the fields,
 never their values. With TLS 1.3, a server that refuses the certificate says so on the first read,
-not at the dial. The [Talos plugin](talos.md) uses it.
+not at the dial. The [Talos](talos.md) and [Kubernetes](kubernetes.md) plugins use it.
 
 Not yet: TLS without checking the server.
 
@@ -1231,6 +1248,12 @@ The built-in integrations move there one by one. Today there are:
 - [`ntfy`](notifications.md) and [`telegram`](notifications.md): kind `notifier`, an instance per
   ntfy topic or Telegram chat; a notification channel sends through one. They replaced the hub's
   built-in ntfy and Telegram channels.
+- [`kubernetes`](kubernetes.md): an instance per Kubernetes cluster, from a kubeconfig's server, CA
+  and client certificate or token: it lists, then watches, nodes, namespaces, workloads, pods and
+  events; its nodes are devices linked to yours; pages of its workloads, pods, events and namespaces;
+  recent pod logs; and the day-two actions with dry runs: restart and scale a workload, delete a pod,
+  cordon and uncordon (safe), drain and `delete_node` (dangerous), and `node_check`, the runbook check
+  that replaced `kube_node`. It replaced the built-in Kubernetes clusters.
 - [`netalertx`](netalertx.md): the devices a NetAlertX knows feed network discovery, and each
   NetAlertX is a device with how many devices it knows, how many are online and how many are new.
   It replaced the hub's `--netalertx-*` flags.
@@ -1324,7 +1347,7 @@ other (`plugin.registry.install`, dangerous, the password again, audited with `t
 against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # anthropic, beszel, esphome, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, proxmox, talos, telegram, unifi: tier official, from bundled
+hearth plugin search                 # anthropic, beszel, esphome, hello, kubernetes, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, proxmox, talos, telegram, unifi: tier official, from bundled
 hearth plugin install pihole         # no download: from the plugins archive
 ```
 

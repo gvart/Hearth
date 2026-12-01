@@ -1,31 +1,16 @@
 import { useEffect, useState } from 'react';
-import type { KubeCluster } from '../api/client.ts';
-import { useKubeClusters } from '../api/hooks.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { connectPlatformHash, pluginsHash } from '../nav.ts';
 import { pluginLabel } from '../pluginregistry.ts';
-import {
-  kindLabel,
-  platformCards,
-  platformHash,
-  platformSummary,
-  platformsHash,
-  pluginPlatformCards,
-  stateLabel,
-  type PlatformCard,
-  type PluginPlatformCard,
-  type PlatformKind,
-  type PlatformState,
-} from '../platforms.ts';
-import { AddClusterDialog } from './AddClusterDialog.tsx';
+import { platformSummary, platformsHash, pluginPlatformCards, stateLabel, type PluginPlatformCard, type PlatformState } from '../platforms.ts';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
 import './PlatformsPage.css';
 import { TierBadge } from './PluginBits.tsx';
 import { Tip } from './Tip.tsx';
 import { buttonClass } from './ui/classes.ts';
-import { Button, EmptyState, PageHeader } from './ui/index.tsx';
+import { EmptyState, PageHeader } from './ui/index.tsx';
 
 const stateDot: Record<PlatformState, string> = {
   connecting: 'dot-unknown',
@@ -33,48 +18,24 @@ const stateDot: Record<PlatformState, string> = {
   unreachable: 'dot-error',
 };
 
-/** What connecting each kind takes and gives, on the dialog that offers them. */
-const kinds: { kind: PlatformKind; mark: string; needs: string }[] = [
-  {
-    kind: 'kubernetes',
-    mark: 'K8S',
-    needs: 'Paste a kubeconfig from Talos, k3s or kind. Hearth reads nodes, workloads, pods, events and logs.',
-  },
-];
-
-/** The names the empty page's buttons use. */
-const shortName: Record<PlatformKind, string> = {
-  kubernetes: 'Kubernetes',
-};
-
-const mark: Record<PlatformKind, string> = { kubernetes: 'K8S' };
-
 /**
- * The clusters and devices Hearth reads next to its own devices: Kubernetes
- * clusters, each a card that opens its page, and the integrations plugins add.
+ * The clusters and devices Hearth reads next to its own devices: the integrations hub plugins
+ * provide (Kubernetes, Talos, Proxmox VE, ...), each a card that opens its page. None is built in.
  */
 export function PlatformsPage() {
-  const clusters = useKubeClusters();
-  // The chooser is open while the URL says so (#/platforms/connect), so a link can open it.
+  // The chooser is open while the URL says so (#/integrations/connect), so a link can open it.
   const choosing = useChoosing();
-  const [kind, setKind] = useState<PlatformKind | null>(null);
-  const cards = platformCards(clusters.data ?? []);
-  // Integrations hub plugins provide, from what each declares: next to the built-in ones.
+  // Integrations hub plugins provide, from what each declares.
   const views = usePluginViews();
   const runtime = usePlugins();
   const pluginCards = pluginPlatformCards(views.data?.plugins ?? [], runtime.data?.plugins ?? []);
   // Official plugins that come with this hub, not turned on yet.
   const suggested = runtime.data?.suggested ?? [];
-  const loading = clusters.isPending;
+  const loading = views.isPending || runtime.isPending;
   const close = () => {
-    setKind(null);
     if (window.location.hash === connectPlatformHash) {
       window.location.hash = platformsHash;
     }
-  };
-  const opened = (k: PlatformKind) => (p: KubeCluster) => {
-    setKind(null);
-    window.location.hash = platformHash(k, p.id);
   };
 
   return (
@@ -85,7 +46,7 @@ export function PlatformsPage() {
             Platforms <Tip id="platforms" />
           </>
         }
-        description={loading ? undefined : platformSummary([...cards, ...pluginCards.filter((c) => c.setUp)])}
+        description={loading ? undefined : platformSummary(pluginCards.filter((c) => c.setUp))}
         actions={
           <a className={buttonClass('primary')} href={connectPlatformHash}>
             <span aria-hidden="true">＋</span> Connect platform
@@ -93,9 +54,9 @@ export function PlatformsPage() {
         }
       />
 
-      {clusters.isError ? (
+      {views.isError ? (
         <div className="error-box" role="alert">
-          Could not load the Kubernetes clusters: {clusters.error.message}
+          Could not load the plugins: {views.error.message}
         </div>
       ) : null}
       {views.data?.partial ? (
@@ -104,43 +65,29 @@ export function PlatformsPage() {
         </div>
       ) : null}
 
-      {cards.length > 0 || pluginCards.length > 0 ? (
+      {pluginCards.length > 0 ? (
         <div className="panel-list">
-          {cards.map((c) => (
-            <PlatformLink key={`${c.kind}/${c.id}`} card={c} />
-          ))}
           {pluginCards.map((c) => (
             <PluginPlatformLink key={c.name} card={c} />
           ))}
         </div>
       ) : loading ? (
         <p className="muted">Loading platforms…</p>
-      ) : clusters.isError ? null : (
+      ) : views.isError ? null : (
         <EmptyState
           title="Connect what you already run"
           action={
-            <div className="platform-quick">
-              {kinds.map((k) => (
-                <Button
-                  key={k.kind}
-                  onClick={() => {
-                    setKind(k.kind);
-                  }}
-                >
-                  {shortName[k.kind]}
-                </Button>
-              ))}
-            </div>
+            <a className={buttonClass('primary')} href={connectPlatformHash}>
+              Connect platform
+            </a>
           }
         >
-          See your clusters, servers, routers and ESPHome boards next to your devices. Hearth reads them through
-          their own API, installs nothing there, and changes something only when you ask.
+          See your clusters, servers, routers and ESPHome boards next to your devices. Each is a plugin: Hearth
+          reads it through its own API, installs nothing there, and changes something only when you ask.
         </EmptyState>
       )}
 
-      {kind === 'kubernetes' ? (
-        <AddClusterDialog onClose={close} onAdded={opened('kubernetes')} />
-      ) : choosing ? (
+      {choosing ? (
         <Modal className="dialog" labelledBy="connect-title" onClose={close}>
           <header className="dialog-head">
             <h2 id="connect-title">Connect a platform</h2>
@@ -179,24 +126,11 @@ export function PlatformsPage() {
                   </span>
                 </a>
               ))}
-            {kinds.map((k) => (
-              <button
-                key={k.kind}
-                type="button"
-                className="platform-kind"
-                onClick={() => {
-                  setKind(k.kind);
-                }}
-              >
-                <span className="platform-mark" aria-hidden="true">
-                  {k.mark}
-                </span>
-                <span className="platform-kind-text">
-                  <span className="name">{kindLabel[k.kind]}</span>
-                  <span className="muted small">{k.needs}</span>
-                </span>
-              </button>
-            ))}
+            {suggested.length === 0 && pluginCards.every((c) => c.setUp) ? (
+              <p className="muted small">
+                Every platform is a plugin. Find more in <a href={pluginsHash('browse')}>Plugins</a>.
+              </p>
+            ) : null}
           </div>
         </Modal>
       ) : null}
@@ -216,29 +150,6 @@ function useChoosing(): boolean {
     };
   }, []);
   return choosing;
-}
-
-function PlatformLink({ card }: { card: PlatformCard }) {
-  return (
-    <a className="panel-card platform-card" href={card.hash}>
-      <span className="platform-head">
-        <span className="platform-mark" aria-hidden="true">
-          {mark[card.kind]}
-        </span>
-        <span className="platform-kind-text">
-          <span className="name status-line">
-            <span className={`dot ${stateDot[card.state]}`} role="img" aria-label={stateLabel[card.state]} />
-            {card.name}
-          </span>
-          <span className="muted small">{kindLabel[card.kind]}</span>
-        </span>
-      </span>
-      <span className="muted small mono platform-address">{card.address}</span>
-      <span className="small">
-        {card.state === 'unreachable' ? `${stateLabel[card.state]}: ${card.error || 'no answer'}` : card.line}
-      </span>
-    </a>
-  );
 }
 
 /** A plugin's mark: the first letters of what it is called. */

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package kubernetes
+package main
 
 import (
 	"context"
@@ -8,18 +8,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"reflect"
 	"sync"
 	"time"
+
+	"github.com/gvart/hearth/pkg/sdk"
 )
 
 // Cluster states.
 const (
-	StateConnecting = "connecting"
-	StateConnected  = "connected"
-	StateError      = "error"
+	stateConnecting = "connecting"
+	stateConnected  = "connected"
+	stateError      = "error"
 )
 
 const (
@@ -31,14 +32,27 @@ const (
 	maxBackoff  = 30 * time.Second
 )
 
-// decoder parses one API object into its key, resource version and entity.
-type decoder func(raw json.RawMessage) (key, rv string, v any, err error)
+// decoder reads one API object from r, all of it, into its key, resource
+// version and entity.
+type decoder func(r *jr) (key, rv string, v any, err error)
 
-// decodeAs adapts conv to raw JSON objects of type T.
+// decodeAs adapts conv to API objects of type T, decoded with
+// encoding/json.
 func decodeAs[T any](meta func(*T) *objectMeta, key func(*T) string, conv func(*T) any) decoder {
-	return func(raw json.RawMessage) (string, string, any, error) {
+	return decodeWith(func(r *jr, t *T) error {
+		raw := r.item()
+		if r.err != nil {
+			return r.err
+		}
+		return json.Unmarshal(raw, t)
+	}, meta, key, conv)
+}
+
+// decodeWith adapts conv to API objects of type T, read with read.
+func decodeWith[T any](read func(*jr, *T) error, meta func(*T) *objectMeta, key func(*T) string, conv func(*T) any) decoder {
+	return func(r *jr) (string, string, any, error) {
 		var t T
-		if err := json.Unmarshal(raw, &t); err != nil {
+		if err := read(r, &t); err != nil {
 			return "", "", nil, err
 		}
 		return key(&t), meta(&t).ResourceVersion, conv(&t), nil
@@ -48,15 +62,17 @@ func decodeAs[T any](meta func(*T) *objectMeta, key func(*T) string, conv func(*
 func nsName(m *objectMeta) string { return m.Namespace + "/" + m.Name }
 
 // resource is one list-and-watch of the API server and its cache of
-// converted entities.
+// converted entities: typed, with only the fields the plugin shows.
 type resource struct {
 	kind   string
 	path   string
 	decode decoder
 
-	mu     sync.Mutex
-	items  map[string]any
-	synced bool
+	mu      sync.Mutex
+	items   map[string]any
+	synced  bool
+	rv      string
+	skipped int
 }
 
 func resources() []*resource {
@@ -69,7 +85,8 @@ func resources() []*resource {
 			func(n *namespace) *objectMeta { return &n.Metadata },
 			func(n *namespace) string { return n.Metadata.Name },
 			func(n *namespace) any { return namespaceOf(n) })},
-		{kind: KindPod, path: "/api/v1/pods", decode: decodeAs(
+		// Pods are most of a cluster's objects: read without reflection.
+		{kind: KindPod, path: "/api/v1/pods", decode: decodeWith(readPod,
 			func(p *pod) *objectMeta { return &p.Metadata },
 			func(p *pod) string { return nsName(&p.Metadata) },
 			func(p *pod) any { return podOf(p) })},
@@ -92,41 +109,35 @@ func resources() []*resource {
 	}
 }
 
-func workloadKey(wl Workload) string { return wl.Kind + "/" + wl.Namespace + "/" + wl.Name }
-
 // watcher keeps a cache of one cluster's nodes, namespaces, workloads, pods
-// and events, kept current by list and watch, and reports every change
-// through publish.
+// and events, kept current by list and watch.
 type watcher struct {
-	clusterID string
-	c         *apiClient
-	log       *slog.Logger
-	now       func() time.Time
-	res       []*resource
-	// publish is called for every change after a resource's first list;
-	// link fills the DeviceID of a node it publishes.
-	publish func(Change)
-	link    func(Node) Node
-	// synced is called once every resource has been listed.
-	synced func()
+	c   *client
+	now func() time.Time
+	res []*resource
+	// nodesChanged is called after a change to the nodes, which are the
+	// plugin's devices.
+	nodesChanged func()
 
-	mu        sync.Mutex
-	isSynced  bool
+	mu       sync.Mutex
+	isSynced bool
+	started  time.Time
+	// syncedIn is how long the first list of every resource took.
+	syncedIn  time.Duration
 	lastErr   string
 	lastErrAt time.Time
+	relists   int
 }
 
-func newWatcher(clusterID string, c *apiClient, log *slog.Logger, now func() time.Time,
-	publish func(Change), link func(Node) Node, synced func(),
-) *watcher {
-	return &watcher{
-		clusterID: clusterID, c: c, log: log, now: now, res: resources(),
-		publish: publish, link: link, synced: synced,
-	}
+func newWatcher(c *client, now func() time.Time, nodesChanged func()) *watcher {
+	return &watcher{c: c, now: now, res: resources(), nodesChanged: nodesChanged}
 }
 
 // run lists and watches every resource until ctx is done.
 func (w *watcher) run(ctx context.Context) {
+	w.mu.Lock()
+	w.started = w.now()
+	w.mu.Unlock()
 	var wg sync.WaitGroup
 	for _, r := range w.res {
 		wg.Go(func() { w.reflect(ctx, r) })
@@ -139,7 +150,9 @@ var errGone = errors.New("resource version too old")
 
 // reflect keeps r current: it lists, then watches from the list's resource
 // version, watching again when a watch ends and listing again when the
-// server has compacted past it. Failures back off up to maxBackoff.
+// server has compacted past it. Failures back off up to maxBackoff, and so
+// does a 410 Gone before any event since the list: a server answering every
+// watch so would otherwise have it list and watch again without a pause.
 func (w *watcher) reflect(ctx context.Context, r *resource) {
 	backoff := minBackoff
 	wait := func() bool {
@@ -156,24 +169,27 @@ func (w *watcher) reflect(ctx context.Context, r *resource) {
 	for ctx.Err() == nil {
 		rv, err := w.relist(ctx, r)
 		if err != nil {
-			w.fail(ctx, r, "list", err)
+			w.fail(ctx, err)
 			if !wait() {
 				return
 			}
 			continue
 		}
-		backoff = minBackoff
+		listed := rv
 		for ctx.Err() == nil {
 			var delivered bool
 			rv, delivered, err = w.watchOnce(ctx, r, rv)
+			if errors.Is(err, errGone) {
+				if rv == listed && !wait() {
+					return
+				}
+				break
+			}
 			if delivered {
 				backoff = minBackoff
 			}
-			if errors.Is(err, errGone) {
-				break
-			}
 			if err != nil {
-				w.fail(ctx, r, "watch", err)
+				w.fail(ctx, err)
 				if !wait() {
 					return
 				}
@@ -182,36 +198,31 @@ func (w *watcher) reflect(ctx context.Context, r *resource) {
 	}
 }
 
-// relist replaces r's cache with a fresh list and publishes the
-// differences (nothing on the first list).
+// relist replaces r's cache with a fresh list.
 func (w *watcher) relist(ctx context.Context, r *resource) (string, error) {
-	raw, rv, err := w.c.list(ctx, r.path)
+	items := map[string]any{}
+	rv, skipped, err := w.c.list(ctx, r.path, "", func(j *jr) error {
+		key, _, v, err := r.decode(j)
+		if err != nil {
+			return err
+		}
+		items[key] = v
+		return nil
+	})
 	if err != nil {
 		return "", err
 	}
-	items := make(map[string]any, len(raw))
-	for _, b := range raw {
-		key, _, v, err := r.decode(b)
-		if err != nil {
-			return "", fmt.Errorf("decode %s: %w", r.path, err)
-		}
-		items[key] = v
-	}
 	r.mu.Lock()
 	old, wasSynced := r.items, r.synced
-	r.items, r.synced = items, true
+	r.items, r.synced, r.rv, r.skipped = items, true, rv, skipped
 	r.mu.Unlock()
+	w.mu.Lock()
 	if wasSynced {
-		for key := range old {
-			if _, ok := items[key]; !ok {
-				w.publish(Change{Cluster: w.clusterID, Kind: r.kind, Op: OpDelete, Key: key})
-			}
-		}
-		for key, v := range items {
-			if !reflect.DeepEqual(old[key], v) {
-				w.upserted(r, key, v)
-			}
-		}
+		w.relists++
+	}
+	w.mu.Unlock()
+	if r.kind == KindNode && !reflect.DeepEqual(old, items) {
+		w.nodesChanged()
 	}
 	w.ok()
 	w.checkSynced()
@@ -228,56 +239,74 @@ type watchEvent struct {
 // returns the newest resource version seen and whether the watch was
 // established.
 func (w *watcher) watchOnce(ctx context.Context, r *resource, rv string) (string, bool, error) {
-	body, err := w.c.watch(ctx, r.path, rv)
+	// The server ends the watch after watchSeconds; a server that stalls
+	// is given up on a little later.
+	wctx, cancel := context.WithTimeout(ctx, watchSeconds*time.Second+30*time.Second)
+	defer cancel()
+	body, err := w.c.watch(wctx, r.path, rv)
 	if hasCode(err, http.StatusGone) {
 		return rv, false, errGone
 	}
 	if err != nil {
 		return rv, false, err
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	w.ok()
-	dec := json.NewDecoder(body)
+	events := newStream(body)
 	for {
-		var ev watchEvent
-		if err := dec.Decode(&ev); err != nil {
+		ev, err := events.nextEvent(r.decode)
+		typ, object := ev.typ, ev.object
+		if err != nil {
 			if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 				return rv, true, nil
 			}
-			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded) {
 				return rv, true, nil // the server ended the watch (timeoutSeconds)
 			}
 			return rv, true, fmt.Errorf("watch %s: %w", r.path, err)
 		}
-		switch ev.Type {
+		switch typ {
 		case "ADDED", "MODIFIED", "DELETED":
-			key, objRV, v, err := r.decode(ev.Object)
+			key, objRV, v, err := ev.key, ev.rv, ev.v, ev.err
+			if !ev.decoded {
+				key, objRV, v, err = r.decode(&jr{b: object})
+			}
+			var te *json.UnmarshalTypeError
+			if errors.As(err, &te) {
+				r.mu.Lock()
+				r.skipped++
+				r.mu.Unlock()
+				continue
+			}
 			if err != nil {
-				return rv, true, fmt.Errorf("decode %s: %w", r.path, err)
+				return rv, true, fmt.Errorf("watch %s: %w", r.path, err)
 			}
 			rv = objRV
-			w.apply(r, ev.Type, key, v)
+			w.apply(r, typ, key, v, rv)
 		case "BOOKMARK":
 			var b struct {
 				Metadata listMeta `json:"metadata"`
 			}
-			if json.Unmarshal(ev.Object, &b) == nil && b.Metadata.ResourceVersion != "" {
+			if json.Unmarshal(object, &b) == nil && b.Metadata.ResourceVersion != "" {
 				rv = b.Metadata.ResourceVersion
+				r.mu.Lock()
+				r.rv = rv
+				r.mu.Unlock()
 			}
 		case "ERROR":
 			var st status
-			_ = json.Unmarshal(ev.Object, &st)
+			_ = json.Unmarshal(object, &st)
 			if st.Code == http.StatusGone {
 				return rv, true, errGone
 			}
-			return rv, true, &apiError{Code: st.Code, Message: st.Message}
+			return rv, true, &apiError{Code: st.Code, Message: clip(st.Message, 300)}
 		}
+		sdk.Yield()
 	}
 }
 
-// apply applies one watch event to r's cache and publishes it if it
-// changed anything the hub shows.
-func (w *watcher) apply(r *resource, typ, key string, v any) {
+// apply applies one watch event to r's cache.
+func (w *watcher) apply(r *resource, typ, key string, v any, rv string) {
 	r.mu.Lock()
 	old, had := r.items[key]
 	if typ == "DELETED" {
@@ -285,32 +314,20 @@ func (w *watcher) apply(r *resource, typ, key string, v any) {
 	} else {
 		r.items[key] = v
 	}
+	r.rv = rv
 	r.mu.Unlock()
-	switch {
-	case typ == "DELETED":
-		if had {
-			w.publish(Change{Cluster: w.clusterID, Kind: r.kind, Op: OpDelete, Key: key})
-		}
-	case !had || !reflect.DeepEqual(old, v):
-		w.upserted(r, key, v)
+	if r.kind == KindNode && (typ == "DELETED" || !had || !reflect.DeepEqual(old, v)) {
+		w.nodesChanged()
 	}
 }
 
-func (w *watcher) upserted(r *resource, key string, v any) {
-	if n, ok := v.(Node); ok {
-		v = w.link(n)
-	}
-	w.publish(Change{Cluster: w.clusterID, Kind: r.kind, Op: OpUpsert, Key: key, Object: v})
-}
-
-func (w *watcher) fail(ctx context.Context, r *resource, op string, err error) {
+func (w *watcher) fail(ctx context.Context, err error) {
 	if ctx.Err() != nil {
 		return
 	}
 	w.mu.Lock()
 	w.lastErr, w.lastErrAt = err.Error(), w.now()
 	w.mu.Unlock()
-	w.log.DebugContext(ctx, "kubernetes "+op+" failed", "cluster", w.clusterID, "path", r.path, "err", err)
 }
 
 // ok clears the last error: the API server answers again.
@@ -320,7 +337,7 @@ func (w *watcher) ok() {
 	w.mu.Unlock()
 }
 
-// checkSynced calls synced the first time every resource has been listed.
+// checkSynced marks the watcher synced once every resource was listed.
 func (w *watcher) checkSynced() {
 	for _, r := range w.res {
 		r.mu.Lock()
@@ -331,12 +348,10 @@ func (w *watcher) checkSynced() {
 		}
 	}
 	w.mu.Lock()
-	first := !w.isSynced
-	w.isSynced = true
-	w.mu.Unlock()
-	if first {
-		w.synced()
+	if !w.isSynced {
+		w.isSynced, w.syncedIn = true, w.now().Sub(w.started)
 	}
+	w.mu.Unlock()
 }
 
 // state is the cluster's connection state and its last error, if recent.
@@ -344,12 +359,20 @@ func (w *watcher) state() (string, string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.lastErr != "" && w.now().Sub(w.lastErrAt) < errorWindow {
-		return StateError, w.lastErr
+		return stateError, w.lastErr
 	}
 	if w.isSynced {
-		return StateConnected, ""
+		return stateConnected, ""
 	}
-	return StateConnecting, ""
+	return stateConnecting, ""
+}
+
+// relistCount is how many times a resource was listed again since the
+// first list: after a 410 Gone, or a watch that failed.
+func (w *watcher) relistCount() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.relists
 }
 
 // count is the number of cached entities of kind.
@@ -365,18 +388,46 @@ func (w *watcher) count(kind string) int {
 	return n
 }
 
+// skipped is the number of objects of kind left out as malformed.
+func (w *watcher) skipped(kind string) int {
+	n := 0
+	for _, r := range w.res {
+		if r.kind == kind {
+			r.mu.Lock()
+			n += r.skipped
+			r.mu.Unlock()
+		}
+	}
+	return n
+}
+
 // entities lists the cached entities of kind.
-func (w *watcher) entities(kind string) []any {
-	var out []any
+func entitiesOf[T any](w *watcher, kind string) []T {
+	var out []T
 	for _, r := range w.res {
 		if r.kind != kind {
 			continue
 		}
 		r.mu.Lock()
 		for _, v := range r.items {
-			out = append(out, v)
+			if t, ok := v.(T); ok {
+				out = append(out, t)
+			}
 		}
 		r.mu.Unlock()
 	}
 	return out
+}
+
+// resourceVersion is the newest resource version r's cache holds, by
+// kind's path.
+func (w *watcher) resourceVersion(path string) string {
+	for _, r := range w.res {
+		if r.path == path {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return r.rv
+		}
+	}
+	return ""
 }

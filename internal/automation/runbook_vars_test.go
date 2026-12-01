@@ -39,9 +39,9 @@ steps:
       device: ${{vars.node}}
       command: [/usr/bin/talosctl, --nodes, "${{ vars.addr }}"]
     rollback:
-      type: kube_uncordon
-      cluster: lab
-      node: ${{ vars.node }}
+      type: restart
+      device: ${{ vars.node }}
+      service: docker:kubelet
   - id: done
     type: action
     action: {type: log, message: "node ${{ vars.node }} at ${{ vars.addr }} joined"}
@@ -63,7 +63,7 @@ steps:
 	if got := apply.What(); !strings.Contains(got, "192.0.2.50") {
 		t.Errorf("exec What = %q, want the address filled in", got)
 	}
-	if got := apply.Rollback.Impl.Target().String(); got != "lab/pi-3" {
+	if got := apply.Rollback.Impl.Target().String(); got != "pi-3" {
 		t.Errorf("rollback target = %q", got)
 	}
 	msg, err := done.Action.Impl.(texted).texts()[0].Render(context.Background(), runbookEvent("rb", time.Time{}, nil))
@@ -78,7 +78,7 @@ steps:
 		t.Fatal(err)
 	}
 	if !strings.Contains(plan.Steps[0].What, "192.0.2.50:50000") || plan.Steps[1].Target != "pi-3" ||
-		plan.Steps[1].Rollback.Target != "lab/pi-3" {
+		plan.Steps[1].Rollback.Target != "pi-3" {
 		t.Errorf("plan = check %q, apply target %q, rollback target %q", plan.Steps[0].What, plan.Steps[1].Target, plan.Steps[1].Rollback.Target)
 	}
 }

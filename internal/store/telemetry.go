@@ -154,8 +154,7 @@ func (r Telemetry) MarkSent(ctx context.Context, installID string, at time.Time)
 
 // TelemetryCounts are the only counts telemetry reads: no names, no addresses.
 type TelemetryCounts struct {
-	Devices      int
-	KubeClusters int
+	Devices int
 	// PiholeInstances, NetAlertXInstances and BeszelInstances are the
 	// instances of the official Pi-hole, NetAlertX and Beszel plugins.
 	PiholeInstances    int
@@ -176,18 +175,20 @@ type TelemetryCounts struct {
 	ESPHomeInstances int
 	// TalosInstances are the instances of the official Talos plugin.
 	TalosInstances int
+	// KubernetesInstances are the instances of the official Kubernetes
+	// plugin: a cluster each.
+	KubernetesInstances int
 }
 
-// Counts counts devices, adopted Kubernetes clusters and the instances of
-// the Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt, OPNsense, UniFi,
-// Proxmox, ESPHome and Talos plugins.
+// Counts counts devices and the instances of the Pi-hole, NetAlertX,
+// Beszel, Prometheus, OpenWrt, OPNsense, UniFi, Proxmox, ESPHome, Talos and
+// Kubernetes plugins.
 // It needs schema 47, which an enabled setting implies on a hub of this
 // version.
 func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 	var c TelemetryCounts
 	if err := r.s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM devices),
-		(SELECT COUNT(*) FROM kube_clusters),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'pihole'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'netalertx'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'beszel'),
@@ -197,9 +198,10 @@ func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'unifi'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'proxmox'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'esphome'),
-		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'talos')`).Scan(&c.Devices, &c.KubeClusters,
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'talos'),
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'kubernetes')`).Scan(&c.Devices,
 		&c.PiholeInstances, &c.NetAlertXInstances, &c.BeszelInstances, &c.PrometheusInstances, &c.OpenWrtInstances,
-		&c.OPNsenseInstances, &c.UniFiInstances, &c.ProxmoxInstances, &c.ESPHomeInstances, &c.TalosInstances); err != nil {
+		&c.OPNsenseInstances, &c.UniFiInstances, &c.ProxmoxInstances, &c.ESPHomeInstances, &c.TalosInstances, &c.KubernetesInstances); err != nil {
 		return TelemetryCounts{}, fmt.Errorf("count for telemetry: %w", err)
 	}
 	return c, nil

@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 	"github.com/gvart/hearth/internal/store"
@@ -730,15 +729,6 @@ steps:
 	}
 }
 
-// TestRunbookDrainThatStoppedIsUnknown: a drain that stopped has cordoned the
-// node and evicted some of its pods, so its rollback has to stay possible.
-func TestRunbookDrainThatStoppedIsUnknown(t *testing.T) {
-	err := fmt.Errorf("drain pi-1: node stays cordoned: %w: pod refused", kubernetes.ErrDrainIncomplete)
-	if !outcomeUncertain(err) {
-		t.Errorf("outcomeUncertain(%v) = false", err)
-	}
-}
-
 func TestWebhookOutcome(t *testing.T) {
 	urls := outcomeServers(t)
 	h2 := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -913,48 +903,6 @@ steps:
 			}
 			if got := srv.got(); len(got) != 0 {
 				t.Errorf("the refused action ran: %q", got)
-			}
-		})
-	}
-}
-
-// scriptedKube ends every action with err.
-type scriptedKube struct {
-	Kube
-	err error
-}
-
-func (scriptedKube) WaitLoaded(context.Context) error { return nil }
-
-func (k scriptedKube) RunAction(context.Context, string, kubernetes.ActionRequest) (kubernetes.ActionResult, error) {
-	return kubernetes.ActionResult{}, k.err
-}
-
-// TestRunbookKubeActionOutcome: only a write that was sent can have happened.
-// The reads an action starts with change nothing, however they end.
-func TestRunbookKubeActionOutcome(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		err       error
-		uncertain bool
-	}{
-		{"a write that lost its connection", fmt.Errorf("restart web: stream error: %w", kubernetes.ErrWriteOutcomeUnknown), true},
-		{"a drain that stopped", fmt.Errorf("drain pi-1: %w", kubernetes.ErrDrainIncomplete), true},
-		{"a read that timed out", fmt.Errorf("restart web: %w", context.DeadlineExceeded), false},
-		{"a read that lost its connection", fmt.Errorf("restart web: %w", io.ErrUnexpectedEOF), false},
-		{"an answer from the API server", errors.New("restart web: kubernetes API: forbidden (HTTP 403)"), false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a := &kubeAction{kube: scriptedKube{err: tc.err}, cluster: Literal("lab"), namespace: Literal("default"), name: Literal("web")}
-			err := a.Run(t.Context(), Event{})
-			if err == nil {
-				t.Fatal("the action succeeded")
-			}
-			if got := outcomeUncertain(err); got != tc.uncertain {
-				t.Errorf("outcomeUncertain(%v) = %v, want %v", err, got, tc.uncertain)
-			}
-			if err.Error() != tc.err.Error() {
-				t.Errorf("error = %q, want the text unchanged", err)
 			}
 		})
 	}

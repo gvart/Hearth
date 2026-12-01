@@ -44,6 +44,7 @@ settings:
     ca:
       type: string
       max_length: 16384
+      trust: true
       title: CA
       description: "The talosconfig context's ca, as it is (the base64 of a PEM certificate), or the PEM: it checks the Talos API."
     crt:

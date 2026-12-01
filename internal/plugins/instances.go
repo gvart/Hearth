@@ -78,6 +78,10 @@ type InstanceChange struct {
 	// instance trusts: the secrets not given again are cleared too.
 	Pins        map[string]string
 	PinsChanged []string
+	// TrustChanged are the trust fields (a CA, a TLS server name) an update
+	// changes: another server trusted to be the instance's, so the secrets
+	// not given again are cleared too.
+	TrustChanged []string
 	// SetSecrets are the secret fields given (their values only in
 	// secrets), Cleared those unset, and Secrets every secret field set
 	// once the change is written.
@@ -189,6 +193,10 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 			c.PinsChanged = pinsChanged(e.Permissions.Net, prev.Settings, pins)
 		}
 	}
+	c.TrustChanged = []string{}
+	if prev != nil {
+		c.TrustChanged = trustChanged(schema, prev.Settings, c.Settings)
+	}
 	// The hosts the instance reached, in the one form grants have now: one
 	// saved before as [::ffff:10.0.0.5]:443 is 10.0.0.5:443, not a new host.
 	var prevHosts []string
@@ -212,11 +220,11 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 	// that reaches others (an API key and a new base_url) drops every
 	// secret not given again, so none goes where it was not typed for. So
 	// does a changed certificate pin: the same host:port, but another
-	// server trusted to be it.
+	// server trusted to be it, and a changed trust field (a CA).
 	if prev != nil && !slices.Equal(slices.Sorted(slices.Values(prevHosts)), c.Hosts) {
 		c.HostsChanged = true
 	}
-	if c.HostsChanged || len(c.PinsChanged) > 0 {
+	if c.HostsChanged || len(c.PinsChanged) > 0 || len(c.TrustChanged) > 0 {
 		for _, name := range slices.Sorted(maps.Keys(had)) {
 			if _, given := c.secrets[name]; !given && !slices.Contains(c.Cleared, name) {
 				c.Cleared = append(c.Cleared, name)
@@ -237,10 +245,36 @@ func PlanInstance(e IndexEntry, id string, in InstanceInput, prev *store.PluginI
 			if len(c.PinsChanged) > 0 && had[r] {
 				return bad("%s is required: the certificate pin of %s changed, so enter it again", r, strings.Join(c.PinsChanged, ", "))
 			}
+			if len(c.TrustChanged) > 0 && had[r] {
+				return bad("%s is required: %s changed, so enter it again", r, strings.Join(c.TrustChanged, ", "))
+			}
 			return bad("%s is required", r)
 		}
 	}
 	return c, nil
+}
+
+// trustChanged are the trust fields of schema whose value differs between
+// before, the stored settings, and after, sorted. An empty value is no
+// value.
+func trustChanged(schema *SettingsSchema, before []byte, after map[string]any) []string {
+	var old map[string]any
+	_ = json.Unmarshal(before, &old) // unreadable: every trust field set now changed
+	value := func(v any) string {
+		if v == nil || v == "" {
+			return ""
+		}
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	out := []string{}
+	for name, f := range schema.Properties {
+		if f.Trust && value(old[name]) != value(after[name]) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // InstanceMode is how many instances e runs: one, unless it says many.
@@ -293,6 +327,7 @@ func (c InstanceChange) Request() policy.Request {
 		Detail: map[string]any{
 			"plugin": c.Plugin, "instance": c.Instance, "settings": c.Settings, "hosts": c.Hosts, "hosts_added": c.Added,
 			"secrets_set": c.SetSecrets, "secrets_cleared": c.Cleared, "pins_changed": c.PinsChanged,
+			"trust_changed": c.TrustChanged,
 		},
 	}
 }

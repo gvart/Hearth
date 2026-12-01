@@ -111,7 +111,8 @@ export const connectPlatformHash = '#/integrations/connect';
  * navigation was redrawn: Kubernetes and Proxmox had pages of their own, then lived under Platforms,
  * and the overview of integrations was a Settings page. Proxmox VE is the Proxmox plugin's now: a
  * link to a built-in server leads to the plugin's page, and so does a link to a built-in ESPHome
- * device. Undefined when the hash is current.
+ * device or Kubernetes cluster: those are the ESPHome and Kubernetes plugins' now. Undefined when
+ * the hash is current.
  */
 export function canonicalHash(hash: string): string | undefined {
   for (const old of ['#/proxmox', '#/platforms/proxmox', '#/integrations/proxmox']) {
@@ -122,10 +123,9 @@ export function canonicalHash(hash: string): string | undefined {
   if (hash === '#/integrations/esphome' || hash.startsWith('#/integrations/esphome/')) {
     return '#/integrations/plugins/esphome';
   }
-  for (const old of ['#/kubernetes']) {
+  for (const old of ['#/kubernetes', '#/platforms/kubernetes', '#/integrations/kubernetes']) {
     if (hash === old || hash.startsWith(`${old}/`)) {
-      const rest = hash.slice(old.length);
-      return rest.length > 1 ? `#/integrations/${old.slice(2)}${rest}` : '#/integrations';
+      return '#/integrations/plugins/kubernetes';
     }
   }
   if (hash === '#/platforms' || hash === '#/platforms/') {
@@ -312,8 +312,6 @@ export interface CommandDevice {
 /** What the command bar searches besides the pages. */
 export interface CommandSources {
   devices: CommandDevice[];
-  /** Connected clusters and servers, each with its link. */
-  platforms?: { name: string; kind: string; hash: string }[];
   /** Hub plugins' pages (Lamps), each with its link. */
   pluginPages?: { label: string; hash: string }[];
   /** Devices hub plugins report, with what their plugin is called and the device's own page. */
@@ -341,7 +339,7 @@ function runCommands(src: Pick<CommandSources, 'editable' | 'theme'>): Command[]
     { kind: 'Run', label: 'Add a device', hint: 'Install command', hash: addDeviceHash },
     { kind: 'Run', label: 'Scan my network', hint: 'Network', hash: '#/network', run: 'scan' },
     { kind: 'Run', label: 'New automation', hint: 'Editor', hash: '#/automations/new' },
-    { kind: 'Run', label: 'Connect a platform', hint: 'Kubernetes, Proxmox and more', hash: connectPlatformHash },
+    { kind: 'Run', label: 'Connect a platform', hint: 'Kubernetes, Proxmox and more, as plugins', hash: connectPlatformHash },
   ];
   if (src.editable) {
     runs.push({ kind: 'Run', label: 'New runbook', hint: 'Workbench', hash: '#/runbooks/new' });
@@ -392,9 +390,6 @@ export function findCommands(query: string, src: CommandSources): Command[] {
         .map((d): Command => ({ kind: 'Device', label: d.name, hint: `From ${d.plugin}`, hash: d.hash })),
     ],
     [
-      ...(src.platforms ?? [])
-        .filter((p) => matches(`${p.name} ${p.kind}`))
-        .map((p): Command => ({ kind: 'Platform', label: p.name, hint: p.kind, hash: p.hash })),
       ...(src.pluginPages ?? [])
         .filter((p) => matches(`${p.label} plugin platform`))
         .map((p): Command => ({ kind: 'Platform', label: p.label, hint: 'Plugin', hash: p.hash })),

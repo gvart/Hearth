@@ -30,12 +30,14 @@ actions:
     command: [systemctl, restart, x]
   - type: webhook
     description: tell the NAS
-  - type: kube_scale
-    cluster: lab
-    kind: deployment
-    namespace: web
-    name: shop
-    replicas: 3
+  - type: plugin_command
+    plugin: kubernetes
+    command: scale_workload
+    args:
+      kind: Deployment
+      namespace: web
+      name: shop
+      replicas: 3
 `;
 
 const model = readAutomation(file);
@@ -53,8 +55,8 @@ test('each step is one line in plain words', () => {
     'Starts only when run by hand',
     'Not set up yet',
   ]);
-  const a = model.model.blocks.actions.map(stepSummary);
-  assert.deepEqual(a, ['hello from Hearth', 'To phone: Pi down', 'systemctl restart x on pi5', 'tell the NAS', 'deployment web/shop to 3']);
+  const a = model.model.blocks.actions.map((b) => stepSummary(b));
+  assert.deepEqual(a, ['hello from Hearth', 'To phone: Pi down', 'systemctl restart x on pi5', 'tell the NAS', 'kubernetes scale_workload']);
 });
 
 test('every step type has a summary or a fallback, never an empty line', () => {

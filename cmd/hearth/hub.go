@@ -29,7 +29,6 @@ import (
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/mcpserver"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
@@ -325,10 +324,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	st.ObserveMerges(reg.Merged)
 	defer st.ObserveMerges(nil)
 	agents := hub.NewAgents(st.Devices())
-	kube, err := newKubeManager(st, sealers.kube, pol, log)
-	if err != nil {
-		return err
-	}
 	// A hub always has a plugin manager: hub plugins installed in the
 	// cluster start and stop while it runs.
 	pluginMgr, err := plugins.New(plugins.Config{
@@ -416,7 +411,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	pol.SweepOnly(owns)
 	// A master cut off from every other member fails closed.
 	pol.FailClosedWhen(node.Isolated)
-	runbooks, err := newRunbooks(opts, st, sealers.runbook, pol, agents, notifier, kube, pluginMgr, runbookDocs, owns, log)
+	runbooks, err := newRunbooks(opts, st, sealers.runbook, pol, agents, notifier, pluginMgr, runbookDocs, owns, log)
 	if err != nil {
 		return err
 	}
@@ -463,7 +458,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Metrics:           ms,
 		NetEdges:          hub.NewNetEdges(),
 		Agents:            agents,
-		Kube:              kube,
 		Plugins:           pluginMgr,
 		PluginSources:     pluginSources,
 		PluginRefresher:   pluginRefresher,
@@ -516,7 +510,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Log:          log,
 	}))
 	maps.Copy(kinds.Actions, automation.Actions(automation.ActionDeps{
-		Agents: agents, Notifier: notifier, Kube: kube, Plugins: pluginMgr, Probers: agents,
+		Agents: agents, Notifier: notifier, Plugins: pluginMgr, Probers: agents,
 	}))
 	kinds.Actions["script"] = automation.Script(automation.ScriptDeps{Devices: st.Devices()})
 	cfg.AutomationsDir, cfg.AutomationKinds = automationsDir, kinds
@@ -564,7 +558,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		mcpPlugins = hub.ClusterPlugins{Manager: pluginMgr, Forwarder: hub.PluginForwarder{Masters: node}, Devices: st.Devices()}
 	}
 	uiMux.Handle(mcpserver.Path, hub.EndOnStop(stopping, mcpserver.Handler(mcpserver.Config{
-		Devices: st.Devices(), Tokens: st.MCPTokens(), Policy: pol, Agents: agents, Kube: kube, Plugins: mcpPlugins,
+		Devices: st.Devices(), Tokens: st.MCPTokens(), Policy: pol, Agents: agents, Plugins: mcpPlugins,
 		DevicePlugins: hub.DevicePluginRunner{Agents: agents, Store: st, Policy: pol},
 		Metrics:       hub.AutomationMetrics(st, metricsSources, ms, agents), AutomationsDir: automationsDir, AutomationDocs: automationDocs, AutomationKinds: kinds, AutomationsLock: &automationsMu,
 		Version: opts.version, Log: log,
@@ -686,8 +680,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	})
 	// Every master runs the scans asked for of it.
 	g.Go(func() error { return networkScans.Run(gctx) })
-	// Every hub of a cluster watches the Kubernetes clusters itself.
-	g.Go(func() error { return kube.Run(gctx) })
 	// And runs the exec plugins itself, if any: commands may reach any hub.
 	g.Go(func() error { return pluginMgr.Run(gctx) })
 	// And the hub plugins installed in the cluster, as they come and go.
@@ -765,25 +757,19 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	return err
 }
 
-// newKubeManager returns the manager of adopted Kubernetes clusters. Their
-// kubeconfigs are sealed with sealer (hubSealers).
-func newKubeManager(st *store.Store, sealer *seal.Sealer, pol *policy.Engine, log *slog.Logger) (*kubernetes.Manager, error) {
-	return kubernetes.NewManager(kubernetes.Config{Store: st, Sealer: sealer, Policy: pol, Log: log}), nil
-}
-
 // newRunbooks returns the runbook engine. A run keeps a copy of its runbook
 // file, sealed with sealer (hubSealers).
 func newRunbooks(opts hubOptions, st *store.Store, sealer *seal.Sealer, pol *policy.Engine, agents *hub.Agents,
-	notifier *notify.Notifier, kube *kubernetes.Manager, pluginMgr *plugins.Manager,
+	notifier *notify.Notifier, pluginMgr *plugins.Manager,
 	docs automation.DocSource, owns func(string) bool, log *slog.Logger,
 ) (*automation.Runbooks, error) {
 	kinds := automation.Builtin(log)
 	maps.Copy(kinds.Actions, automation.Actions(automation.ActionDeps{
-		Agents: agents, Notifier: notifier, Kube: kube, Plugins: pluginMgr, Probers: agents,
+		Agents: agents, Notifier: notifier, Plugins: pluginMgr, Probers: agents,
 	}))
 	return automation.NewRunbooks(automation.RunbooksConfig{
 		Dir: runbooksDirOf(opts), Source: docs, Kinds: kinds, Policy: pol, Runs: st.RunbookRuns(), Sealer: sealer, Probers: agents,
-		KubeNodes: kube, Plugins: pluginMgr, Log: log.With("component", "runbooks"),
+		Plugins: pluginMgr, Log: log.With("component", "runbooks"),
 		DryRun: opts.automationsDryRun, Owns: owns,
 	}), nil
 }

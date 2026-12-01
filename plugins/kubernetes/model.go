@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package kubernetes
+package main
 
 import "time"
 
@@ -27,9 +27,6 @@ type Node struct {
 	CPU            string    `json:"cpu"`
 	Memory         string    `json:"memory"`
 	Created        time.Time `json:"created"`
-	// DeviceID is the Hearth device this node runs on, matched by IP
-	// address or hostname; "" when none matches.
-	DeviceID string `json:"device_id"`
 }
 
 // Namespace is a Kubernetes namespace.

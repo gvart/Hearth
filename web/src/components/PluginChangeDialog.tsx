@@ -22,6 +22,7 @@ import {
   normalHost,
   permissionDiff,
   permissionsGrew,
+  durationWords,
   pluginLabel,
   sameSettings,
   sourceLabel,
@@ -36,6 +37,7 @@ import { CustomNotice, RiskLine, RiskPill, TierBadge } from './PluginBits.tsx';
  * the settings of a plugin. The form sets the version, args and hosts; the hub reviews them and answers what
  * the plugin would run, which is what the dialog shows and what confirming sends back, by its digest.
  */
+
 export function PluginChangeDialog({
   mode,
   name,
@@ -431,6 +433,7 @@ export function PluginChangeDialog({
                   {rv.entry.commands.map((c) => (
                     <span key={c.name} className={`pill ${classPill[c.class]}`} title={`${c.description || c.name} (${c.name})`}>
                       {commandTitle(c.name)} · {classLabel(c.class)}
+                      {c.timeout ? ` · runs up to ${durationWords(c.timeout)}` : ''}
                     </span>
                   ))}
                 </div>

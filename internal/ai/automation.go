@@ -99,7 +99,10 @@ var DraftActions = []StepRef{
 		{"title", "a template"},
 		{"message", "required: a template"},
 	}},
-	{Type: "plugin_command", Does: "runs a command an exec plugin declares", Fields: []FieldRef{
+	{Type: "plugin_command", Does: "runs a command a plugin declares, such as the kubernetes plugin's (instance: the cluster) " +
+		"restart_workload (args kind, namespace, name), scale_workload (args kind, namespace, name, replicas), " +
+		"delete_pod (args namespace, name), cordon and uncordon (args node), and the dangerous drain " +
+		"(args node, timeout_seconds) and delete_node (args node)", Fields: []FieldRef{
 		{"plugin", "required: the plugin's name, as listed"},
 		{"command", "required: one of the plugin's commands, as listed"},
 		{"instance", "the plugin's instance, as listed: required for a plugin of more than one; never a template"},
@@ -131,34 +134,6 @@ var DraftActions = []StepRef{
 		{"timeout", "a duration"},
 		{"max_steps", "a number"},
 		{"max_memory_mib", "a number"},
-	}},
-	{Type: "kube_restart", Does: "rolling restart of a Kubernetes workload", Fields: []FieldRef{
-		{"cluster", "required: the cluster's name, as listed"},
-		{"kind", "required: Deployment, StatefulSet or DaemonSet"},
-		{"namespace", "required"},
-		{"name", "required"},
-	}},
-	{Type: "kube_scale", Does: "sets the replicas of a Kubernetes workload", Fields: []FieldRef{
-		{"cluster", "required: the cluster's name, as listed"},
-		{"kind", "required: Deployment or StatefulSet"},
-		{"namespace", "required"},
-		{"name", "required"},
-		{"replicas", "required: a number"},
-	}},
-	{Type: "kube_delete_pod", Does: "deletes a pod; its controller recreates it", Fields: []FieldRef{
-		{"cluster", "required"}, {"namespace", "required"}, {"name", "required"},
-	}},
-	{Type: "kube_cordon", Does: "marks a Kubernetes node unschedulable", Fields: []FieldRef{
-		{"cluster", "required"}, {"node", "required"},
-	}},
-	{Type: "kube_uncordon", Does: "marks a Kubernetes node schedulable again", Fields: []FieldRef{
-		{"cluster", "required"}, {"node", "required"},
-	}},
-	{Type: "kube_node_delete", Does: "deletes a Kubernetes Node object (dangerous)", Fields: []FieldRef{
-		{"cluster", "required"}, {"node", "required"},
-	}},
-	{Type: "kube_drain", Does: "cordons a Kubernetes node and evicts its pods (dangerous)", Fields: []FieldRef{
-		{"cluster", "required"}, {"node", "required"}, {"timeout", "a duration, default 2m, at most 10m"},
 	}},
 }
 
@@ -208,7 +183,7 @@ The file:
 
 Rules:
 - Use only the step types and fields below.
-- Name only devices, services, notification channels, clusters and plugins from the inventory, exactly as written there. If something the operator asks for is not in the inventory, use the closest match, or a clear placeholder name, and say so in the description.
+- Name only devices, services, notification channels and plugins from the inventory, exactly as written there. If something the operator asks for is not in the inventory, use the closest match, or a clear placeholder name, and say so in the description.
 - "Fails N times in a row" is a check with every and for: N checks every E apart fail for (N-1) x E, so 3 failures every 10s is for: 20s.
 - A restart of a service is best followed by a check action that verifies it worked.
 - Templates are Go text/template over the event that started the run: {{ .Trigger.At }} (RFC 3339, UTC) and {{ .Trigger.Time }} (readable, local) for every trigger; {{ .Trigger.Device }}, {{ .Trigger.Name }}, {{ .Trigger.Hostname }} and {{ .Trigger.State }} for device; {{ .Trigger.Value }} for metric; {{ .Trigger.Target }} and {{ .Trigger.Error }} for http, dns and tcp; {{ .Trigger.IP }}, {{ .Trigger.MAC }}, {{ .Trigger.Vendor }} for network. A field the trigger does not have is an error: with a schedule or manual trigger, use none. Quote a value that holds a template.
@@ -242,7 +217,7 @@ func writeRefs(b *strings.Builder, refs []StepRef) {
 type Draft struct {
 	Request string
 	// Inventory names what the draft may refer to: devices, notification
-	// channels, clusters, plugins and the ids already taken.
+	// channels, plugins and the ids already taken.
 	Inventory []Section
 }
 

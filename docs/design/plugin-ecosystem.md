@@ -1242,6 +1242,72 @@ Talos (`plugins/talos`, row 12 of the plan) settled these:
 - **Measured** (Go 1.26.6): the module is 11.5 MB, 3.03 MB gzipped; the archive of fourteen with ESPHome (all but
   `ntfy`) is 24.20 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
 
+Kubernetes (`plugins/kubernetes`, row 13 of the plan, the last) settled these:
+- **WASM, measured first.** The plugin keeps the built-in's typed reflectors (list page by page, then
+  watch, relist on 410, backoff 1 to 30 s) on one HTTP/2 connection the hub dials and does TLS for.
+  Measured with the hub's real settings against a fake API server (`kubemock`) on an M2 Pro, and in a
+  `golang:1.26` arm64 container for Linux, stop on cancel on (finding 3 is not decided here):
+
+  | | Result |
+  | --- | --- |
+  | Module | 11.87 MB, 3.13 MB gzipped (12.06 MB as `task plugins:build` builds it) |
+  | Compile | 2.4 s darwin, 2.6 s Linux; host RSS 30 MiB before, 170 MiB after, 86 MiB after a GC |
+  | Initial list, 1,000 pods (3.9 KB each) | 1.6 s over h2 or HTTP/1.1, 1.7 s CPU; ping p99 31 to 54 ms meanwhile |
+  | Same, stop on cancel off (for comparison) | 0.29 s |
+  | Watch, 200 events/s for 10 s | lag p50 6 ms, p99 24 ms; ping p99 15 ms; about 3 ms CPU an event, module and hub; 0 restarts |
+  | Module memory | about 9 MiB (Go `Sys`); runs at `memory: 16`, not 12; the manifest asks 64 |
+  | Interpreter (an armv7 hub) | list 16.8 s; at 20 events/s lag p99 330 ms, ping p99 200 ms (max 570 ms); 0 restarts |
+  | After the pod reader (below): before / after, alternated on a loaded machine, best of 3 | list interpreted 24 s / 4.8 s (CPU 20 s / 4.9 s), compiled 1.7 s / 0.40 s; ping p99 during an interpreted list 240 / 125 ms; interpreted watch at 20/s lag p99 340 / 350 ms (unchanged); at 200/s the interpreter fell behind and never caught up before, and catches up 13 s after the last event now |
+
+  **Every platform runs WASM** (the owner's call): one sandbox, and an exec fallback on armv7 would
+  bypass the hub's network grants. To make the interpreter cheap enough, pods (most of a cluster's
+  objects) are read by a hand-written JSON reader that keeps only the fields the plugin shows and
+  skips the rest without reflection, decoding each item in place as the body comes; other kinds keep
+  encoding/json. Measured first: a 1,000-pod list took 14.3 s of interpreted CPU to decode with
+  encoding/json and 3.0 s with the reader (1.0 s of it is scanning the bytes at all). Protobuf
+  (`application/vnd.kubernetes.protobuf`) would skip unread fields by length, but its framing could
+  not be checked against a real API server here, so JSON stays.
+- **The commands keep the built-in actions' classes and actors.** `restart_workload`,
+  `scale_workload`, `delete_pod`, `cordon`, `uncordon` (safe; web, automation, MCP), `drain`
+  (dangerous; web, automation, MCP), `delete_node` (dangerous; automation), `node_check` (read;
+  automation: `kube.node.ready`), `pod_logs` (read; web, MCP), and the reads `status`, `nodes`,
+  `node`, `pods`, `workloads`, `namespaces`, `events` (web, MCP: `kube.read` was MCP's). Every write
+  declares `dry_run` and plans as the built-in did (summary, steps, warnings). Each audits the object
+  it names. Arguments are a DNS-1123 name each, refused otherwise before anything is sent.
+- **A drain declares its own timeout.** A command may declare `timeout` in its manifest (1 s to
+  15 min; the hub's 30 s otherwise), and the hub waits that long for that command only, forwarded
+  too; a caller that gives up sends the plugin `cancel`. `drain` declares 11 minutes and waits for its
+  pods 2 minutes by default, up to 600 s, as the built-in did; past that it answers `partial`, naming
+  the pods left and why, the node left cordoned: run it again to go on. A write that was sent and not
+  answered answers `unknown`. With protocol 2 each command runs on its own goroutine, so a drain
+  holds up neither the pings nor the instance's other commands (a test pins it).
+- **`partial` and `unknown` reach runbooks.** The SDK drops a result's outcome when `Handle` returns
+  an error, so the plugin answers them as results, and the automation runtime now takes a
+  `plugin_command` answered `unknown` or `partial` as an unknown outcome (the step stops, as the
+  built-in's drain and unanswered writes did). It did not look at the outcome before.
+- **A first dial holds no lock a command needs.** A command's reply in WASM waits for every goroutine
+  that blocks: a status that waited for the client's lock, held across the paced dial of an instance
+  whose server refused it, went past the 2 s test timeout and restarted the module in a loop. The dial
+  takes its own lock now; a test pins it.
+- **Logs are read, never streamed.** `pod_logs` reads the last 1 to 1,000 lines, at most 60 KiB, and
+  is audited with the pod: a stream would hold a command open past the timeout. No exec or shell into
+  a pod, as before.
+- **Credentials: a client certificate or a token.** The certificate goes through `tls.dial` as
+  Talos's does; the token is a secret the module sends in its `Authorization` header to the granted
+  server only, never in an error, a status or a log (a test greps the audit and the hub log for it).
+  `exec` and `auth-provider` credentials, username and password, and files by path have no field.
+- **The table is dropped.** Migration 00054 drops `kube_clusters` with its sealed kubeconfigs; the
+  names are read once by `droppedTables`' fixed query, the hub warns once (`DroppedKubeClusters`),
+  merge skips the table, and the CA rotation reseals no kubeconfig. Automations with `kube_*` actions
+  and runbooks with `kube_node` checks no longer load, naming the plugin command to use (pre-1.0, no
+  shim). The MCP tools `list_kube_objects`, `pod_logs` and `kube_action` are gone: the generic plugin
+  tools cover them. The web UI's Kubernetes page and dialogs are gone; old links go to the plugin's
+  page; **Platforms** lists the plugin platforms only.
+- **Telemetry** reports `kubernetes` when the store holds an instance of the plugin, as it did a
+  cluster.
+- **Measured** (Go 1.26.6): the archive of fifteen (all but `ntfy`) is 27.37 MB of the 60 MB gate; the
+  modules built in stay 1.53 MB of the 5 MB gate.
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note

@@ -15,6 +15,8 @@ export interface PluginCommandSpec {
   /** The class the plugin's manifest declares: the hub decides on it, never the caller. */
   class: PolicyClass;
   description?: string;
+  /** How long the hub waits for it, as a Go duration (10m), when not its 30 s. */
+  timeout?: string;
 }
 
 export interface PluginEntity {

@@ -54,12 +54,11 @@ var partitionCols = map[string]string{
 
 // globalTables are replicated to every storage member.
 var globalTables = map[string]bool{
-	"admin":         true,
-	"telemetry":     true,
-	"cluster_hubs":  true,
-	"hub_certs":     true,
-	"ca_rotations":  true,
-	"kube_clusters": true,
+	"admin":        true,
+	"telemetry":    true,
+	"cluster_hubs": true,
+	"hub_certs":    true,
+	"ca_rotations": true,
 	// Exec plugins for devices (#223): every master hands them to its agents.
 	"device_plugins": true,
 	// Hub plugins and their sources (plugin-ecosystem.md, P1): every master
@@ -68,7 +67,7 @@ var globalTables = map[string]bool{
 	"plugin_indexes":     true,
 	"plugin_revocations": true,
 	// Hub plugin instances and their sealed secrets (plugin-ecosystem.md
-	// §3): global, not master-only, as kube_clusters: the secrets are
+	// §3): global, not master-only, as device_plugins: the secrets are
 	// ciphertext only masters can open, and members take global rows only
 	// from a peer that proved it holds the CA key.
 	"plugin_instances": true,
@@ -448,8 +447,7 @@ func RouteOf(cmd Command) (Route, error) {
 		r, err := master()
 		r.First, r.Majority = true, true
 		return r, err
-	case AddKubeCluster, RemoveKubeCluster,
-		SetTelemetry, MarkTelemetrySent, RecordNetworkScan, SetNetworkHostState, RecordNetworkImport:
+	case SetTelemetry, MarkTelemetrySent, RecordNetworkScan, SetNetworkHostState, RecordNetworkImport:
 		return global(false)
 	case SetDevicePlugin, RemoveDevicePlugin:
 		return global(false)

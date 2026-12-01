@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/gvart/hearth/internal/policy"
 )
@@ -184,6 +185,10 @@ func (m *Manager) route(name string, req CommandRequest) (p *plugin, man Manifes
 	return nil, full, owner, nil
 }
 
+// forwardGrace is how much longer than a command's own timeout a forwarded
+// command is waited for.
+const forwardGrace = 30 * time.Second
+
 // run runs req of plugin name, decided already: here, or forwarded to the
 // master running its instance.
 func (m *Manager) run(ctx context.Context, p *plugin, man Manifest, master string, req CommandRequest) (CommandResult, error) {
@@ -191,6 +196,15 @@ func (m *Manager) run(ctx context.Context, p *plugin, man Manifest, master strin
 		return p.command(ctx, req)
 	}
 	spec, _ := man.command(req.Command)
+	if d := spec.timeout(); d > 0 {
+		if _, ok := ctx.Deadline(); !ok {
+			// The other master waits that long for the plugin; the link a
+			// little longer, past its own default.
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, d+forwardGrace)
+			defer cancel()
+		}
+	}
 	return m.fwd.ForwardCommand(ctx, master, Forwarded{
 		Plugin: man.Name, Request: req, Class: spec.Class, Digest: releaseDigest(man),
 	})

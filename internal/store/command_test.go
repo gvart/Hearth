@@ -44,7 +44,7 @@ func allCommands() []Command {
 		PinCert{Serial: "0a", DeviceID: "pi", Fingerprint: "f1", CAFP: "c0", Now: 19},
 		StartCARotation{NewCAFP: "c1", OldCAFP: "c0", NewCACert: "pem", Pins: `{"hub-a":"f0b"}`, Now: 20},
 		AdvanceCARotation{NewCAFP: "c1", From: CAStageStarted, To: CAStageCutover, Now: 21},
-		ResealSecrets{NewCAFP: "c1", Secrets: []SealedSecret{{Table: SealedKubeClusters, ID: "k1", Sealed: []byte{1}, Resealed: []byte{9}}}},
+		ResealSecrets{NewCAFP: "c1", Secrets: []SealedSecret{{Table: SealedPluginSecrets, ID: "kube/lab/k1", Sealed: []byte{1}, Resealed: []byte{9}}}},
 		RevokeCACerts{CAFP: "c1", Now: 22},
 		RevokeDevice{DeviceID: "pi", Now: 8},
 		AppendAudit{
@@ -68,8 +68,6 @@ func allCommands() []Command {
 			ID: "r1", AutomationID: "a", TriggerID: "manual", StartedAt: 17, FinishedAt: 18,
 			Status: "succeeded", Error: "", Steps: `[{"id":"x"}]`, Keep: 100,
 		},
-		AddKubeCluster{ID: "k1", Name: "lab", Sealed: []byte{9, 9}, CreatedAt: 17},
-		RemoveKubeCluster{ID: "k1"},
 		CreateApproval{
 			ID: "ap1", CreatedAt: 19, ExpiresAt: 20, ActorKind: "automation", ActorID: "a",
 			Action: "automation.exec", Class: "dangerous", Target: "pi", Detail: `{"run":"r1"}`,
@@ -433,14 +431,6 @@ func runScenario(t *testing.T, s *Store) {
 			Status: "succeeded",
 		}))
 	}
-	// Kubernetes clusters: added, a duplicate name refused, one removed.
-	must(s.KubeClusters().Add(ctx, KubeCluster{ID: "k1", Name: "lab", Sealed: []byte{1}, CreatedAt: at(5 * time.Hour)}))
-	must(s.KubeClusters().Add(ctx, KubeCluster{ID: "k2", Name: "edge", Sealed: []byte{2}, CreatedAt: at(5 * time.Hour)}))
-	if err := s.KubeClusters().Add(ctx, KubeCluster{ID: "k3", Name: "lab", Sealed: []byte{3}, CreatedAt: at(5 * time.Hour)}); !IsDomainError(err) {
-		t.Fatalf("duplicate kube cluster name = %v, want a constraint violation", err)
-	}
-	must(s.KubeClusters().Remove(ctx, "k2"))
-	wantErr(s.KubeClusters().Remove(ctx, "k2"), ErrNotFound)
 	lamp := DevicePlugin{Name: "lamp", OS: "linux", Arch: "arm64", Version: "1", SHA256: "ab", Size: 3, Manifest: []byte(`{}`), UploadedAt: at(5 * time.Hour)}
 	must(s.DevicePlugins().Set(ctx, lamp))
 	lamp.Arch = "amd64"
@@ -479,6 +469,14 @@ func runScenario(t *testing.T, s *Store) {
 	must(s.PluginIndexes().RaiseSerial(ctx, "https://x/index.json", "custom", 3, nil))
 	must(s.PluginIndexes().Remove(ctx, "https://x/index.json"))
 	wantErr(s.PluginIndexes().Remove(ctx, "https://x/index.json"), ErrNotFound)
+	// A plugin instance with a sealed secret, which the CA rotation below
+	// re-seals.
+	must(s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "kube", Tier: "official", Kind: "index", Source: "bundled", Version: "1.0.0", SHA256: "ef",
+		Entry: []byte(`{}`), InstalledAt: at(5 * time.Hour),
+	}))
+	must(s.PluginInstances().Set(ctx, PluginInstance{Plugin: "kube", Instance: "lab", Settings: []byte(`{}`), UpdatedAt: at(5 * time.Hour)},
+		true, []PluginSecret{{Field: "k1", Sealed: []byte{1}}}, nil))
 
 	// A hub CA rotation: started, a second refused, cut over, its secrets
 	// re-sealed (a stale one refused), finished.
@@ -487,9 +485,9 @@ func runScenario(t *testing.T, s *Store) {
 	wantErr(s.CARotations().Start(ctx, CARotation{NewCAFP: "c2", OldCAFP: "ca"}, at(5*time.Hour)), ErrCARotationActive)
 	wantErr(s.CARotations().Advance(ctx, "c1", CAStageCutover, CAStageFinished, at(5*time.Hour)), ErrCARotationConflict)
 	must(s.CARotations().Advance(ctx, "c1", CAStageStarted, CAStageCutover, at(5*time.Hour)))
-	wantErr(s.CARotations().Reseal(ctx, "c1", []SealedSecret{{Table: SealedKubeClusters, ID: "k1", Sealed: []byte{7}, Resealed: []byte{8}}}), ErrCARotationConflict)
+	wantErr(s.CARotations().Reseal(ctx, "c1", []SealedSecret{{Table: SealedPluginSecrets, ID: "kube/lab/k1", Sealed: []byte{7}, Resealed: []byte{8}}}), ErrCARotationConflict)
 	must(s.CARotations().Reseal(ctx, "c1", []SealedSecret{
-		{Table: SealedKubeClusters, ID: "k1", Sealed: []byte{1}, Resealed: []byte{11}},
+		{Table: SealedPluginSecrets, ID: "kube/lab/k1", Sealed: []byte{1}, Resealed: []byte{11}},
 	}))
 	sealed, err := s.CARotations().Sealed(ctx)
 	must(err)

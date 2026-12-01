@@ -77,6 +77,8 @@ export interface InstanceReview {
   pins?: Record<string, string>;
   /** The hosts whose pin an update sets, changes or removes: the secrets not given again are cleared. */
   pins_changed?: string[];
+  /** The trust fields (a CA, a TLS server name) an update changes: the secrets not given again are cleared. */
+  trust_changed?: string[];
 }
 
 const viewsKey = ["plugin-views"] as const;

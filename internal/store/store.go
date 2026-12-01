@@ -52,6 +52,9 @@ type Store struct {
 	// droppedProxmox are the built-in Proxmox VE servers the migration to
 	// schema 52 dropped (DroppedProxmoxServers).
 	droppedProxmox []string
+	// droppedKube are the built-in Kubernetes clusters the migration to
+	// schema 54 dropped (DroppedKubeClusters).
+	droppedKube []string
 	// clock stamps the writes this store accepts, as origin (see Stamp).
 	clock  *hlc.Clock
 	origin string
@@ -180,6 +183,9 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 	if s.droppedESPHome, err = legacyNames(ctx, s.db, "esphome_devices"); err != nil {
 		return err
 	}
+	if s.droppedKube, err = legacyNames(ctx, s.db, "kube_clusters"); err != nil {
+		return err
+	}
 	_, err = p.Up(ctx)
 	return err
 }
@@ -187,7 +193,7 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 // legacyNames are the names in the table of a built-in integration a
 // migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050;
 // unifi_controllers, 00051; proxmox_servers, 00052; esphome_devices,
-// 00053): none once it ran.
+// 00053; kube_clusters, 00054): none once it ran.
 // table must be one of droppedTables, whose fixed query reads them; no
 // other name is read.
 func legacyNames(ctx context.Context, db *sql.DB, table string) ([]string, error) {
@@ -249,6 +255,11 @@ func (s *Store) DroppedESPHomeDevices() []string { return slices.Clone(s.dropped
 // this open dropped (migration 00052), for the hub to say once that they
 // are to be added again as instances of the Proxmox plugin.
 func (s *Store) DroppedProxmoxServers() []string { return slices.Clone(s.droppedProxmox) }
+
+// DroppedKubeClusters are the names of the built-in Kubernetes clusters
+// this open dropped (migration 00054), for the hub to say once that they
+// are to be added again as instances of the Kubernetes plugin.
+func (s *Store) DroppedKubeClusters() []string { return slices.Clone(s.droppedKube) }
 
 // SchemaVersion is the newest schema version of this binary: its newest
 // embedded migration.

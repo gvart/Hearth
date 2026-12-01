@@ -157,6 +157,8 @@ var droppedTables = map[string]string{
 	"proxmox_servers": `SELECT name FROM proxmox_servers WHERE _deleted = 0 ORDER BY name`,
 	// The ESPHome plugin replaced the built-in devices (migration 00053).
 	"esphome_devices": `SELECT name FROM esphome_devices WHERE _deleted = 0 ORDER BY name`,
+	// The Kubernetes plugin replaced the built-in clusters (migration 00054).
+	"kube_clusters": `SELECT name FROM kube_clusters WHERE _deleted = 0 ORDER BY name`,
 }
 
 // tables are the replicated tables, but the audit log.
@@ -174,13 +176,10 @@ var tables = map[string]tableSpec{
 	"cluster_hubs":    {pk: []string{"node_id"}},
 	"hub_certs":       {pk: []string{"serial"}, setOnce: []string{"revoked_at"}},
 	"automation_runs": {pk: []string{"id"}, deletable: true},
-	"kube_clusters": {pk: []string{"id"}, deletable: true, tombstone: func(r row) {
-		r["kubeconfig"], r["name"] = []byte{}, deletedName(r["id"])
-	}},
-	"approvals":      {pk: []string{"id"}},
-	"approval_links": {pk: []string{"hash"}, setOnce: []string{"used_at"}},
-	"mcp_tokens":     {pk: []string{"name"}, setOnce: []string{"revoked_at"}},
-	"network_hosts":  {pk: []string{"mac"}},
+	"approvals":       {pk: []string{"id"}},
+	"approval_links":  {pk: []string{"hash"}, setOnce: []string{"used_at"}},
+	"mcp_tokens":      {pk: []string{"name"}, setOnce: []string{"revoked_at"}},
+	"network_hosts":   {pk: []string{"mac"}},
 	"runbook_runs": {pk: []string{"id"}, deletable: true, tombstone: func(r row) {
 		r["source"] = []byte{}
 	}},
@@ -214,11 +213,6 @@ var tables = map[string]tableSpec{
 		r["value"] = []byte{}
 	}},
 }
-
-// deletedName is the name a tombstone of a table with a UNIQUE name holds:
-// its id behind a NUL, which no valid name contains, so it never takes the
-// name of a live row.
-func deletedName(id any) string { return fmt.Sprintf("\x00%v", id) }
 
 // Version columns.
 const (

@@ -55,11 +55,11 @@ export const tips: Record<TipId, TipText> = {
   platforms: {
     about: "platforms",
     lines: [
-      "A platform is something Hearth reads through its own API: a Kubernetes cluster, or what a plugin adds, such as a Talos cluster, a Proxmox VE server, an ESPHome device, an OpenWrt router, an OPNsense firewall, a UniFi controller or a Pi-hole.",
+      "A platform is something Hearth reads through its own API, as a plugin adds it: a Kubernetes or Talos cluster, a Proxmox VE server, an ESPHome device, an OpenWrt router, an OPNsense firewall, a UniFi controller or a Pi-hole.",
       "Nothing is installed there, and Hearth changes something only when you ask it to.",
       "An ESPHome device is read-only unless you allow calls. OpenWrt, OPNsense and UniFi clients name the hosts discovery finds.",
     ],
-    docs: "kubernetes.md",
+    docs: "plugins.md",
   },
   automations: {
     about: "automations",

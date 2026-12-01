@@ -127,7 +127,7 @@ func TestDraftAutomation(t *testing.T) {
 				t.Fatalf("calls = %d, want %d", len(sent), tc.calls)
 			}
 			// Grounded in the schema, the request and the hub's names.
-			for _, want := range []string{"kube_drain", "(N-1) x E", sentinel, "pi4"} {
+			for _, want := range []string{"restart_workload", "(N-1) x E", sentinel, "pi4"} {
 				if !strings.Contains(sent[0], want) {
 					t.Errorf("the request lacks %q", want)
 				}

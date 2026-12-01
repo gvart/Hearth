@@ -31,8 +31,8 @@ A token's **scope** is the highest class of action it may request, whatever the 
 
 | Scope       | The client may                                                                 |
 | ----------- | ------------------------------------------------------------------------------ |
-| `read`      | list and read devices, metrics, containers and their logs, Kubernetes objects and pod logs; plan automations |
-| `safe`      | also restart services, start, stop and restart containers, and act on Kubernetes (restart, scale, delete a pod, cordon) |
+| `read`      | list and read devices, metrics, containers and their logs, and plugins' read commands; plan automations |
+| `safe`      | also restart services, start, stop and restart containers, and run plugins' safe commands (such as a Kubernetes restart, scale or cordon) |
 | `dangerous` | also run commands, drain nodes and apply automations                           |
 
 A client is only offered the tools its scope allows. A request beyond the scope is denied and
@@ -64,14 +64,11 @@ Over plain HTTP the token crosses the LAN in the clear, as the web session does.
 | `list_devices`      | read         | `device.read`                              |
 | `get_device`        | read         | `device.read`                              |
 | `device_metrics`    | read         | `device.metrics`                           |
-| `list_kube_objects` | read         | `kube.read`                                |
-| `pod_logs`          | read         | `kube.pod.logs`                            |
 | `plan_automation`   | read         | `automation.plan`                          |
 | `list_containers`   | read         | `device.docker.list`                       |
 | `container_logs`    | read         | `device.docker.logs`                       |
 | `restart_service`   | safe         | `device.restart`                           |
 | `container_action`  | safe         | `device.docker.start`, `.stop` or `.restart` |
-| `kube_action`       | safe or dangerous | `kube.workload.*`, `kube.pod.delete`, `kube.node.*` (drain is dangerous) |
 | `exec_command`      | dangerous    | `device.exec`                              |
 | `apply_automation`  | dangerous    | `automation.apply`                         |
 | `list_plugins`      | read         | `device.read` (target `plugins`)           |

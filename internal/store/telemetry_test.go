@@ -74,9 +74,6 @@ func TestTelemetryCounts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.KubeClusters().Add(ctx, KubeCluster{ID: "k", Name: "lab", Sealed: []byte{1}, CreatedAt: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
 	if err := s.PluginInstalls().Set(ctx, PluginInstall{
 		Name: "beszel", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "ab",
 		Entry: []byte(`{}`), InstalledAt: time.Now(),
@@ -87,7 +84,7 @@ func TestTelemetryCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.Telemetry().Counts(ctx)
-	if want := (TelemetryCounts{Devices: 3, KubeClusters: 1, BeszelInstances: 1}); err != nil || got != want {
+	if want := (TelemetryCounts{Devices: 3, BeszelInstances: 1}); err != nil || got != want {
 		t.Errorf("Counts = %+v, %v; want %+v", got, err, want)
 	}
 	// An instance of the official NetAlertX plugin counts it.
@@ -201,6 +198,19 @@ func TestTelemetryCounts(t *testing.T) {
 	}
 	if got, err := s.Telemetry().Counts(ctx); err != nil || got.TalosInstances != 2 || got.ESPHomeInstances != 2 {
 		t.Errorf("Counts = %+v, %v; want 2 Talos instances", got, err)
+	}
+	// And one of the official Kubernetes plugin.
+	if err := s.PluginInstalls().Set(ctx, PluginInstall{
+		Name: "kubernetes", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "fe",
+		Entry: []byte(`{}`), InstalledAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PluginInstances().Set(ctx, PluginInstance{Plugin: "kubernetes", Instance: "lab", Settings: []byte(`{}`), UpdatedAt: time.Now()}, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Telemetry().Counts(ctx); err != nil || got.KubernetesInstances != 1 || got.TalosInstances != 2 {
+		t.Errorf("Counts = %+v, %v; want 1 Kubernetes instance", got, err)
 	}
 }
 

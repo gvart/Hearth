@@ -82,7 +82,7 @@ func TestPrepareDraft(t *testing.T) {
 			{ID: "channels", Title: "Notification channels", Body: ""},
 		},
 	}, 0)
-	if p.Request.System != ai.DraftSystem() || !strings.Contains(p.Request.System, "kube_drain") {
+	if p.Request.System != ai.DraftSystem() || !strings.Contains(p.Request.System, "restart_workload") {
 		t.Fatal("the system prompt lacks the reference")
 	}
 	user := p.Request.Messages[0].Content

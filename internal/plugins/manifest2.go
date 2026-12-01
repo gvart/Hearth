@@ -146,8 +146,12 @@ type SettingField struct {
 	Description string `json:"description,omitempty"`
 	// Secret is a credential: sealed at rest, never shown, logged or
 	// audited, and handed only to the plugin.
-	Secret bool     `json:"secret,omitempty"`
-	Enum   []string `json:"enum,omitempty"`
+	Secret bool `json:"secret,omitempty"`
+	// Trust is a field that says whom the instance trusts to be its server,
+	// such as a CA or a TLS server name: an update that changes it clears
+	// the secrets not given again, as a changed certificate pin does.
+	Trust bool     `json:"trust,omitempty"`
+	Enum  []string `json:"enum,omitempty"`
 	// Default is the value of a field the admin leaves out.
 	Default any `json:"default,omitempty"`
 	// VisibleIf shows the field only while other fields have these values.
@@ -402,6 +406,9 @@ func (e IndexEntry) validateV2() []error {
 			}
 		}
 		errs = append(errs, c.validateAudit()...)
+		if err := c.validateTimeout(); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if len(e.UI) > 0 {
 		if _, err := compactObject(e.UI, maxUI); err != nil {
@@ -579,6 +586,9 @@ func (f SettingField) validate(name string, s *SettingsSchema) []error {
 	}
 	if len(f.Enum) > 0 && (f.Type != "string" || f.Secret || hasDuplicate(f.Enum)) {
 		errs = append(errs, errors.New("an enum is of distinct strings, not secret"))
+	}
+	if f.Trust && f.Secret {
+		errs = append(errs, errors.New("trust is of a plain field: a secret is entered again anyway"))
 	}
 	if f.Secret {
 		if f.Type != "string" {

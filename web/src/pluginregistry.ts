@@ -377,12 +377,53 @@ export function sourceLabel(p: Pick<InstalledPlugin, 'kind' | 'repo' | 'tag' | '
   }
 }
 
+/** The hub's command timeout, for a command that declares none. */
+const defaultCommandSeconds = 30;
+
+/** A Go duration (11m, 90s, 1m30s) in seconds; undefined when it is not one. */
+export function durationSeconds(d: string): number | undefined {
+  const units: Record<string, number> = { h: 3600, m: 60, s: 1, ms: 0.001 };
+  let total = 0;
+  let rest = d;
+  if (rest === '') {
+    return undefined;
+  }
+  while (rest !== '') {
+    const m = /^(\d+(?:\.\d+)?)(ms|h|m|s)/.exec(rest);
+    if (!m) {
+      return undefined;
+    }
+    total += Number(m[1]) * (units[m[2] ?? 's'] ?? 1);
+    rest = rest.slice(m[0].length);
+  }
+  return total;
+}
+
+/** A command's timeout in words: 11m is "11 min", 90s "90 s"; anything else as written. */
+export function durationWords(d: string): string {
+  const m = /^(\d+)(s|m|h)$/.exec(d);
+  if (!m) {
+    return d;
+  }
+  const unit = m[2] === 's' ? 's' : m[2] === 'm' ? 'min' : 'h';
+  return `${m[1] ?? ''} ${unit}`;
+}
+
+/** A command an update lets run longer before the hub gives up on it. */
+export interface LongerTimeout {
+  command: string;
+  /** As the manifests declare them; empty is the hub's 30 s. */
+  from: string;
+  to: string;
+}
+
 /** What a newer version asks for that the installed one did not: the "permissions changed" a person must see. */
 export interface PermissionDiff {
   addedHosts: string[];
   removedHosts: string[];
   addedCapabilities: string[];
   addedCommands: string[];
+  longerTimeouts: LongerTimeout[];
   memoryFrom?: number;
   memoryTo?: number;
 }
@@ -399,7 +440,15 @@ export function permissionDiff(
     removedHosts: from.http_allow.filter((h) => !has.has(norm(h))),
     addedCapabilities: to.capabilities.filter((c) => !from.capabilities.includes(c)),
     addedCommands: to.commands.map((c) => c.name).filter((n) => !from.commands.some((c) => c.name === n)),
+    longerTimeouts: [],
   };
+  const seconds = (t?: string) => (t ? (durationSeconds(t) ?? defaultCommandSeconds) : defaultCommandSeconds);
+  for (const c of to.commands) {
+    const was = from.commands.find((o) => o.name === c.name);
+    if (was && seconds(c.timeout) > seconds(was.timeout)) {
+      d.longerTimeouts.push({ command: c.name, from: was.timeout ?? '', to: c.timeout ?? '' });
+    }
+  }
   if (to.memory > from.memory) {
     d.memoryFrom = from.memory;
     d.memoryTo = to.memory;
@@ -407,9 +456,15 @@ export function permissionDiff(
   return d;
 }
 
-/** Whether the update asks for more than the installed version had: more hosts, capabilities, commands or memory. */
+/**
+ * Whether the update asks for more than the installed version had: more hosts, capabilities, commands or
+ * memory, or a command the hub waits for longer.
+ */
 export function permissionsGrew(d: PermissionDiff): boolean {
-  return d.addedHosts.length + d.addedCapabilities.length + d.addedCommands.length > 0 || d.memoryTo !== undefined;
+  return (
+    d.addedHosts.length + d.addedCapabilities.length + d.addedCommands.length + d.longerTimeouts.length > 0 ||
+    d.memoryTo !== undefined
+  );
 }
 
 /** The diff as lines for the review: what is new, in words. */
@@ -418,6 +473,10 @@ export function diffLines(d: PermissionDiff): string[] {
     ...d.addedHosts.map((h) => `New: may make HTTP requests to ${h}`),
     ...d.addedCapabilities.map((c) => `New capability: ${c}`),
     ...d.addedCommands.map((c) => `New command: ${c}`),
+    ...d.longerTimeouts.map(
+      (t) =>
+        `Longer timeout: ${t.command} may run up to ${durationWords(t.to)}, was ${t.from ? durationWords(t.from) : '30 s'}`,
+    ),
   ];
   if (d.memoryTo !== undefined) {
     lines.push(`More memory: up to ${String(d.memoryTo)} MiB, was ${String(d.memoryFrom ?? 0)} MiB`);

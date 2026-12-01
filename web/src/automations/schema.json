@@ -148,62 +148,6 @@
         { "key": "max_steps", "label": "Max steps", "kind": "number" },
         { "key": "max_memory_mib", "label": "Max memory (MiB)", "kind": "number" }
       ]
-    },
-    "kube_restart": {
-      "label": "Restart a workload",
-      "fields": [
-        { "key": "cluster", "label": "Cluster", "kind": "text", "required": true },
-        { "key": "kind", "label": "Kind", "kind": "select", "options": ["Deployment", "StatefulSet", "DaemonSet"], "required": true },
-        { "key": "namespace", "label": "Namespace", "kind": "text", "required": true },
-        { "key": "name", "label": "Name", "kind": "text", "required": true }
-      ]
-    },
-    "kube_scale": {
-      "label": "Scale a workload",
-      "fields": [
-        { "key": "cluster", "label": "Cluster", "kind": "text", "required": true },
-        { "key": "kind", "label": "Kind", "kind": "select", "options": ["Deployment", "StatefulSet"], "required": true },
-        { "key": "namespace", "label": "Namespace", "kind": "text", "required": true },
-        { "key": "name", "label": "Name", "kind": "text", "required": true },
-        { "key": "replicas", "label": "Replicas", "kind": "number", "required": true }
-      ]
-    },
-    "kube_delete_pod": {
-      "label": "Delete a pod",
-      "fields": [
-        { "key": "cluster", "label": "Cluster", "kind": "text", "required": true },
-        { "key": "namespace", "label": "Namespace", "kind": "text", "required": true },
-        { "key": "name", "label": "Name", "kind": "text", "required": true }
-      ]
-    },
-    "kube_cordon": {
-      "label": "Cordon a node",
-      "fields": [
-        { "key": "cluster", "label": "Cluster", "kind": "text", "required": true },
-        { "key": "node", "label": "Node", "kind": "text", "required": true }
-      ]
-    },
-    "kube_uncordon": {
-      "label": "Uncordon a node",
-      "fields": [
-        { "key": "cluster", "label": "Cluster", "kind": "text", "required": true },
-        { "key": "node", "label": "Node", "kind": "text", "required": true }
-      ]
-    },
-    "kube_node_delete": {
-      "label": "Delete a node",
-      "fields": [
-        { "key": "cluster", "label": "Cluster", "kind": "text", "required": true },
-        { "key": "node", "label": "Node", "kind": "text", "required": true }
-      ]
-    },
-    "kube_drain": {
-      "label": "Drain a node",
-      "fields": [
-        { "key": "cluster", "label": "Cluster", "kind": "text", "required": true },
-        { "key": "node", "label": "Node", "kind": "text", "required": true },
-        { "key": "timeout", "label": "Timeout", "kind": "duration" }
-      ]
     }
   }
 }

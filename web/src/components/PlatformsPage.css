@@ -48,10 +48,6 @@
   margin-top: 0;
 }
 
-.platform-address {
-  overflow-wrap: anywhere;
-}
-
 .platform-kinds {
   display: flex;
   flex-direction: column;
@@ -71,12 +67,4 @@
 
 .platform-kind:hover {
   background: var(--surface-2);
-}
-
-/* The connect buttons of the empty page, one per kind. */
-.platform-quick {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
 }

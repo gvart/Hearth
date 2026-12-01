@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRunbookFiles } from '../api/admin.ts';
 import { useAutomations } from '../api/automations.ts';
-import { useDevices, useKubeClusters, useNetworkScan, useNotifyChannels, useRunbooks } from '../api/hooks.ts';
+import { useDevices, useNetworkScan, useNotifyChannels, useRunbooks } from '../api/hooks.ts';
 import { emptyCommands, findCommands, parseRecent, rememberRecent, type Command } from '../nav.ts';
-import { kindLabel, platformCards } from '../platforms.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginDeviceEntries, pluginNavItems } from '../pluginui.ts';
@@ -49,7 +48,6 @@ export function CommandBar({
   const listId = useId();
   const typed = query.trim() !== '';
   // Read only once something is typed: the bar is on every page, and these lists are not.
-  const clusters = useKubeClusters(typed);
   const runbooks = useRunbooks(typed);
   const files = useRunbookFiles(typed);
   const automations = useAutomations(typed);
@@ -62,11 +60,6 @@ export function CommandBar({
   const results = typed
     ? findCommands(query, {
         devices,
-        platforms: platformCards(clusters.data ?? []).map((p) => ({
-          name: p.name,
-          kind: kindLabel[p.kind],
-          hash: p.hash,
-        })),
         runbooks: runbooks.data?.runbooks,
         automations: automations.data,
         channels: channels.data,

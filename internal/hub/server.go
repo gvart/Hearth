@@ -16,7 +16,6 @@ import (
 
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/pki"
@@ -85,9 +84,6 @@ type Config struct {
 	// (DashboardAudit.Run) so that its counts are flushed. If nil, the API
 	// makes one that only writes a key's counts with its next row.
 	DashboardAudit *DashboardAudit
-	// Kube serves adopted Kubernetes clusters under /api/v1/kube and streams
-	// their changes on /api/v1/events. Nil disables both.
-	Kube *kubernetes.Manager
 	// DeviceProtocol serves commands to Device Protocol devices under
 	// /api/v1/devices/{id}/commands. Nil disables it.
 	DeviceProtocol *DeviceProtocol

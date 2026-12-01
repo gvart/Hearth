@@ -12,7 +12,6 @@ test('with nothing set up, every integration is off or only known on the hub', (
   assert.deepEqual(
     list.map((i) => `${i.id}:${i.state}`),
     [
-      'kubernetes:off',
       'plugins:off',
       'dhcp:host',
       'mqtt:host',
@@ -25,26 +24,20 @@ test('with nothing set up, every integration is off or only known on the hub', (
 test('what is connected is on, with counts', () => {
   const i = by(
     integrations({
-      clusters: [{ state: 'connected' }, { state: 'error' }],
       plugins: [{ state: 'running' }, { state: 'stopped' }],
       hosts: [{ sources: ['scan', 'dhcp'] }, { sources: ['dhcp'] }, { sources: ['scan'] }],
     }),
   );
-  assert.deepEqual([i.kubernetes.state, i.kubernetes.detail], ['on', '2 clusters connected, 1 unreachable']);
   assert.deepEqual([i.plugins.state, i.plugins.detail], ['on', '2 plugins, 1 running']);
   assert.deepEqual([i.dhcp.state, i.dhcp.detail], ['on', '2 hosts learned from it']);
 });
 
 test('what is set up but cannot be read is failing, with the reason', () => {
   const list = integrations({
-    clusters: [{ state: 'error' }],
     plugins: [{ state: 'restarting' }],
   });
-  const i = by(list);
-  for (const id of ['kubernetes', 'plugins']) {
-    assert.equal(i[id].state, 'trouble', id);
-  }
-  assert.equal(integrationSummary(list), '0 on · 2 failing');
+  assert.equal(by(list).plugins.state, 'trouble');
+  assert.equal(integrationSummary(list), '0 on · 1 failing');
 });
 
 test('docsURL points into the docs on GitHub', () => {
