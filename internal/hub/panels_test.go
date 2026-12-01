@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/automation"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/mcpserver"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/policy"
@@ -134,7 +133,7 @@ func TestPanelSaveRejects(t *testing.T) {
 	}{
 		{"device.exec is dangerous", widget(`{"action": "device.exec"}`), "dangerous_action"},
 		{"a device removal is dangerous", widget(`{"action": "device.remove"}`), "dangerous_action"},
-		{"a drain is dangerous", widget(`{"action": "kube.node.drain"}`), "dangerous_action"},
+		{"a dangerous plugin command is dangerous", widget(`{"action": "plugin.command.dangerous"}`), "dangerous_action"},
 		{"an approval is dangerous", widget(`{"action": "approval.approve"}`), "dangerous_action"},
 		{"safe, but not for guests", widget(`{"action": "network.host.mark"}`), "bad_request"},
 		{"safe, but not for guests either", widget(`{"action": "automation.restart", "service": "docker:nginx"}`), "bad_request"},
@@ -270,11 +269,10 @@ func newIsolationFixture(t *testing.T) *panelFixture {
 	var mcpCfg mcpserver.Config
 	f := newPanelFixture(t, func(c *Config) {
 		log := slog.New(slog.DiscardHandler)
-		sealer, err := seal.New([]byte("test CA key"), kubernetes.SealInfo)
+		sealer, err := seal.New([]byte("test CA key"), "hearth test seal")
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.Kube = kubernetes.NewManager(kubernetes.Config{Store: c.Store, Sealer: sealer, Policy: c.Policy, Log: log})
 		n, err := notify.Parse([]byte("channels:\n  phone: {type: plugin, plugin: ntfy, instance: phone}\n"))
 		if err != nil {
 			t.Fatal(err)
@@ -324,9 +322,6 @@ func isolationRoutes(token string, mine, other PanelJSON) []isolationRoute {
 		// secret, sent as an approval link, is one that does not exist.
 		{"approvals", http.MethodPost, "/api/v1/approval-link", `{"token": "` + token + `"}`},
 		{"approvals", http.MethodPost, "/api/v1/approval-link/deny", `{"token": "` + token + `"}`},
-		{"kube", http.MethodGet, "/api/v1/kube/clusters", ""},
-		{"kube", http.MethodGet, "/api/v1/kube/clusters/x", ""},
-		{"kube", http.MethodPost, "/api/v1/kube/clusters/x/actions", `{"action": "cordon"}`},
 		{"automations", http.MethodGet, "/api/v1/automations", ""},
 		{"automations", http.MethodPut, "/api/v1/automations/x", `{"yaml": "x"}`},
 		{"automations", http.MethodPost, "/api/v1/automations/dry-run", `{"yaml": "x"}`},

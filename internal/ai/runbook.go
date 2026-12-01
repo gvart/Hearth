@@ -30,13 +30,10 @@ var RunbookChecks = []StepRef{
 		{"from", "a device whose agent runs the check instead of the hub"},
 		{"timeout", "a duration: per attempt (default 5s)"},
 	}},
-	{Type: "kube_node", Does: "a Kubernetes node is Ready", Fields: []FieldRef{
-		{"cluster", "required: the cluster's name, as listed"},
-		{"node", "required: the node's name"},
-	}},
-	{Type: "plugin_check", Does: "a read command of a hub plugin succeeds, such as the talos plugin's node_check " +
+	{Type: "plugin_check", Does: "a read command of a hub plugin succeeds, such as the kubernetes plugin's node_check " +
+		"(instance: the cluster; args node: the Kubernetes node is Ready) or the talos plugin's node_check " +
 		"(args node, version, healthy: a Talos node answers, runs that version and is healthy)", Fields: []FieldRef{
-		{"plugin", "required: the plugin's name, such as talos"},
+		{"plugin", "required: the plugin's name, such as kubernetes or talos"},
 		{"instance", "the plugin's instance, as listed"},
 		{"command", "required: a read command the plugin declares, such as node_check"},
 		{"args", "a mapping of the command's arguments, such as {node: 192.0.2.50, healthy: true}"},
@@ -109,9 +106,9 @@ Rules:
 - Each command the operator ran that changed or verified something becomes an exec action on the device the session ran on, with the program as an absolute path when the transcript shows it (/usr/bin/apt-get, not apt-get) and its arguments as a YAML list. exec never runs a shell: no pipes, redirections, &&, ;, cd, globs or $VARIABLES. Split such a command into steps, or, if it cannot be split, write a prompt confirm step asking the operator to do it by hand, quoting the command in the message.
 - Leave out what only looked around (ls, cat, less, history, clear, man), commands that failed and were retried, typos, and exit.
 - Start with a prompt confirm step that asks for a go-ahead. Give a step that changes something a rollback when there is an obvious undo.
-- Where the transcript shows the operator checking a result, verify it: a check step for a port, a URL, a DNS name, a Kubernetes node, a Talos node (plugin_check of the talos plugin's node_check), or an exec action whose program fails when the result is wrong (such as systemctl is-active).
+- Where the transcript shows the operator checking a result, verify it: a check step for a port, a URL, a DNS name, a Kubernetes node (plugin_check of the kubernetes plugin's node_check), a Talos node (plugin_check of the talos plugin's node_check), or an exec action whose program fails when the result is wrong (such as systemctl is-active).
 - Something the operator typed that is not a constant (a hostname, a version, a password they entered) becomes a prompt input step, with secret: true for a secret, or a var.
-- Name only devices, clusters and plugins from the inventory, exactly as written there. The device the session ran on is named in the request.
+- Name only devices and plugins from the inventory, exactly as written there. The device the session ran on is named in the request.
 - Durations are written like 10s, 5m, 1h. An exec action runs for at most 10m: give a long command a timeout.
 - Values shown as [REDACTED] were removed before you saw them; never write one into the file. Passwords typed at a hidden prompt were never recorded.`
 

@@ -73,10 +73,14 @@ func BigPod(ns, name, node string, i int) map[string]any {
 	m["generateName"] = "app-7d9f8c6b5-"
 	m["ownerReferences"] = []any{map[string]any{"apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "app-7d9f8c6b5", "uid": "uid-rs-" + ns, "controller": true, "blockOwnerDeletion": true}}
 	m["managedFields"] = []any{
-		map[string]any{"manager": "kube-controller-manager", "operation": "Update", "apiVersion": "v1", "time": "2026-11-18T10:00:00Z", "fieldsType": "FieldsV1",
-			"fieldsV1": map[string]any{"f:metadata": map[string]any{"f:generateName": map[string]any{}, "f:labels": map[string]any{".": map[string]any{}, "f:app.kubernetes.io/name": map[string]any{}, "f:pod-template-hash": map[string]any{}}}, "f:spec": map[string]any{"f:containers": map[string]any{`k:{"name":"app"}`: map[string]any{".": map[string]any{}, "f:image": map[string]any{}, "f:env": map[string]any{}}}}}},
-		map[string]any{"manager": "kubelet", "operation": "Update", "apiVersion": "v1", "time": "2026-11-18T10:00:05Z", "fieldsType": "FieldsV1", "subresource": "status",
-			"fieldsV1": map[string]any{"f:status": map[string]any{"f:conditions": map[string]any{}, "f:containerStatuses": map[string]any{}, "f:podIP": map[string]any{}, "f:startTime": map[string]any{}}}},
+		map[string]any{
+			"manager": "kube-controller-manager", "operation": "Update", "apiVersion": "v1", "time": "2026-11-18T10:00:00Z", "fieldsType": "FieldsV1",
+			"fieldsV1": map[string]any{"f:metadata": map[string]any{"f:generateName": map[string]any{}, "f:labels": map[string]any{".": map[string]any{}, "f:app.kubernetes.io/name": map[string]any{}, "f:pod-template-hash": map[string]any{}}}, "f:spec": map[string]any{"f:containers": map[string]any{`k:{"name":"app"}`: map[string]any{".": map[string]any{}, "f:image": map[string]any{}, "f:env": map[string]any{}}}}},
+		},
+		map[string]any{
+			"manager": "kubelet", "operation": "Update", "apiVersion": "v1", "time": "2026-11-18T10:00:05Z", "fieldsType": "FieldsV1", "subresource": "status",
+			"fieldsV1": map[string]any{"f:status": map[string]any{"f:conditions": map[string]any{}, "f:containerStatuses": map[string]any{}, "f:podIP": map[string]any{}, "f:startTime": map[string]any{}}},
+		},
 	}
 	env := []any{}
 	for j := range 6 {

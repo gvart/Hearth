@@ -56,6 +56,8 @@ settings:
       title: Token
       description: "Or the kubeconfig user's token, such as a ServiceAccount's. Sealed on the hub; the plugin sends it only to the API server above."
 commands:
+  # The reads, from the cache the watches keep: the web UI and MCP clients, as kube.read was MCP's
+  # and the built-in pages the web UI's.
   - name: status
     class: read
     actors: [web, mcp]
@@ -67,15 +69,15 @@ commands:
   - name: node
     class: read
     actors: [web, mcp]
-    description: One node
+    description: One node, for its device's panel
   - name: pods
     class: read
     actors: [web, mcp]
-    description: The cluster's pods, of a namespace or a node if named
+    description: The cluster's pods, those that need a look first; of a namespace or a node if named
     args:
       type: object
       properties:
-        namespace: {type: string, maxLength: 63}
+        namespace: {type: string, maxLength: 253}
         node: {type: string, maxLength: 253}
   - name: workloads
     class: read
@@ -89,6 +91,118 @@ commands:
     class: read
     actors: [web, mcp]
     description: The cluster's recent events, newest first
+  - name: pod_logs
+    class: read
+    # As kube.pod.logs: logs may carry secrets, so every read is audited, with the pod.
+    actors: [web, mcp]
+    description: The last lines of a pod container's log, read now
+    audit: [namespace, pod, container]
+    args:
+      type: object
+      required: [namespace, pod]
+      properties:
+        namespace: {type: string, maxLength: 253}
+        pod: {type: string, maxLength: 253}
+        container: {type: string, maxLength: 253}
+        tail_lines: {type: integer, minimum: 1, maximum: 1000}
+  - name: node_check
+    class: read
+    # As kube.node.ready, a runbook's check: automations only.
+    actors: [automation]
+    description: "A runbook check: reads the node now and fails unless it is in the cluster and Ready"
+    audit: [node]
+    args:
+      type: object
+      required: [node]
+      properties:
+        node: {type: string, maxLength: 253}
+  # The writes keep the built-in kube.* actions' classes and actors.
+  - name: restart_workload
+    class: safe
+    actors: [web, automation, mcp]
+    dry_run: true
+    description: Restart a Deployment, StatefulSet or DaemonSet with a rolling update, as kubectl rollout restart does
+    audit: [kind, namespace, name]
+    args:
+      type: object
+      required: [kind, namespace, name]
+      properties:
+        kind: {type: string, enum: [Deployment, StatefulSet, DaemonSet]}
+        namespace: {type: string, maxLength: 253}
+        name: {type: string, maxLength: 253}
+  - name: scale_workload
+    class: safe
+    actors: [web, automation, mcp]
+    dry_run: true
+    description: Set the replicas of a Deployment or StatefulSet
+    audit: [kind, namespace, name, replicas]
+    args:
+      type: object
+      required: [kind, namespace, name, replicas]
+      properties:
+        kind: {type: string, enum: [Deployment, StatefulSet]}
+        namespace: {type: string, maxLength: 253}
+        name: {type: string, maxLength: 253}
+        replicas: {type: integer, minimum: 0, maximum: 1000}
+  - name: delete_pod
+    class: safe
+    actors: [web, automation, mcp]
+    dry_run: true
+    description: Delete a pod; its controller, if any, recreates it
+    audit: [namespace, name]
+    args:
+      type: object
+      required: [namespace, name]
+      properties:
+        namespace: {type: string, maxLength: 253}
+        name: {type: string, maxLength: 253}
+  - name: cordon
+    class: safe
+    actors: [web, automation, mcp]
+    dry_run: true
+    description: Mark a node unschedulable
+    audit: [node]
+    args:
+      type: object
+      required: [node]
+      properties:
+        node: {type: string, maxLength: 253}
+  - name: uncordon
+    class: safe
+    actors: [web, automation, mcp]
+    dry_run: true
+    description: Mark a node schedulable again
+    audit: [node]
+    args:
+      type: object
+      required: [node]
+      properties:
+        node: {type: string, maxLength: 253}
+  - name: drain
+    class: dangerous
+    # As kube.node.drain: an automation's drain is denied unless granted or approved.
+    actors: [web, automation, mcp]
+    dry_run: true
+    description: "Cordon a node and evict its pods, honouring PodDisruptionBudgets; waits up to 20 s, then answers partial: run it again to go on"
+    audit: [node, timeout_seconds]
+    args:
+      type: object
+      required: [node]
+      properties:
+        node: {type: string, maxLength: 253}
+        timeout_seconds: {type: integer, minimum: 1, maximum: 20}
+  - name: delete_node
+    class: dangerous
+    # As kube.node.delete: the clean-up after a rollback, for runbooks and automations only.
+    actors: [automation]
+    dry_run: true
+    description: Delete a Node object from the cluster, such as one left behind by a machine that was reset
+    audit: [node]
+    args:
+      type: object
+      required: [node]
+      properties:
+        node: {type: string, maxLength: 253}
 ui:
   nav: {label: Kubernetes, icon: server}
   pages:
@@ -107,6 +221,25 @@ ui:
             - {field: roles, title: Roles}
             - {field: version, title: Kubelet}
             - {field: pods, title: Pods, format: number}
+          row_actions:
+            - {command: cordon, label: Cordon, args: {node: "{{row.name}}"}, when: {field: cordoned, is: false}}
+            - {command: uncordon, label: Uncordon, args: {node: "{{row.name}}"}, when: {field: cordoned, is: true}}
+            - {command: drain, label: Drain, args: {node: "{{row.name}}"}}
+    - id: workloads
+      title: Workloads
+      sections:
+        - type: table
+          title: Deployments, StatefulSets and DaemonSets
+          view: workloads
+          poll: 15s
+          columns:
+            - {field: namespace, title: Namespace}
+            - {field: kind, title: Kind}
+            - {field: name, title: Name}
+            - {field: status, title: Status, format: status}
+            - {field: ready, title: Ready}
+          row_actions:
+            - {command: restart_workload, label: Restart, args: {kind: "{{row.kind}}", namespace: "{{row.namespace}}", name: "{{row.name}}"}}
     - id: pods
       title: Pods
       sections:
@@ -122,3 +255,47 @@ ui:
             - {field: ready, title: Ready}
             - {field: restarts, title: Restarts, format: number}
             - {field: node, title: Node}
+          row_actions:
+            - {command: pod_logs, label: Logs, args: {namespace: "{{row.namespace}}", pod: "{{row.name}}"}}
+            - {command: delete_pod, label: Delete, args: {namespace: "{{row.namespace}}", name: "{{row.name}}"}}
+    - id: events
+      title: Events
+      sections:
+        - type: table
+          title: Recent events
+          view: events
+          poll: 30s
+          columns:
+            - {field: last, title: Last seen, format: time}
+            - {field: status, title: Type, format: status}
+            - {field: namespace, title: Namespace}
+            - {field: object, title: Object}
+            - {field: reason, title: Reason}
+            - {field: message, title: Message}
+            - {field: count, title: Count, format: number}
+    - id: namespaces
+      title: Namespaces
+      sections:
+        - type: table
+          title: Namespaces
+          view: namespaces
+          poll: 60s
+          columns:
+            - {field: name, title: Namespace}
+            - {field: status, title: Status, format: status}
+            - {field: phase, title: Phase}
+            - {field: pods, title: Pods, format: number}
+  device_panels:
+    - match: {plugin_device: true}
+      title: Kubernetes
+      sections:
+        - {type: card, view: node}
+        - type: table
+          title: Pods on this node
+          view: pods
+          columns:
+            - {field: namespace, title: Namespace}
+            - {field: name, title: Pod}
+            - {field: status, title: Status, format: status}
+            - {field: state, title: State}
+            - {field: restarts, title: Restarts, format: number}

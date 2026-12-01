@@ -274,12 +274,11 @@ func (x *kube) handle(ctx context.Context, c sdk.Command) (sdk.Result, error) {
 	if err != nil {
 		return sdk.Result{}, err
 	}
-	switch c.Name {
-	case "status":
-		return in.status(), nil
-	}
 	if c.DryRun && !dryRunCommands[c.Name] {
 		return sdk.Result{}, fmt.Errorf("%s has no dry run", c.Name)
+	}
+	if c.Name == "status" {
+		return in.status(), nil
 	}
 	w, err := in.ready()
 	if err != nil {

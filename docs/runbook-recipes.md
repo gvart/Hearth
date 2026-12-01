@@ -20,7 +20,7 @@ All four are built from the step types that exist today, so they have the same l
   set one. The addresses in the recipes are from the documentation range (`192.0.2.0/24`), which
   reaches nothing real until you change them.
 - **Dangerous steps are held, not bypassed.** The steps that change a machine are `exec` actions, and
-  the Node deletion is a `kube_node_delete`: both are dangerous. They are denied, or held for approval,
+  the Node deletion is the Kubernetes plugin's `delete_node`: both are dangerous. They are denied, or held for approval,
   until you grant the runbook (`hearth hub --allow-dangerous-automation runbook/<id>`) or approve each
   one (see [guardrails](guardrails.md)). Each device's agent must also allow the program: **Run
   programs** in its Capabilities card.
@@ -33,8 +33,9 @@ All four are built from the step types that exist today, so they have the same l
 - **Nothing is piped from the internet into a shell.** A downloaded installer or signing key is
   checked against a sha256 or fingerprint pinned in the vars before it is used.
 - **Rollback undoes what a step changed**, last step first. The k3s recipe uninstalls k3s, then
-  deletes the Node object it left in the cluster. That needs the cluster [adopted](kubernetes.md) on the
-  hub, as does the `kube_node` check that waits for the node to be Ready. The Talos recipe rolls back
+  deletes the Node object it left in the cluster. That needs an instance of the
+  [Kubernetes plugin](kubernetes.md) for the cluster, as does the `node_check` that waits for the node
+  to be Ready. The Talos recipe rolls back
   nothing on its own: it shows how to remove the node by hand.
 
 These recipes were checked by the runbook parser and a plan (dry run) in the test suite, and the steps
@@ -52,7 +53,7 @@ explains the risk of `talosctl apply-config --insecure`: in maintenance mode tal
 node, so the machine config, with the cluster's secrets, goes to whatever answers at that address
 (trust on first use). After the config is applied, a
 [Talos `node_check`](runbooks.md#a-talos-node-runs-a-version) waits for the node to answer with every
-service healthy, a `kube_node` check waits for it to be Ready, and `talosctl health` checks the cluster
+service healthy, the [Kubernetes plugin](kubernetes.md)'s `node_check` waits for it to be Ready, and `talosctl health` checks the cluster
 again.
 
 Rollback does not reset the node: a reset of a node that may already be an etcd member is a decision
@@ -84,12 +85,14 @@ The file: [`docs/recipes/runbooks/add-talos-node.yaml`](recipes/runbooks/add-tal
 #     address is among the nodes it reads: add it to the instance's Nodes
 #     setting before the run. Otherwise the check that waits for the new node
 #     never passes. Set talos-instance to that instance's name.
-#   - The cluster is adopted on the hub's Platforms page, so the hub can check
-#     that the node is Ready.
+#   - The official Kubernetes plugin reads the cluster (Integrations,
+#     Kubernetes, Add instance, from a kubeconfig; see docs/kubernetes.md), so
+#     the hub can check that the node is Ready. Set cluster to that instance's
+#     name.
 #   - Edit the vars below: the device with talosctl, the new node's address,
 #     the name it registers with (its hostname, as the machine config sets it),
 #     its role, the machine config's path, a control-plane address to run the
-#     health checks from, and the cluster's name on the Platforms page.
+#     health checks from, and the Kubernetes plugin's instance of the cluster.
 #
 # apply-config --insecure trusts on first use: talosctl cannot verify the node
 # it talks to, so the machine config, with the cluster's secrets in it, goes to
@@ -237,9 +240,12 @@ steps:
     type: check
     description: The new node registered and is Ready.
     check:
-      type: kube_node
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_check
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: node_check
+      args:
+        node: ${{ vars.node-name }}
     within: 15m
     every: 15s
 
@@ -307,11 +313,13 @@ The file: [`docs/recipes/runbooks/upgrade-talos-node.yaml`](recipes/runbooks/upg
 #     read the node's version and services through it. Set talos-instance to
 #     that instance's name. The node-ip var must be one of the nodes it reads
 #     (its Nodes setting). An os:reader talosconfig is enough.
-#   - The cluster is adopted on the hub's Platforms page, so the hub can check
-#     that the node is Ready.
+#   - The official Kubernetes plugin reads the cluster (Integrations,
+#     Kubernetes, Add instance, from a kubeconfig; see docs/kubernetes.md), so
+#     the hub can check that the node is Ready. Set cluster to that instance's
+#     name.
 #   - Edit the vars below: the device with talosctl, the node's name and address,
 #     a control-plane address to run the health checks from, the installer image
-#     and the version it installs, and the cluster's name on the Platforms page.
+#     and the version it installs, and the Kubernetes plugin's instance of the cluster.
 #   - Upgrade one node at a time: workers first, then control planes, one by one.
 #   - The upgrade step waits for talosctl to finish, at most 9 minutes (exec
 #     actions run for 10 at most). A slower upgrade ends the step as unknown:
@@ -395,9 +403,12 @@ steps:
     type: check
     description: The node is Ready before it is upgraded.
     check:
-      type: kube_node
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_check
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: node_check
+      args:
+        node: ${{ vars.node-name }}
     within: 2m
     every: 10s
 
@@ -468,9 +479,12 @@ steps:
     type: check
     description: The node is Ready again.
     check:
-      type: kube_node
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_check
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: node_check
+      args:
+        node: ${{ vars.node-name }}
     within: 20m
     every: 15s
 
@@ -504,7 +518,7 @@ Joins a machine that runs a Hearth agent to a k3s cluster as an agent node, at a
 It downloads `install.sh` at that version's tag, checks it against the sha256 pinned in the vars, asks
 for the go-ahead, checks it again and runs it; `install.sh` checks the k3s binary against the release's
 checksums. The join token stays in a root-only file on the machine, which k3s reads: Hearth never sees
-it. A `kube_node` check waits for the node to be Ready. Rollback runs the k3s uninstaller and deletes
+it. The [Kubernetes plugin](kubernetes.md)'s `node_check` waits for the node to be Ready. Rollback runs the k3s uninstaller and deletes
 the Node object.
 
 The agent's systemd unit keeps `/usr` and `/etc` read-only, so the install needs a drop-in that lifts
@@ -538,11 +552,13 @@ The file: [`docs/recipes/runbooks/add-k3s-node.yaml`](recipes/runbooks/add-k3s-n
 #     no prompt, step or audit entry.
 #   - curl and sha256sum are on the machine, and it can reach GitHub.
 #   - The server answers on port 6443 and the machine can reach it.
-#   - The cluster is adopted on the hub's Platforms page, so the hub can check
-#     the node and delete its Node object on a rollback.
+#   - The official Kubernetes plugin reads the cluster (Integrations,
+#     Kubernetes, Add instance, from a kubeconfig; see docs/kubernetes.md), so
+#     the hub can check the node and delete its Node object on a rollback. Set
+#     cluster to that instance's name.
 #   - Edit the vars below: the new device, the k3s server's address, the name
-#     the node registers with (its hostname, by default), the cluster's name on
-#     the Platforms page, the k3s version (use the server's) and the sha256 of
+#     the node registers with (its hostname, by default), the Kubernetes
+#     plugin's instance of the cluster, the k3s version (use the server's) and the sha256 of
 #     install.sh at that version. The two go together: when you change the
 #     version, download install.sh from the same tag and put its sha256 here:
 #       curl -sfL https://raw.githubusercontent.com/k3s-io/k3s/<version>/install.sh | sha256sum
@@ -625,9 +641,12 @@ steps:
       type: log
       message: On a rollback, the Node ${{ vars.node-name }} is deleted after the uninstall.
     rollback:
-      type: kube_node_delete
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_command
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: delete_node
+      args:
+        node: ${{ vars.node-name }}
 
   - id: approve-install
     type: prompt
@@ -672,9 +691,12 @@ steps:
     type: check
     description: The node registered and is Ready.
     check:
-      type: kube_node
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_check
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: node_check
+      args:
+        node: ${{ vars.node-name }}
     within: 10m
     every: 10s
 

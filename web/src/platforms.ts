@@ -1,16 +1,11 @@
 // Platforms: the clusters and servers Hearth reads next to its own devices, on
-// one page. Kept apart from the components so node --test can check it
-// (web/test/platforms.test.mjs).
+// one page. Each is a hub plugin's (Kubernetes, Talos, Proxmox VE, ...): no
+// platform is built in. Kept apart from the components so node --test can
+// check it (web/test/platforms.test.mjs).
 
 import type { Plugin } from './api/plugins.ts';
 import type { PluginView } from './api/pluginviews.ts';
 import { parseUI, pluginPageHash } from './pluginui.ts';
-
-export type PlatformKind = 'kubernetes';
-
-export const kindLabel: Record<PlatformKind, string> = {
-  kubernetes: 'Kubernetes cluster',
-};
 
 /** How a platform reads now, whatever its kind calls it. */
 export type PlatformState = 'connecting' | 'connected' | 'unreachable';
@@ -21,83 +16,15 @@ export const stateLabel: Record<PlatformState, string> = {
   unreachable: 'Unreachable',
 };
 
-/** One connected platform, as its card on the Platforms page shows it. */
-export interface PlatformCard {
-  kind: PlatformKind;
-  id: string;
-  name: string;
-  /** Where Hearth reads it: the API server's URL. */
-  address: string;
-  state: PlatformState;
-  /** What it holds, such as "3 nodes · 41 pods". */
-  line: string;
-  /** Why it cannot be read, when it cannot. */
-  error: string;
-  hash: string;
-}
-
-interface Cluster {
-  id: string;
-  name: string;
-  server: string;
-  state: 'connecting' | 'connected' | 'error';
-  error: string;
-  nodes: number;
-  pods: number;
-}
-
 /** The Platforms page, under Integrations. */
 export const platformsHash = '#/integrations';
-
-const prefix = `${platformsHash}/`;
-
-/** The link that opens one platform. */
-export function platformHash(kind: PlatformKind, id: string): string {
-  return `${prefix}${kind}/${encodeURIComponent(id)}`;
-}
-
-/** The platform a hash opens, if it names one. */
-export function platformOfHash(hash: string): { kind: PlatformKind; id: string } | undefined {
-  if (!hash.startsWith(prefix)) {
-    return undefined;
-  }
-  const [kind, id, ...rest] = hash.slice(prefix.length).split('/');
-  if (kind !== 'kubernetes' || !id || rest.length > 0) {
-    return undefined;
-  }
-  try {
-    return { kind, id: decodeURIComponent(id) };
-  } catch {
-    return undefined;
-  }
-}
 
 function count(n: number, one: string, many = `${one}s`): string {
   return `${String(n)} ${n === 1 ? one : many}`;
 }
 
-/** Every connected platform as a card: unreachable ones first, then by name. */
-export function platformCards(clusters: Cluster[]): PlatformCard[] {
-  const cards: PlatformCard[] = [
-    ...clusters.map(
-      (c): PlatformCard => ({
-        kind: 'kubernetes',
-        id: c.id,
-        name: c.name,
-        address: c.server,
-        state: c.state === 'error' ? 'unreachable' : c.state,
-        line: `${count(c.nodes, 'node')} · ${count(c.pods, 'pod')}`,
-        error: c.error,
-        hash: platformHash('kubernetes', c.id),
-      }),
-    ),
-  ];
-  const order: Record<PlatformState, number> = { unreachable: 0, connecting: 1, connected: 2 };
-  return cards.sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));
-}
-
 /** The line under the page's title. */
-export function platformSummary(cards: Pick<PlatformCard, 'state'>[]): string {
+export function platformSummary(cards: { state: PlatformState }[]): string {
   if (cards.length === 0) {
     return 'None connected yet';
   }
@@ -123,7 +50,7 @@ export interface PluginPlatformCard {
 
 /**
  * The integrations hub plugins provide: each installed plugin of kind integration, or with pages of
- * its own, next to the built-in platforms. One that needs settings and has none says so.
+ * its own. One that needs settings and has none says so.
  */
 export function pluginPlatformCards(views: PluginView[], runtime: Plugin[]): PluginPlatformCard[] {
   return views

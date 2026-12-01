@@ -129,8 +129,6 @@ type rbHarness struct {
 	rb     *Runbooks
 	// probers run the checks from devices, when set.
 	probers Probers
-	// kubeNodes run the kube_node checks, when set.
-	kubeNodes KubeNodes
 	// plugins run the plugin_check checks, when set.
 	plugins Plugins
 	// skew moves the engine's clock ahead of real time, in nanoseconds.
@@ -198,7 +196,7 @@ func (h *rbHarness) engine() *Runbooks {
 	return NewRunbooks(RunbooksConfig{
 		Dir: h.dir, Kinds: h.kinds, Policy: policy.NewWithConfig(h.audit, nil, h.cfg),
 		Runs: h.st.RunbookRuns(), Sealer: xorSealer{}, Poll: 5 * time.Millisecond, Now: h.now, Probers: h.probers,
-		KubeNodes: h.kubeNodes, Plugins: h.plugins,
+		Plugins: h.plugins,
 	})
 }
 
@@ -1221,10 +1219,14 @@ func TestParseRunbookRejects(t *testing.T) {
 			"cannot use them",
 		},
 		{
-			"input in a kube field",
-			head + "  - {id: a, type: prompt, message: hi}\n" +
-				"  - {type: action, action: {type: kube_cordon, cluster: lab, node: '{{ .Input.a }}'}}\n",
-			"cannot use them",
+			"a kube action of the built-in integration",
+			head + "  - {type: action, action: {type: kube_cordon, cluster: lab, node: pi-1}}\n",
+			"kube_cordon is gone: use a plugin_command with plugin: kubernetes, instance: the cluster, and command: cordon",
+		},
+		{
+			"a kube_node check of the built-in integration",
+			head + "  - {type: check, check: {type: kube_node, cluster: lab, node: pi-1}}\n",
+			"kube_node is gone: use a plugin_check with plugin: kubernetes, instance: the cluster, command: node_check",
 		},
 		{
 			"secret in a log line",

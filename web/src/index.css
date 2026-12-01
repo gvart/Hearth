@@ -1160,54 +1160,6 @@ dialog::backdrop {
   background: var(--selected);
 }
 
-/* One platform: a Kubernetes cluster or a Proxmox server */
-.cluster {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-/* The platform's name, with its state before it */
-.cluster h1.status-line {
-  gap: var(--space-3);
-  margin-top: 0;
-}
-
-.tabs-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  border-bottom: var(--line-1) solid var(--border);
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.tab {
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-bottom: var(--line-2) solid transparent;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-weight: var(--weight-bold);
-  cursor: pointer;
-}
-
-.tab:hover {
-  color: var(--text);
-}
-
-.tab[aria-selected='true'] {
-  color: var(--text);
-  border-bottom-color: var(--accent);
-}
-
 .ns-filter {
   display: inline-flex;
   align-items: center;
@@ -1360,7 +1312,7 @@ dialog::backdrop {
   padding: 0;
 }
 
-/* Kubernetes actions */
+/* Row actions and the plan of an action */
 .sr-only {
   position: absolute;
   width: var(--line-1);
@@ -1681,7 +1633,7 @@ dialog::backdrop {
   font-size: var(--type-16);
 }
 
-/* Log viewer (device logs and pod logs) */
+/* Log viewer (device and container logs) */
 .logs-filter,
 .log-source-form input {
   height: var(--control-sm);

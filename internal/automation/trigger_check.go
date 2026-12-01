@@ -57,9 +57,6 @@ type checkTrigger struct {
 	req *agentv1.ProbeRequest
 	// from is the device the check runs from; empty for the hub.
 	from string
-	// kubeNode, for a runbook's kube_node check, reads a Node instead of
-	// sending req.
-	kubeNode *kubeNodeCheck
 	// pluginCheck, for a runbook's plugin_check, runs a read command of a
 	// hub plugin instead of sending req.
 	pluginCheck *pluginCheck

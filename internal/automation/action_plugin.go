@@ -174,8 +174,13 @@ func (a *pluginAction) Run(ctx context.Context, ev Event) error {
 		// Sent without a device, it could act on more than the action names.
 		return definiteFailure{fmt.Errorf("device %s rendered empty: the command was not sent", a.device)}
 	}
-	_, err = a.plugins.RunGranted(ctx, a.plugin, plugins.CommandRequest{Command: a.command, Instance: a.instance, Device: device, Args: a.args})
+	res, err := a.plugins.RunGranted(ctx, a.plugin, plugins.CommandRequest{Command: a.command, Instance: a.instance, Device: device, Args: a.args})
 	switch {
+	case err == nil && (res.Outcome == plugins.OutcomeUnknown || res.Outcome == plugins.OutcomePartial):
+		// The plugin answered that it cannot tell whether it acted, or that
+		// it did only some of it, such as a drain that evicted some pods:
+		// a person looks before anything runs again.
+		return fmt.Errorf("%w: plugin %s command %s answered %s: %s", ErrOutcomeUnknown, a.plugin, a.command, res.Outcome, res.Output)
 	case err == nil, errors.Is(err, policy.ErrDenied):
 		return err
 	case errors.Is(err, plugins.ErrNotFound), errors.Is(err, plugins.ErrNotStarted), errors.Is(err, plugins.ErrBadRequest),

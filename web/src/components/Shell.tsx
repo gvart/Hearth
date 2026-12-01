@@ -18,7 +18,6 @@ import {
   type Section,
   type SectionId,
 } from '../nav.ts';
-import { platformOfHash } from '../platforms.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginDeviceOfHash, pluginNavItems, pluginPageOfHash, type PluginNavItem } from '../pluginui.ts';
 import { chooseTheme, themeChoices, useTheme, useThemeChoice } from '../theme.ts';
@@ -33,7 +32,6 @@ import { buttonClass } from './ui/classes.ts';
 import { DevicePluginsPage } from './DevicePluginsPage.tsx';
 import { PluginRegistryPage } from './PluginRegistryPage.tsx';
 import { IntegrationsPage } from './IntegrationsPage.tsx';
-import { KubernetesPage } from './KubernetesPage.tsx';
 import { Logo } from './Logo.tsx';
 import { NetworkPage } from './NetworkPage.tsx';
 import { NotificationsPage } from './NotificationsPage.tsx';
@@ -285,8 +283,6 @@ export function Shell() {
   // A hub plugin's device (#/devices/plugin/<name>/<id>) has a page of its own.
   const pluginDevice = page === 'devices' ? pluginDeviceOfHash(hash) : undefined;
   const deviceId = page === 'devices' && !pluginDevice ? deviceOfHash(hash) : undefined;
-  // A platform link (#/integrations/<kind>/<id>) opens that cluster or server inside Integrations.
-  const platform = page === 'platforms' ? platformOfHash(hash) : undefined;
   // A hub plugin's pages (#/integrations/plugins/<name>/...) are drawn from its declared ui.
   const pluginPage = page === 'platforms' ? pluginPageOfHash(hash) : undefined;
   const section = sectionOf(page);
@@ -400,8 +396,6 @@ export function Shell() {
           ) : page === 'platforms' ? (
             pluginPage ? (
               <PluginPage key={pluginPage.name} name={pluginPage.name} instance={pluginPage.instance} page={pluginPage.page} />
-            ) : platform?.kind === 'kubernetes' ? (
-              <KubernetesPage id={platform.id} />
             ) : (
               <PlatformsPage />
             )

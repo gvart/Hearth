@@ -21,8 +21,10 @@ type fakePlugins struct {
 	// audit names, by command, the args its manifest audits.
 	audit map[string][]string
 	err   error
-	mu    sync.Mutex
-	runs  []string
+	// outcome is what each command answers.
+	outcome string
+	mu      sync.Mutex
+	runs    []string
 }
 
 func (f *fakePlugins) AuditArgs(plugin string, req plugins.CommandRequest) map[string]any {
@@ -70,7 +72,7 @@ func (f *fakePlugins) RunGranted(ctx context.Context, plugin string, req plugins
 		run += " instance=" + req.Instance
 	}
 	f.runs = append(f.runs, run)
-	return plugins.CommandResult{Output: "done"}, f.err
+	return plugins.CommandResult{Output: "done", Outcome: f.outcome}, f.err
 }
 
 func (f *fakePlugins) calls() []string {
@@ -86,7 +88,7 @@ func lampPlugins() *fakePlugins {
 }
 
 func pluginAutomation(command string) string {
-	return kubeAutomation("lamp-auto", `  - id: cmd
+	return manualAutomation("lamp-auto", `  - id: cmd
     type: plugin_command
     plugin: lamp
     command: `+command+`
@@ -261,13 +263,40 @@ func TestPluginCommandOutcome(t *testing.T) {
 	}
 }
 
+// A command that answers unknown or partial leaves the step unknown: it may
+// have acted, in part.
+func TestPluginCommandAnsweredOutcome(t *testing.T) {
+	for _, tt := range []struct {
+		outcome   string
+		uncertain bool
+	}{
+		{"", false},
+		{plugins.OutcomeDone, false},
+		{plugins.OutcomeUnknown, true},
+		{plugins.OutcomePartial, true},
+	} {
+		pl := lampPlugins()
+		pl.outcome = tt.outcome
+		a, err := Parse("test.yaml", []byte(pluginAutomation("turn_on")), actionKinds(ActionDeps{Plugins: pl}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = policy.NewWithConfig(&auditLog{}, nil, policy.Config{}).Do(t.Context(), policy.Request{
+			ActorKind: policy.ActorAutomation, ActorID: "a", Action: a.Actions[0].Impl.Policy(),
+		}, func(ctx context.Context) error { return a.Actions[0].Impl.Run(ctx, Event{}) })
+		if (err != nil) != tt.uncertain || outcomeUncertain(err) != tt.uncertain {
+			t.Errorf("outcome %q: err = %v, uncertain = %v", tt.outcome, err, outcomeUncertain(err))
+		}
+	}
+}
+
 func TestPluginCommandNeedsPluginAndCommand(t *testing.T) {
 	kinds := actionKinds(ActionDeps{Plugins: lampPlugins()})
 	for _, y := range []string{
 		"  - type: plugin_command\n    command: turn_on\n",
 		"  - type: plugin_command\n    plugin: lamp\n",
 	} {
-		if _, err := Parse("a.yaml", []byte(kubeAutomation("x", y)), kinds); err == nil || !strings.Contains(err.Error(), "required") {
+		if _, err := Parse("a.yaml", []byte(manualAutomation("x", y)), kinds); err == nil || !strings.Contains(err.Error(), "required") {
 			t.Errorf("%q: err = %v", y, err)
 		}
 	}

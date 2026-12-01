@@ -321,129 +321,6 @@ export type NetworkHostKind = 'router' | 'printer' | 'media' | 'phone' | 'comput
 
 export type NetworkHostState = '' | 'known' | 'ignored' | 'adopted';
 
-/** A Kubernetes cluster adopted through a kubeconfig; see /api/v1/kube. */
-export type KubeState = 'connecting' | 'connected' | 'error';
-
-export interface KubeCluster {
-  id: string;
-  name: string;
-  server: string;
-  context: string;
-  state: KubeState;
-  error: string;
-  created_at: string;
-  nodes: number;
-  pods: number;
-  /** Set on a kube.cluster event for a cluster that was removed. */
-  removed?: boolean;
-}
-
-export interface KubeNode {
-  name: string;
-  ready: boolean;
-  unschedulable: boolean;
-  roles: string[];
-  kubelet_version: string;
-  os_image: string;
-  arch: string;
-  hostname: string;
-  addresses: string[];
-  cpu: string;
-  memory: string;
-  created: string;
-  /** The Hearth device this node runs on, matched by IP or hostname; "" if none. */
-  device_id: string;
-}
-
-export interface KubeNamespace {
-  name: string;
-  phase: string;
-  created: string;
-}
-
-export interface KubeWorkload {
-  kind: 'Deployment' | 'StatefulSet' | 'DaemonSet';
-  namespace: string;
-  name: string;
-  desired: number;
-  ready: number;
-  created: string;
-}
-
-export interface KubePod {
-  namespace: string;
-  name: string;
-  /** What `kubectl get pods` shows: Running, Pending, CrashLoopBackOff, ... */
-  status: string;
-  phase: string;
-  ready: string;
-  restarts: number;
-  node: string;
-  ip: string;
-  owner: string;
-  containers: string[];
-  created: string;
-}
-
-export interface KubeEvent {
-  uid: string;
-  namespace: string;
-  type: string;
-  reason: string;
-  message: string;
-  object: string;
-  count: number;
-  last: string;
-}
-
-export interface KubeSnapshot {
-  cluster: KubeCluster;
-  nodes: KubeNode[];
-  namespaces: KubeNamespace[];
-  workloads: KubeWorkload[];
-  pods: KubePod[];
-  /** Newest first. */
-  events: KubeEvent[];
-}
-
-export type KubeKind = 'node' | 'namespace' | 'workload' | 'pod' | 'event';
-
-/** One entity added, changed or deleted in a cluster (a kube.object event). */
-export interface KubeChange {
-  cluster: string;
-  kind: KubeKind;
-  op: 'upsert' | 'delete';
-  key: string;
-  object?: KubeNode | KubeNamespace | KubeWorkload | KubePod | KubeEvent;
-}
-
-/** A Kubernetes action; see POST /api/v1/kube/clusters/{id}/actions. */
-export type KubeActionName = 'restart' | 'scale' | 'delete_pod' | 'cordon' | 'uncordon' | 'drain';
-
-export interface KubeActionRequest {
-  action: KubeActionName;
-  /** The workload's kind, for restart and scale. */
-  kind?: string;
-  namespace?: string;
-  name: string;
-  replicas?: number;
-  timeout_seconds?: number;
-  /** Only plan: read the objects involved and change nothing. */
-  dry_run?: boolean;
-}
-
-/** The plan of an action and, unless it was a dry run, what came of it. */
-export interface KubeActionResult {
-  action: KubeActionName;
-  class: 'read' | 'safe' | 'dangerous';
-  target: string;
-  dry_run: boolean;
-  summary: string;
-  steps: string[];
-  warnings: string[];
-  result?: string;
-}
-
 /** A notification channel configured on the hub; see /api/v1/notify. */
 export interface NotifyChannel {
   name: string;
@@ -833,18 +710,6 @@ export const api = {
     return request<AuditPage>('GET', `/audit?${q.toString()}`);
   },
   auditVerify: () => request<AuditReport>('GET', '/audit/verify'),
-  kubeClusters: async () => (await request<{ clusters: KubeCluster[] }>('GET', '/kube/clusters')).clusters,
-  kubeCluster: (id: string) => request<KubeSnapshot>('GET', `/kube/clusters/${encodeURIComponent(id)}`),
-  addKubeCluster: (opts: { name: string; kubeconfig: string }) => request<KubeCluster>('POST', '/kube/clusters', opts),
-  removeKubeCluster: (id: string) => request<undefined>('DELETE', `/kube/clusters/${encodeURIComponent(id)}`),
-  kubePodLogs: async (opts: { cluster: string; namespace: string; pod: string; container: string; tail: number }) => {
-    const e = encodeURIComponent;
-    const q = new URLSearchParams({ container: opts.container, tail: String(opts.tail) });
-    const path = `/kube/clusters/${e(opts.cluster)}/pods/${e(opts.namespace)}/${e(opts.pod)}/logs?${q.toString()}`;
-    return (await request<{ logs: string }>('GET', path)).logs;
-  },
-  kubeAction: (cluster: string, req: KubeActionRequest) =>
-    request<KubeActionResult>('POST', `/kube/clusters/${encodeURIComponent(cluster)}/actions`, req),
   /** Starts a scan of the hub's network; it ends with a network.scan.done event with its id. 409 while one runs. */
   scanNetwork: () => request<{ id: string }>('POST', '/network/scan'),
   /** Marks a host known or ignored, or neither again (''). */
@@ -933,9 +798,6 @@ export function subscribeGuestEvents(token: string, h: { onOpen: () => void; onC
 export interface EventHandlers {
   onOpen: () => void;
   onEvent: (ev: DeviceEvent) => void;
-  /** A Kubernetes cluster's state changed, or it was added or removed. */
-  onKubeCluster: (c: KubeCluster) => void;
-  onKubeChange: (c: KubeChange) => void;
   /** Network discovery found a new host, or one came back. */
   onNetworkHost: () => void;
   /** A network scan asked for from the UI or CLI ended. */
@@ -966,13 +828,6 @@ export function subscribeEvents(h: EventHandlers): () => void {
   for (const t of eventTypes) {
     es.addEventListener(t, onMessage);
   }
-  es.addEventListener('kube.cluster', (msg: MessageEvent<string>) => {
-    try {
-      h.onKubeCluster(JSON.parse(msg.data) as KubeCluster);
-    } catch {
-      // As above.
-    }
-  });
   for (const t of ['network.device.new', 'network.device.returned']) {
     es.addEventListener(t, () => {
       h.onNetworkHost();
@@ -981,13 +836,6 @@ export function subscribeEvents(h: EventHandlers): () => void {
   es.addEventListener('network.scan.done', (msg: MessageEvent<string>) => {
     try {
       h.onNetworkScanDone(JSON.parse(msg.data) as NetworkScanDone);
-    } catch {
-      // As above.
-    }
-  });
-  es.addEventListener('kube.object', (msg: MessageEvent<string>) => {
-    try {
-      h.onKubeChange(JSON.parse(msg.data) as KubeChange);
     } catch {
       // As above.
     }

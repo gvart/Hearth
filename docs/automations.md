@@ -30,7 +30,7 @@ actions:                   # run in order; the first failure or policy denial en
 `queued` runs it afterwards (at most 10 waiting), `restart` cancels the current run and starts again.
 
 Built in: the triggers below and the actions in [Actions on devices and webhooks](#actions-on-devices-and-webhooks)
-and [Kubernetes actions](#kubernetes-actions).
+and [plugin commands](#plugin-commands), such as the [Kubernetes actions](#kubernetes-actions).
 No condition types are built in yet: `conditions` must be left out or empty, and a condition of any
 type is rejected when the file is loaded.
 
@@ -331,8 +331,7 @@ The MCP `apply_automation` tool writes the same store.
   automation once (see [cluster mode](cluster.md#masters)).
 - Every action goes through policy with actor `automation/<id>`, and is in the audit log.
   `hearth hub --automations-dry-run` sends every action to policy as a dry run: the decisions are
-  audited (result `dry-run`) and nothing runs. Kubernetes actions are also planned (see
-  [Kubernetes actions](#kubernetes-actions)).
+  audited (result `dry-run`) and nothing runs.
 - Runs are kept in the run history (the newest 100 per automation):
 
   ```sh
@@ -505,18 +504,19 @@ breaks the primary's Pi-hole on purpose, so you can watch the steps happen, and 
 
 ## Kubernetes actions
 
-The [Kubernetes actions](kubernetes.md#actions) of the web UI, on a cluster the hub has adopted,
-named by its name in Hearth:
+The [Kubernetes actions](kubernetes.md#actions) are the official Kubernetes plugin's commands: an
+automation runs them with a [`plugin_command`](#plugin-commands) of the plugin's instance for the
+cluster.
 
-| type              | does                                                         | policy action           | class     |
-|-------------------|--------------------------------------------------------------|-------------------------|-----------|
-| `kube_restart`    | rolling restart of a Deployment, StatefulSet or DaemonSet    | `kube.workload.restart` | safe      |
-| `kube_scale`      | sets the replicas of a Deployment or StatefulSet             | `kube.workload.scale`   | safe      |
-| `kube_delete_pod` | deletes a pod; its controller, if any, recreates it          | `kube.pod.delete`       | safe      |
-| `kube_cordon`     | marks a node unschedulable                                   | `kube.node.cordon`      | safe      |
-| `kube_uncordon`   | marks a node schedulable again                               | `kube.node.uncordon`    | safe      |
-| `kube_drain`      | cordons a node and evicts its pods, honouring PodDisruptionBudgets | `kube.node.drain` | dangerous |
-| `kube_node_delete` | deletes a Node object, as `kubectl delete node`; nothing to do if it is not there | `kube.node.delete` | dangerous |
+| command            | does                                                         | class     |
+|--------------------|--------------------------------------------------------------|-----------|
+| `restart_workload` | rolling restart of a Deployment, StatefulSet or DaemonSet    | safe      |
+| `scale_workload`   | sets the replicas of a Deployment or StatefulSet             | safe      |
+| `delete_pod`       | deletes a pod; its controller, if any, recreates it          | safe      |
+| `cordon`           | marks a node unschedulable                                   | safe      |
+| `uncordon`         | marks a node schedulable again                               | safe      |
+| `drain`            | cordons a node and evicts its pods, honouring PodDisruptionBudgets | dangerous |
+| `delete_node`      | deletes a Node object, as `kubectl delete node`; nothing to do if it is not there | dangerous |
 
 ```yaml
 id: nightly-web
@@ -525,51 +525,34 @@ triggers:
     cron: "0 4 * * *"
 actions:
   - id: restart-web
-    type: kube_restart
-    cluster: homelab             # the cluster's name on the Platforms page
-    kind: Deployment             # Deployment, StatefulSet or DaemonSet (scale: not DaemonSet)
-    namespace: default
-    name: web
-  - type: kube_scale
-    cluster: homelab
-    kind: Deployment
-    namespace: media
-    name: jellyfin
-    replicas: 0
-  - type: kube_delete_pod
-    cluster: homelab
-    namespace: default
-    name: web-7d9f8-abcde
-  - type: kube_cordon            # and kube_uncordon
-    cluster: homelab
-    node: pi-2
-  - type: kube_drain
-    cluster: homelab
-    node: pi-2
-    timeout: 5m                  # optional, default 2m, at most 10m
-  - type: kube_node_delete       # dangerous, like kube_drain
-    cluster: homelab
-    node: pi-2
+    type: plugin_command
+    plugin: kubernetes
+    instance: homelab            # the plugin's instance for the cluster
+    command: restart_workload
+    args: {kind: Deployment, namespace: default, name: web}
+  - type: plugin_command
+    plugin: kubernetes
+    instance: homelab
+    command: scale_workload
+    args: {kind: Deployment, namespace: media, name: jellyfin, replicas: 0}
+  - type: plugin_command
+    plugin: kubernetes
+    instance: homelab
+    command: drain               # dangerous
+    args: {node: pi-2, timeout_seconds: 20}
 ```
 
-- Policy decides on each one before anything is sent to the cluster, with actor `automation/<id>`
-  and the target `<cluster>/<object>` the web UI's actions are audited with. A denied action sends no
-  request at all, not even the reads of its plan.
-- `kube_drain` is dangerous: like `exec`, an automation may take it only when the hub grants it by
-  id (`hearth hub --allow-dangerous-automation <id>` or `dangerous_automations` in the policy file),
-  or when the policy file says `confirm` and an operator approves it (see [guardrails.md](guardrails.md)).
-  Without either, it is denied. `kube_node_delete` is dangerous in the same way; it is the clean-up
-  after a node was reset or its Kubernetes uninstalled, typically a [runbook](runbooks.md)'s rollback.
-  It takes `cluster` and `node`, as `kube_cordon` does.
-  Its plan warns when the node is still Ready (its kubelet registers it again) or has pods bound to it.
-  Only automations and runbooks can take it: the web UI and MCP clients cannot.
-- A drain that runs out of time stops, leaves the node cordoned and fails the run, naming the pods
-  still there.
-- With `hearth hub --automations-dry-run`, a Kubernetes action policy would allow is planned
-  instead: the hub reads the objects involved, as the web UI's dry run does, and records the plan
-  (summary, steps, warnings) in the run's step and the hub log. Nothing is changed.
-
-`cluster`, `namespace`, `name` and `node` may be templates; `kind`, `replicas` and `timeout` may not.
+- `drain` and `delete_node` are dangerous: like `exec`, an automation may run them only when the hub
+  grants it by id (`hearth hub --allow-dangerous-automation <id>` or `dangerous_automations` in the
+  policy file), or when the policy file says `confirm` and an operator approves it (see
+  [guardrails.md](guardrails.md)). Without either, they are denied. `delete_node` is the clean-up
+  after a node was reset or its Kubernetes uninstalled, typically a [runbook](runbooks.md)'s rollback;
+  only automations and runbooks can run it.
+- A drain waits at most 20 seconds for its pods. When some are left it answers partial, naming them,
+  the node stays cordoned, and the run fails: run it again to go on. A write the cluster received but
+  never answered fails the run as unknown.
+- Policy decides on each one before the plugin sees it, and audits it with the object the command
+  names (its `args`).
 
 Webhook URLs and headers often carry secrets: errors, logs and the audit log name only the URL's
 scheme and host. Command arguments are never logged either; a failed command's error ends with up
@@ -636,7 +619,7 @@ actions:
 ```
 
 Templated fields: `device` (exec, restart, vip_claim, vip_release), `body` and header values (webhook), `message` (log),
-`title` and `message` (notify), `cluster`, `namespace`, `name` and `node` (kube_*).
+`title` and `message` (notify), `device` (plugin_command).
 The webhook `url`, `command` and `service` are not templates.
 
 | field                  | trigger types              | value                                              |

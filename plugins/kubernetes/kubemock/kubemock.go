@@ -239,8 +239,8 @@ func (s *Server) Close() {
 			w.drop()
 		}
 	}
-	if !s.stalled {
-		s.stalled = true
+	if s.stalled {
+		s.stalled = false
 		close(s.stall)
 	}
 	s.mu.Unlock()
@@ -558,6 +558,14 @@ func (s *Server) serveLog(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.actions = append(s.actions, r.Method+" "+r.URL.Path)
 	text, ok := s.logs[parts[4]+"/"+parts[6]+"/"+r.URL.Query().Get("container")]
+	if r.URL.Query().Get("container") == "" {
+		// As for a pod of one container: its log.
+		for k, v := range s.logs {
+			if strings.HasPrefix(k, parts[4]+"/"+parts[6]+"/") {
+				text, ok = v, true
+			}
+		}
+	}
 	s.mu.Unlock()
 	if !ok {
 		writeStatus(w, http.StatusNotFound, `pods "`+parts[6]+`" not found`)

@@ -82,9 +82,7 @@ func TestAPCARotation(t *testing.T) {
 		apSpec{"c", storageOnly, storageMaster},
 	)
 	a, b, cc := c["a"], c["b"], c["c"]
-	if err := a.st.KubeClusters().Add(ctx, store.KubeCluster{ID: "k1", Name: "lab", Sealed: []byte("old-secret"), CreatedAt: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
+	addSealedSecret(t, a.st, "lab", "old-secret")
 	oldFP := caFP(a.ca)
 
 	// Refusals: not on a storage member; a finish with no rotation.
@@ -160,9 +158,8 @@ func TestAPCARotation(t *testing.T) {
 	if caFP(a.ca) == oldFP {
 		t.Fatal("the CA did not change")
 	}
-	ks, err := a.st.KubeClusters().List(ctx)
-	if err != nil || len(ks) != 1 || string(ks[0].Sealed) != "new:old-secret" {
-		t.Fatalf("kube clusters = %+v, %v; want the secret re-sealed", ks, err)
+	if ks, err := pluginSecrets(t, a.st); err != nil || len(ks) != 1 || string(ks[0].Sealed) != "new:old-secret" {
+		t.Fatalf("plugin secrets = %+v, %v; want the secret re-sealed", ks, err)
 	}
 	// The members still gossip, over certificates of the new CA alone.
 	for _, tn := range []*apTestNode{a, b, cc} {
@@ -177,11 +174,9 @@ func TestAPCARotation(t *testing.T) {
 		})
 	}
 	// A write still replicates.
-	if err := a.st.KubeClusters().Add(ctx, store.KubeCluster{ID: "k2", Name: "lab2", Sealed: []byte("x"), CreatedAt: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
+	addSealedSecret(t, a.st, "lab2", "x")
 	waitUntil(t, 10*time.Second, "c to get the write", func() bool {
-		ks, err := cc.st.KubeClusters().List(ctx)
+		ks, err := cc.st.PluginInstances().List(ctx, "p")
 		return err == nil && len(ks) == 2
 	})
 	entries, err := a.st.Audit().Query(ctx, store.AuditFilter{Actions: []string{string(policy.ClusterCARotate), string(policy.ClusterCAFinish)}}, 10)
@@ -199,12 +194,38 @@ func rotationTrio(t *testing.T) (a, b, c *apTestNode) {
 		apSpec{"b", storageMaster, storageMaster},
 		apSpec{"c", storageOnly, storageMaster},
 	)
-	if err := m["a"].st.KubeClusters().Add(t.Context(), store.KubeCluster{
-		ID: "k1", Name: "lab", Sealed: []byte("old-secret"), CreatedAt: time.Now(),
+	addSealedSecret(t, m["a"].st, "lab", "old-secret")
+	return m["a"], m["b"], m["c"]
+}
+
+// addSealedSecret stores an instance of plugin p with one sealed secret,
+// sealed: a secret a CA rotation re-seals.
+func addSealedSecret(t *testing.T, st *store.Store, instance, sealed string) {
+	t.Helper()
+	ctx := t.Context()
+	if err := st.PluginInstalls().Set(ctx, store.PluginInstall{
+		Name: "p", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "ab",
+		Entry: []byte(`{}`), InstalledAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return m["a"], m["b"], m["c"]
+	if err := st.PluginInstances().Set(ctx, store.PluginInstance{Plugin: "p", Instance: instance, Settings: []byte(`{}`), UpdatedAt: time.Now()},
+		true, []store.PluginSecret{{Field: "token", Sealed: []byte(sealed)}}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pluginSecrets are the sealed secrets of plugin instances st holds.
+func pluginSecrets(t *testing.T, st *store.Store) ([]store.SealedSecret, error) {
+	t.Helper()
+	all, err := st.CARotations().Sealed(t.Context())
+	var out []store.SealedSecret
+	for _, s := range all {
+		if s.Table == store.SealedPluginSecrets {
+			out = append(out, s)
+		}
+	}
+	return out, err
 }
 
 // TestAPCARotationOwnerLostBeforeTheKey: the owner dies before any other

@@ -318,6 +318,10 @@ Before you upgrade a hub started with `--talosconfig`, `--talos-context` or `--t
 flags are gone, and a hub started with one of them does not start (`unknown flag`). Remove them from
 its unit first, then add the Talos plugin instead ([Talos](talos.md#from-the-built-in-integration)).
 
+The Kubernetes clusters added under **Platforms** are dropped by the upgrade, with their kubeconfigs:
+add each again as an instance of the Kubernetes plugin, and move automations and runbooks that used
+them to its commands ([Kubernetes](kubernetes.md#from-the-built-in-integration)).
+
 After you upgrade the hub, the **Devices** page marks each device whose agent is older with **Out of
 date**. On the device's page, **Overview** says a newer agent is available and **Upgrade** leads to the **Agent version** card on the **Settings** tab, with **Upgrade agent**: after your admin
 password, the agent downloads the hub's release from GitHub, checks the release's `checksums.txt`

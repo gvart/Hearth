@@ -379,8 +379,7 @@ type StepResult struct {
 	Status string         `json:"status"`
 	Error  string         `json:"error,omitempty"`
 	Data   map[string]any `json:"data,omitempty"`
-	// Plan is what an action that can tell (a kube_* action) would have
-	// done, in a dry run.
+	// Plan is what an action that can tell would have done, in a dry run.
 	Plan string `json:"plan,omitempty"`
 	// RanOn, on the first step of a run a local automation's device
 	// reported, is that device's id; HubUnreachable says the device had no

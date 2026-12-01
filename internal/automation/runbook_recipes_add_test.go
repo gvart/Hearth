@@ -68,7 +68,7 @@ func TestRecipesHaveNoFixedWaits(t *testing.T) {
 // recipeHarness runs the recipe file as shipped, with the cluster renamed to
 // the fakes' "lab", plus the changes in edits: nothing else of the file
 // changes. A recording agent stands in for every device, so nothing runs.
-func recipeHarness(t *testing.T, file string, edits map[string]string, kube KubeNodes, pl Plugins) (*rbHarness, *recordingAgents) {
+func recipeHarness(t *testing.T, file string, edits map[string]string, pl Plugins) (*rbHarness, *recordingAgents) {
 	t.Helper()
 	b, err := fs.ReadFile(os.DirFS(recipesDir), file)
 	if err != nil {
@@ -87,8 +87,8 @@ func recipeHarness(t *testing.T, file string, edits map[string]string, kube Kube
 	id := strings.TrimSuffix(file, ".yaml")
 	agents := &recordingAgents{}
 	h := newRBHarness(t, src, policy.Config{DangerousAutomations: []string{"runbook/" + id}})
-	maps.Copy(h.kinds.Actions, Actions(ActionDeps{Agents: agents}))
-	h.kubeNodes, h.plugins = kube, pl
+	maps.Copy(h.kinds.Actions, Actions(ActionDeps{Agents: agents, Plugins: pl}))
+	h.plugins = pl
 	h.rb = h.engine()
 	h.run(h.rb)
 	return h, agents
@@ -126,7 +126,9 @@ func talosAddHarness(t *testing.T, newNodeHealthy bool, edits map[string]string)
 		{address: "192.0.2.10", hostname: "talos-cp-1", version: "v1.12.8", healthy: true},
 		{address: "192.0.2.50", hostname: "talos-worker-1", version: "v1.12.8", healthy: newNodeHealthy},
 	}}
-	h, agents := recipeHarness(t, "add-talos-node.yaml", edits, &fakeNodes{nodes: map[string]error{"talos-worker-1": nil}}, tal)
+	h, agents := recipeHarness(t, "add-talos-node.yaml", edits, pluginsByName{
+		"talos": tal, "kubernetes": &fakeKubePlugin{ready: []string{"talos-worker-1"}},
+	})
 	return h, agents, tal
 }
 
@@ -150,7 +152,7 @@ func TestTalosAddRecipeRunsInOrder(t *testing.T) {
 	if got := agents.all(); !reflect.DeepEqual(got, [][]string{talosAddHealth, talosAddApply, talosAddHealth}) {
 		t.Errorf("ran %q; want health, apply-config, health", got)
 	}
-	if n := len(h.audited(policy.PluginCommandRead)); n != 2 {
+	if n := len(h.auditedOn(policy.PluginCommandRead, "talos/node_check")); n != 2 {
 		t.Errorf("%d plugin.command.read entries; want one per node_check", n)
 	}
 	if got := tal.checked(); !slices.Equal(got, []string{"192.0.2.10", "192.0.2.50"}) {
@@ -243,7 +245,7 @@ var pipedIntoShell = regexp.MustCompile(`\|\s*(ba)?sh(\s|$)`)
 func TestK3sAddRecipeRunsInOrderWithTheTokenInAFile(t *testing.T) {
 	h, agents := recipeHarness(t, "add-k3s-node.yaml", map[string]string{
 		`"${{ vars.server-ip }}:6443"`: `"` + tcpListener(t) + `"`,
-	}, &fakeNodes{nodes: map[string]error{"k3s-new": nil}}, nil)
+	}, &fakeKubePlugin{ready: []string{"k3s-new"}})
 	id := h.start("add-k3s-node")
 	answerAt(h, id, "ready", ConfirmYes)
 	answerAt(h, id, "approve-download", ConfirmYes)
@@ -292,6 +294,36 @@ func TestK3sAddRecipeRunsInOrderWithTheTokenInAFile(t *testing.T) {
 	}
 }
 
+// A k3s node that never gets Ready stops the run; rolling back uninstalls
+// k3s and then deletes its Node object through the kubernetes plugin's
+// delete_node, granted to the runbook as a dangerous plugin command.
+func TestK3sAddRecipeRollsBackTheNode(t *testing.T) {
+	kube := &fakeKubePlugin{}
+	h, agents := recipeHarness(t, "add-k3s-node.yaml", map[string]string{
+		`"${{ vars.server-ip }}:6443"`:      `"` + tcpListener(t) + `"`,
+		"    within: 10m\n    every: 10s\n": "    within: 2s\n    every: 1s\n",
+	}, kube)
+	id := h.start("add-k3s-node")
+	answerAt(h, id, "ready", ConfirmYes)
+	answerAt(h, id, "approve-download", ConfirmYes)
+	answerAt(h, id, "approve-install", ConfirmYes)
+	h.await(id, RunbookFailed)
+	h.rollback(id)
+	h.await(id, RunbookRolledBack)
+	kube.mu.Lock()
+	deleted := slices.Clone(kube.deleted)
+	kube.mu.Unlock()
+	if !slices.Equal(deleted, []string{"k3s-new"}) {
+		t.Errorf("deleted %v; want the new node's Node object", deleted)
+	}
+	if got := programs(agents.all()); !slices.Contains(got, "/usr/local/bin/k3s-agent-uninstall.sh") {
+		t.Errorf("ran %q; want the uninstall", got)
+	}
+	if e := h.auditedOn(policy.PluginCommandDangerous, "kubernetes/delete_node"); len(e) != 1 || e[0].Decision != string(policy.Allow) {
+		t.Errorf("plugin.command.dangerous entries = %+v; want one allowed delete_node", e)
+	}
+}
+
 // The Docker recipe asks before each change, and a run stopped at the group
 // prompt rolls back the install and the repository, last first.
 func TestDockerAddRecipeRunsInOrderAndRollsBack(t *testing.T) {
@@ -303,7 +335,7 @@ func TestDockerAddRecipeRunsInOrderAndRollsBack(t *testing.T) {
 		return map[string]string{"  address: 192.0.2.70\n": "  address: " + host + "\n", `}}:22"`: `}}:` + port + `"`}
 	}
 	t.Run("all the way", func(t *testing.T) {
-		h, agents := recipeHarness(t, "add-docker-host.yaml", edits(), nil, nil)
+		h, agents := recipeHarness(t, "add-docker-host.yaml", edits(), nil)
 		id := h.start("add-docker-host")
 		for _, p := range []string{"ready", "approve-repo", "approve-install", "approve-group", "approve-hello"} {
 			answerAt(h, id, p, ConfirmYes)
@@ -323,7 +355,7 @@ func TestDockerAddRecipeRunsInOrderAndRollsBack(t *testing.T) {
 		}
 	})
 	t.Run("stopped at the group", func(t *testing.T) {
-		h, agents := recipeHarness(t, "add-docker-host.yaml", edits(), nil, nil)
+		h, agents := recipeHarness(t, "add-docker-host.yaml", edits(), nil)
 		id := h.start("add-docker-host")
 		for _, p := range []string{"ready", "approve-repo", "approve-install"} {
 			answerAt(h, id, p, ConfirmYes)

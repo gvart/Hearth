@@ -135,9 +135,8 @@ func talosUpgradeHarnessWith(t *testing.T, version string, edits map[string]stri
 	agents := &recordingAgents{}
 	h := newRBHarness(t, src, cfg)
 	maps.Copy(h.kinds.Actions, Actions(ActionDeps{Agents: agents}))
-	h.kubeNodes = &fakeNodes{nodes: map[string]error{"talos-worker-1": nil}}
 	tal := &fakeTalosPlugin{nodes: []talosNode{{address: "192.0.2.50", hostname: "talos-worker-1", version: version, healthy: true}}}
-	h.plugins = tal
+	h.plugins = pluginsByName{"talos": tal, "kubernetes": &fakeKubePlugin{ready: []string{"talos-worker-1"}}}
 	h.rb = h.engine()
 	h.run(h.rb)
 	return h, agents, tal
@@ -203,7 +202,7 @@ func TestTalosUpgradeRecipeRunsInOrder(t *testing.T) {
 	}
 	// Each node_check was one plugin.command.read decision, as the runbook,
 	// on the plugin's command, and checked the node.
-	reads := h.audited(policy.PluginCommandRead)
+	reads := h.auditedOn(policy.PluginCommandRead, "talos/node_check")
 	if len(reads) != 2 {
 		t.Fatalf("plugin.command.read entries = %+v; want one per node_check", reads)
 	}
@@ -346,7 +345,7 @@ func TestTalosUpgradeRecipeNodeCheckDenied(t *testing.T) {
 	if got := agents.all(); !reflect.DeepEqual(got, [][]string{talosHealth}) {
 		t.Errorf("ran %q; want the health check before it only", got)
 	}
-	reads := h.audited(policy.PluginCommandRead)
+	reads := h.auditedOn(policy.PluginCommandRead, "talos/node_check")
 	if len(reads) != 1 || reads[0].Decision != string(policy.Deny) || reads[0].Target != "talos/node_check" ||
 		!strings.Contains(string(reads[0].Detail), `"args":{"node":"192.0.2.50"}`) {
 		t.Fatalf("plugin.command.read entries = %+v; want one denial naming the node", reads)

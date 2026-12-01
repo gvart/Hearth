@@ -23,7 +23,7 @@ function timeOf(ts: string): string {
 }
 
 /**
- * The log viewer shared by device logs and Kubernetes pod logs: filter,
+ * The log viewer shared by device logs and container logs: filter,
  * follow (keep the newest line in view) and, for a live stream, pause
  * (freeze the view while lines keep arriving). Give it a new key for a new
  * source.

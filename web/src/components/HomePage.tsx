@@ -6,7 +6,6 @@ import {
   useApprovals,
   useDashboardTokens,
   useDevices,
-  useKubeClusters,
   useNetworkHosts,
   useNetworkScan,
   useRunbookRuns,
@@ -71,10 +70,7 @@ export function HomePage() {
   const plugins = usePluginRegistry();
   const dashboardTokens = useDashboardTokens();
   const hosts = useNetworkHosts();
-  const platforms = [
-    useKubeClusters(),
-  ];
-  // And the platforms hub plugins provide, such as Pi-hole, once set up.
+  // The platforms hub plugins provide, such as Pi-hole or Kubernetes, once set up.
   const pluginViews = usePluginViews();
   const pluginRuntime = usePlugins();
   const [adding, setAdding] = useState<{ host?: NetworkHost } | null>(null);
@@ -98,7 +94,6 @@ export function HomePage() {
   const adopted = adoptedHosts(hosts.data ?? []);
   // A source that fails (or a hub without it) counts as having none: it never holds the steps back.
   const platformCount = connectedPlatforms(
-    platforms.map((q) => (q.isPending ? undefined : (q.data?.length ?? 0))),
     pluginViews.isPending || pluginRuntime.isPending ? undefined : pluginPlatformCards(pluginViews.data?.plugins ?? [], pluginRuntime.data?.plugins ?? []),
   );
   const steps = firstSteps({

@@ -26,7 +26,6 @@ var readsExempt = map[string]string{
 	"set_network_host_state": "discovery state is soft: last writer wins",
 	"record_network_import":  "discovery state is soft: last writer wins",
 	"update_panel":           "panels are soft: last writer wins",
-	"remove_kube_cluster":    "a missed row is refused with not found, retried; the delete is a tombstone",
 	// Exec plugins for devices (#223).
 	"remove_device_plugin": "a missed row is refused with not found, retried; the delete is a tombstone",
 	"mark_telemetry_sent":  "telemetry state is soft",

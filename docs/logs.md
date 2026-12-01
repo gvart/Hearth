@@ -54,8 +54,8 @@ or container name. The viewer has:
 - **Filter**: show only the lines that contain the text (case-insensitive).
 - **Last**: how many past lines to start with (100 or 500).
 
-Kubernetes pod logs (on the [Kubernetes](kubernetes.md) page) open in the same viewer, as a
-snapshot of the last lines with **Refresh**, since the Kubernetes API reads them on demand.
+Kubernetes pod logs are a command of the [Kubernetes plugin](kubernetes.md) (**Logs** on a pod's
+row): a snapshot of the last lines, read on demand, never streamed.
 
 ## Policy and audit
 

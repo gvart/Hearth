@@ -16,12 +16,14 @@
 #     address is among the nodes it reads: add it to the instance's Nodes
 #     setting before the run. Otherwise the check that waits for the new node
 #     never passes. Set talos-instance to that instance's name.
-#   - The cluster is adopted on the hub's Platforms page, so the hub can check
-#     that the node is Ready.
+#   - The official Kubernetes plugin reads the cluster (Integrations,
+#     Kubernetes, Add instance, from a kubeconfig; see docs/kubernetes.md), so
+#     the hub can check that the node is Ready. Set cluster to that instance's
+#     name.
 #   - Edit the vars below: the device with talosctl, the new node's address,
 #     the name it registers with (its hostname, as the machine config sets it),
 #     its role, the machine config's path, a control-plane address to run the
-#     health checks from, and the cluster's name on the Platforms page.
+#     health checks from, and the Kubernetes plugin's instance of the cluster.
 #
 # apply-config --insecure trusts on first use: talosctl cannot verify the node
 # it talks to, so the machine config, with the cluster's secrets in it, goes to
@@ -169,9 +171,12 @@ steps:
     type: check
     description: The new node registered and is Ready.
     check:
-      type: kube_node
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_check
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: node_check
+      args:
+        node: ${{ vars.node-name }}
     within: 15m
     every: 15s
 

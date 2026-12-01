@@ -86,7 +86,7 @@ type RunbookStep struct {
 	// Check is what a check step checks, from the hub or from the device
 	// in its from. Within is how long it keeps trying, Every how often.
 	Check *checkTrigger
-	// checkType is the type of Check: http, tcp, dns, kube_node or plugin_check.
+	// checkType is the type of Check: http, tcp, dns or plugin_check.
 	checkType string
 	Within    time.Duration
 	Every     time.Duration
@@ -453,7 +453,7 @@ func parseRunbookAction(n *yaml.Node, s *RunbookStep, field string, kinds Kinds,
 }
 
 // parseRunbookCheck builds the check in n from the http, tcp and dns
-// triggers, or a kube_node or plugin_check check.
+// triggers, or a plugin_check check.
 func parseRunbookCheck(n *yaml.Node, s *RunbookStep, errs *[]error) (*checkTrigger, string) {
 	if n == nil {
 		*errs = append(*errs, lineError(s.Line, "a check step needs check"))
@@ -465,12 +465,16 @@ func parseRunbookCheck(n *yaml.Node, s *RunbookStep, errs *[]error) (*checkTrigg
 	}
 	deps := TriggerDeps{}
 	builders := map[string]Builder[Trigger]{
-		"http": func(p Params) (Trigger, error) { return buildHTTPCheck(p, deps) },
-		"tcp":  func(p Params) (Trigger, error) { return buildTCPCheck(p, deps) },
-		"dns":  func(p Params) (Trigger, error) { return buildDNSCheck(p, deps) },
-		// Runbooks only: an automation reacts to the cluster's own events.
-		"kube_node":    buildKubeNodeCheck,
+		"http":         func(p Params) (Trigger, error) { return buildHTTPCheck(p, deps) },
+		"tcp":          func(p Params) (Trigger, error) { return buildTCPCheck(p, deps) },
+		"dns":          func(p Params) (Trigger, error) { return buildDNSCheck(p, deps) },
 		"plugin_check": buildPluginCheck,
+		// The built-in Kubernetes integration's check: gone, as the
+		// kubernetes plugin's node_check replaces it (pre-1.0: no shim).
+		"kube_node": func(Params) (Trigger, error) {
+			return nil, errors.New("kube_node is gone: use a plugin_check with plugin: kubernetes, instance: the cluster, " +
+				"command: node_check and args: {node: <the node>} (see docs/kubernetes.md)")
+		},
 	}
 	list := &yaml.Node{Kind: yaml.SequenceNode, Line: n.Line, Content: []*yaml.Node{n}}
 	built := buildSteps(list, "check", builders, errs)

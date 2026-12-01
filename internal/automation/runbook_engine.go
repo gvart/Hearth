@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
@@ -86,9 +85,6 @@ type RunbooksConfig struct {
 	// Probers run the check steps that name a device in from. Without
 	// them, such a step fails.
 	Probers Probers
-	// KubeNodes runs the kube_node check steps. Without it, such a step
-	// fails.
-	KubeNodes KubeNodes
 	// Plugins run the plugin_check steps, forwarded to the master running
 	// the plugin's instance. Without them, such a step fails.
 	Plugins Plugins
@@ -256,9 +252,6 @@ func (r *Runbooks) planCheck(ctx context.Context, rb *Runbook, c *checkTrigger, 
 func checkAction(c *checkTrigger) (policy.Action, string) {
 	if c.from != "" {
 		return policy.AutomationProbe, c.from
-	}
-	if c.kubeNode != nil {
-		return policy.KubeNodeReady, c.target
 	}
 	if c.pluginCheck != nil {
 		// A read command only: run under this decision (RunGranted).
@@ -938,8 +931,7 @@ func outcomeUncertain(err error) bool {
 	if errors.As(err, &definite) || errors.Is(err, policy.ErrDenied) {
 		return false
 	}
-	if errors.Is(err, ErrOutcomeUnknown) || errors.Is(err, kubernetes.ErrDrainIncomplete) ||
-		errors.Is(err, kubernetes.ErrWriteOutcomeUnknown) {
+	if errors.Is(err, ErrOutcomeUnknown) {
 		return true
 	}
 	var op *net.OpError
@@ -1092,8 +1084,7 @@ func (r *Runbooks) policedCheck(ctx context.Context, rb *Runbook, run *store.Run
 
 // runCheck repeats a check until it passes or its time is up. A check from a
 // device that cannot run at all (the device is unknown, its agent offline or
-// refusing probes) fails at once: it never falls back to the hub. So does a
-// kube_node check on a cluster the hub has not adopted.
+// refusing probes) fails at once: it never falls back to the hub.
 func (r *Runbooks) runCheck(ctx context.Context, d *RunbookStep) error {
 	c := *d.Check
 	if c.from != "" {
@@ -1105,24 +1096,6 @@ func (r *Runbooks) runCheck(ctx context.Context, d *RunbookStep) error {
 	deadline := r.cfg.Now().Add(d.Within)
 	once := c.run
 	cannot := "the check cannot run from its device"
-	if c.kubeNode != nil {
-		if r.cfg.KubeNodes == nil {
-			return errNoKubeNodes
-		}
-		once = func(ctx context.Context) (bool, error) { return c.kubeNode.run(ctx, r.cfg.KubeNodes) }
-		cannot = "the check cannot run"
-		// Right after the hub starts, every cluster is unknown until the
-		// clusters are loaded: wait for that, out of the step's within.
-		wctx, cancel := context.WithTimeout(ctx, d.Within)
-		err := r.cfg.KubeNodes.WaitLoaded(wctx)
-		cancel()
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err != nil {
-			return fmt.Errorf("%s: the Kubernetes clusters did not load within %s", cannot, d.Within)
-		}
-	}
 	if c.pluginCheck != nil {
 		if r.cfg.Plugins == nil {
 			return errNoPluginChecks

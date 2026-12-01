@@ -2,54 +2,15 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { platformCards, platformHash, platformOfHash, platformSummary, pluginPlatformCards } from '../src/platforms.ts';
-
-const clusters = [
-  { id: 'c1', name: 'homelab', server: 'https://10.0.0.10:6443', state: 'connected', error: '', nodes: 3, pods: 41 },
-  { id: 'c2', name: 'edge', server: 'https://10.0.9.1:6443', state: 'error', error: 'dial tcp: timeout', nodes: 0, pods: 0 },
-];
-
-test('platformHash and platformOfHash round-trip, and refuse anything else', () => {
-  assert.equal(platformHash('kubernetes', 'c1'), '#/integrations/kubernetes/c1');
-  assert.deepEqual(platformOfHash(platformHash('kubernetes', 'a b/c')), { kind: 'kubernetes', id: 'a b/c' });
-  for (const hash of ['', '#/integrations', '#/integrations/', '#/integrations/talos/x', '#/integrations/all', '#/integrations/connect', '#/integrations/kubernetes/', '#/integrations/kubernetes/a/b', '#/integrations/kubernetes/%E0%A4%A', '#/kubernetes/c1']) {
-    assert.equal(platformOfHash(hash), undefined, hash);
-  }
-});
-
-test('platformCards lists every platform, the unreachable first', () => {
-  const cards = platformCards(clusters);
-  assert.deepEqual(
-    cards.map((c) => `${c.kind}:${c.name}:${c.state}`),
-    ['kubernetes:edge:unreachable', 'kubernetes:homelab:connected'],
-  );
-  const homelab = cards.find((c) => c.name === 'homelab');
-  assert.equal(homelab.line, '3 nodes · 41 pods');
-  assert.equal(homelab.address, 'https://10.0.0.10:6443');
-  assert.equal(homelab.hash, '#/integrations/kubernetes/c1');
-  assert.equal(cards[0].error, 'dial tcp: timeout');
-});
+import { platformSummary, pluginPlatformCards } from '../src/platforms.ts';
 
 test('platformSummary counts what is connected and what cannot be reached', () => {
   assert.equal(platformSummary([]), 'None connected yet');
-  assert.equal(platformSummary(platformCards(clusters)), '2 connected · 1 unreachable');
-  assert.equal(platformSummary(platformCards(clusters.slice(0, 1))), '1 connected');
+  assert.equal(platformSummary([{ state: 'connected' }, { state: 'unreachable' }]), '2 connected · 1 unreachable');
+  assert.equal(platformSummary([{ state: 'connecting' }]), '1 connected');
 });
 
-test('integrations moved into plugins have no built-in platform page', () => {
-  // ESPHome devices are the ESPHome plugin's now.
-  assert.equal(platformOfHash('#/integrations/esphome/e1'), undefined);
-  // OpenWrt routers are the OpenWrt plugin's now: no built-in platform page.
-  assert.equal(platformOfHash('#/integrations/openwrt/o1'), undefined);
-  // Nor OPNsense firewalls, the OPNsense plugin's.
-  assert.equal(platformOfHash('#/integrations/opnsense/f1'), undefined);
-  // Nor UniFi controllers, the UniFi plugin's.
-  assert.equal(platformOfHash('#/integrations/unifi/u1'), undefined);
-  // Nor Proxmox VE servers, the Proxmox plugin's.
-  assert.equal(platformOfHash('#/integrations/proxmox/s1'), undefined);
-});
-
-test('hub plugins that provide an integration are listed next to the built-in platforms', () => {
+test('hub plugins that provide an integration are the platforms', () => {
   const view = (over) => ({ name: 'go-wasm-lamp', version: '0.1.0', tier: 'custom', kinds: ['integration'], protocol: 2, instances: 'one', settings: true, configured: 1, commands: [], ...over });
   const runtime = [{ name: 'go-wasm-lamp', state: 'running', devices: [{ id: 'a' }, { id: 'b' }] }];
   const cards = pluginPlatformCards(

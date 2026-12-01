@@ -232,7 +232,16 @@ func TestPayloadKeys(t *testing.T) {
 	if err := f.st.Devices().Upsert(ctx, store.Device{ID: "d1", Name: "secret-host", Hostname: "secret-host.lan"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.st.KubeClusters().Add(ctx, store.KubeCluster{ID: "k", Name: "secret-cluster", Sealed: []byte{1}, CreatedAt: f.now}); err != nil {
+	// An instance of the official Kubernetes plugin: a cluster, never its name.
+	if err := f.st.PluginInstalls().Set(ctx, store.PluginInstall{
+		Name: "kubernetes", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "ef",
+		Entry: []byte(`{}`), InstalledAt: f.now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.PluginInstances().Set(ctx, store.PluginInstance{
+		Plugin: "kubernetes", Instance: "secret-cluster", Settings: []byte(`{}`),
+	}, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// An instance of the official Beszel plugin: named, never its name.

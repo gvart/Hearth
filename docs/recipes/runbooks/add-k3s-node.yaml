@@ -23,11 +23,13 @@
 #     no prompt, step or audit entry.
 #   - curl and sha256sum are on the machine, and it can reach GitHub.
 #   - The server answers on port 6443 and the machine can reach it.
-#   - The cluster is adopted on the hub's Platforms page, so the hub can check
-#     the node and delete its Node object on a rollback.
+#   - The official Kubernetes plugin reads the cluster (Integrations,
+#     Kubernetes, Add instance, from a kubeconfig; see docs/kubernetes.md), so
+#     the hub can check the node and delete its Node object on a rollback. Set
+#     cluster to that instance's name.
 #   - Edit the vars below: the new device, the k3s server's address, the name
-#     the node registers with (its hostname, by default), the cluster's name on
-#     the Platforms page, the k3s version (use the server's) and the sha256 of
+#     the node registers with (its hostname, by default), the Kubernetes
+#     plugin's instance of the cluster, the k3s version (use the server's) and the sha256 of
 #     install.sh at that version. The two go together: when you change the
 #     version, download install.sh from the same tag and put its sha256 here:
 #       curl -sfL https://raw.githubusercontent.com/k3s-io/k3s/<version>/install.sh | sha256sum
@@ -110,9 +112,12 @@ steps:
       type: log
       message: On a rollback, the Node ${{ vars.node-name }} is deleted after the uninstall.
     rollback:
-      type: kube_node_delete
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_command
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: delete_node
+      args:
+        node: ${{ vars.node-name }}
 
   - id: approve-install
     type: prompt
@@ -157,9 +162,12 @@ steps:
     type: check
     description: The node registered and is Ready.
     check:
-      type: kube_node
-      cluster: ${{ vars.cluster }}
-      node: ${{ vars.node-name }}
+      type: plugin_check
+      plugin: kubernetes
+      instance: ${{ vars.cluster }}
+      command: node_check
+      args:
+        node: ${{ vars.node-name }}
     within: 10m
     every: 10s
 

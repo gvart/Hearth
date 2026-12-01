@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package kubernetes
+package main
 
 import (
 	"encoding/json"
 	"slices"
 	"testing"
 
-	"github.com/gvart/hearth/internal/store"
+	"github.com/gvart/hearth/plugins/kubernetes/kubemock"
 )
 
 func mustPod(t *testing.T, js string) *pod {
@@ -58,7 +58,7 @@ func TestPodOf(t *testing.T) {
 }
 
 func TestNodeOf(t *testing.T) {
-	b, _ := json.Marshal(nodeObj("talos-cp-1", "192.168.2.20", true))
+	b, _ := json.Marshal(kubemock.Node("talos-cp-1", "192.168.2.20", true))
 	var n node
 	if err := json.Unmarshal(b, &n); err != nil {
 		t.Fatal(err)
@@ -80,41 +80,5 @@ func TestEventOf(t *testing.T) {
 	got := eventOf(&e)
 	if got.Object != "pod/web-1" || got.Count != 7 || got.Last.Minute() != 5 || got.UID != "u1" {
 		t.Errorf("eventOf = %+v", got)
-	}
-}
-
-func device(id, hostname string, ips ...string) store.Device {
-	facts, _ := json.Marshal(map[string]any{"interfaces": []map[string]any{{"name": "eth0", "ips": ips}}})
-	return store.Device{ID: id, Hostname: hostname, Facts: facts}
-}
-
-func TestLinkNodeToDevice(t *testing.T) {
-	idx := newDeviceIndex([]store.Device{
-		device("pi", "pi-1.lan", "192.168.2.131/24", "fe80::1/64"),
-		device("nas", "nas", "192.168.2.5/24"),
-		device("twin-a", "twin", "192.168.2.50/24"),
-		device("twin-b", "twin.lan", "192.168.2.51/24"),
-		{ID: "nofacts", Hostname: "bare"},
-	})
-	tests := []struct {
-		name string
-		node Node
-		want string
-	}{
-		{"by internal IP", Node{Name: "k3s-agent", Addresses: []string{"192.168.2.131"}}, "pi"},
-		{"IP wins over a hostname", Node{Name: "nas", Addresses: []string{"192.168.2.131"}}, "pi"},
-		{"by hostname, short form", Node{Name: "x", Hostname: "pi-1", Addresses: []string{"10.0.0.1"}}, "pi"},
-		{"by node name", Node{Name: "nas"}, "nas"},
-		{"device without facts", Node{Name: "bare.lan"}, "nofacts"},
-		{"case insensitive", Node{Name: "NAS"}, "nas"},
-		{"ambiguous name links nothing", Node{Name: "twin"}, ""},
-		{"no match", Node{Name: "cloud-1", Addresses: []string{"203.0.113.9"}}, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := idx.link(tt.node); got != tt.want {
-				t.Errorf("link = %q, want %q", got, tt.want)
-			}
-		})
 	}
 }

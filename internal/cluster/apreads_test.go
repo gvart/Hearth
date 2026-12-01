@@ -135,7 +135,7 @@ func TestExpiryOnAReplicaThatMissedTheDecision(t *testing.T) {
 	now := time.Now()
 	if err := an.m("b").st.Approvals().Create(ctx, store.Approval{
 		ID: apID, CreatedAt: now, ExpiresAt: now.Add(time.Minute), ActorKind: "web", ActorID: "x",
-		Action: "kube.node.drain", Class: "dangerous", Target: "lab/pi",
+		Action: "plugin.command.dangerous", Class: "dangerous", Target: "kubernetes/drain",
 	}); err != nil {
 		t.Fatal(err)
 	}

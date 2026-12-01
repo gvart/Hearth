@@ -49,14 +49,6 @@ const byType: Record<string, (b: StepBlock, v: (k: string) => string, plugins?: 
   },
   exec: (_, v) => (v('command') ? `${v('command')}${v('device') ? ` on ${v('device')}` : ''}` : ''),
   script: (_, v) => (v('source') ? (v('source').split('\n')[0] ?? '') : ''),
-  kube_restart: (_, v) => (v('name') ? `${v('kind') || 'workload'} ${v('namespace') ? `${v('namespace')}/` : ''}${v('name')}` : ''),
-  kube_scale: (_, v) =>
-    v('name') ? `${v('kind') || 'workload'} ${v('namespace') ? `${v('namespace')}/` : ''}${v('name')} to ${v('replicas') || '?'}` : '',
-  kube_delete_pod: (_, v) => (v('name') ? `${v('namespace') ? `${v('namespace')}/` : ''}${v('name')}` : ''),
-  kube_cordon: (_, v) => v('node'),
-  kube_uncordon: (_, v) => v('node'),
-  kube_node_delete: (_, v) => v('node'),
-  kube_drain: (_, v) => v('node'),
 };
 
 /**

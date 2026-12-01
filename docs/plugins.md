@@ -1073,7 +1073,7 @@ grant: the certificate of one instance never goes to another instance's host, no
 dial that names anything else (one field without the other, a field that is not a secret set on the
 instance, a pair that is not a certificate and its key) is denied and audited, naming the fields,
 never their values. With TLS 1.3, a server that refuses the certificate says so on the first read,
-not at the dial. The [Talos plugin](talos.md) uses it.
+not at the dial. The [Talos](talos.md) and [Kubernetes](kubernetes.md) plugins use it.
 
 Not yet: TLS without checking the server.
 
@@ -1225,6 +1225,12 @@ The built-in integrations move there one by one. Today there are:
 - [`ntfy`](notifications.md) and [`telegram`](notifications.md): kind `notifier`, an instance per
   ntfy topic or Telegram chat; a notification channel sends through one. They replaced the hub's
   built-in ntfy and Telegram channels.
+- [`kubernetes`](kubernetes.md): an instance per Kubernetes cluster, from a kubeconfig's server, CA
+  and client certificate or token: it lists, then watches, nodes, namespaces, workloads, pods and
+  events; its nodes are devices linked to yours; pages of its workloads, pods, events and namespaces;
+  recent pod logs; and the day-two actions with dry runs: restart and scale a workload, delete a pod,
+  cordon and uncordon (safe), drain and `delete_node` (dangerous), and `node_check`, the runbook check
+  that replaced `kube_node`. It replaced the built-in Kubernetes clusters.
 - [`netalertx`](netalertx.md): the devices a NetAlertX knows feed network discovery, and each
   NetAlertX is a device with how many devices it knows, how many are online and how many are new.
   It replaced the hub's `--netalertx-*` flags.
@@ -1310,7 +1316,7 @@ other (`plugin.registry.install`, dangerous, the password again, audited with `t
 against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # anthropic, beszel, esphome, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, proxmox, talos, telegram, unifi: tier official, from bundled
+hearth plugin search                 # anthropic, beszel, esphome, hello, kubernetes, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, proxmox, talos, telegram, unifi: tier official, from bundled
 hearth plugin install pihole         # no download: from the plugins archive
 ```
 

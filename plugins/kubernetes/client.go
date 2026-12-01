@@ -142,7 +142,10 @@ type client struct {
 	dial     dialFunc
 	pace     *pacer
 
-	mu sync.Mutex
+	// setup serializes the first dial, which may wait its turn to dial:
+	// mu is never held across it, so a status never waits for a dial.
+	setup sync.Mutex
+	mu    sync.Mutex
 	// http is made by the first dial, which learns the protocol.
 	http  *http.Client
 	proto string
@@ -267,19 +270,21 @@ func (c *client) dialPaced(ctx context.Context) (net.Conn, error) {
 // whether the server speaks HTTP/2 (one connection for every request) or
 // HTTP/1.1 only (one a request in flight).
 func (c *client) httpClient(ctx context.Context) (*http.Client, error) {
+	c.setup.Lock()
+	defer c.setup.Unlock()
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.http != nil {
-		return c.http, nil
+	hc := c.http
+	c.mu.Unlock()
+	if hc != nil {
+		return hc, nil
 	}
 	conn, err := c.dialPaced(ctx)
 	if err != nil {
 		return nil, err
 	}
-	c.proto = sdk.ALPN(conn.(*pacedConn).Conn)
-	c.first = conn
+	proto := sdk.ALPN(conn.(*pacedConn).Conn)
 	var protocols http.Protocols
-	if c.proto == "h2" {
+	if proto == "h2" {
 		// The hub did TLS: the module speaks h2 with prior knowledge.
 		protocols.SetUnencryptedHTTP2(true)
 	} else {
@@ -302,11 +307,14 @@ func (c *client) httpClient(ctx context.Context) (*http.Client, error) {
 			return c.dialPaced(ctx)
 		},
 	}
-	if c.proto == "h2" {
+	if proto == "h2" {
 		tr.HTTP2 = &http.HTTP2Config{MaxReceiveBufferPerConnection: 4 << 20, MaxReceiveBufferPerStream: 1 << 20}
 	}
-	c.http = &http.Client{Transport: tr}
-	return c.http, nil
+	hc = &http.Client{Transport: tr}
+	c.mu.Lock()
+	c.proto, c.first, c.http = proto, conn, hc
+	c.mu.Unlock()
+	return hc, nil
 }
 
 // close drops the client's connections.

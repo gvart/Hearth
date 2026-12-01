@@ -28,8 +28,11 @@ triggers:
   - type: manual
 actions:
   - id: scale
-    type: kube_scale
-    replicas: 010
+    type: plugin_command
+    plugin: kubernetes
+    command: scale_workload
+    args:
+      replicas: 010
   - id: call
     type: webhook
     url: https://example.com/hook

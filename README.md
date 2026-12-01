@@ -57,7 +57,7 @@ both through the API and fails if either is not online within `DeviceVisibleWith
 - [x] Single binary hub + agent, mTLS enrollment, one-line installer
 - [x] Live device list, metrics, logs, web terminal
 - [x] Network discovery (ARP, mDNS, DHCP leases, the official Pi-hole plugin): scan, classify, then add an agent or adopt the host
-- [x] Kubernetes integration (read + safe actions)
+- [x] Kubernetes (official plugin: watch, day-two actions, drain with PodDisruptionBudgets)
 - [x] Automations (YAML in git) + guardrails + audit log
 - [x] MCP server, installable PWA
 - [x] Built-in Tailscale (tsnet): the UI from anywhere on your tailnet, agents over it (enrollment and failover), hubs at other sites clustered over it ([docs](docs/tailscale.md))

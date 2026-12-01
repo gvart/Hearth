@@ -881,10 +881,6 @@ func DecodeCommand(b []byte) (Command, error) {
 		cmd, err = decodeAs[DeleteSession](env.Cmd)
 	case RecordAutomationRun{}.Op():
 		cmd, err = decodeAs[RecordAutomationRun](env.Cmd)
-	case AddKubeCluster{}.Op():
-		cmd, err = decodeAs[AddKubeCluster](env.Cmd)
-	case RemoveKubeCluster{}.Op():
-		cmd, err = decodeAs[RemoveKubeCluster](env.Cmd)
 	case CreateApproval{}.Op():
 		cmd, err = decodeAs[CreateApproval](env.Cmd)
 	case DecideApproval{}.Op():

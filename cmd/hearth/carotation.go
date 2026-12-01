@@ -12,7 +12,6 @@ import (
 
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/pki"
 	"github.com/gvart/hearth/internal/plugins"
 	"github.com/gvart/hearth/internal/seal"
@@ -67,12 +66,11 @@ func newServerCert(ctx context.Context, ca *pki.CA, hosts []string, epoch string
 }
 
 // hubSealers seal secrets in the store with keys derived from the hub CA
-// key, which every hub of a cluster holds: kubeconfigs,
-// runbook runs' files, the notify configuration document, the audit keys of earlier CAs and the secrets of hub plugin
+// key, which every hub of a cluster holds: runbook runs' files, the notify configuration document, the audit keys of earlier CAs and the secrets of hub plugin
 // instances. During a hub CA
 // rotation they open with either CA's key and seal with the one the hub serves.
 type hubSealers struct {
-	kube, runbook, notify, audit *seal.Sealer
+	runbook, notify, audit *seal.Sealer
 	// plugin seals the secrets of hub plugin instances.
 	plugin *seal.Sealer
 }
@@ -83,9 +81,6 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 		return nil, err
 	}
 	var s hubSealers
-	if s.kube, err = seal.New(keys[0], kubernetes.SealInfo); err != nil {
-		return nil, err
-	}
 	if s.runbook, err = seal.New(keys[0], runbookSealInfo); err != nil {
 		return nil, err
 	}
@@ -114,7 +109,7 @@ func newHubSealers(ctx context.Context, ca *pki.CA, log *slog.Logger) (*hubSeale
 }
 
 func (s *hubSealers) rekey(keys [][]byte) error {
-	for _, sealer := range []*seal.Sealer{s.kube, s.runbook, s.notify, s.audit, s.plugin} {
+	for _, sealer := range []*seal.Sealer{s.runbook, s.notify, s.audit, s.plugin} {
 		if err := sealer.SetSecrets(keys...); err != nil {
 			return err
 		}
@@ -127,7 +122,8 @@ func (s *hubSealers) rekey(keys [][]byte) error {
 func (s *hubSealers) reseal(_ context.Context, secrets []store.SealedSecret) ([]store.SealedSecret, error) {
 	var stale []store.SealedSecret
 	for _, sec := range secrets {
-		sealer, id := s.kube, sec.ID
+		var sealer *seal.Sealer
+		id := sec.ID
 		switch sec.Table {
 		case store.SealedRunbookRuns:
 			sealer, id = s.runbook, automation.RunbookSealID(sec.ID)
@@ -138,6 +134,8 @@ func (s *hubSealers) reseal(_ context.Context, secrets []store.SealedSecret) ([]
 		case store.SealedPluginSecrets:
 			// The row id is the associated data: plugin/instance/field.
 			sealer = s.plugin
+		default:
+			return nil, fmt.Errorf("re-seal %s %s: not a table of sealed secrets", sec.Table, sec.ID)
 		}
 		out, changed, err := sealer.Reseal(id, sec.Sealed)
 		if err != nil {

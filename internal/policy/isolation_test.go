@@ -21,11 +21,11 @@ func TestFailClosedWhenIsolated(t *testing.T) {
 	run := func(req Request) error {
 		return e.Do(t.Context(), req, func(context.Context) error { return nil })
 	}
-	drain := Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: KubeNodeDrain, Target: "lab/pi-1"}
+	drain := Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: PluginCommandDangerous, Target: "kubernetes/lab"}
 	enroll := Request{ActorKind: ActorToken, ActorID: "tok", Action: DeviceEnroll, Target: "pi"}
 	// Fixed for the token, never held, yet still refused while cut off.
 	mint := Request{ActorKind: ActorToken, ActorID: "tok", Action: ClusterTokenCreate, Target: "pi"}
-	safe := Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: KubePodDelete, Target: "lab/web"}
+	safe := Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: PluginCommandSafe, Target: "kubernetes/lab"}
 
 	if err := run(drain); err != nil {
 		t.Fatalf("dangerous action while connected = %v", err)

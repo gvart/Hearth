@@ -120,6 +120,24 @@ steps:
   );
 });
 
+test('a Kubernetes node check is the Kubernetes plugin\'s node_check; the built-in kube_node is gone', () => {
+  const src = `id: k8s-check
+steps:
+  - id: ready
+    type: check
+    check: {type: plugin_check, plugin: kubernetes, instance: homelab, command: node_check, args: {node: worker-1}}
+    within: 15m
+`;
+  const a = analyze(src, []);
+  assert.deepEqual(a.problems, []);
+  assert.deepEqual(a.steps.map((s) => [s.guide, s.summary]), [['plugin_check', 'node worker-1 is Ready, up to 15 min']]);
+  assert.ok(
+    errors(src.replace('{type: plugin_check, plugin: kubernetes, instance: homelab, command: node_check, args: {node: worker-1}}', '{type: kube_node, cluster: c, node: n}')).some((e) =>
+      e.includes('A check is http, tcp, dns or plugin_check.'),
+    ),
+  );
+});
+
 test('problems the hub would refuse a file for, each on its line', () => {
   const cases = [
     [

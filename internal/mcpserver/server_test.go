@@ -19,7 +19,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 	"github.com/gvart/hearth/internal/store"
@@ -83,51 +82,10 @@ func (a *fakeAgents) count() int {
 	return len(a.sent)
 }
 
-// fakeKube decides each action through policy, as the manager does, and
-// records the ones that ran.
-type fakeKube struct {
-	pol *policy.Engine
-	mu  sync.Mutex
-	ran []string
-}
-
-func (k *fakeKube) Clusters() []kubernetes.ClusterInfo {
-	return []kubernetes.ClusterInfo{{ID: "k1", Name: "lab"}}
-}
-
-func (k *fakeKube) Snapshot(context.Context, string) (kubernetes.Snapshot, error) {
-	return kubernetes.Snapshot{Pods: []kubernetes.Pod{
-		{Namespace: "default", Name: "web-1", Status: "Running"},
-		{Namespace: "kube-system", Name: "coredns-1", Status: "Running"},
-	}}, nil
-}
-
-func (k *fakeKube) Logs(ctx context.Context, kind, actor, _, ns, pod, _ string, _ int) (string, error) {
-	err := k.pol.Do(ctx, policy.Request{ActorKind: kind, ActorID: actor, Action: policy.KubePodLogs, Target: ns + "/" + pod},
-		func(context.Context) error { return nil })
-	return "line 1\n", err
-}
-
-func (k *fakeKube) Act(ctx context.Context, kind, actor, _ string, req kubernetes.ActionRequest) (kubernetes.ActionResult, error) {
-	action := policy.KubeWorkloadRestart
-	if req.Action == kubernetes.ActionDrain {
-		action = policy.KubeNodeDrain
-	}
-	err := k.pol.Do(ctx, policy.Request{ActorKind: kind, ActorID: actor, Action: action, Target: req.Name},
-		func(context.Context) error {
-			k.mu.Lock()
-			k.ran = append(k.ran, req.Action)
-			k.mu.Unlock()
-			return nil
-		})
-	return kubernetes.ActionResult{Action: req.Action}, err
-}
-
 type fixture struct {
 	st     *store.Store
 	pol    *policy.Engine
 	agents *fakeAgents
-	kube   *fakeKube
 	dir    string
 	url    string
 }
@@ -162,9 +120,8 @@ func newFixture(t *testing.T, cfg policy.Config, opts ...func(*Config)) *fixture
 	}
 	f := &fixture{st: st, agents: &fakeAgents{}, dir: filepath.Join(t.TempDir(), "automations")}
 	f.pol = policy.NewWithConfig(st.Audit(), st.Approvals(), cfg)
-	f.kube = &fakeKube{pol: f.pol}
 	mcfg := Config{
-		Devices: st.Devices(), Tokens: st.MCPTokens(), Policy: f.pol, Agents: f.agents, Kube: f.kube,
+		Devices: st.Devices(), Tokens: st.MCPTokens(), Policy: f.pol, Agents: f.agents,
 		AutomationsDir: f.dir, Log: slog.New(slog.DiscardHandler),
 	}
 	for _, opt := range opts {
@@ -281,10 +238,9 @@ func toolNames(t *testing.T, cs *mcp.ClientSession) []string {
 func TestToolsFollowTheScope(t *testing.T) {
 	f := newFixture(t, policy.Config{})
 	reads := []string{
-		"container_logs", "device_metrics", "get_device", "list_containers", "list_devices", "list_kube_objects",
-		"plan_automation", "pod_logs",
+		"container_logs", "device_metrics", "get_device", "list_containers", "list_devices", "plan_automation",
 	}
-	safe := append(slices.Clone(reads), "container_action", "kube_action", "restart_service")
+	safe := append(slices.Clone(reads), "container_action", "restart_service")
 	all := append(slices.Clone(safe), "apply_automation", "exec_command")
 	for _, s := range [][]string{reads, safe, all} {
 		slices.Sort(s)
@@ -309,9 +265,6 @@ func TestReadTools(t *testing.T) {
 		{"list_devices", map[string]any{"query": "room=attic"}, `"id": "dev-1"`, policy.DeviceRead},
 		{"list_devices", map[string]any{"query": "nas"}, `[]`, policy.DeviceRead},
 		{"get_device", map[string]any{"device": "pi.lan"}, `"cpus": 4`, policy.DeviceRead},
-		{"list_kube_objects", nil, `"name": "lab"`, policy.KubeRead},
-		{"list_kube_objects", map[string]any{"cluster": "lab", "kind": "pods", "namespace": "default"}, `"web-1"`, policy.KubeRead},
-		{"pod_logs", map[string]any{"cluster": "lab", "namespace": "default", "pod": "web-1"}, "line 1", policy.KubePodLogs},
 		{
 			"plan_automation",
 			map[string]any{"yaml": "id: hello\ntriggers:\n  - type: manual\nactions:\n  - type: log\n    message: hi\n"},
@@ -390,13 +343,6 @@ func TestActionsDenied(t *testing.T) {
 			policy.ActorMCP: {policy.Safe: policy.ModeDeny},
 		}}, "safe-token", "restart_service", restart, nil, "denied by the policy configuration"},
 		{"beyond the device ceiling", policy.Config{}, "safe-token", "restart_service", restart, policy.ErrBeyondCeiling, "ceiling"},
-		{
-			"a safe token cannot drain",
-			policy.Config{},
-			"safe-token", "kube_action",
-			map[string]any{"cluster": "lab", "action": "drain", "name": "pi-1"},
-			nil, "scope",
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -407,7 +353,7 @@ func TestActionsDenied(t *testing.T) {
 			if !isErr || !strings.Contains(text, "denied") {
 				t.Fatalf("%s = %q, want denied", tt.tool, text)
 			}
-			if f.agents.count() != 0 || len(f.kube.ran) != 0 {
+			if f.agents.count() != 0 {
 				t.Fatal("a denied action ran")
 			}
 			e := f.lastAudit(t)

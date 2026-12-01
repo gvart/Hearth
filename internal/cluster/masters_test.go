@@ -173,7 +173,7 @@ func TestApprovalDecidedOnlyByItsOwner(t *testing.T) {
 	now := time.Now()
 	if err := an.m("a").st.Approvals().Create(ctx, store.Approval{
 		ID: "ap-1", CreatedAt: now, ExpiresAt: now.Add(time.Hour), ActorKind: "web", ActorID: "x",
-		Action: "kube.node.drain", Class: "dangerous", Target: "lab/pi",
+		Action: "plugin.command.dangerous", Class: "dangerous", Target: "kubernetes/drain",
 	}); err != nil {
 		t.Fatal(err)
 	}

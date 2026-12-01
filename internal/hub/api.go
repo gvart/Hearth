@@ -24,7 +24,6 @@ import (
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub/webui"
 	"github.com/gvart/hearth/internal/hubconfig"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/pki"
@@ -83,7 +82,6 @@ func newAPI(cfg Config) *api {
 		metricsSources:  cfg.MetricsSources,
 		netEdges:        cfg.NetEdges,
 		tailnet:         cfg.Tailnet,
-		kube:            cfg.Kube,
 		protocol:        cfg.DeviceProtocol,
 		plugins:         cfg.Plugins,
 		pluginSources:   cfg.PluginSources,
@@ -182,7 +180,6 @@ func (a *api) routes() http.Handler {
 	mux.Handle("POST /api/v1/tokens", a.auth(a.createToken))
 	mux.Handle("GET /api/v1/tokens", a.auth(a.listTokens))
 	mux.Handle("DELETE /api/v1/tokens/{id}", a.auth(a.revokeToken))
-	a.kubeRoutes(mux)
 	a.deviceProtocolRoutes(mux)
 	a.pluginRoutes(mux)
 	a.pluginRegistryRoutes(mux)
@@ -279,8 +276,6 @@ type api struct {
 	metrics *metrics.Store
 	// netEdges serves the network edges agents report; nil serves none.
 	netEdges *NetEdges
-	// kube is Config.Kube; nil when Kubernetes clusters are not served.
-	kube *kubernetes.Manager
 	// protocol is Config.DeviceProtocol; nil when Device Protocol commands
 	// are not served.
 	protocol *DeviceProtocol
@@ -678,21 +673,14 @@ type NetworkEventJSON struct {
 	Host NetworkHostJSON `json:"host"`
 }
 
-// events streams registry events, and Kubernetes notices when a.kube is
-// set, as server-sent events until the client goes away, its session ends,
-// or it falls too far behind (it should then refetch /devices and the
-// clusters and reconnect, which EventSource does by itself).
+// events streams registry events as server-sent events until the client
+// goes away, its session ends, or it falls too far behind (it should then
+// refetch /devices and reconnect, which EventSource does by itself).
 func (a *api) events(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	rc := http.NewResponseController(w)
 	ch, unsubscribe := a.registry.SubscribeUI()
 	defer unsubscribe()
-	var kubeCh <-chan kubernetes.Notice // nil, never ready, without a.kube
-	if a.kube != nil {
-		var unsubscribeKube func()
-		kubeCh, unsubscribeKube = a.kube.Subscribe()
-		defer unsubscribeKube()
-	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
@@ -735,16 +723,6 @@ func (a *api) events(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 			}
-		case n, ok := <-kubeCh:
-			if !ok {
-				return
-			}
-			data, mErr := json.Marshal(n.Data)
-			if mErr != nil {
-				a.log.ErrorContext(ctx, "encode kube event", "err", mErr)
-				continue
-			}
-			_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", n.Type, data)
 		case <-keepalive.C:
 			if _, err := a.checkSession(r); err != nil {
 				return

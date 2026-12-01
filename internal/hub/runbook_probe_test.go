@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/gvart/hearth/internal/automation"
-	"github.com/gvart/hearth/internal/integrations/kubernetes"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 	"github.com/gvart/hearth/internal/seal"
@@ -65,7 +64,7 @@ func TestRunbookCheckFromDeviceThroughItsAgent(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "rb.yaml"), []byte(rb), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			sealer, err := seal.New([]byte("test secret"), kubernetes.SealInfo)
+			sealer, err := seal.New([]byte("test secret"), "hearth test seal")
 			if err != nil {
 				t.Fatal(err)
 			}

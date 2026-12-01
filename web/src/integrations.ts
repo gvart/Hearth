@@ -53,25 +53,12 @@ export function pluginIntegrations(
 }
 
 export interface IntegrationInputs {
-  clusters?: { state: string }[];
   plugins?: { state: string }[];
   hosts?: { sources: string[] }[];
 }
 
 function count(n: number, one: string, many = `${one}s`): string {
   return `${String(n)} ${n === 1 ? one : many}`;
-}
-
-/** A platform kind: on when any is connected, failing when none of them can be reached. */
-function connected(list: { state: string }[] | undefined, bad: string, one: string, add: string): Pick<Integration, 'state' | 'detail'> {
-  if (!list || list.length === 0) {
-    return { state: 'off', detail: add };
-  }
-  const down = list.filter((x) => x.state === bad).length;
-  return {
-    state: down === list.length ? 'trouble' : 'on',
-    detail: `${count(list.length, one)} connected${down > 0 ? `, ${String(down)} unreachable` : ''}`,
-  };
 }
 
 /** A source of network hosts: on when any host was learned from it; otherwise the UI cannot tell. */
@@ -86,14 +73,6 @@ function learned(hosts: { sources: string[] }[] | undefined, source: string, fla
 export function integrations(x: IntegrationInputs): Integration[] {
   const running = (x.plugins ?? []).filter((p) => p.state === 'running').length;
   return [
-    {
-      id: 'kubernetes',
-      name: 'Kubernetes',
-      gives: 'Nodes, workloads, pods, events and logs of a cluster, and actions on them.',
-      ...connected(x.clusters, 'error', 'cluster', 'Connect a cluster on the Platforms page.'),
-      where: { label: 'Platforms', hash: '#/integrations' },
-      docs: 'kubernetes.md',
-    },
     {
       id: 'plugins',
       name: 'Plugins',

@@ -11,15 +11,6 @@ import {
   type CreateTokenOptions,
   type Device,
   type DeviceEvent,
-  type KubeActionRequest,
-  type KubeChange,
-  type KubeCluster,
-  type KubeEvent,
-  type KubeNamespace,
-  type KubeNode,
-  type KubePod,
-  type KubeSnapshot,
-  type KubeWorkload,
   type LogLine,
   type MetricsRange,
   type NetworkHostState,
@@ -42,8 +33,6 @@ export const keys = {
   configDrift: ['cluster', 'config-drift'] as const,
   metrics: (id: string, range: MetricsRange) => ['metrics', id, range] as const,
   metricsSparklines: ['metrics-sparklines'] as const,
-  kubeClusters: ['kube', 'clusters'] as const,
-  kubeCluster: (id: string) => ['kube', 'cluster', id] as const,
   notifyChannels: ['notify', 'channels'] as const,
   audit: (filter: AuditFilter) => ['audit', filter] as const,
   auditVerify: ['audit', 'verify'] as const,
@@ -114,7 +103,6 @@ export function useLogout() {
     onSettled: () => {
       qc.removeQueries({ queryKey: keys.devices });
       qc.removeQueries({ queryKey: ['network'] });
-      qc.removeQueries({ queryKey: ['kube'] });
       qc.removeQueries({ queryKey: ['audit'] });
       qc.removeQueries({ queryKey: ['approvals'] });
       qc.setQueryData(keys.session, null);
@@ -366,7 +354,6 @@ export function useDeviceEvents(onEvent?: (ev: DeviceEvent) => void) {
           // A scan's done event may have been sent while the stream was down.
           qc.setQueryData<NetworkScanState>(keys.networkScan, (old) => old && scanInterrupted(old));
           void qc.invalidateQueries({ queryKey: keys.devices });
-          void qc.invalidateQueries({ queryKey: ['kube'] });
           void qc.invalidateQueries({ queryKey: keys.networkHosts });
         },
         onNetworkHost: () => {
@@ -375,12 +362,6 @@ export function useDeviceEvents(onEvent?: (ev: DeviceEvent) => void) {
         onNetworkScanDone: (done) => {
           qc.setQueryData<NetworkScanState>(keys.networkScan, (old) => applyScanDone(old ?? idleScan, done));
           void qc.invalidateQueries({ queryKey: keys.networkHosts });
-        },
-        onKubeCluster: (c) => {
-          applyKubeCluster(qc, c);
-        },
-        onKubeChange: (c) => {
-          qc.setQueryData<KubeSnapshot>(keys.kubeCluster(c.cluster), (old) => applyKubeChange(old, c));
         },
         onEvent: (ev) => {
           qc.setQueryData<Device[]>(keys.devices, (old) => applyEvent(old, ev));
@@ -398,73 +379,6 @@ export function useDeviceEvents(onEvent?: (ev: DeviceEvent) => void) {
       close?.();
     };
   }, [qc]);
-}
-
-/** The adopted Kubernetes clusters, kept current by the event stream. */
-export function useKubeClusters(enabled = true) {
-  return useQuery({ queryKey: keys.kubeClusters, queryFn: api.kubeClusters, staleTime: Infinity, enabled });
-}
-
-/** One cluster's nodes, workloads, pods and events, kept current by the event stream. */
-export function useKubeCluster(id: string | undefined) {
-  return useQuery({
-    queryKey: keys.kubeCluster(id ?? ''),
-    queryFn: () => api.kubeCluster(id ?? ''),
-    staleTime: Infinity,
-    enabled: id !== undefined,
-  });
-}
-
-/** A pod container's recent log lines, read on demand (not streamed). */
-export function useKubePodLogs(opts: { cluster: string; namespace: string; pod: string; container: string; tail: number }) {
-  return useQuery({
-    queryKey: ['kube', 'logs', opts.cluster, opts.namespace, opts.pod, opts.container, opts.tail] as const,
-    queryFn: () => api.kubePodLogs(opts),
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-  });
-}
-
-/** The dry run of a Kubernetes action: what it would do, read from the cluster. */
-export function useKubeActionPlan(cluster: string, req: KubeActionRequest, enabled: boolean) {
-  return useQuery({
-    queryKey: ['kube', 'plan', cluster, req] as const,
-    queryFn: () => api.kubeAction(cluster, { ...req, dry_run: true }),
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-    enabled,
-  });
-}
-
-/**
- * Carries out a Kubernetes action. The cluster's changes reach the page
- * through the event stream.
- */
-export function useKubeAction(cluster: string) {
-  return useMutation({ mutationFn: (req: KubeActionRequest) => api.kubeAction(cluster, { ...req, dry_run: false }) });
-}
-
-export function useAddKubeCluster() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: api.addKubeCluster,
-    onSuccess: (c) => {
-      applyKubeCluster(qc, c);
-    },
-  });
-}
-
-export function useRemoveKubeCluster() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: api.removeKubeCluster,
-    onSuccess: (_, id) => {
-      qc.setQueryData<KubeCluster[]>(keys.kubeClusters, (old) => old?.filter((c) => c.id !== id));
-      qc.removeQueries({ queryKey: keys.kubeCluster(id) });
-    },
-  });
 }
 
 /** The hub's notification channels, by name and type. */
@@ -552,82 +466,6 @@ export function useRunbookRunAction<T>(id: string, act: (vars: T) => Promise<unk
         qc.invalidateQueries({ queryKey: keys.runbookRuns }),
       ]),
   });
-}
-
-/** Applies a kube.cluster event (or a just-added cluster) to the cache. */
-function applyKubeCluster(qc: QueryClient, c: KubeCluster) {
-  qc.setQueryData<KubeCluster[]>(keys.kubeClusters, (old) => {
-    if (!old) {
-      return old;
-    }
-    const rest = old.filter((o) => o.id !== c.id);
-    return c.removed ? rest : [...rest, c].sort((a, b) => a.name.localeCompare(b.name));
-  });
-  if (c.removed) {
-    qc.removeQueries({ queryKey: keys.kubeCluster(c.id) });
-    return;
-  }
-  const snap = qc.getQueryData<KubeSnapshot>(keys.kubeCluster(c.id));
-  if (snap && snap.cluster.state !== 'connected' && c.state === 'connected') {
-    // Just synced: the whole state is new.
-    void qc.invalidateQueries({ queryKey: keys.kubeCluster(c.id) });
-  } else if (snap) {
-    qc.setQueryData<KubeSnapshot>(keys.kubeCluster(c.id), { ...snap, cluster: c });
-  }
-}
-
-/** The key of an entity within its kind, as the hub names it in a KubeChange. */
-export function kubeKey(kind: KubeChange['kind'], o: NonNullable<KubeChange['object']>): string {
-  switch (kind) {
-    case 'node':
-    case 'namespace':
-      return (o as KubeNode | KubeNamespace).name;
-    case 'pod': {
-      const p = o as KubePod;
-      return `${p.namespace}/${p.name}`;
-    }
-    case 'workload': {
-      const w = o as KubeWorkload;
-      return `${w.kind}/${w.namespace}/${w.name}`;
-    }
-    case 'event':
-      return (o as KubeEvent).uid;
-  }
-}
-
-const maxEvents = 200;
-
-function upsert<T>(list: T[], kind: KubeChange['kind'], c: KubeChange): T[] {
-  const rest = list.filter((o) => kubeKey(kind, o as NonNullable<KubeChange['object']>) !== c.key);
-  return c.op === 'delete' || !c.object ? rest : [...rest, c.object as T];
-}
-
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-const byNsName = (a: { namespace: string; name: string }, b: { namespace: string; name: string }) =>
-  a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name);
-
-/** Applies one kube.object event to a cached cluster snapshot. */
-export function applyKubeChange(snap: KubeSnapshot | undefined, c: KubeChange): KubeSnapshot | undefined {
-  if (!snap) {
-    return snap;
-  }
-  switch (c.kind) {
-    case 'node':
-      return { ...snap, nodes: upsert(snap.nodes, c.kind, c).sort(byName) };
-    case 'namespace':
-      return { ...snap, namespaces: upsert(snap.namespaces, c.kind, c).sort(byName) };
-    case 'workload':
-      return { ...snap, workloads: upsert(snap.workloads, c.kind, c).sort(byNsName) };
-    case 'pod':
-      return { ...snap, pods: upsert(snap.pods, c.kind, c).sort(byNsName) };
-    case 'event':
-      return {
-        ...snap,
-        events: upsert(snap.events, c.kind, c)
-          .sort((a, b) => b.last.localeCompare(a.last))
-          .slice(0, maxEvents),
-      };
-  }
 }
 
 export function usePanels() {

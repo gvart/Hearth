@@ -291,12 +291,11 @@ their card asks to upgrade them first.
 - CLI: `--dry-run` on `token create`, `device revoke`, `device capabilities --set`, `plugin upload|delete`, `mcp token create|revoke` and the `cluster`
   commands that change something. The decision is audited with the result `dry-run` and printed; nothing is done.
 - API: `POST /api/v1/tokens` with `"dry_run": true` answers `{"dry_run": true, "decision": ...}`.
-- Kubernetes actions: `"dry_run": true` plans the action (see [kubernetes.md](kubernetes.md)) and
-  audits the decision as a dry run.
+- Plugin commands that declare `dry_run`, such as the [Kubernetes](kubernetes.md) actions:
+  `"dry_run": true` plans the command and audits the decision as a dry run.
 - MCP: every action tool takes `dry_run` ([mcp.md](mcp.md)).
 - Automations: `hearth hub --automations-dry-run` audits every action's decision and runs none
-  (Kubernetes actions it would allow are planned, and the plan recorded in the run; triggers still
-  watch, so checks `from` a device still run, as they change nothing);
+  (triggers still watch, so checks `from` a device still run, as they change nothing);
   `hearth automation plan <file>` checks a file without touching policy. The web UI's automation
   editor has a **Dry run** button: see [automations.md](automations.md#the-visual-editor).
 

@@ -56,7 +56,7 @@ func TestPrepareRunbook(t *testing.T) {
 		Inventory: []ai.Section{{ID: "devices", Title: "Devices", Body: "pi5 (may run /usr/bin/apt-get)\n"}},
 	}, 0)
 	if p.Request.System != ai.RunbookSystem() || !strings.Contains(p.Request.System, "node_check") ||
-		!strings.Contains(p.Request.System, "kube_drain") {
+		!strings.Contains(p.Request.System, "restart_workload") {
 		t.Fatal("the system prompt lacks the reference")
 	}
 	user := p.Request.Messages[0].Content

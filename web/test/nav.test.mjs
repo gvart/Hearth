@@ -27,7 +27,6 @@ import {
   sections,
   shownPage,
 } from '../src/nav.ts';
-import { platformOfHash } from '../src/platforms.ts';
 
 const devices = [
   { id: 'd1', name: 'pi5', hostname: 'pi5.lan', status: 'online' },
@@ -89,12 +88,15 @@ test('old links still lead where they meant', () => {
     ['#/platforms', '#/integrations', 'platforms'],
     ['#/platforms/', '#/integrations', 'platforms'],
     ['#/platforms/connect', '#/integrations/connect', 'platforms'],
-    ['#/platforms/kubernetes/c1', '#/integrations/kubernetes/c1', 'platforms'],
     ['#/platforms/esphome/a%20b', '#/integrations/esphome/a%20b', 'platforms'],
     ['#/platforms/unifi/u1', '#/integrations/unifi/u1', 'platforms'],
-    // Before Platforms, Kubernetes and Proxmox had pages of their own.
-    ['#/kubernetes', '#/integrations', 'platforms'],
-    ['#/kubernetes/homelab', '#/integrations/kubernetes/homelab', 'platforms'],
+    // Before Platforms, Kubernetes and Proxmox had pages of their own. Kubernetes is the
+    // Kubernetes plugin's now: every link to a built-in cluster leads to its page.
+    ['#/kubernetes', '#/integrations/plugins/kubernetes', 'platforms'],
+    ['#/kubernetes/homelab', '#/integrations/plugins/kubernetes', 'platforms'],
+    ['#/platforms/kubernetes/c1', '#/integrations/plugins/kubernetes', 'platforms'],
+    ['#/integrations/kubernetes', '#/integrations/plugins/kubernetes', 'platforms'],
+    ['#/integrations/kubernetes/homelab', '#/integrations/plugins/kubernetes', 'platforms'],
     // Proxmox VE is the Proxmox plugin's now: its servers' links lead to its page.
     ['#/proxmox', '#/integrations/plugins/proxmox', 'platforms'],
     ['#/proxmox/pve1', '#/integrations/plugins/proxmox', 'platforms'],
@@ -111,10 +113,8 @@ test('old links still lead where they meant', () => {
     assert.equal(canonicalHash(old), now, old);
     assert.equal(pageOf(old), page, old);
   }
-  // A moved platform link still opens that platform.
-  assert.deepEqual(platformOfHash(canonicalHash('#/platforms/kubernetes/c1')), { kind: 'kubernetes', id: 'c1' });
   // Current links, and links that never moved, are left alone.
-  for (const hash of ['', '#/', '#/devices/d1', '#/runbooks/plan/x', '#/settings/device-plugins', '#/approve/t', '#/terminal/d1', '#/kubernetesx', '#/platformsx', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
+  for (const hash of ['', '#/', '#/devices/d1', '#/runbooks/plan/x', '#/settings/device-plugins', '#/approve/t', '#/terminal/d1', '#/kubernetesx', '#/integrations/kubernetesx', '#/platformsx', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
     assert.equal(canonicalHash(hash), undefined, hash);
   }
 });
@@ -231,11 +231,11 @@ test('findCommands finds platforms and runbooks, after pages and devices', () =>
   const src = {
     devices,
     cluster: true,
-    platforms: [{ name: 'homelab', kind: 'Kubernetes cluster', hash: '#/integrations/kubernetes/c1' }],
+    pluginPages: [{ label: 'Kubernetes', hash: '#/integrations/plugins/kubernetes' }],
     runbooks: [{ id: 'upgrade-talos-node', description: 'One node at a time' }, { id: 'rotate-backups' }],
   };
-  assert.deepEqual(findCommands('homelab', src), [
-    { kind: 'Platform', label: 'homelab', hint: 'Kubernetes cluster', hash: '#/integrations/kubernetes/c1' },
+  assert.deepEqual(findCommands('kubernetes', src), [
+    { kind: 'Platform', label: 'Kubernetes', hint: 'Plugin', hash: '#/integrations/plugins/kubernetes' },
   ]);
   assert.deepEqual(
     findCommands('talos', src).map((c) => `${c.kind}: ${c.label}`),

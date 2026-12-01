@@ -185,7 +185,7 @@ func problemLines(problems []automation.Problem) []string {
 
 // draftInventory names what a draft may refer to: the devices, with what
 // their agents let automations restart, run and check; the notification
-// channels; the Kubernetes clusters; the plugins and their commands; and
+// channels; the plugins and their commands; and
 // the automation ids already taken. Names only: no facts, metrics or
 // secrets. What cannot be read is left out.
 func (a *api) draftInventory(ctx context.Context) []ai.Section {
@@ -233,15 +233,6 @@ func (a *api) draftInventory(ctx context.Context) []ai.Section {
 		fmt.Fprintf(&channels, "%s (%s)\n", c.Name, c.Type)
 	}
 
-	var clusters strings.Builder
-	if a.kube != nil {
-		for _, c := range a.kube.Clusters() {
-			if !c.Removed {
-				fmt.Fprintf(&clusters, "%s\n", c.Name)
-			}
-		}
-	}
-
 	var plugins strings.Builder
 	if a.plugins != nil {
 		for _, p := range a.plugins.Plugins() {
@@ -268,7 +259,6 @@ func (a *api) draftInventory(ctx context.Context) []ai.Section {
 	return []ai.Section{
 		{ID: "devices", Title: "Devices (name, then what is known)", Body: devices.String()},
 		{ID: "channels", Title: "Notification channels (name and type)", Body: channels.String()},
-		{ID: "clusters", Title: "Kubernetes clusters", Body: clusters.String()},
 		{ID: "plugins", Title: "Plugins and their commands (with their policy class)", Body: plugins.String()},
 		{ID: "automations", Title: "Existing automation ids (do not reuse one)", Body: strings.Join(ids, "\n")},
 	}

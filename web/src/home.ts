@@ -311,15 +311,12 @@ export function healthLine(h: Health): string {
 export const builtInAutomations = new Set(['new-device-alerts']);
 
 /**
- * How many platforms are connected, for the first steps: the built-in ones (each list's length), and
- * the hub plugins that provide one and are set up, such as the official Pi-hole plugin once its URL is
- * filled in. Undefined while any of them is loading.
+ * How many platforms are connected, for the first steps: the hub plugins that provide one and are
+ * set up, such as the official Pi-hole plugin once its URL is filled in. No platform is built in.
+ * Undefined while they are loading.
  */
-export function connectedPlatforms(builtin: (number | undefined)[], plugins: { setUp: boolean }[] | undefined): number | undefined {
-  if (plugins === undefined || builtin.some((n) => n === undefined)) {
-    return undefined;
-  }
-  return builtin.reduce<number>((n, m) => n + (m ?? 0), 0) + plugins.filter((p) => p.setUp).length;
+export function connectedPlatforms(plugins: { setUp: boolean }[] | undefined): number | undefined {
+  return plugins?.filter((p) => p.setUp).length;
 }
 
 export type StepId = 'device' | 'integration' | 'automation';
