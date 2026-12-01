@@ -395,9 +395,14 @@ each one up again as a plugin instance. Before you upgrade a hub:
   `--beszel-email`, `--beszel-password-file`, `--prometheus-url`, `--talosconfig`,
   `--talos-context` and `--talos-nodes`. Their `HEARTH_*` variables are ignored (the Talos ones log
   a warning); remove them too.
+- **Move your own plugins and indexes.** `--plugin` (`HEARTH_PLUGINS`), `--plugin-index` and
+  `--plugin-index-key` are gone too, and also stop the hub. Put an exec plugin's directory under the
+  hub's `plugins.d/` and run `hearth plugin enable`; add an index once with
+  `hearth plugin index add <URL> --key <its public key>`
+  ([Hub plugins](plugins.md#hub-plugins-tiers-and-sources)).
 - **Re-add what the upgrade drops.** The Kubernetes clusters, Proxmox VE servers, OpenWrt routers,
   OPNsense firewalls, UniFi controllers and ESPHome devices added under **Platforms** are dropped,
-  with their sealed credentials, and the hub logs a warning naming them once. ntfy and Telegram
+  with their sealed credentials, and the hub logs a warning about them once. ntfy and Telegram
   channels are skipped, with a warning, and listed on the **Notifications** page to add again. An
   old `ai.yaml` leaves AI off until you pick an AI plugin instance under **Settings, AI**.
 - **Move automations and runbooks.** `kube_*` actions become `plugin_command` actions of the
