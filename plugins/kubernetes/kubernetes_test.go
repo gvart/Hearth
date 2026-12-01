@@ -516,7 +516,7 @@ func TestNodeCheckAndLogs(t *testing.T) {
 	}
 	l.api.SetLog("apps", "web-a", "app", "one\ntwo\nthree\n")
 	res, err = run(t, x, "pod_logs", map[string]any{"namespace": "apps", "pod": "web-a", "container": "app", "tail_lines": 2}, false)
-	if err != nil || res.Output != "two\nthree\n" || len(res.Data.(map[string]any)["lines"].([]string)) != 2 {
+	if err != nil || res.Output != "two\nthree\n" || res.Data.(map[string]any)["lines"] != 2 {
 		t.Errorf("pod_logs = %+v, %v", res, err)
 	}
 	// A pod with a sidecar: without a container, the first one's, or the
@@ -619,5 +619,54 @@ func TestStatusDoesNotWaitForADial(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("status waited for the dial")
+	}
+}
+
+// A server that answers every watch 410 Gone, with no event, is listed
+// again with a back-off, not in a loop of list and watch.
+func TestWatchGoneBacksOff(t *testing.T) {
+	l := newLab(t, kubemock.Options{Token: token})
+	x := l.plugin(t)
+	before := l.api.Lists(kubemock.Pods)
+	l.api.Compact(kubemock.Pods) // and no change after: every watch is too old
+	time.Sleep(3500 * time.Millisecond)
+	// Lists at about 0, 1 and 3 s, two pages each.
+	if n := l.api.Lists(kubemock.Pods) - before; n > 10 {
+		t.Errorf("%d list requests in 3.5 s", n)
+	}
+	l.api.Put(kubemock.Pods, kubemock.Pod("apps", "after-gone", "pi-1", true))
+	waitFor(t, "the pod after the relist", func() bool { return len(tableRows(t, x, "pods", nil)) == 5 })
+}
+
+// A list longer than maxListItems, across its pages, fails the read, never
+// the module.
+func TestListItemsCapped(t *testing.T) {
+	l := newLab(t, kubemock.Options{Token: token})
+	x := newPlugin(dialer(l.crt, l.key, nil))
+	x.ctx = t.Context()
+	x.pace.gap = time.Millisecond
+	x.maxItems = 3
+	if err := configureWith(t, x, "lab", l.settings(), map[string]string{fieldToken: token}); err != nil {
+		t.Fatal(err)
+	}
+	st := waitState(t, x, "lab", stateError)
+	if !strings.Contains(fmt.Sprint(st["error"]), "more than 3 items") {
+		t.Errorf("error = %v", st["error"])
+	}
+}
+
+// A log of control characters stays within the hub's data limit: the text
+// is the output, never the data too.
+func TestPodLogsBinary(t *testing.T) {
+	l := newLab(t, kubemock.Options{Token: token})
+	x := l.plugin(t)
+	l.api.SetLog("apps", "web-a", "app", strings.Repeat("\x01", 2*maxLogBytes))
+	res, err := run(t, x, "pod_logs", map[string]any{"namespace": "apps", "pod": "web-a", "container": "app"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(res.Data)
+	if len(res.Output) > maxLogBytes || len(b) > 1024 || res.Data.(map[string]any)["truncated"] != true {
+		t.Errorf("output %d bytes, data %s", len(res.Output), b)
 	}
 }

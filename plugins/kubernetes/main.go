@@ -78,6 +78,8 @@ type kube struct {
 	push chan struct{}
 	// evictRetry and gonePoll pace a drain; tests shorten them.
 	evictRetry, gonePoll time.Duration
+	// maxItems caps a list: maxListItems; tests lower it.
+	maxItems int
 
 	mu        sync.Mutex
 	instances map[string]*instance
@@ -98,6 +100,7 @@ func newPlugin(dial dialFunc) *kube {
 	x := &kube{
 		dial: dial, pace: &pacer{gap: dialGap}, now: time.Now, ctx: context.Background(),
 		push: make(chan struct{}, 1), evictRetry: defaultEvictRetry, gonePoll: defaultGonePoll,
+		maxItems:  maxListItems,
 		instances: map[string]*instance{},
 	}
 	x.p = &sdk.Plugin{
@@ -124,6 +127,7 @@ func (x *kube) configure(_ context.Context, in sdk.Instance) error {
 	if err != nil {
 		inst.err = err
 	} else {
+		c.maxItems = x.maxItems
 		inst.c = c
 		inst.w = newWatcher(c, x.now, x.nodesChanged)
 	}

@@ -772,10 +772,12 @@ func podLogs(ctx context.Context, c *client, raw json.RawMessage) (sdk.Result, e
 		return sdk.Result{}, fmt.Errorf("logs of %s/%s: %w", a.Namespace, a.Pod, err)
 	}
 	text := strings.ToValidUTF8(string(b), "�")
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	lines := strings.Count(strings.TrimRight(text, "\n"), "\n") + 1
 	if text == "" {
-		lines = []string{}
+		lines = 0
 	}
+	// The text is the output only: in the data too, a log of control
+	// characters, escaped in JSON, could pass the hub's data limit.
 	return sdk.Result{Output: text, Data: map[string]any{
 		"namespace": a.Namespace, "pod": a.Pod, "container": a.Container, "lines": lines, "truncated": len(b) >= maxLogBytes,
 	}}, nil

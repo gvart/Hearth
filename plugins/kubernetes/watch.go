@@ -138,7 +138,9 @@ var errGone = errors.New("resource version too old")
 
 // reflect keeps r current: it lists, then watches from the list's resource
 // version, watching again when a watch ends and listing again when the
-// server has compacted past it. Failures back off up to maxBackoff.
+// server has compacted past it. Failures back off up to maxBackoff, and so
+// does a 410 Gone before any event since the list: a server answering every
+// watch so would otherwise have it list and watch again without a pause.
 func (w *watcher) reflect(ctx context.Context, r *resource) {
 	backoff := minBackoff
 	wait := func() bool {
@@ -161,15 +163,18 @@ func (w *watcher) reflect(ctx context.Context, r *resource) {
 			}
 			continue
 		}
-		backoff = minBackoff
+		listed := rv
 		for ctx.Err() == nil {
 			var delivered bool
 			rv, delivered, err = w.watchOnce(ctx, r, rv)
+			if errors.Is(err, errGone) {
+				if rv == listed && !wait() {
+					return
+				}
+				break
+			}
 			if delivered {
 				backoff = minBackoff
-			}
-			if errors.Is(err, errGone) {
-				break
 			}
 			if err != nil {
 				w.fail(ctx, err)

@@ -25,6 +25,14 @@ import (
 	"github.com/gvart/hearth/pkg/sdk"
 )
 
+// maxConnsH1 is the most connections an instance opens over HTTP/1.1, under
+// the hub's 16, with room for a connection being replaced.
+const maxConnsH1 = 12
+
+// maxListItems is the most items a list of one resource takes, across its
+// pages: a homelab cluster has far fewer.
+const maxListItems = 20000
+
 const (
 	// dialGap spaces the plugin's dials and closes, across every instance:
 	// the hub stops a WASM plugin that makes more than 10 host calls in a
@@ -136,6 +144,8 @@ func (c *pacedConn) Close() error {
 // HTTP/2 with prior knowledge, or HTTP/1.1, over that connection, as the
 // handshake chose.
 type client struct {
+	// maxItems is the most items a list takes: maxListItems, but in tests.
+	maxItems int
 	instance string
 	addr     string
 	base     string
@@ -180,7 +190,7 @@ func newClient(instance string, set settings, secrets map[string]string, dial di
 	}
 	c := &client{
 		instance: instance, addr: net.JoinHostPort(strings.ToLower(host), port), dial: dial, pace: pace,
-		token: strings.TrimSpace(secrets[fieldToken]),
+		token: strings.TrimSpace(secrets[fieldToken]), maxItems: maxListItems,
 	}
 	c.base = "http://" + c.addr
 	c.tls = sdk.TLSConfig{ServerName: strings.TrimSpace(set.TLSServerName), ALPN: []string{"h2", "http/1.1"}}
@@ -296,8 +306,12 @@ func (c *client) httpClient(ctx context.Context) (*http.Client, error) {
 		protocols.SetHTTP1(true)
 	}
 	tr := &http.Transport{
-		Protocols:              &protocols,
-		MaxIdleConnsPerHost:    2,
+		Protocols:           &protocols,
+		MaxIdleConnsPerHost: 2,
+		// Over HTTP/1.1 each request holds a connection: the seven watches,
+		// and a drain's evictions at once. The hub lets an instance hold 16;
+		// past maxConnsH1, requests wait for one rather than fail.
+		MaxConnsPerHost:        maxConnsH1,
 		IdleConnTimeout:        idleTimeout,
 		MaxResponseHeaderBytes: maxHeaderBytes,
 		ResponseHeaderTimeout:  requestTimeout,
@@ -488,7 +502,14 @@ type itemFunc func(dec *json.Decoder) error
 // list's resource version. Items are decoded one at a time, yielding, so
 // that the hub's pings are answered during a long list.
 func (c *client) list(ctx context.Context, path, fieldSelector string, each itemFunc) (string, int, error) {
-	cont, skipped := "", 0
+	cont, skipped, items := "", 0, 0
+	counted := func(dec *json.Decoder) error {
+		// A server that never ends its pages cannot fill the module.
+		if items++; items > c.maxItems {
+			return fmt.Errorf("more than %d items", c.maxItems)
+		}
+		return each(dec)
+	}
 	for {
 		q := url.Values{"limit": {strconv.Itoa(pageSize)}}
 		if fieldSelector != "" {
@@ -505,7 +526,7 @@ func (c *client) list(ctx context.Context, path, fieldSelector string, each item
 		}
 		var meta listMeta
 		var next string
-		n, err := decodeList(resp.Body, &meta, each)
+		n, err := decodeList(resp.Body, &meta, counted)
 		_ = resp.Body.Close()
 		cancel()
 		skipped += n
