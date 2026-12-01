@@ -1199,6 +1199,38 @@ Proxmox VE (`plugins/proxmox`, row 10 of the plan) followed OPNsense's shape and
 - **Measured** (Go 1.26.6): the module is 6.25 MB, 1.72 MB gzipped; the archive of twelve (all but
   `ntfy`) is 19.35 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
 
+Talos (`plugins/talos`, row 12 of the plan) settled these:
+- **The client certificate is named, not sent.** `tls.dial` takes `instance`, `client_cert` and
+  `client_key`: the names of two secret settings of an instance the plugin runs. The hub reads them
+  from the secrets it opened for that instance, accepts a PEM or the base64 of a PEM (as a
+  talosconfig writes it), and presents the pair only to a host that instance's settings grant; any
+  other dial naming them is denied, audited with the field names, never the values. `configure` still
+  hands the module the secrets, as for every plugin: the module could send the key to its own hosts,
+  but no further, and the handshake never needs it there.
+- **gRPC by hand, not connect.** connect-go made the module 15.7 MB (3.8 MB gzipped). Six unary read
+  calls over `net/http`'s HTTP/2 with prior knowledge on the handle (`Protocols:
+  UnencryptedHTTP2`, `http://` URLs: the hub already did TLS and ALPN `h2`), framed and checked by
+  hand (5-byte frame, `grpc-status` in headers or trailers, no compression, at most one message of
+  8 MiB), decoded with `protowire`, as the built-in was: 11.5 MB, 3.03 MB gzipped. Only the six read
+  methods can be called, whatever the certificate allows.
+- **Two endpoint fields.** A grant is one setting, so the talosconfig's endpoints become `endpoint`
+  and an optional `endpoint_2`, tried in turn; `nodes` is an array, read through the endpoint that
+  answers, as `talosctl -n` does.
+- **`node_check` replaces `talos_node`.** A read command for `plugin_check`, args `node`, `version`,
+  `healthy`, with the old check's rules and messages; it reads the cluster live on every attempt.
+  `talos.read` is gone: a check is `plugin.command.read` on `talos/node_check`. The commands keep the
+  old action's actors, `[web, automation]`: no MCP. The recipes moved to it; a runbook with a
+  `talos_node` check no longer loads (pre-1.0, no shim).
+- **No table, no migration.** The built-in kept nodes in memory, so nothing is dropped; the flags and
+  `HEARTH_TALOS*` are removed, and a hub started with one of the variables set logs one warning that
+  points to docs/talos.md. `GET /api/v1/talos/nodes` and its Devices table are gone.
+- **The raw call budget holds.** 100 `node_check`s back to back (600 gRPC calls on one HTTP/2
+  connection) peak at about 1,250 `net.write` and as many `net.read` calls a second, under the 2,000
+  P2b set; past it a call is busy and the SDK tries again, never a failure. No core change.
+- **Telemetry** reports `talos` when the store holds an instance of the plugin, as it did the flag.
+- **Measured** (Go 1.26.6): the module is 11.5 MB, 3.03 MB gzipped; the archive of thirteen (all but
+  `ntfy`) is 22.42 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
+
 ## Open questions for the owner
 
 1. **Audit roll-up for network calls.** Today every `http` call writes two audit entries. This note

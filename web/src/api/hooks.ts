@@ -35,7 +35,6 @@ export const keys = {
   devices: ['devices'] as const,
   networkHosts: ['network', 'hosts'] as const,
   networkScan: ['network', 'scan'] as const,
-  talosNodes: ['talos', 'nodes'] as const,
   tls: ['tls'] as const,
   hubAddresses: ['hub', 'addresses'] as const,
   tailscale: ['tailscale'] as const,
@@ -115,7 +114,6 @@ export function useLogout() {
     onSettled: () => {
       qc.removeQueries({ queryKey: keys.devices });
       qc.removeQueries({ queryKey: ['network'] });
-      qc.removeQueries({ queryKey: ['talos'] });
       qc.removeQueries({ queryKey: ['kube'] });
       qc.removeQueries({ queryKey: ['audit'] });
       qc.removeQueries({ queryKey: ['approvals'] });
@@ -149,10 +147,6 @@ export function useNetworkHosts() {
   return useQuery({ queryKey: keys.networkHosts, queryFn: api.networkHosts, refetchInterval: networkHostsRefreshMs });
 }
 
-/** What the hub last read from the Talos API; the hub reads it on its own schedule. */
-export function useTalosNodes() {
-  return useQuery({ queryKey: keys.talosNodes, queryFn: api.talosNodes, refetchInterval: networkHostsRefreshMs });
-}
 
 /** Marks a host known, ignored or neither, then refetches the hosts. */
 export function useMarkNetworkHost() {

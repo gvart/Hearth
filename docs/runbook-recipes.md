@@ -45,13 +45,13 @@ us what needs fixing.
 ## Add a Talos node
 
 Joins a Talos node, worker or control plane, booted in maintenance mode. Before it changes anything it
-checks through the Talos API that the hub reads the cluster and that a control-plane node is healthy,
+checks through the Talos API that the Talos plugin reads the cluster and that a control-plane node is healthy,
 runs `talosctl health`, and checks that the new node's API answers. A prompt names the node's role and
 the etcd quorum risk of adding a control plane (two members need both up), and the go-ahead prompt
 explains the risk of `talosctl apply-config --insecure`: in maintenance mode talosctl cannot verify the
 node, so the machine config, with the cluster's secrets, goes to whatever answers at that address
 (trust on first use). After the config is applied, a
-[`talos_node` check](runbooks.md#a-talos-node-runs-a-version) waits for the node to answer with every
+[Talos `node_check`](runbooks.md#a-talos-node-runs-a-version) waits for the node to answer with every
 service healthy, a `kube_node` check waits for it to be Ready, and `talosctl health` checks the cluster
 again.
 
@@ -59,8 +59,9 @@ Rollback does not reset the node: a reset of a node that may already be an etcd 
 for a person. The go-ahead prompt and the file's comment say how to remove the node by hand, and a
 roll back writes the same to the hub's log.
 
-The `talos_node` check of the new node needs its address among the nodes the hub reads: add it to
-`--talos-nodes` (or the talosconfig context's nodes) before the run (see [Talos](talos.md)).
+The `node_check` of the new node needs its address among the nodes the [Talos plugin](talos.md)'s
+instance reads: add it to the instance's **Nodes** before the run, and set the `talos-instance` var to
+that instance's name.
 
 The file: [`docs/recipes/runbooks/add-talos-node.yaml`](recipes/runbooks/add-talos-node.yaml).
 
@@ -78,10 +79,11 @@ The file: [`docs/recipes/runbooks/add-talos-node.yaml`](recipes/runbooks/add-tal
 #     and /etc/talos/talosconfig (client config with the cluster endpoints).
 #     Hearth never sees their content, so no secret is in this file.
 #   - The new node is booted from the Talos image and waits in maintenance mode.
-#   - The hub reads the Talos nodes (hearth hub --talosconfig, see docs/talos.md),
-#     and the new node's address is among the nodes it reads: add it to
-#     --talos-nodes (or to the talosconfig context's nodes) and restart the hub
-#     before the run. Otherwise the check that waits for the new node never passes.
+#   - The official Talos plugin reads the cluster (Integrations, Talos, Add
+#     instance, from your talosconfig; see docs/talos.md), and the new node's
+#     address is among the nodes it reads: add it to the instance's Nodes
+#     setting before the run. Otherwise the check that waits for the new node
+#     never passes. Set talos-instance to that instance's name.
 #   - The cluster is adopted on the hub's Platforms page, so the hub can check
 #     that the node is Ready.
 #   - Edit the vars below: the device with talosctl, the new node's address,
@@ -118,13 +120,14 @@ vars:
   machine-config: /etc/talos/worker.yaml
   health-node: 192.0.2.10
   cluster: homelab
+  talos-instance: homelab
 steps:
   - id: ready
     type: prompt
     prompt: confirm
     message: >-
       Is the new node booted from the Talos image, are ${{ vars.machine-config }} and the talosconfig in
-      place on ${{ vars.talosctl-device }}, is ${{ vars.node-ip }} among the nodes the hub reads, and
+      place on ${{ vars.talosctl-device }}, is ${{ vars.node-ip }} among the nodes the Talos plugin's instance reads, and
       are the vars in this runbook edited?
     timeout: 30m
 
@@ -132,9 +135,13 @@ steps:
     type: check
     description: The hub reads the cluster through the Talos API, and every service on a control-plane node is healthy.
     check:
-      type: talos_node
-      node: ${{ vars.health-node }}
-      healthy: true
+      type: plugin_check
+      plugin: talos
+      instance: ${{ vars.talos-instance }}
+      command: node_check
+      args:
+        node: ${{ vars.health-node }}
+        healthy: true
     within: 2m
     every: 10s
 
@@ -216,9 +223,13 @@ steps:
     type: check
     description: The new node answers through the Talos API with its own certificates, and every service on it is healthy.
     check:
-      type: talos_node
-      node: ${{ vars.node-ip }}
-      healthy: true
+      type: plugin_check
+      plugin: talos
+      instance: ${{ vars.talos-instance }}
+      command: node_check
+      args:
+        node: ${{ vars.node-ip }}
+        healthy: true
     within: 20m
     every: 15s
 
@@ -266,15 +277,15 @@ while it reboots, so answer no there unless you accept that outage. A last promp
 go-ahead, then `talosctl upgrade --preserve --wait` upgrades the node and waits until it has rebooted
 into the new image. An exec action runs for 10 minutes at most, so an upgrade that takes longer ends
 that step as `unknown`: look at the node, then retry or pass over. A
-[`talos_node` check](runbooks.md#a-talos-node-runs-a-version) then waits for the node to answer
+[Talos `node_check`](runbooks.md#a-talos-node-runs-a-version) then waits for the node to answer
 through the Talos API at the new version with every service healthy, the run waits for its Ready
 condition, and `talosctl health` checks the cluster again. Rollback runs `talosctl rollback`, which
 boots the node back into its previous Talos version. Never roll back a node that did not reboot into
 the new version: the rollback would boot the version before the current one. The version check's error
 says which version the node runs.
 
-The `talos_node` checks need the hub to read the Talos nodes (`hearth hub --talosconfig`, see
-[Talos](talos.md)), with the node's address among the nodes it reads.
+The `node_check` checks need the [Talos plugin](talos.md) to read the cluster, with the node's
+address among the nodes its instance reads; set the `talos-instance` var to that instance's name.
 
 **Not run on real hardware yet.** Try it on a spare cluster first, one node at a time.
 
@@ -291,10 +302,11 @@ The file: [`docs/recipes/runbooks/upgrade-talos-node.yaml`](recipes/runbooks/upg
 #       hearth device capabilities <device-id> --set exec=/usr/local/bin/talosctl
 #   - /etc/talos/talosconfig (client config with the cluster endpoints) exists
 #     on that machine. Hearth never sees its content.
-#   - The hub reads the Talos nodes (hearth hub --talosconfig, see docs/talos.md):
-#     the talos_node checks read the node's version and services through it. The
-#     node-ip var must be one of the nodes the hub reads: a node of the
-#     talosconfig context, or of --talos-nodes. An os:reader talosconfig is enough.
+#   - The official Talos plugin reads the cluster (Integrations, Talos, Add
+#     instance, from your talosconfig; see docs/talos.md): the node_check checks
+#     read the node's version and services through it. Set talos-instance to
+#     that instance's name. The node-ip var must be one of the nodes it reads
+#     (its Nodes setting). An os:reader talosconfig is enough.
 #   - The cluster is adopted on the hub's Platforms page, so the hub can check
 #     that the node is Ready.
 #   - Edit the vars below: the device with talosctl, the node's name and address,
@@ -311,8 +323,8 @@ The file: [`docs/recipes/runbooks/upgrade-talos-node.yaml`](recipes/runbooks/upg
 #     old version never rebooted, and talosctl rollback would boot the version
 #     before that one.
 #   - talosctl health stays an exec step: it checks the whole cluster (etcd
-#     members, every node, the control plane), which a talos_node check of one
-#     node does not.
+#     members, every node, the control plane), which a node_check of one node
+#     does not.
 #
 # The talosctl steps are exec actions, which are dangerous: they are held or
 # denied until the hub grants them, for example:
@@ -329,6 +341,7 @@ vars:
   installer-image: ghcr.io/siderolabs/installer:v1.12.8
   version: v1.12.8
   cluster: homelab
+  talos-instance: homelab
 steps:
   - id: ready
     type: prompt
@@ -368,9 +381,13 @@ steps:
     type: check
     description: The node answers through the Talos API and every service on it is healthy.
     check:
-      type: talos_node
-      node: ${{ vars.node-ip }}
-      healthy: true
+      type: plugin_check
+      plugin: talos
+      instance: ${{ vars.talos-instance }}
+      command: node_check
+      args:
+        node: ${{ vars.node-ip }}
+        healthy: true
     within: 2m
     every: 10s
 
@@ -436,10 +453,14 @@ steps:
       back only if the node runs the new version and misbehaves: if it never rebooted and still runs
       the old version, do NOT roll back, as talosctl rollback would boot the version before that one.
     check:
-      type: talos_node
-      node: ${{ vars.node-ip }}
-      version: ${{ vars.version }}
-      healthy: true
+      type: plugin_check
+      plugin: talos
+      instance: ${{ vars.talos-instance }}
+      command: node_check
+      args:
+        node: ${{ vars.node-ip }}
+        version: ${{ vars.version }}
+        healthy: true
     within: 20m
     every: 15s
 

@@ -31,7 +31,6 @@ import (
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/esphome"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/talos"
 	"github.com/gvart/hearth/internal/mcpserver"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
@@ -79,12 +78,6 @@ type hubOptions struct {
 	// newDeviceAlerts is the notification channel the built-in new-device
 	// alert automation sends to; empty leaves it off.
 	newDeviceAlerts string
-	// talosconfig is a talosconfig file whose nodes the hub reads through
-	// the Talos API; empty means none. talosContext picks its context (the
-	// current one if empty) and talosNodes replaces the context's nodes.
-	talosconfig  string
-	talosContext string
-	talosNodes   []string
 	// dhcpLeases are DHCP lease files (dnsmasq, ISC dhcpd) to import.
 	dhcpLeases []string
 	// pluginRefresh is how often the plugin indexes are read again for
@@ -133,7 +126,7 @@ func newHubCmd() *cobra.Command {
 			"the hosts a DHCP server knows, with their names, on every VLAN, as the official Pi-hole plugin\n" +
 			"does for a Pi-hole (see docs/pihole.md);\n" +
 			"the official NetAlertX plugin adds the devices a NetAlertX knows (see docs/netalertx.md).\n\n" +
-			"--talosconfig reads Talos nodes through the Talos API: versions, services, memory and load (see docs/talos.md).\n\n" +
+			"the official Talos plugin reads Talos nodes through the Talos API: versions, services, memory and load (see docs/talos.md).\n\n" +
 			"Hub plugins install from the plugin indexes or a GitHub release (`hearth plugin install`), or run from\n" +
 			"<data-dir>/plugins.d once enabled (`hearth plugin enable`); every master runs them (see docs/plugins.md).\n\n" +
 			"--backup-interval uploads an encrypted backup to an S3-compatible bucket at that interval and keeps\n" +
@@ -190,16 +183,10 @@ func newHubCmd() *cobra.Command {
 			"or CIDR@device to sweep it from that device's agent (within its Network scan capability); "+
 			"repeatable (env HEARTH_DISCOVER_SUBNETS, comma-separated; default: off; see docs/discovery.md)")
 	cmd.Flags().DurationVar(&opts.discoverInterval, "discover-interval", discovery.DefaultInterval,
-		"time between network discovery scans, DHCP lease and plugin host imports and Talos reads (env HEARTH_DISCOVER_INTERVAL)")
+		"time between network discovery scans, DHCP lease and plugin host imports (env HEARTH_DISCOVER_INTERVAL)")
 	cmd.Flags().StringVar(&opts.newDeviceAlerts, "new-device-alerts", os.Getenv("HEARTH_NEW_DEVICE_ALERTS"),
 		"notification channel to tell about every new host network discovery finds (env HEARTH_NEW_DEVICE_ALERTS; "+
 			"default: off; see docs/discovery.md)")
-	cmd.Flags().StringVar(&opts.talosconfig, "talosconfig", os.Getenv("HEARTH_TALOSCONFIG"),
-		"talosconfig to read Talos nodes with, read-only; an os:reader one is enough (env HEARTH_TALOSCONFIG; see docs/talos.md)")
-	cmd.Flags().StringVar(&opts.talosContext, "talos-context", os.Getenv("HEARTH_TALOS_CONTEXT"),
-		"context of the talosconfig to use (env HEARTH_TALOS_CONTEXT; default: its current context)")
-	cmd.Flags().StringSliceVar(&opts.talosNodes, "talos-nodes", splitList(os.Getenv("HEARTH_TALOS_NODES")),
-		"Talos nodes to read, replacing the talosconfig context's nodes (env HEARTH_TALOS_NODES, comma-separated)")
 	cmd.Flags().StringArrayVar(&opts.dhcpLeases, "dhcp-leases", splitList(os.Getenv("HEARTH_DHCP_LEASES")),
 		"DHCP lease file to import hosts from, dnsmasq (/var/lib/misc/dnsmasq.leases) or ISC dhcpd (dhcpd.leases); "+
 			"repeatable (env HEARTH_DHCP_LEASES, comma-separated)")
@@ -278,10 +265,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	talosClient, err := talosSource(opts)
-	if err != nil {
-		return err
-	}
 	pluginRefresh, err := parseRefresh(opts.pluginRefresh)
 	if err != nil {
 		return err
@@ -337,12 +320,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		return err
 	}
 	pol.SpoolTo(spool)
-	var talosReader *talos.Reader
-	if talosClient != nil {
-		talosReader = talos.NewReader(talos.ReaderConfig{
-			Client: talosClient, Interval: opts.discoverInterval, Policy: pol, Log: log.With("component", "talos"),
-		})
-	}
 	reg := hub.NewRegistry(hub.RegistryConfig{Store: st, Log: log})
 	// Devices whose agents stream to another master change here by
 	// merges: the UI follows them, the automations do not (#266).
@@ -436,7 +413,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	pol.SweepOnly(owns)
 	// A master cut off from every other member fails closed.
 	pol.FailClosedWhen(node.Isolated)
-	runbooks, err := newRunbooks(opts, st, sealers.runbook, pol, agents, notifier, kube, pluginMgr, talosClient, runbookDocs, owns, log)
+	runbooks, err := newRunbooks(opts, st, sealers.runbook, pol, agents, notifier, kube, pluginMgr, runbookDocs, owns, log)
 	if err != nil {
 		return err
 	}
@@ -480,7 +457,6 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		AgentPort:         agentPort,
 		Stopping:          stopping,
 		MetricsSources:    metricsSources,
-		Talos:             talosSnapshotter(talosReader),
 		Metrics:           ms,
 		NetEdges:          hub.NewNetEdges(),
 		Agents:            agents,
@@ -639,8 +615,12 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	}
 	logAttrs = append(logAttrs, "node_id", node.ID())
 	logAttrs = append(logAttrs,
-		"talos", opts.talosconfig != "", "dhcp_lease_files", len(opts.dhcpLeases))
+		"dhcp_lease_files", len(opts.dhcpLeases))
 	log.InfoContext(ctx, "hub listening", logAttrs...)
+	if env := legacyTalosEnv(os.Getenv); len(env) > 0 {
+		log.WarnContext(ctx, "Talos is now the official talos plugin, and the hub no longer reads these: "+
+			"add the cluster under Integrations from the talosconfig (see docs/talos.md)", "env", env)
+	}
 
 	var builtin []*automation.Automation
 	if opts.newDeviceAlerts != "" {
@@ -698,7 +678,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	g, gctx := errgroup.WithContext(ctx)
 	runAPLoops(gctx, g, node, apLoops{
 		agents: agents, reg: reg, st: st, pol: pol, automations: automations, runbooks: runbooks,
-		scanner: scanner, scheduledScans: scheduledScans, importer: importer, talos: talosReader, backups: backups,
+		scanner: scanner, scheduledScans: scheduledScans, importer: importer, backups: backups,
 		ready: ready, log: log, lanName: opts.lanName,
 		pluginRefresh: func(ctx context.Context) error { return pluginRefresher.Run(ctx, pluginRefresh) },
 	})
@@ -795,7 +775,7 @@ func newKubeManager(st *store.Store, sealer *seal.Sealer, pol *policy.Engine, lo
 // file, sealed with sealer (hubSealers).
 func newRunbooks(opts hubOptions, st *store.Store, sealer *seal.Sealer, pol *policy.Engine, agents *hub.Agents,
 	notifier *notify.Notifier, kube *kubernetes.Manager, pluginMgr *plugins.Manager,
-	talosClient *talos.Client, docs automation.DocSource, owns func(string) bool, log *slog.Logger,
+	docs automation.DocSource, owns func(string) bool, log *slog.Logger,
 ) (*automation.Runbooks, error) {
 	kinds := automation.Builtin(log)
 	maps.Copy(kinds.Actions, automation.Actions(automation.ActionDeps{
@@ -803,18 +783,9 @@ func newRunbooks(opts hubOptions, st *store.Store, sealer *seal.Sealer, pol *pol
 	}))
 	return automation.NewRunbooks(automation.RunbooksConfig{
 		Dir: runbooksDirOf(opts), Source: docs, Kinds: kinds, Policy: pol, Runs: st.RunbookRuns(), Sealer: sealer, Probers: agents,
-		KubeNodes: kube, TalosNodes: talosNodes(talosClient), Plugins: pluginMgr, Log: log.With("component", "runbooks"),
+		KubeNodes: kube, Plugins: pluginMgr, Log: log.With("component", "runbooks"),
 		DryRun: opts.automationsDryRun, Owns: owns,
 	}), nil
-}
-
-// talosNodes returns c as an automation.TalosNodes, nil if c is: a nil
-// *talos.Client in the interface would not be nil.
-func talosNodes(c *talos.Client) automation.TalosNodes {
-	if c == nil {
-		return nil
-	}
-	return c
 }
 
 // runbooksDirOf is the directory the hub loads runbooks from.

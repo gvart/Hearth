@@ -64,7 +64,6 @@ func telemetryIntegrations(opts hubOptions) []string {
 	for name, on := range map[string]bool{
 		telemetry.DHCP:      len(opts.dhcpLeases) > 0,
 		telemetry.Discovery: len(opts.discoverSubnets) > 0,
-		telemetry.Talos:     opts.talosconfig != "",
 	} {
 		if on {
 			names = append(names, name)

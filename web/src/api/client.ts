@@ -321,47 +321,6 @@ export type NetworkHostKind = 'router' | 'printer' | 'media' | 'phone' | 'comput
 
 export type NetworkHostState = '' | 'known' | 'ignored' | 'adopted';
 
-/** A Talos system service (apid, etcd, kubelet, ...). */
-export interface TalosService {
-  id: string;
-  state: string;
-  /** unknown: a service without a health check. */
-  health: 'healthy' | 'unhealthy' | 'unknown';
-  message?: string;
-}
-
-/** A Talos node, as the hub last read it through the Talos API; see /api/v1/talos/nodes. */
-export interface TalosNode {
-  /** The address or name the node is read at. */
-  address: string;
-  hostname: string;
-  /** Why the node could not be read; the other fields are then empty. */
-  error?: string;
-  version: string;
-  arch: string;
-  platform: string;
-  /** Every service running and none failing its health check. */
-  healthy: boolean;
-  services: TalosService[] | null;
-  /** Bytes. */
-  mem_total: number;
-  mem_available: number;
-  load1: number;
-  load5: number;
-  load15: number;
-  boot_time: string;
-  /** The enrolled device this node is (its DaemonSet agent); empty if none. */
-  device_id: string;
-  device_name: string;
-}
-
-export interface TalosNodes {
-  status: 'not_configured' | 'connecting' | 'ok' | 'unavailable';
-  error?: string;
-  read_at: string | null;
-  nodes: TalosNode[];
-}
-
 /** A Kubernetes cluster adopted through a kubeconfig; see /api/v1/kube. */
 export type KubeState = 'connecting' | 'connected' | 'error';
 
@@ -845,7 +804,6 @@ export const api = {
   },
   devices: async () => (await request<{ devices: Device[] }>('GET', '/devices')).devices,
   networkHosts: async () => (await request<{ hosts: NetworkHost[] }>('GET', '/network/hosts')).hosts,
-  talosNodes: () => request<TalosNodes>('GET', '/talos/nodes'),
   deviceMetrics: (id: string, range: MetricsRange = '1h') =>
     request<DeviceMetrics>('GET', `/devices/${encodeURIComponent(id)}/metrics?range=${encodeURIComponent(range)}`),
   metricsSparklines: () => request<MetricsSparklines>('GET', '/metrics/sparklines'),

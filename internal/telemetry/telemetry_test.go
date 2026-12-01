@@ -283,10 +283,22 @@ func TestPayloadKeys(t *testing.T) {
 	}, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
+	// And of the official Talos plugin.
+	if err := f.st.PluginInstalls().Set(ctx, store.PluginInstall{
+		Name: "talos", Tier: "official", Kind: "index", Source: "bundled", Version: "0.1.0", SHA256: "dg",
+		Entry: []byte(`{}`), InstalledAt: f.now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.PluginInstances().Set(ctx, store.PluginInstance{
+		Plugin: "talos", Instance: "secret-cluster", Settings: []byte(`{"endpoint":"secret-cp.lan:50000"}`),
+	}, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	f.answer(t, true)
 	s := f.sender(Config{
 		Endpoint: c.srv.URL, Client: c.srv.Client(),
-		Integrations: []string{Prometheus, "http://secret.lan:9090", PiHole, Talos, Prometheus},
+		Integrations: []string{Prometheus, "http://secret.lan:9090", PiHole, Prometheus},
 	})
 	if !s.Tick(ctx) || c.count() != 1 {
 		t.Fatalf("sent %d, want 1", c.count())

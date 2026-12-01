@@ -11,10 +11,11 @@
 #     and /etc/talos/talosconfig (client config with the cluster endpoints).
 #     Hearth never sees their content, so no secret is in this file.
 #   - The new node is booted from the Talos image and waits in maintenance mode.
-#   - The hub reads the Talos nodes (hearth hub --talosconfig, see docs/talos.md),
-#     and the new node's address is among the nodes it reads: add it to
-#     --talos-nodes (or to the talosconfig context's nodes) and restart the hub
-#     before the run. Otherwise the check that waits for the new node never passes.
+#   - The official Talos plugin reads the cluster (Integrations, Talos, Add
+#     instance, from your talosconfig; see docs/talos.md), and the new node's
+#     address is among the nodes it reads: add it to the instance's Nodes
+#     setting before the run. Otherwise the check that waits for the new node
+#     never passes. Set talos-instance to that instance's name.
 #   - The cluster is adopted on the hub's Platforms page, so the hub can check
 #     that the node is Ready.
 #   - Edit the vars below: the device with talosctl, the new node's address,
@@ -51,13 +52,14 @@ vars:
   machine-config: /etc/talos/worker.yaml
   health-node: 192.0.2.10
   cluster: homelab
+  talos-instance: homelab
 steps:
   - id: ready
     type: prompt
     prompt: confirm
     message: >-
       Is the new node booted from the Talos image, are ${{ vars.machine-config }} and the talosconfig in
-      place on ${{ vars.talosctl-device }}, is ${{ vars.node-ip }} among the nodes the hub reads, and
+      place on ${{ vars.talosctl-device }}, is ${{ vars.node-ip }} among the nodes the Talos plugin's instance reads, and
       are the vars in this runbook edited?
     timeout: 30m
 
@@ -65,9 +67,13 @@ steps:
     type: check
     description: The hub reads the cluster through the Talos API, and every service on a control-plane node is healthy.
     check:
-      type: talos_node
-      node: ${{ vars.health-node }}
-      healthy: true
+      type: plugin_check
+      plugin: talos
+      instance: ${{ vars.talos-instance }}
+      command: node_check
+      args:
+        node: ${{ vars.health-node }}
+        healthy: true
     within: 2m
     every: 10s
 
@@ -149,9 +155,13 @@ steps:
     type: check
     description: The new node answers through the Talos API with its own certificates, and every service on it is healthy.
     check:
-      type: talos_node
-      node: ${{ vars.node-ip }}
-      healthy: true
+      type: plugin_check
+      plugin: talos
+      instance: ${{ vars.talos-instance }}
+      command: node_check
+      args:
+        node: ${{ vars.node-ip }}
+        healthy: true
     within: 20m
     every: 15s
 

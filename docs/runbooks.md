@@ -114,7 +114,7 @@ most 100 steps, in a file of at most 64 KiB.
 - **action** takes any action of the [automation reference](automations.md), with the same fields.
   `rollback` is another action, which undoes this one.
 - **check** takes an `http`, `tcp` or `dns` check as in the automation reference, or a `kube_node`
-  or `talos_node` check, or a `plugin_check` (see [plugins.md](plugins.md#read-a-plugin-from-automations-and-runbooks)), and is tried every `every` until it passes or `within` has passed. It runs
+  check, or a `plugin_check` (see [plugins.md](plugins.md#read-a-plugin-from-automations-and-runbooks)), and is tried every `every` until it passes or `within` has passed. It runs
   from the hub unless it sets `from`; see [Checks from a device](#checks-from-a-device).
 - **prompt** is `input` for a line of text or `confirm` for yes or no. Answering no fails the step.
   `timeout` is 1 hour by default and at most 7 days. A prompt nobody answers in time fails the step.
@@ -169,34 +169,42 @@ To remove a Node object, such as the one a node leaves behind after a rollback, 
 
 ### A Talos node runs a version
 
-A `talos_node` check reads a Talos node through the Talos API, with the hub's
-[talosconfig](talos.md). It passes when the node answers, runs `version` if set, and has every service
-healthy if `healthy: true` is set:
+The [Talos plugin](talos.md)'s `node_check` is a read command for a `plugin_check`: it reads the
+cluster through the Talos API now, and passes when the node answers, runs `version` if set, and has
+every service healthy if `healthy: true` is set:
 
 ```yaml
   - id: upgraded
     type: check
-    check: {type: talos_node, node: 192.0.2.50, version: v1.12.8, healthy: true}
+    check:
+      type: plugin_check
+      plugin: talos
+      instance: homelab
+      command: node_check
+      args: {node: 192.0.2.50, version: v1.12.8, healthy: true}
     within: 20m
     every: 15s
 ```
 
-- `node` is the node's address as the talosconfig context (or `--talos-nodes`) names it, or its
-  hostname. A node that is down has no hostname to match, so name it by address in a check that waits
-  for a reboot.
+- `instance` is the plugin's instance that reads the cluster, by its name under Integrations.
+- `node` is the node's address as the instance's **Nodes** name it, or its hostname. A node that is
+  down has no hostname to match, so name it by address in a check that waits for a reboot.
 - `version` is the Talos version tag; `v1.12.8` and `1.12.8` are the same. Without it, any version
   passes.
 - `healthy: true` needs every service Running (or Finished) and none failing its health check. It is
-  stricter than the [From Talos](talos.md) table: apid, containerd, cri, etcd, kubelet and trustd must
-  have passed their health check, as they may run with their health still unknown right after a
-  reboot. The error names the services that are not healthy.
-- Each attempt at the step is decided as `talos.read` (class `read`) on the node, with one audit entry,
-  however often it polls. The hub reads every node of its talosconfig on each poll, with the same
-  read-only client as its own reads.
+  stricter than the plugin's Health column: apid, containerd, cri, etcd, kubelet and trustd must have
+  passed their health check, as they may run with their health still unknown right after a reboot.
+  The error names the services that are not healthy.
+- Each attempt at the step is decided as `plugin.command.read` (class `read`) on `talos/node_check`,
+  with one audit entry, however often it polls.
 - A node that cannot be read, a version that does not match, an unhealthy service, a node not among
   those read, and a Talos API that does not answer at all fail the check, so the step keeps trying
-  while the node reboots. A hub started without `--talosconfig` fails the step at once.
+  while the node reboots. A hub without the Talos plugin, or without that instance, fails it too.
 - It always runs from the hub: it has no `from`.
+
+Before the plugin, this was a built-in `talos_node` check, read with the hub's `--talosconfig`. A
+runbook that still has one no longer loads: replace `type: talos_node` with the `plugin_check` above,
+its `node`, `version` and `healthy` going under `args`.
 
 ## Vars
 
@@ -320,7 +328,6 @@ People act through a signed-in session. These actions are audited with who took 
 | `kube.node.ready`  | read  | run a `kube_node` check step |
 | `plugin.command.*` | the manifest's | run a `plugin_command` action step (see [automations.md](automations.md#plugin-commands)) |
 | `plugin.command.read` | read | run a `plugin_check` check: a read command of a hub plugin (see [plugins.md](plugins.md#read-a-plugin-from-automations-and-runbooks)) |
-| `talos.read`       | read  | run a `talos_node` check step |
 
 ## A run keeps its definition
 

@@ -14,14 +14,12 @@ test('with nothing set up, every integration is off or only known on the hub', (
     [
       'kubernetes:off',
       'esphome:off',
-      'talos:off',
       'plugins:off',
       'dhcp:host',
       'mqtt:host',
     ],
   );
   assert.equal(integrationSummary(list), '0 on');
-  assert.match(by(list).talos.detail, /--talosconfig/);
   assert.equal(new Set(list.map((i) => i.id)).size, list.length);
 });
 
@@ -29,13 +27,11 @@ test('what is connected is on, with counts', () => {
   const i = by(
     integrations({
       clusters: [{ state: 'connected' }, { state: 'error' }],
-      talos: { status: 'ok', nodes: [1, 2, 3] },
       plugins: [{ state: 'running' }, { state: 'stopped' }],
       hosts: [{ sources: ['scan', 'dhcp'] }, { sources: ['dhcp'] }, { sources: ['scan'] }],
     }),
   );
   assert.deepEqual([i.kubernetes.state, i.kubernetes.detail], ['on', '2 clusters connected, 1 unreachable']);
-  assert.deepEqual([i.talos.state, i.talos.detail], ['on', '3 nodes']);
   assert.deepEqual([i.plugins.state, i.plugins.detail], ['on', '2 plugins, 1 running']);
   assert.deepEqual([i.dhcp.state, i.dhcp.detail], ['on', '2 hosts learned from it']);
 });
@@ -44,15 +40,13 @@ test('what is set up but cannot be read is failing, with the reason', () => {
   const list = integrations({
     clusters: [{ state: 'error' }],
     esphome: [{ state: 'unavailable' }, { state: 'unavailable' }],
-    talos: { status: 'unavailable', error: 'x509: certificate has expired', nodes: [] },
     plugins: [{ state: 'restarting' }],
   });
   const i = by(list);
-  for (const id of ['kubernetes', 'esphome', 'talos', 'plugins']) {
+  for (const id of ['kubernetes', 'esphome', 'plugins']) {
     assert.equal(i[id].state, 'trouble', id);
   }
-  assert.equal(i.talos.detail, 'Cannot be read: x509: certificate has expired');
-  assert.equal(integrationSummary(list), '0 on · 4 failing');
+  assert.equal(integrationSummary(list), '0 on · 3 failing');
 });
 
 test('docsURL points into the docs on GitHub', () => {

@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gvart/hearth/internal/integrations/talos"
 	"github.com/gvart/hearth/internal/policy"
 )
 
@@ -69,7 +68,7 @@ func TestRecipesHaveNoFixedWaits(t *testing.T) {
 // recipeHarness runs the recipe file as shipped, with the cluster renamed to
 // the fakes' "lab", plus the changes in edits: nothing else of the file
 // changes. A recording agent stands in for every device, so nothing runs.
-func recipeHarness(t *testing.T, file string, edits map[string]string, kube KubeNodes, tal TalosNodes) (*rbHarness, *recordingAgents) {
+func recipeHarness(t *testing.T, file string, edits map[string]string, kube KubeNodes, pl Plugins) (*rbHarness, *recordingAgents) {
 	t.Helper()
 	b, err := fs.ReadFile(os.DirFS(recipesDir), file)
 	if err != nil {
@@ -89,7 +88,7 @@ func recipeHarness(t *testing.T, file string, edits map[string]string, kube Kube
 	agents := &recordingAgents{}
 	h := newRBHarness(t, src, policy.Config{DangerousAutomations: []string{"runbook/" + id}})
 	maps.Copy(h.kinds.Actions, Actions(ActionDeps{Agents: agents}))
-	h.kubeNodes, h.talosNodes = kube, tal
+	h.kubeNodes, h.plugins = kube, pl
 	h.rb = h.engine()
 	h.run(h.rb)
 	return h, agents
@@ -120,22 +119,22 @@ var (
 	}
 )
 
-func talosAddHarness(t *testing.T, newNodeHealthy bool, edits map[string]string) (*rbHarness, *recordingAgents) {
+func talosAddHarness(t *testing.T, newNodeHealthy bool, edits map[string]string) (*rbHarness, *recordingAgents, *fakeTalosPlugin) {
 	t.Helper()
 	edits[`"${{ vars.node-ip }}:50000"`] = `"` + tcpListener(t) + `"`
-	running := talos.Service{ID: "apid", State: "Running", Health: talos.HealthHealthy}
-	tal := &fakeTalos{nodes: []talos.Node{
-		{Address: "192.0.2.10", Hostname: "talos-cp-1", Version: "v1.12.8", Healthy: true, Services: []talos.Service{running}},
-		{Address: "192.0.2.50", Hostname: "talos-worker-1", Version: "v1.12.8", Healthy: newNodeHealthy, Services: []talos.Service{running}},
+	tal := &fakeTalosPlugin{nodes: []talosNode{
+		{address: "192.0.2.10", hostname: "talos-cp-1", version: "v1.12.8", healthy: true},
+		{address: "192.0.2.50", hostname: "talos-worker-1", version: "v1.12.8", healthy: newNodeHealthy},
 	}}
-	return recipeHarness(t, "add-talos-node.yaml", edits, &fakeNodes{nodes: map[string]error{"talos-worker-1": nil}}, tal)
+	h, agents := recipeHarness(t, "add-talos-node.yaml", edits, &fakeNodes{nodes: map[string]error{"talos-worker-1": nil}}, tal)
+	return h, agents, tal
 }
 
 // The Talos recipe checks the cluster, asks about quorum and for the
 // go-ahead, applies the config once, waits for the node through the Talos API
 // and Kubernetes, and checks the cluster again.
 func TestTalosAddRecipeRunsInOrder(t *testing.T) {
-	h, agents := talosAddHarness(t, true, map[string]string{})
+	h, agents, tal := talosAddHarness(t, true, map[string]string{})
 	id := h.start("add-talos-node")
 	answerAt(h, id, "ready", ConfirmYes)
 	answerAt(h, id, "quorum", ConfirmYes)
@@ -151,18 +150,17 @@ func TestTalosAddRecipeRunsInOrder(t *testing.T) {
 	if got := agents.all(); !reflect.DeepEqual(got, [][]string{talosAddHealth, talosAddApply, talosAddHealth}) {
 		t.Errorf("ran %q; want health, apply-config, health", got)
 	}
-	var targets []string
-	for _, e := range h.audited(policy.TalosRead) {
-		targets = append(targets, e.Target)
+	if n := len(h.audited(policy.PluginCommandRead)); n != 2 {
+		t.Errorf("%d plugin.command.read entries; want one per node_check", n)
 	}
-	if !slices.Equal(targets, []string{"192.0.2.10", "192.0.2.50"}) {
-		t.Errorf("talos.read targets %v; want the control plane, then the new node", targets)
+	if got := tal.checked(); !slices.Equal(got, []string{"192.0.2.10", "192.0.2.50"}) {
+		t.Errorf("checked %v; want the control plane, then the new node", got)
 	}
 }
 
 // Answering no to the go-ahead stops the run before apply-config.
 func TestTalosAddRecipeStopsWithoutApproval(t *testing.T) {
-	h, agents := talosAddHarness(t, true, map[string]string{})
+	h, agents, _ := talosAddHarness(t, true, map[string]string{})
 	id := h.start("add-talos-node")
 	answerAt(h, id, "ready", ConfirmYes)
 	answerAt(h, id, "quorum", ConfirmYes)
@@ -177,8 +175,8 @@ func TestTalosAddRecipeStopsWithoutApproval(t *testing.T) {
 // a device and logs how to remove the node by hand. The check's 20 minutes
 // are cut to 2 seconds.
 func TestTalosAddRecipeRollsBackNothingOnADevice(t *testing.T) {
-	h, agents := talosAddHarness(t, false, map[string]string{
-		"      healthy: true\n    within: 20m\n": "      healthy: true\n    within: 2s\n",
+	h, agents, _ := talosAddHarness(t, false, map[string]string{
+		"        healthy: true\n    within: 20m\n": "        healthy: true\n    within: 2s\n",
 	})
 	id := h.start("add-talos-node")
 	answerAt(h, id, "ready", ConfirmYes)
@@ -221,8 +219,8 @@ func TestTalosAddRecipeWarns(t *testing.T) {
 				t.Errorf("approve does not explain --insecure: %+v", s)
 			}
 		case "node-healthy":
-			if s.Check == nil || s.Check.talosNode == nil || *s.Check.talosNode != (talosNodeCheck{node: "192.0.2.50", healthy: true}) {
-				t.Errorf("node-healthy is not a talos_node check of the new node: %+v", s)
+			if !isNodeCheck(s.Check, `{"healthy":true,"node":"192.0.2.50"}`) {
+				t.Errorf("node-healthy is not a node_check of the new node: %+v", s)
 			}
 		}
 	}

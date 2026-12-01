@@ -14,7 +14,6 @@ import (
 	"github.com/gvart/hearth/internal/cluster"
 	"github.com/gvart/hearth/internal/discovery"
 	"github.com/gvart/hearth/internal/hub"
-	"github.com/gvart/hearth/internal/integrations/talos"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -29,7 +28,6 @@ type apLoops struct {
 	runbooks    *automation.Runbooks
 	scanner     *discovery.Scanner
 	importer    *discovery.Importer
-	talos       *talos.Reader
 	backups     *backup.Scheduler
 	ready       <-chan struct{}
 	log         *slog.Logger
@@ -84,11 +82,6 @@ func runAPLoops(ctx context.Context, g *errgroup.Group, node *cluster.APNode, l 
 	}
 	if l.importer != nil {
 		singleton("network-import", l.importer.Run)
-	}
-	// What Talos reads find is kept in memory and served by the hub that
-	// read it: every master reads, as every hub reads Kubernetes.
-	if l.talos != nil {
-		g.Go(func() error { return l.talos.Run(ctx) })
 	}
 	if l.backups != nil {
 		singleton("backup", l.backups.Run)

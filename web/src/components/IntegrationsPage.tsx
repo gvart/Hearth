@@ -1,4 +1,4 @@
-import { useKubeClusters, useNetworkHosts, useTalosNodes } from '../api/hooks.ts';
+import { useKubeClusters, useNetworkHosts } from '../api/hooks.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
@@ -32,7 +32,6 @@ const pill: Record<IntegrationState, string> = {
 export function IntegrationsPage() {
   const clusters = useKubeClusters();
   const esp = useESPHomeDevices();
-  const talos = useTalosNodes();
   const plugins = usePlugins();
   const hosts = useNetworkHosts();
   const views = usePluginViews();
@@ -44,12 +43,11 @@ export function IntegrationsPage() {
   const builtIn = integrations({
     clusters: clusters.data,
     esphome: esp.data,
-    talos: talos.data,
     plugins: plugins.data?.plugins,
     hosts: hosts.data,
   });
   const list = [...fromPlugins, ...builtIn];
-  const loading = [clusters, esp, talos, plugins, hosts].some((q) => q.isPending);
+  const loading = [clusters, esp, plugins, hosts].some((q) => q.isPending);
 
   return (
     <main className="content">

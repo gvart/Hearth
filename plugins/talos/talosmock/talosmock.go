@@ -36,7 +36,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
-// Read methods the fake serves: the only ones a client may call.
+// ReadMethods are the methods the fake serves: the only ones a client may call.
 var ReadMethods = []string{"Version", "Hostname", "ServiceList", "Memory", "LoadAvg", "SystemStat"}
 
 // Field numbers of the Talos API messages (api/machine/machine.proto,
@@ -69,7 +69,9 @@ const (
 )
 
 // BootTime is the boot time every node reports.
-var BootTime = time.Unix(1778351076, 0).UTC()
+var BootTime = time.Unix(bootSeconds, 0).UTC()
+
+const bootSeconds = 1778351076
 
 // PKI is a Talos cluster's CA, which signs both the API's certificate and
 // the clients', as Talos does. Keys are Ed25519, as Talos makes them.
@@ -380,7 +382,7 @@ func (s *Server) reply(m, n string) []byte {
 	case "LoadAvg":
 		return msg(md, double(fLoad1, 1.5), double(fLoad5, 0.75), double(fLoad15, 0.25))
 	case "SystemStat":
-		return msg(md, varint(fBootTime, uint64(BootTime.Unix())), sub(3, double(1, 12.5)))
+		return msg(md, varint(fBootTime, bootSeconds), sub(3, double(1, 12.5)))
 	}
 	return md
 }

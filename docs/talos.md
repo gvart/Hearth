@@ -1,100 +1,140 @@
 ---
 title: Talos
-description: Talos Linux nodes as Hearth devices, through the Talos API and an agent DaemonSet.
+description: Talos Linux nodes as Hearth devices, through the official Talos plugin and the Talos API, and an agent DaemonSet.
 ---
 
 [Talos Linux](https://www.talos.dev) has no shell and no package manager, so the usual one-line agent
 install cannot run on it. Hearth covers a Talos node in two ways, which work alone or together:
 
-- **The Talos API.** The hub reads each node through a talosconfig: its Talos version, its system
-  services and their health, memory, load and boot time. They show under **From Talos** on the
-  Devices page. The hub only reads: it never upgrades, reboots, resets or reconfigures a node.
+- **The Talos plugin.** The official Talos plugin reads each node through the Talos API with the
+  client certificate of a talosconfig: its Talos version, its system services and their health,
+  memory, load and uptime. Each node shows as a device under **From plugins** on the Devices page,
+  and on the plugin's own pages. It only reads: it never upgrades, reboots, resets or reconfigures a
+  node.
 - **The agent DaemonSet.** A Hearth agent runs in a pod on every node and reports the node, not the
   pod, as a device: its host facts (Talos version, kernel, CPU, memory, disks, interfaces) and its
   metrics (CPU, memory, disk, temperature, network). The node is then a device like any other, with
   charts, automations and alerts.
 
-With both, each **From Talos** row links to the node's device, matched by the address the node is
-read at, then by its hostname. A node is never added as a second device, and the
+With both, each node the plugin reads links to the node's device, by the address it is read at or its
+hostname ([link keys](plugins.md#link-keys)), so a node is never added as a second device, and the
 [Kubernetes](kubernetes.md) node links to the same device.
 
-![The Devices page: two Talos nodes as devices, and the From Talos table linking to them](images/talos-nodes.png)
+> **Not yet tested on a real cluster.** The plugin has been tested against a fake Talos API written
+> from the Talos API's protobuf definitions (mTLS, HTTP/2 gRPC, the `Version`, `Hostname`,
+> `ServiceList`, `Memory`, `LoadAvg` and `SystemStat` replies). It has not been run against a real
+> Talos cluster yet.
 
-## Read nodes through the Talos API
+## Read nodes with the Talos plugin
 
-Give the hub a talosconfig:
+The plugin ships with each release, in its plugins archive, which hub installs and the Docker image
+include: turning it on needs no download and works on a hub with no internet access (see
+[Official plugins](plugins.md#official-plugins)).
+
+1. In Hearth, open **Platforms → Connect platform** (or **Settings → Plugins → Browse**), pick
+   **Talos** (Official) and turn it on. That installs it, the dangerous action
+   `plugin.registry.install`, so it asks for your password again.
+2. Add an instance, one per cluster, filled in from a talosconfig context (`talosctl config info`
+   names the current one):
+
+   | Field | From the talosconfig context |
+   | --- | --- |
+   | Endpoint | One of `endpoints`, **with the port**: `10.0.0.2:50000` |
+   | Second endpoint | Optional: another of `endpoints`, tried when the first does not answer |
+   | Nodes | `nodes`, one per line. Empty reads the endpoint's own node |
+   | CA | `ca`, as it is (the base64 of a PEM certificate), or the PEM |
+   | Client certificate | `crt`, as it is |
+   | Client key | `key`, as it is |
+
+3. Save. The plugin reads the cluster at once, and then on the hub's schedule.
+
+The plugin reads every node through the first endpoint that answers, as `talosctl -n` does. List every
+node in **Nodes** when the context names only some, or names an old address.
+
+A read-only talosconfig is enough, and is the one to give Hearth. On a machine with an admin
+talosconfig, make one with the `os:reader` role, and copy its `ca`, `crt` and `key`:
 
 ```sh
-hearth hub --talosconfig /etc/hearth/talosconfig
+talosctl config new --roles os:reader hearth-talosconfig
 ```
 
-| Flag | Env | |
-| --- | --- | --- |
-| `--talosconfig` | `HEARTH_TALOSCONFIG` | The talosconfig file. Keep it readable by the hub's user only |
-| `--talos-context` | `HEARTH_TALOS_CONTEXT` | The context to use; by default the file's current one |
-| `--talos-nodes` | `HEARTH_TALOS_NODES` | The nodes to read, comma-separated, instead of the context's `nodes` |
+Hearth never needs more: the plugin calls only `Version`, `Hostname`, `ServiceList`, `Memory`,
+`LoadAvg` and `SystemStat`, whatever the certificate allows.
 
-The hub connects to the context's first endpoint that answers (port 50000 unless the endpoint names
-one) with the context's client certificate, and verifies the endpoint against the context's CA. It
-reads every node of the context through that endpoint, as `talosctl -n` does; a context without
-`nodes` reads its endpoints. List every node with `--talos-nodes` when the context names only some,
-or names an old address.
+### What it reads
 
-A read-only talosconfig is enough, and is the one to give the hub. On a machine with an admin
-talosconfig, make one with the `os:reader` role:
-
-```sh
-talosctl config new --roles os:reader /etc/hearth/talosconfig
-```
-
-Hearth never needs more: its Talos client can call only `Version`, `Hostname`, `ServiceList`,
-`Memory`, `LoadAvg` and `SystemStat`, whatever the talosconfig allows.
-
-### What the hub reads
-
-The hub reads once at start and then every `--discover-interval` (default 5 minutes). For each node:
+For each node:
 
 | Shown | From |
 | --- | --- |
 | Name | `Hostname` |
-| Talos | `Version`: the Talos tag, architecture and platform |
-| Services | `ServiceList`: how many are running and pass their health check, and the ones that do not |
+| Talos | `Version`: the Talos tag |
+| Health, Services healthy | `ServiceList`: how many are running and pass their health check |
 | Memory | `Memory`: the share of memory not available |
 | Load | `LoadAvg`: the 1-minute load average |
 | Uptime | `SystemStat`: the boot time |
 
 A node is **healthy** when every service is running and none fails its health check (a service
 without one, such as `dashboard`, counts as healthy). A node the endpoint cannot reach shows as
-unreachable with the reason, and the other nodes still show. When the endpoint itself does not answer,
-the table keeps the last read and says why it failed.
+unreachable with the reason, and the other nodes still show. When no endpoint answers, the instance
+says why. The **Services** page lists each node's system services and their health.
 
-`GET /api/v1/talos/nodes` returns the same, for a signed-in session:
+| Command | Class | What it does |
+| --- | --- | --- |
+| `status` | read | Reads the cluster now: how many nodes answer, how many are healthy |
+| `services` | read | The system services of each node, and their health |
+| `node` | read | One node, as last read |
+| `node_check` | read | A runbook check: fails unless a node answers, runs a version and is healthy |
 
-```json
-{"status": "ok", "read_at": "2026-11-20T00:13:55Z", "nodes": [
-  {"address": "192.0.2.10", "hostname": "talos-cp-1", "version": "v1.12.7", "arch": "amd64",
-   "platform": "metal", "healthy": true,
-   "services": [{"id": "etcd", "state": "Running", "health": "healthy"}],
-   "mem_total": 16532217856, "mem_available": 12242636800, "load1": 0.56, "load5": 0.75,
-   "load15": 0.64, "boot_time": "2026-05-09T18:24:36Z",
-   "device_id": "31c4726081e29a0766c8", "device_name": "talos-cp-1"}]}
-```
+Every command is for the web UI and automations only: an MCP client cannot run them.
 
-### Policy and audit
+### TLS and secrets
 
-A read is the hub action `talos.read` (class `read`, actor `hub/talos`), one audit entry per read with
-`<context>@<endpoint>` as target and the node count, the unreachable count and the duration in its
-detail. A policy that denies the `read` class stops reads before the hub contacts the Talos API. The
-talosconfig's key never appears in the audit log, the hub log or the API.
+The hub does the TLS handshake for the plugin (`tls.dial`, [plugins.md](plugins.md#connections)):
+it checks the Talos API's certificate against the instance's **CA**, offers `h2`, and presents the
+instance's client certificate, which it holds sealed. It presents it only to that instance's own
+endpoints: a dial to any other host with it is refused and audited. The certificate and key never
+appear in the audit log, the hub log, the plugin's output or the API.
 
-A runbook's [`talos_node` check](runbooks.md#a-talos-node-runs-a-version) reads through the same client
-and is decided as `talos.read` too, with the runbook as actor (`automation`, `runbook/<id>`) and the
-node as target: one entry per attempt at the step.
+Each connection is the audited host call `tls.dial`, with the instance and the names of the fields
+it presented (`crt,key`), never their values. A command is decided as `plugin.command.read`.
+
+### Check a node from a runbook
+
+A runbook checks a node through the plugin with a `plugin_check` of `node_check`: it passes when the
+node answers, runs `version` if set, and has every service healthy if `healthy: true` is set. See
+[A Talos node runs a version](runbooks.md#a-talos-node-runs-a-version).
 
 ### In a cluster
 
-Every master reads on its own, with an audit entry per read, and its UI shows the nodes it read.
-Give every master the same flags and talosconfig.
+The plugin runs on one master, with its instance's secrets, like any plugin with instances; its nodes
+show on every master.
+
+### From the built-in integration
+
+Before the plugin, the hub read Talos itself, with `hearth hub --talosconfig`. The hub no longer
+reads `--talosconfig`, `--talos-context`, `--talos-nodes` or their `HEARTH_TALOS*` variables: a hub
+started with them set logs one warning that points here. To move:
+
+1. Turn the Talos plugin on and add an instance from the same talosconfig context (above). Your
+   `--talos-nodes` go into **Nodes**.
+2. In your runbooks, replace each `talos_node` check with a `plugin_check`:
+
+   ```yaml
+   # before
+   check: {type: talos_node, node: 192.0.2.50, version: v1.12.8, healthy: true}
+   # after
+   check:
+     type: plugin_check
+     plugin: talos
+     instance: homelab
+     command: node_check
+     args: {node: 192.0.2.50, version: v1.12.8, healthy: true}
+   ```
+
+3. `GET /api/v1/talos/nodes` and the audit action `talos.read` are gone: read the plugin's devices
+   from `GET /api/v1/plugins`, and its reads from the `plugin.command.read` and `plugin.host.call`
+   audit entries.
 
 ## Run the agent as a DaemonSet
 
@@ -153,10 +193,10 @@ container's own filesystem. On Talos that is the `/var` partition, so the disk m
 
 ## Upgrades
 
-The Talos integration only reads. To upgrade a node, use the
+The Talos plugin only reads. To upgrade a node, use the
 [upgrade recipe](runbook-recipes.md#upgrade-a-talos-node): a runbook that checks cluster health and
 etcd quorum, asks for approval, runs `talosctl upgrade --preserve` from a device with an agent, checks
-through this integration that the node runs the new version with every service healthy, waits for the
+through the Talos plugin that the node runs the new version with every service healthy, waits for the
 node to be Ready again, and rolls back with `talosctl rollback`. Never roll back a node that
 did not reboot into the new version: `talosctl rollback` would boot the version before the current one. Its `talosctl` steps are
 `exec` actions, which are dangerous, so they go through policy and approval like any other.

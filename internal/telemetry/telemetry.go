@@ -96,7 +96,7 @@ type Config struct {
 	Leader  Leader
 	Version string
 	// Integrations names the integrations the hub's flags turn on; Kubernetes,
-	// Proxmox, Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt, OPNsense and UniFi (their official
+	// Proxmox, Talos, Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt, OPNsense and UniFi (their official
 	// plugins) are added when the store holds any.
 	Integrations []string
 	// Client sends the payload; nil uses a client with a short timeout.
@@ -200,6 +200,9 @@ func (s *Sender) payload(ctx context.Context, installID string) (Payload, error)
 	}
 	if c.ProxmoxInstances > 0 {
 		names = append(names, Proxmox)
+	}
+	if c.TalosInstances > 0 {
+		names = append(names, Talos)
 	}
 	if c.PiholeInstances > 0 {
 		names = append(names, PiHole)

@@ -52,16 +52,9 @@ export function pluginIntegrations(
   }));
 }
 
-/** A source the hub reads on its own schedule, as /talos/nodes reports it. */
-interface Read {
-  status: 'not_configured' | 'connecting' | 'ok' | 'unavailable';
-  error?: string;
-}
-
 export interface IntegrationInputs {
   clusters?: { state: string }[];
   esphome?: { state: string }[];
-  talos?: Read & { nodes: unknown[] };
   plugins?: { state: string }[];
   hosts?: { sources: string[] }[];
 }
@@ -80,17 +73,6 @@ function connected(list: { state: string }[] | undefined, bad: string, one: stri
     state: down === list.length ? 'trouble' : 'on',
     detail: `${count(list.length, one)} connected${down > 0 ? `, ${String(down)} unreachable` : ''}`,
   };
-}
-
-/** A source read by flag: its own status says whether it is set up. */
-function read(r: (Read & { n: number }) | undefined, one: string, flag: string): Pick<Integration, 'state' | 'detail'> {
-  if (!r || r.status === 'not_configured') {
-    return { state: 'off', detail: `Start the hub with ${flag}.` };
-  }
-  if (r.status === 'unavailable') {
-    return { state: 'trouble', detail: r.error ? `Cannot be read: ${r.error}` : 'Cannot be read.' };
-  }
-  return { state: 'on', detail: r.status === 'connecting' ? 'Reading…' : count(r.n, one) };
 }
 
 /** A source of network hosts: on when any host was learned from it; otherwise the UI cannot tell. */
@@ -120,14 +102,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...connected(x.esphome, 'unavailable', 'device', 'Adopt a device on the Platforms page, or from On your network.'),
       where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'esphome.md',
-    },
-    {
-      id: 'talos',
-      name: 'Talos API',
-      gives: 'Each Talos node: its version, its system services and their health.',
-      ...read(x.talos && { ...x.talos, n: x.talos.nodes.length }, 'node', '--talosconfig'),
-      where: { label: 'Devices', hash: '#/devices' },
-      docs: 'talos.md',
     },
     {
       id: 'plugins',

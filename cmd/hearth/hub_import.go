@@ -3,15 +3,12 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"runtime"
 	"strings"
 
 	"github.com/gvart/hearth/internal/discovery"
-	"github.com/gvart/hearth/internal/hub"
-	"github.com/gvart/hearth/internal/integrations/talos"
 )
 
 // leaseSources returns the lease files the hub imports hosts from; none if
@@ -28,28 +25,17 @@ func leaseSources(opts hubOptions) ([]discovery.Source, error) {
 	return out, nil
 }
 
-// talosSource returns the client for --talosconfig; nil if it is not set.
-func talosSource(opts hubOptions) (*talos.Client, error) {
-	if opts.talosconfig == "" {
-		if opts.talosContext != "" || len(opts.talosNodes) > 0 {
-			return nil, errors.New("--talos-context and --talos-nodes need --talosconfig")
+// legacyTalosEnv names the environment variables of the built-in Talos
+// integration that are set: the hub no longer reads them, as Talos is now
+// the official talos plugin.
+func legacyTalosEnv(getenv func(string) string) []string {
+	var out []string
+	for _, k := range []string{"HEARTH_TALOSCONFIG", "HEARTH_TALOS_CONTEXT", "HEARTH_TALOS_NODES"} {
+		if getenv(k) != "" {
+			out = append(out, k)
 		}
-		return nil, nil
 	}
-	cfg, err := talos.LoadConfig(opts.talosconfig, opts.talosContext, opts.talosNodes)
-	if err != nil {
-		return nil, fmt.Errorf("--talosconfig: %w", err)
-	}
-	return talos.New(cfg), nil
-}
-
-// talosSnapshotter returns r as a hub.TalosSnapshotter, nil if r is: a nil
-// *talos.Reader in the interface would not be nil.
-func talosSnapshotter(r *talos.Reader) hub.TalosSnapshotter {
-	if r == nil {
-		return nil
-	}
-	return r
+	return out
 }
 
 // secretFrom returns the secret given in the environment variable env

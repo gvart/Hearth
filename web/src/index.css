@@ -645,13 +645,6 @@ table {
   }
 }
 
-/* Talos nodes: on phones the address, services and uptime give way. */
-@media (max-width: 640px) {
-  .devices.talos :is(th, td):is(:nth-child(2), :nth-child(4), :nth-child(7)) {
-    display: none;
-  }
-}
-
 .devices .row-end {
   text-align: right;
 }
@@ -1530,10 +1523,10 @@ dialog::backdrop {
   }
 
   /* Keep the table readable on phones: name, IP and last seen. A plugin's table shows the columns it declares. */
-  .devices:not(.kube, .audit, .talos, .pv-table) th:nth-child(2),
-  .devices:not(.kube, .audit, .talos, .pv-table) td:nth-child(2),
-  .devices:not(.kube, .audit, .talos, .pv-table) th:nth-child(5),
-  .devices:not(.kube, .audit, .talos, .pv-table) td:nth-child(5) {
+  .devices:not(.kube, .audit, .pv-table) th:nth-child(2),
+  .devices:not(.kube, .audit, .pv-table) td:nth-child(2),
+  .devices:not(.kube, .audit, .pv-table) th:nth-child(5),
+  .devices:not(.kube, .audit, .pv-table) td:nth-child(5) {
     display: none;
   }
 
