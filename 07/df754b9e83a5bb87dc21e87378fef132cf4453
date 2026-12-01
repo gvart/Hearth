@@ -1,0 +1,41 @@
+plugins/kubernetes/decode_bench_test.go
+  s_18b57982fdff93::t_dd6fc6f410fade 16
+  s_18b57982fdff93::t_537339b6753a70 38-39
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_3f7a3ccdc00d01 1260-1269
+plugins/kubernetes/fastjson_test.go
+  s_18b57982fdff93::t_537339b6753a70 108,110,119,140,152,156,163-167,169,174,178,181-191,269-272
+  s_18b57982fdff93::t_53655d7f4522ac 48-50
+docs/kubernetes.md
+  s_18b57982fdff93::t_87b6e361d5211c 86-91
+plugins/kubernetes/fastjson.go
+  s_18b57982fdff93::t_beeac6bc557c1b 292-303,307,321,456,459,464-465,488-489,542-543,563-564,584-585,594-595,609-610,624-625,643-659,663-664,676-677,711-712,719-734,736,738,742-745,752-753,755-756,806-807
+  s_18b57982fdff93::t_169519406c95cb 826-827,829
+  s_18b57982fdff93::t_aeb56a0efa50b8 787-804
+  s_18b57982fdff93::t_53655d7f4522ac 485,487,517-526,539,541,560,562
+  s_18b57982fdff93::t_f6352de9de23a9 767,805,808-825,831
+plugins/kubernetes/README.md
+  s_18b57982fdff93::t_87b6e361d5211c 89-99
+plugins/kubernetes/actions.go
+  s_18b57982fdff93::t_32a466768e68ed 463,465,526-527
+plugins/kubernetes/client.go
+  s_18b57982fdff93::t_c47bfac862637c 472-475,481,486
+plugins/kubernetes/watch.go
+  s_18b57982fdff93::t_207288e43773c2 35,37,42-48,51-53,55,89,204-205,257-258,270-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "07df754b9e83a5bb87dc21e87378fef132cf4453",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
