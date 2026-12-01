@@ -1211,14 +1211,16 @@ Talos (`plugins/talos`, row 12 of the plan) settled these:
   calls over `net/http`'s HTTP/2 with prior knowledge on the handle (`Protocols:
   UnencryptedHTTP2`, `http://` URLs: the hub already did TLS and ALPN `h2`), framed and checked by
   hand (5-byte frame, `grpc-status` in headers or trailers, no compression, at most one message of
-  8 MiB), decoded with `protowire`, as the built-in was: 11.5 MB, 3.03 MB gzipped. Only the six read
+  8 MiB), decoded with `protowire`, as the built-in was: 11.5 MB, 3.03 MB gzipped. `protowire` is the
+  one import outside `pkg/sdk` and the standard library; the build tool refuses only `internal/`. Only the six read
   methods can be called, whatever the certificate allows.
 - **Two endpoint fields.** A grant is one setting, so the talosconfig's endpoints become `endpoint`
   and an optional `endpoint_2`, tried in turn; `nodes` is an array, read through the endpoint that
   answers, as `talosctl -n` does.
 - **`node_check` replaces `talos_node`.** A read command for `plugin_check`, args `node`, `version`,
   `healthy`, with the old check's rules and messages; it reads the cluster live on every attempt.
-  `talos.read` is gone: a check is `plugin.command.read` on `talos/node_check`. The commands keep the
+  `talos.read` is gone: a check is `plugin.command.read` on `talos/node_check`, and a command names
+  the node in its audit detail (`audit: [node, version]`). The commands keep the
   old action's actors, `[web, automation]`: no MCP. The recipes moved to it; a runbook with a
   `talos_node` check no longer loads (pre-1.0, no shim).
 - **No table, no migration.** The built-in kept nodes in memory, so nothing is dropped; the flags and
@@ -1226,7 +1228,8 @@ Talos (`plugins/talos`, row 12 of the plan) settled these:
   points to docs/talos.md. `GET /api/v1/talos/nodes` and its Devices table are gone.
 - **The raw call budget holds.** 100 `node_check`s back to back (600 gRPC calls on one HTTP/2
   connection) peak at about 1,250 `net.write` and as many `net.read` calls a second, under the 2,000
-  P2b set; past it a call is busy and the SDK tries again, never a failure. No core change.
+  P2b set; past it a call is busy and the SDK tries again, never a failure: a test drives the module
+  through a budget of 5 a second and the check still passes, only slower. No change to the budget.
 - **Telemetry** reports `talos` when the store holds an instance of the plugin, as it did the flag.
 - **Measured** (Go 1.26.6): the module is 11.5 MB, 3.03 MB gzipped; the archive of thirteen (all but
   `ntfy`) is 22.42 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.

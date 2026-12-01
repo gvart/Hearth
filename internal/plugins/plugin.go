@@ -68,6 +68,9 @@ type Options struct {
 
 	// allowLocalStatic lets static hosts reach loopback: tests only.
 	allowLocalStatic bool
+	// rawCalls replaces maxRawCalls when set: tests only, to drive a
+	// module past it.
+	rawCalls int
 	// wasmCache shares compiled WASM modules between the plugins that share
 	// it; withDefaults makes one.
 	wasmCache *wasmCache

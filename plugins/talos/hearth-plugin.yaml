@@ -71,6 +71,8 @@ commands:
     class: read
     actors: [web, automation]
     description: "A runbook check: reads the cluster now and fails unless the node answers, runs version (if given) and, with healthy, has every service healthy"
+    # The node checked goes into the audit entry, as talos.read's target did.
+    audit: [node, version]
     args:
       type: object
       required: [node]

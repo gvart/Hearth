@@ -1206,7 +1206,8 @@ Paid plugins and license keys are not part of the registry: a business decision 
 
 The official plugins live in [`plugins/`](https://github.com/gvart/hearth/tree/main/plugins) of this
 repository, one directory each: a Go `main` package that imports only `pkg/sdk` and the standard
-library, and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
+library (and, to decode protobuf, `google.golang.org/protobuf/encoding/protowire`, never Hearth's
+`internal/`), and its `hearth-plugin.yaml` (manifest 2). They are AGPL-3.0-only, like the rest of Hearth.
 The built-in integrations move there one by one. Today there are:
 
 - [`pihole`](pihole.md): a Pi-hole v6's network table and DHCP leases feed network discovery, and

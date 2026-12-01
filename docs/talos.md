@@ -107,8 +107,9 @@ node answers, runs `version` if set, and has every service healthy if `healthy: 
 
 ### In a cluster
 
-The plugin runs on one master, with its instance's secrets, like any plugin with instances; its nodes
-show on every master.
+Each instance runs on one master, with its secrets, like any plugin's instance
+([placement](plugins.md#in-a-cluster)); its nodes show on every master. Before, every master read the
+cluster on its own.
 
 ### From the built-in integration
 

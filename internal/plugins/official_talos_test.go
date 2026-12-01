@@ -29,7 +29,7 @@ type talosRun struct {
 	secrets []string
 }
 
-func runTalos(t *testing.T, cfg policy.Config) *talosRun {
+func runTalos(t *testing.T, cfg policy.Config, opts ...func(*Options)) *talosRun {
 	t.Helper()
 	pki, err := talosmock.NewPKI()
 	if err != nil {
@@ -90,8 +90,12 @@ func runTalos(t *testing.T, cfg policy.Config) *talosRun {
 		}
 	}
 	pol := policy.NewWithConfig(r.audit, nil, cfg)
+	o := v2Options()
+	for _, f := range opts {
+		f(&o)
+	}
 	r.m, err = New(Config{
-		Policy: pol, Options: v2Options(),
+		Policy: pol, Options: o,
 		Log: slog.New(slog.NewTextHandler(r.logs, nil)),
 		Secrets: func(_ context.Context, _, instance string) (map[string]string, error) {
 			return secrets[instance], nil
@@ -161,6 +165,16 @@ func TestOfficialTalosPlugin(t *testing.T) {
 		!strings.Contains(err.Error(), "etcd Running unhealthy") {
 		t.Errorf("node_check of an unhealthy node = %v", err)
 	}
+	// The node checked is audited, as talos.read's target was.
+	checked := 0
+	for _, d := range auditDetails(r.audit.find(string(policy.PluginCommandRead), policy.Allow)) {
+		if strings.Contains(d, `"args":{"node":"10.0.0.2"}`) {
+			checked++
+		}
+	}
+	if checked == 0 {
+		t.Error("no audit entry names the node checked")
+	}
 	// As the built-in talos.read: never an MCP client, and the API is not
 	// asked.
 	before, _ := r.api.Calls()
@@ -219,4 +233,26 @@ func toAuditEntries(a *memAudit) []string {
 		out = append(out, e.Action+" "+e.Target+" "+e.Result+" "+string(e.Detail))
 	}
 	return out
+}
+
+// Past the hub's net.read and net.write budget a call is busy: the SDK
+// waits a moment and tries again, so a check only takes longer. With 5
+// calls a second, a check of three nodes (18 gRPC calls) takes seconds, and
+// passes; the plugin never restarts.
+func TestOfficialTalosRawCallsBusy(t *testing.T) {
+	r := runTalos(t, policy.Config{}, func(o *Options) {
+		o.rawCalls = 5
+		o.CommandTimeout = 30 * time.Second
+	})
+	waitFor(t, "the lab nodes", func() bool { return len(status(r.m, "talos").Devices) >= 3 })
+	start := time.Now()
+	if _, err := r.command(t, policy.ActorWeb, "lab", "node_check", map[string]any{"node": "10.0.0.1", "healthy": true}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d < time.Second {
+		t.Errorf("a check took %s: the budget did not hold it back", d)
+	}
+	if s := status(r.m, "talos"); s.Restarts != 0 || s.State != StateRunning {
+		t.Errorf("%s, %d restarts (%s)", s.State, s.Restarts, s.Error)
+	}
 }

@@ -492,7 +492,11 @@ func (t *connTable) rawCall(write bool) bool {
 		*start, *count = now, 0
 	}
 	*count++
-	return *count <= maxRawCalls
+	limit := maxRawCalls
+	if t.p.o.rawCalls > 0 {
+		limit = t.p.o.rawCalls
+	}
+	return *count <= limit
 }
 
 func (t *connTable) get(id int) *hostConn {
