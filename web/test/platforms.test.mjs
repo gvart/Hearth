@@ -8,37 +8,32 @@ const clusters = [
   { id: 'c1', name: 'homelab', server: 'https://10.0.0.10:6443', state: 'connected', error: '', nodes: 3, pods: 41 },
   { id: 'c2', name: 'edge', server: 'https://10.0.9.1:6443', state: 'error', error: 'dial tcp: timeout', nodes: 0, pods: 0 },
 ];
-const servers = [
-  { id: 's1', name: 'pve', url: 'https://pve.lan:8006', state: 'connected', error: '', nodes: 1, guests: 9 },
-  { id: 's2', name: 'attic', url: 'https://attic.lan:8006', state: 'connecting', error: '', nodes: 0, guests: 0 },
-];
 
 test('platformHash and platformOfHash round-trip, and refuse anything else', () => {
   assert.equal(platformHash('kubernetes', 'c1'), '#/integrations/kubernetes/c1');
-  assert.deepEqual(platformOfHash(platformHash('proxmox', 'a b/c')), { kind: 'proxmox', id: 'a b/c' });
-  for (const hash of ['', '#/integrations', '#/integrations/', '#/integrations/talos/x', '#/integrations/all', '#/integrations/connect', '#/integrations/proxmox/', '#/integrations/proxmox/a/b', '#/integrations/proxmox/%E0%A4%A', '#/kubernetes/c1']) {
+  assert.deepEqual(platformOfHash(platformHash('kubernetes', 'a b/c')), { kind: 'kubernetes', id: 'a b/c' });
+  for (const hash of ['', '#/integrations', '#/integrations/', '#/integrations/talos/x', '#/integrations/all', '#/integrations/connect', '#/integrations/kubernetes/', '#/integrations/kubernetes/a/b', '#/integrations/kubernetes/%E0%A4%A', '#/kubernetes/c1']) {
     assert.equal(platformOfHash(hash), undefined, hash);
   }
 });
 
 test('platformCards lists every platform, the unreachable first', () => {
-  const cards = platformCards(clusters, servers);
+  const cards = platformCards(clusters);
   assert.deepEqual(
     cards.map((c) => `${c.kind}:${c.name}:${c.state}`),
-    ['kubernetes:edge:unreachable', 'proxmox:attic:connecting', 'kubernetes:homelab:connected', 'proxmox:pve:connected'],
+    ['kubernetes:edge:unreachable', 'kubernetes:homelab:connected'],
   );
   const homelab = cards.find((c) => c.name === 'homelab');
   assert.equal(homelab.line, '3 nodes · 41 pods');
   assert.equal(homelab.address, 'https://10.0.0.10:6443');
   assert.equal(homelab.hash, '#/integrations/kubernetes/c1');
-  assert.equal(cards.find((c) => c.name === 'pve').line, '1 host · 9 guests');
   assert.equal(cards[0].error, 'dial tcp: timeout');
 });
 
 test('platformSummary counts what is connected and what cannot be reached', () => {
   assert.equal(platformSummary([]), 'None connected yet');
-  assert.equal(platformSummary(platformCards(clusters, servers)), '4 connected · 1 unreachable');
-  assert.equal(platformSummary(platformCards([], servers)), '2 connected');
+  assert.equal(platformSummary(platformCards(clusters)), '2 connected · 1 unreachable');
+  assert.equal(platformSummary(platformCards(clusters.slice(0, 1))), '1 connected');
 });
 
 test('integrations moved into plugins have no built-in platform page', () => {
@@ -50,6 +45,8 @@ test('integrations moved into plugins have no built-in platform page', () => {
   assert.equal(platformOfHash('#/integrations/opnsense/f1'), undefined);
   // Nor UniFi controllers, the UniFi plugin's.
   assert.equal(platformOfHash('#/integrations/unifi/u1'), undefined);
+  // Nor Proxmox VE servers, the Proxmox plugin's.
+  assert.equal(platformOfHash('#/integrations/proxmox/s1'), undefined);
 });
 
 test('hub plugins that provide an integration are listed next to the built-in platforms', () => {

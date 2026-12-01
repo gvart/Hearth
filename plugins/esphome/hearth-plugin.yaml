@@ -10,7 +10,7 @@ name: esphome
 version: 0.1.0
 runtime: wasm
 module: esphome.wasm
-memory: 32
+memory: 128
 description: Your ESPHome devices' sensors, binary sensors, switches and buttons, live through their native API, with switch and button calls.
 kinds: [integration]
 instances: many
@@ -61,6 +61,7 @@ commands:
     # client.
     actors: [web]
     description: Turn a switch of the device on or off, or press one of its buttons
+    audit: [entity, action]
     args:
       type: object
       required: [entity, action]

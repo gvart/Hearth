@@ -194,8 +194,13 @@ func TestOfficialUniFiRestartDeniedByPolicy(t *testing.T) {
 	if len(r.classic.Restarts()) != 0 {
 		t.Error("a denied restart reached the controller")
 	}
-	if len(r.audit.find(string(policy.PluginCommandDangerous), policy.Deny)) == 0 {
-		t.Error("the denial was not audited")
+	denied := r.audit.find(string(policy.PluginCommandDangerous), policy.Deny)
+	if len(denied) == 0 {
+		t.Fatal("the denial was not audited")
+	}
+	// It names the access point it was for.
+	if d := string(denied[len(denied)-1].Detail); !strings.Contains(d, `"args":{"mac":"74:ac:b9:00:00:03"}`) {
+		t.Errorf("the denial's detail %s does not name the access point", d)
 	}
 }
 

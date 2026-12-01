@@ -351,6 +351,11 @@ func startClusterNode(ctx context.Context, opts hubOptions, allowed cluster.Role
 		log.WarnContext(ctx, "the built-in ESPHome devices are gone: add each again as an instance of the ESPHome plugin (docs/esphome.md)",
 			"devices", dropped)
 	}
+	if dropped := st.DroppedProxmoxServers(); len(dropped) > 0 {
+		// And so are the Proxmox VE servers.
+		log.WarnContext(ctx, "the built-in Proxmox VE servers are gone: add each again as an instance of the Proxmox plugin (docs/proxmox.md)",
+			"servers", dropped)
+	}
 	if err := node.Bind(ctx, st); err != nil {
 		_ = ln.Close()
 		_ = st.Close()

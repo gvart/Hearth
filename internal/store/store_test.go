@@ -83,7 +83,7 @@ func tableNames(ctx context.Context, t *testing.T, db *sql.DB) []string {
 func TestMigrationsUpDownUp(t *testing.T) {
 	ctx := t.Context()
 	s := openTest(t) // Open runs all migrations up.
-	want := []string{"admin", "approval_links", "approvals", "audit_keys", "audit_log", "automation_runs", "ca_rotations", "certs", "cluster_hubs", "config_docs", "dashboard_tokens", "device_ceilings", "device_plugins", "device_routes", "devices", "hub_certs", "join_tokens", "kube_clusters", "mcp_tokens", "network_hosts", "panel_links", "panels", "plugin_indexes", "plugin_installs", "plugin_instances", "plugin_kv", "plugin_revocations", "plugin_secrets", "proxmox_servers", "runbook_runs", "sessions", "telemetry", "tokens"}
+	want := []string{"admin", "approval_links", "approvals", "audit_keys", "audit_log", "automation_runs", "ca_rotations", "certs", "cluster_hubs", "config_docs", "dashboard_tokens", "device_ceilings", "device_plugins", "device_routes", "devices", "hub_certs", "join_tokens", "kube_clusters", "mcp_tokens", "network_hosts", "panel_links", "panels", "plugin_indexes", "plugin_installs", "plugin_instances", "plugin_kv", "plugin_revocations", "plugin_secrets", "runbook_runs", "sessions", "telemetry", "tokens"}
 	if got := tableNames(ctx, t, s.db); !reflect.DeepEqual(got, want) {
 		t.Fatalf("after up: tables = %v, want %v", got, want)
 	}

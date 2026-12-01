@@ -7,7 +7,8 @@
 // GET /cluster/resources and the UPID a power action returns. It has never
 // been compared with a real server.
 //
-// Nothing in the hearth binary imports it.
+// Nothing in the hearth binary or the plugin imports it: the plugin's tests
+// and internal/plugins' do.
 package pvemock
 
 import (

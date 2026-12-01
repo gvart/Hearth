@@ -54,13 +54,12 @@ var partitionCols = map[string]string{
 
 // globalTables are replicated to every storage member.
 var globalTables = map[string]bool{
-	"admin":           true,
-	"telemetry":       true,
-	"cluster_hubs":    true,
-	"hub_certs":       true,
-	"ca_rotations":    true,
-	"kube_clusters":   true,
-	"proxmox_servers": true,
+	"admin":         true,
+	"telemetry":     true,
+	"cluster_hubs":  true,
+	"hub_certs":     true,
+	"ca_rotations":  true,
+	"kube_clusters": true,
 	// Exec plugins for devices (#223): every master hands them to its agents.
 	"device_plugins": true,
 	// Hub plugins and their sources (plugin-ecosystem.md, P1): every master
@@ -449,7 +448,7 @@ func RouteOf(cmd Command) (Route, error) {
 		r, err := master()
 		r.First, r.Majority = true, true
 		return r, err
-	case AddKubeCluster, RemoveKubeCluster, AddProxmoxServer, RemoveProxmoxServer,
+	case AddKubeCluster, RemoveKubeCluster,
 		SetTelemetry, MarkTelemetrySent, RecordNetworkScan, SetNetworkHostState, RecordNetworkImport:
 		return global(false)
 	case SetDevicePlugin, RemoveDevicePlugin:

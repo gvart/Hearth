@@ -2,7 +2,6 @@ import { useKubeClusters, useNetworkHosts, useTalosNodes } from '../api/hooks.ts
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
-import { useProxmoxServers } from '../api/proxmox.ts';
 import { docsURL } from '../docs.ts';
 import {
   integrationSummary,
@@ -31,7 +30,6 @@ const pill: Record<IntegrationState, string> = {
  */
 export function IntegrationsPage() {
   const clusters = useKubeClusters();
-  const servers = useProxmoxServers();
   const talos = useTalosNodes();
   const plugins = usePlugins();
   const hosts = useNetworkHosts();
@@ -43,13 +41,12 @@ export function IntegrationsPage() {
   );
   const builtIn = integrations({
     clusters: clusters.data,
-    servers: servers.data,
     talos: talos.data,
     plugins: plugins.data?.plugins,
     hosts: hosts.data,
   });
   const list = [...fromPlugins, ...builtIn];
-  const loading = [clusters, servers, talos, plugins, hosts].some((q) => q.isPending);
+  const loading = [clusters, talos, plugins, hosts].some((q) => q.isPending);
 
   return (
     <main className="content">
@@ -58,7 +55,7 @@ export function IntegrationsPage() {
         description={loading ? 'Reading what the hub is connected to…' : integrationSummary(list)}
       />
       <p className="muted small integrations-lead">
-        Hearth adopts what you already run. Kubernetes and Proxmox are connected here in the UI; the others are turned on
+        Hearth adopts what you already run. Kubernetes and the plugins are connected here in the UI; the others are turned on
         where the hub is started, with a flag or an environment variable.
       </p>
       <ul className="panel-list integrations">

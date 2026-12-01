@@ -25,7 +25,6 @@ import (
 	"github.com/gvart/hearth/internal/hub/webui"
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/pki"
@@ -86,7 +85,6 @@ func newAPI(cfg Config) *api {
 		talos:           cfg.Talos,
 		tailnet:         cfg.Tailnet,
 		kube:            cfg.Kube,
-		proxmox:         cfg.Proxmox,
 		protocol:        cfg.DeviceProtocol,
 		plugins:         cfg.Plugins,
 		pluginSources:   cfg.PluginSources,
@@ -187,7 +185,6 @@ func (a *api) routes() http.Handler {
 	mux.Handle("GET /api/v1/tokens", a.auth(a.listTokens))
 	mux.Handle("DELETE /api/v1/tokens/{id}", a.auth(a.revokeToken))
 	a.kubeRoutes(mux)
-	a.proxmoxRoutes(mux)
 	a.deviceProtocolRoutes(mux)
 	a.pluginRoutes(mux)
 	a.pluginRegistryRoutes(mux)
@@ -288,8 +285,6 @@ type api struct {
 	netEdges *NetEdges
 	// kube is Config.Kube; nil when Kubernetes clusters are not served.
 	kube *kubernetes.Manager
-	// proxmox is Config.Proxmox; nil when Proxmox servers are not served.
-	proxmox *proxmox.Manager
 	// protocol is Config.DeviceProtocol; nil when Device Protocol commands
 	// are not served.
 	protocol *DeviceProtocol

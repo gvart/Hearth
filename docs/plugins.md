@@ -136,8 +136,20 @@ right mode for every manifest.
 
 A command runs through policy as `plugin.command.read`, `plugin.command.safe` or
 `plugin.command.dangerous`, after the class its manifest declares. The audit entry's target is
-`<plugin>/<command>`. Its detail holds the plugin, its version, the command and the device, never
-the command's arguments, which may hold secrets.
+`<plugin>/<command>`. Its detail holds the plugin, its version, the command and the device. The
+command's arguments may hold secrets, so they stay out, except those its manifest lists under
+`audit` (manifest v2): those go in the detail as `args`, so the audit log and a held approval (the
+**Approvals** page, the approval link and its notification) name what the command is for, such as
+the guest a stop is for, before it runs. An audited argument must be one the command declares, a
+string, number or integer, and not `secret: true`, `writeOnly: true`, `format: password` or named
+like a credential (`password`, `token`, `key`, `secret`...): a manifest that lists another is
+refused at install. An audited string is clipped to 128 bytes; a value that is not a string or a
+number is left out; a number is audited as written. The hub decodes a command's arguments (an
+automation's or a runbook's too) once and sends the plugin that same
+object, its keys sorted, so the plugin runs what was audited and approved. Arguments with the same
+key twice, or two keys equal ignoring case at any depth (a plugin decoding into a struct takes the
+last of them), or a key that is an audited argument's name in another case, are denied and
+audited.
 
 | Action | Class | Actors |
 | --- | --- | --- |
@@ -752,15 +764,17 @@ commands:
     actors: [web]             # of web, automation, mcp; default all three
     dry_run: true
     args: {type: object, properties: {vmid: {type: integer}}, required: [vmid]}
+    audit: [vmid]             # args recorded in the audit and shown on an approval; never a secret
 ```
 
 Unknown fields are refused, and so are a `default` or a `format` on a secret field, a `net: setting:`
 that names a secret field or a field that is not a `url` or `hostport` string, and a `url` with
-credentials in it. A `hostport` field may declare a `default_port` (1 to 65535): a value typed
-without a port, such as `192.168.1.50`, is then granted at that port, `192.168.1.50:6053`. The hub
-grants an IP address in one form (`[::ffff:192.168.1.50]` is `192.168.1.50`, `[fe80:0::1]` is
-`[fe80::1]`), and matches a dial or a request to it in that same form. A command's `actors` are enforced before policy: any other actor is denied, and
-audited. `permissions`, `actors` and `dry_run` are for hub plugins: a device plugin's manifest with
+credentials in it, and an `audit` argument that is not a declared, non-secret string or number (see
+[Commands and policy](#commands-and-policy)). A `hostport` field may declare a `default_port` (1 to 65535): a value
+typed without a port, such as `192.168.1.50`, is then granted at that port, `192.168.1.50:6053`. The
+hub grants an IP address in one form (`[::ffff:192.168.1.50]` is `192.168.1.50`, `[fe80:0::1]` is
+`[fe80::1]`), and matches a dial or a request to it in that same form. A command's `actors` are enforced before policy: any
+other actor is denied, and audited. `permissions`, `actors`, `dry_run` and `audit` are for hub plugins: a device plugin's manifest with
 one is refused.
 
 The hub turns the manifest into **permission atoms**, shown in the review, the registry API
@@ -854,7 +868,7 @@ field of the settings, where an admin types the certificate's SHA-256 fingerprin
   `pins_changed` too). The install review says the plugin may pin a certificate, and the instance
   review shows each pin as `AA:BB:…` and says **Certificate pin changed for** a host.
 
-The [OpenWrt](openwrt.md), [OPNsense](opnsense.md) and [UniFi](unifi.md) plugins use it. In the Go SDK, `sdk.HTTP` needs nothing more: the pin is
+The [OpenWrt](openwrt.md), [OPNsense](opnsense.md), [UniFi](unifi.md) and [Proxmox VE](proxmox.md) plugins use it. In the Go SDK, `sdk.HTTP` needs nothing more: the pin is
 the hub's.
 
 ### Pages and panels
@@ -1214,6 +1228,11 @@ The built-in integrations move there one by one. Today there are:
   clients (DHCP leases, ARP and NDP tables) and interfaces, its clients feeding network discovery,
   and restarting Unbound as a dangerous command for the web UI only; its certificate pinned by the
   admin. It replaced the built-in OPNsense firewalls.
+- [`proxmox`](proxmox.md): an instance per Proxmox VE server or cluster, read through its API with an
+  API token over https only: its nodes as devices, pages of its guests (VMs and LXC containers) and
+  storage, and starting (safe), stopping and rebooting (dangerous) a guest, for the web UI only, each
+  checked against a fresh read of the guest; its certificate pinned by the admin. It replaced the
+  built-in Proxmox servers.
 - [`unifi`](unifi.md): an instance per UniFi site, read through the Network API of a UniFi OS
   console or a self-hosted controller, with an API key or a local login over https only: a device
   with its devices, clients and WAN health, pages of its gateways, switches and access points, its
@@ -1271,7 +1290,7 @@ other (`plugin.registry.install`, dangerous, the password again, audited with `t
 against the SHA-256 the binary pins. A hub with no internet access can turn them on.
 
 ```sh
-hearth plugin search                 # anthropic, beszel, esphome, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, telegram, unifi: tier official, from bundled
+hearth plugin search                 # anthropic, beszel, esphome, hello, netalertx, ntfy, openai, openwrt, opnsense, pihole, prometheus, proxmox, telegram, unifi: tier official, from bundled
 hearth plugin install pihole         # no download: from the plugins archive
 ```
 

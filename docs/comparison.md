@@ -162,11 +162,10 @@ On `main`, Hearth has:
   own page in the UI ([Guardrails](guardrails.md), [Security model](security.md));
 - device charts and metric triggers from an existing Prometheus, read-only, through its official plugin ([Prometheus](prometheus.md));
 - Kubernetes adopted through a kubeconfig, with nothing installed in the cluster: nodes, workloads,
-  pods, events, pod logs, and day-two actions ([Kubernetes](kubernetes.md)); Proxmox VE guests
-  ([Proxmox](proxmox.md)); and, as official plugins tested only against fakes so far, ESPHome devices,
-  OpenWrt routers, OPNsense firewalls and UniFi controllers, which Hearth changes only when you ask,
-  through policy
-  ([ESPHome](esphome.md), [OpenWrt](openwrt.md), [OPNsense](opnsense.md), [UniFi](unifi.md));
+  pods, events, pod logs, and day-two actions ([Kubernetes](kubernetes.md)); and, as a first slice
+  tested only against fakes, Proxmox VE servers, ESPHome devices, OpenWrt routers, OPNsense firewalls
+  and UniFi controllers, which Hearth changes only when you ask, through policy
+  ([Proxmox VE](proxmox.md), [ESPHome](esphome.md), [OpenWrt](openwrt.md), [OPNsense](opnsense.md), [UniFi](unifi.md));
 - a leaderless cluster of hubs that keeps working when one dies or the network splits ([Cluster mode](cluster.md));
 - an MCP server, so Claude Code and other AI assistants can see and operate the lab with scoped
   tokens, through the same policy, approvals and audit log, Docker containers included ([MCP](mcp.md));

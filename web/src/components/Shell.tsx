@@ -40,7 +40,6 @@ import { NotificationsPage } from './NotificationsPage.tsx';
 import { PanelsPage } from './PanelsPage.tsx';
 import { PlatformsPage } from './PlatformsPage.tsx';
 import { PluginDevicePage, PluginPage } from './PluginPage.tsx';
-import { ProxmoxPage } from './ProxmoxPage.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { RunbooksPage } from './RunbooksPage.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
@@ -403,8 +402,6 @@ export function Shell() {
               <PluginPage key={pluginPage.name} name={pluginPage.name} instance={pluginPage.instance} page={pluginPage.page} />
             ) : platform?.kind === 'kubernetes' ? (
               <KubernetesPage id={platform.id} />
-            ) : platform?.kind === 'proxmox' ? (
-              <ProxmoxPage id={platform.id} />
             ) : (
               <PlatformsPage />
             )

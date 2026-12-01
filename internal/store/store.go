@@ -49,6 +49,9 @@ type Store struct {
 	// droppedESPHome are the built-in ESPHome devices the migration to
 	// schema 53 dropped (DroppedESPHomeDevices).
 	droppedESPHome []string
+	// droppedProxmox are the built-in Proxmox VE servers the migration to
+	// schema 52 dropped (DroppedProxmoxServers).
+	droppedProxmox []string
 	// clock stamps the writes this store accepts, as origin (see Stamp).
 	clock  *hlc.Clock
 	origin string
@@ -171,6 +174,9 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 	if s.droppedUniFi, err = legacyNames(ctx, s.db, "unifi_controllers"); err != nil {
 		return err
 	}
+	if s.droppedProxmox, err = legacyNames(ctx, s.db, "proxmox_servers"); err != nil {
+		return err
+	}
 	if s.droppedESPHome, err = legacyNames(ctx, s.db, "esphome_devices"); err != nil {
 		return err
 	}
@@ -180,8 +186,10 @@ func (s *Store) migrate(ctx context.Context, noUpgrade bool) error {
 
 // legacyNames are the names in the table of a built-in integration a
 // migration drops (openwrt_routers, 00049; opnsense_firewalls, 00050;
-// unifi_controllers, 00051; esphome_devices, 00053): none once it ran. table must be one of
-// droppedTables, whose fixed query reads them; no other name is read.
+// unifi_controllers, 00051; proxmox_servers, 00052; esphome_devices,
+// 00053): none once it ran.
+// table must be one of droppedTables, whose fixed query reads them; no
+// other name is read.
 func legacyNames(ctx context.Context, db *sql.DB, table string) ([]string, error) {
 	query, ok := droppedTables[table]
 	if !ok {
@@ -236,6 +244,11 @@ func (s *Store) DroppedUniFiControllers() []string { return slices.Clone(s.dropp
 // open dropped (migration 00053), for the hub to say once that they are to
 // be added again as instances of the ESPHome plugin.
 func (s *Store) DroppedESPHomeDevices() []string { return slices.Clone(s.droppedESPHome) }
+
+// DroppedProxmoxServers are the names of the built-in Proxmox VE servers
+// this open dropped (migration 00052), for the hub to say once that they
+// are to be added again as instances of the Proxmox plugin.
+func (s *Store) DroppedProxmoxServers() []string { return slices.Clone(s.droppedProxmox) }
 
 // SchemaVersion is the newest schema version of this binary: its newest
 // embedded migration.

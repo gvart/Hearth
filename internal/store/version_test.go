@@ -835,7 +835,7 @@ func TestNaturalIDs(t *testing.T) {
 	if a, b := KubeClusterID("lab"), KubeClusterID("lab"); a != b || a == KubeClusterID("lab2") {
 		t.Fatal("KubeClusterID is not a function of the name")
 	}
-	if KubeClusterID("lab") == ProxmoxServerID("lab") {
+	if KubeClusterID("lab") == naturalID("devices", []byte("lab")) {
 		t.Fatal("ids of two tables collide")
 	}
 	if id := PanelLinkID("secret"); len(id) != 16 || strings.Contains(id, "secret") || id != PanelLinkID("secret") {

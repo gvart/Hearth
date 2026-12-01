@@ -154,9 +154,8 @@ func (r Telemetry) MarkSent(ctx context.Context, installID string, at time.Time)
 
 // TelemetryCounts are the only counts telemetry reads: no names, no addresses.
 type TelemetryCounts struct {
-	Devices        int
-	KubeClusters   int
-	ProxmoxServers int
+	Devices      int
+	KubeClusters int
 	// PiholeInstances, NetAlertXInstances and BeszelInstances are the
 	// instances of the official Pi-hole, NetAlertX and Beszel plugins.
 	PiholeInstances    int
@@ -170,14 +169,16 @@ type TelemetryCounts struct {
 	OpenWrtInstances  int
 	OPNsenseInstances int
 	UniFiInstances    int
+	// ProxmoxInstances are the instances of the official Proxmox plugin.
+	ProxmoxInstances int
 	// ESPHomeInstances are the instances of the official ESPHome plugin: a
 	// device each.
 	ESPHomeInstances int
 }
 
-// Counts counts devices, adopted Kubernetes clusters, Proxmox servers and
-// the instances of the Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt,
-// OPNsense, UniFi and ESPHome plugins.
+// Counts counts devices, adopted Kubernetes clusters and the instances of
+// the Pi-hole, NetAlertX, Beszel, Prometheus, OpenWrt, OPNsense, UniFi,
+// Proxmox and ESPHome plugins.
 // It needs schema 47, which an enabled setting implies on a hub of this
 // version.
 func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
@@ -185,7 +186,6 @@ func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 	if err := r.s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM devices),
 		(SELECT COUNT(*) FROM kube_clusters),
-		(SELECT COUNT(*) FROM proxmox_servers),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'pihole'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'netalertx'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'beszel'),
@@ -193,9 +193,10 @@ func (r Telemetry) Counts(ctx context.Context) (TelemetryCounts, error) {
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'openwrt'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'opnsense'),
 		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'unifi'),
-		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'esphome')`).Scan(&c.Devices, &c.KubeClusters, &c.ProxmoxServers,
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'proxmox'),
+		(SELECT COUNT(*) FROM plugin_instances WHERE plugin = 'esphome')`).Scan(&c.Devices, &c.KubeClusters,
 		&c.PiholeInstances, &c.NetAlertXInstances, &c.BeszelInstances, &c.PrometheusInstances, &c.OpenWrtInstances,
-		&c.OPNsenseInstances, &c.UniFiInstances, &c.ESPHomeInstances); err != nil {
+		&c.OPNsenseInstances, &c.UniFiInstances, &c.ProxmoxInstances, &c.ESPHomeInstances); err != nil {
 		return TelemetryCounts{}, fmt.Errorf("count for telemetry: %w", err)
 	}
 	return c, nil

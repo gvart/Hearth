@@ -90,13 +90,17 @@ test('old links still lead where they meant', () => {
     ['#/platforms/', '#/integrations', 'platforms'],
     ['#/platforms/connect', '#/integrations/connect', 'platforms'],
     ['#/platforms/kubernetes/c1', '#/integrations/kubernetes/c1', 'platforms'],
-    ['#/platforms/proxmox/a%20b', '#/integrations/proxmox/a%20b', 'platforms'],
+    ['#/platforms/esphome/a%20b', '#/integrations/esphome/a%20b', 'platforms'],
     ['#/platforms/unifi/u1', '#/integrations/unifi/u1', 'platforms'],
     // Before Platforms, Kubernetes and Proxmox had pages of their own.
     ['#/kubernetes', '#/integrations', 'platforms'],
     ['#/kubernetes/homelab', '#/integrations/kubernetes/homelab', 'platforms'],
-    ['#/proxmox', '#/integrations', 'platforms'],
-    ['#/proxmox/pve1', '#/integrations/proxmox/pve1', 'platforms'],
+    // Proxmox VE is the Proxmox plugin's now: its servers' links lead to its page.
+    ['#/proxmox', '#/integrations/plugins/proxmox', 'platforms'],
+    ['#/proxmox/pve1', '#/integrations/plugins/proxmox', 'platforms'],
+    ['#/platforms/proxmox/a%20b', '#/integrations/plugins/proxmox', 'platforms'],
+    ['#/integrations/proxmox/s1', '#/integrations/plugins/proxmox', 'platforms'],
+    ['#/integrations/esphome/e1', '#/integrations/plugins/esphome', 'platforms'],
     // The overview of integrations was a Settings page.
     ['#/settings/integrations', '#/integrations/all', 'integrations'],
     // The Activity section opens on the audit log.

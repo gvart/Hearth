@@ -158,14 +158,17 @@ func TestOfficialESPHomePlugin(t *testing.T) {
 		t.Errorf("commands = %+v", got)
 	}
 	// The safe call is audited as the class the manifest declares.
-	started := 0
+	// Each names the entity and the action, from the args the manifest
+	// lists for it.
+	var started []string
 	for _, e := range r.audit.find(string(policy.PluginCommandSafe), policy.Allow) {
 		if e.Result == "started" {
-			started++
+			started = append(started, string(e.Detail))
 		}
 	}
-	if started != 2 {
-		t.Errorf("%d safe commands audited as started, want 2", started)
+	if len(started) != 2 || !strings.Contains(started[0], `"args":{"action":"on","entity":"switch.relay"}`) ||
+		!strings.Contains(started[1], `"args":{"action":"press","entity":"button.restart"}`) {
+		t.Errorf("safe commands audited as started: %q", started)
 	}
 	// A device added read-only takes no call.
 	if _, err := call(policy.ActorWeb, "porch", "switch.relay", "on"); err == nil || !strings.Contains(err.Error(), "read-only") {

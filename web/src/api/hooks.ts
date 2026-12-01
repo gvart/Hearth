@@ -117,7 +117,6 @@ export function useLogout() {
       qc.removeQueries({ queryKey: ['network'] });
       qc.removeQueries({ queryKey: ['talos'] });
       qc.removeQueries({ queryKey: ['kube'] });
-      qc.removeQueries({ queryKey: ['proxmox'] });
       qc.removeQueries({ queryKey: ['audit'] });
       qc.removeQueries({ queryKey: ['approvals'] });
       qc.setQueryData(keys.session, null);

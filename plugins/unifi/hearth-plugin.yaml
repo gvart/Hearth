@@ -88,6 +88,8 @@ commands:
       required: [mac]
       properties:
         mac: {type: string, title: MAC, description: "The access point's MAC, as aa:bb:cc:dd:ee:ff"}
+    # The audit entry and the approval name the access point.
+    audit: [mac]
 ui:
   nav: {label: UniFi, icon: router}
   pages:

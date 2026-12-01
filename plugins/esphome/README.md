@@ -60,5 +60,12 @@ flowchart LR
 
 Each device has one connection. When it drops (a reboot, Wi-Fi), the device shows offline and
 the plugin connects again, waiting longer each time up to a minute. A wrong key or password shows
-on the device as the reason, and is tried again only once a minute. More:
+on the device as the reason, and is tried again only once a minute.
+
+One plugin serves every device, in up to 128 MiB of memory, which it takes only as it needs it.
+Measured against simulated devices: 32 MiB holds about 150 devices of a few entities each, 64 MiB
+256 devices of 20 entities, and 128 MiB the hub's most, 256 devices of 62 entities each. When a
+large fleet's devices and entities are more than one message to the hub takes (768 KiB), each
+device shows the same smaller number of its entities on its device page; the **Entities** table
+still lists them all. More:
 [ESPHome](https://github.com/gvart/hearth/blob/main/docs/esphome.md) in the Hearth docs.

@@ -394,6 +394,7 @@ func (e IndexEntry) validateV2() []error {
 				errs = append(errs, fmt.Errorf("commands.%s.args: %w", c.Name, err))
 			}
 		}
+		errs = append(errs, c.validateAudit()...)
 	}
 	if len(e.UI) > 0 {
 		if _, err := compactObject(e.UI, maxUI); err != nil {
@@ -743,4 +744,48 @@ func (e IndexEntry) RuntimeManifest(dir, program string) Manifest {
 		m.Command = "./" + program
 	}
 	return m
+}
+
+// auditArgTypes are the types of an argument a command may audit.
+var auditArgTypes = []string{"string", "number", "integer"}
+
+// sensitiveArgRE matches an argument name that says it is a credential.
+var sensitiveArgRE = regexp.MustCompile(`(?i)(^|[_-])(pass(word|wd|phrase)?|secrets?|tokens?|keys?|api_?keys?|credentials?|auth|cookies?|pins?|otp|private)($|[_-])`)
+
+// validateAudit checks c's audit list: each a declared string, number or
+// integer argument, never one marked secret, write-only or a password, nor
+// one whose name says it is a credential.
+func (c CommandSpec) validateAudit() []error {
+	if len(c.Audit) == 0 {
+		return nil
+	}
+	var errs []error
+	if len(c.Audit) > maxAuditArgs || hasDuplicate(c.Audit) {
+		errs = append(errs, fmt.Errorf("commands.%s.audit: at most %d arguments, each once", c.Name, maxAuditArgs))
+	}
+	var schema struct {
+		Properties map[string]struct {
+			Type      any    `json:"type"`
+			Format    string `json:"format"`
+			Secret    bool   `json:"secret"`
+			WriteOnly bool   `json:"writeOnly"`
+		} `json:"properties"`
+	}
+	if len(c.Args) > 0 {
+		// A schema that does not read has no properties: each name is refused.
+		_ = json.Unmarshal(c.Args, &schema)
+	}
+	for _, name := range c.Audit {
+		p, ok := schema.Properties[name]
+		typ, _ := p.Type.(string)
+		switch {
+		case !ok:
+			errs = append(errs, fmt.Errorf("commands.%s.audit: %q is not one of its args", c.Name, name))
+		case !slices.Contains(auditArgTypes, typ):
+			errs = append(errs, fmt.Errorf("commands.%s.audit: %q is not a string, number or integer", c.Name, name))
+		case p.Secret || p.WriteOnly || p.Format == "password" || sensitiveArgRE.MatchString(name):
+			errs = append(errs, fmt.Errorf("commands.%s.audit: %q may hold a secret, which is never audited", c.Name, name))
+		}
+	}
+	return errs
 }

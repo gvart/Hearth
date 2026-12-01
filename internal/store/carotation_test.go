@@ -97,10 +97,10 @@ func TestCARotations(t *testing.T) {
 
 	// Sealed secrets of every kind, re-sealed all or none.
 	must(s.KubeClusters().Add(ctx, KubeCluster{ID: "k1", Name: "lab", Sealed: []byte{1}, CreatedAt: now}))
-	must(s.ProxmoxServers().Add(ctx, ProxmoxServer{ID: "p1", Name: "rack", Sealed: []byte{2}, CreatedAt: now}))
+	must(s.KubeClusters().Add(ctx, KubeCluster{ID: "k9", Name: "rack", Sealed: []byte{2}, CreatedAt: now}))
 	sealed, err := rots.Sealed(ctx)
 	must(err)
-	if len(sealed) != 2 || sealed[0].Table != SealedKubeClusters || sealed[1].Table != SealedProxmoxServers {
+	if len(sealed) != 2 || sealed[0].Table != SealedKubeClusters || sealed[1].Table != SealedKubeClusters {
 		t.Fatalf("Sealed = %+v", sealed)
 	}
 	sealed[0].Resealed, sealed[1].Resealed = []byte{11}, []byte{12}

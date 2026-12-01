@@ -17,7 +17,6 @@ import (
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/hubconfig"
 	"github.com/gvart/hearth/internal/integrations/kubernetes"
-	"github.com/gvart/hearth/internal/integrations/proxmox"
 	"github.com/gvart/hearth/internal/metrics"
 	"github.com/gvart/hearth/internal/notify"
 	"github.com/gvart/hearth/internal/pki"
@@ -93,9 +92,6 @@ type Config struct {
 	// Kube serves adopted Kubernetes clusters under /api/v1/kube and streams
 	// their changes on /api/v1/events. Nil disables both.
 	Kube *kubernetes.Manager
-	// Proxmox serves adopted Proxmox VE servers under /api/v1/proxmox. Nil
-	// disables it.
-	Proxmox *proxmox.Manager
 	// DeviceProtocol serves commands to Device Protocol devices under
 	// /api/v1/devices/{id}/commands. Nil disables it.
 	DeviceProtocol *DeviceProtocol

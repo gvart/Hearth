@@ -210,7 +210,7 @@ dir and join it again.
   members (env `HEARTH_REPLICAS`, default min(2, storage members), never below 1). Rows that belong
   together stay together: a device's certificates with the device, runs with their automation, an
   action's audit entries with each other. Small global tables (the admin password, hub
-  certificates, configuration documents, device capability ceilings and plugins, Kubernetes and Proxmox
+  certificates, configuration documents, device capability ceilings and plugins, Kubernetes
   connections, network hosts, telemetry settings) are on every storage member and every master. The
   tables whose rows grant access (sign-in sessions, MCP and dashboard tokens, panels and their share
   links), and runbook runs, which only masters run, are on **every master and on no storage-only
@@ -880,13 +880,13 @@ refuses. A step refused there is audited as a denial with its reason. `--accept-
    It refuses while an agent still holds only an old-CA certificate, and names them; `--force` finishes
    anyway and cuts them off. It waits until every member holds the new CA, then cuts over (each master
    writes `cluster/ca-cutover` first, so a restart serves the new CA again at once), re-seals the sealed
-   secrets in the store (kubeconfigs, Proxmox connections, runbook runs) with the new key, and every
+   secrets in the store (kubeconfigs, plugin instance secrets, runbook runs) with the new key, and every
    member drops the old CA and every master deletes its key. Connections that still use an old-CA
    certificate are closed. A member that is down stops the finish at once with its name: bring it back
    and run the finish again, or remove it. Every stage is resumable: run the command again. A sealed
    secret that opens with neither key (a corrupt row) stops the finish, which names it: remove that
-   Kubernetes cluster or Proxmox server (in the UI, or `DELETE /api/v1/kube/clusters/{id}` or
-   `DELETE /api/v1/proxmox/servers/{id}`), run the finish again, then add it back.
+   Kubernetes cluster (in the UI, or `DELETE /api/v1/kube/clusters/{id}`), run the finish again, then
+   add it back.
 
 **Giving up.** Until the finish has begun to cut over, a rotation can be abandoned:
 
@@ -920,7 +920,7 @@ dead owner (`hearth cluster remove`) and finish on that master.
 What a rotation does not undo: until the finish, whoever holds the old key can still pose as a hub to
 browsers and agents and mint certificates the cluster accepts for agents (not for members: those must
 match the certificate pinned when the rotation started). A leaked database also leaked the Kubernetes
-and Proxmox credentials sealed in it: rotate those at their source, as re-sealing them with a new key
+credentials and plugin instance secrets sealed in it: rotate those at their source, as re-sealing them with a new key
 does not make the leaked copies useless.
 
 The commands are policy actions run by the local admin or the web UI, `cluster.ca.rotate`,
@@ -971,7 +971,7 @@ the time it was made and lands only once. If a spooled entry cannot be read back
   exception: a step that runs twice cannot be merged away, so they need a majority of the masters.
 - **Rows, not commands, are replicated.** Each write becomes row changes stamped with an HLC, merged
   per row. Global uniqueness that a shard cannot check is avoided by design: rows such as Kubernetes
-  and Proxmox connections take ids derived from their unique name, so two masters creating the same
+  connections take ids derived from their unique name, so two masters creating the same
   one converge to one row.
 - **Agents stay small.** The `node` role links no gossip or replication code at idle.
 
