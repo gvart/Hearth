@@ -45,6 +45,8 @@ func podCases(t testing.TB) [][]byte {
 		`{"metadata":{"name":"dup","name":"dup2","labels":{"a":"1"},"labels":{"b":"2"}}}`,
 		`{"status":{"containerStatuses":[{"name":"a"}],"containerStatuses":[{"name":"b"},{"name":"c"}]}}`,
 		`{"spec":{"containers":[{"name":"x"}],"containers":null}}`,
+		// Invalid UTF-8 in a key or a value reads as U+FFFD.
+		"{\"metadata\":{\"labels\":{\"a\xff\":\"1\xfe\xff\",\"b\xc3\":\"\\u00e9\"}}}",
 		// encoding/json decodes a key given twice into what the first left.
 		`{"status":{"containerStatuses":[{"name":"0"}],"containerStatuses":[{}]}}`,
 		`{"metadata":{"ownerReferences":[{"kind":"A","controller":true},{"kind":"B"}],"ownerReferences":[{"name":"n"}]}}`,
@@ -84,6 +86,20 @@ func TestDecodePodMatchesEncodingJSON(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", raw, got, want)
 		}
+		if wantErr == nil {
+			checkStream(t, raw, &want)
+		}
+	}
+}
+
+// checkStream reads raw as a list or watch body gives it, a byte at a
+// time, and checks the pod read is want.
+func checkStream(t *testing.T, raw []byte, want *pod) {
+	t.Helper()
+	var got pod
+	r := newStream(iotest.OneByteReader(bytes.NewReader(raw)))
+	if err := readPod(r, &got); err != nil || !reflect.DeepEqual(&got, want) {
+		t.Errorf("%q read as it comes: %v\n got %+v\nwant %+v", raw, err, got, *want)
 	}
 }
 
@@ -178,6 +194,23 @@ func TestNextEvent(t *testing.T) {
 	if _, err := r.nextEvent(pods); err == nil {
 		t.Error("a type that is not a string: no error")
 	}
+	// Another kind is read with encoding/json, from its bytes, in the
+	// middle of the event: one of the wrong type is the event's too.
+	nodes := resources()[0].decode
+	r = newStream(iotest.HalfReader(strings.NewReader(`{"type":"ADDED","object":{"metadata":{"name":"pi-1"}},"x":1}
+{"type":"MODIFIED","object":{"metadata":{"name":7}}}
+{"type":"DELETED","object":{"metadata":{"name":"pi-2"}}}`)))
+	got = nil
+	for {
+		ev, err := r.nextEvent(nodes)
+		if err != nil {
+			break
+		}
+		got = append(got, fmt.Sprintf("%s %s %t", ev.typ, ev.key, ev.err != nil))
+	}
+	if want := []string{"ADDED pi-1 false", "MODIFIED  true", "DELETED pi-2 false"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("node events = %q", got)
+	}
 	// A pod of the wrong type is the event's, not the stream's: the watch
 	// goes on.
 	r = newStream(strings.NewReader(`{"type":"MODIFIED","object":{"metadata":{"name":7}}}{"type":"DELETED","object":{"metadata":{"name":"b","namespace":"n"}}}`))
@@ -249,6 +282,7 @@ func FuzzDecodePod(f *testing.F) {
 		if gotErr != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("%q: %v\n got %+v\nwant %+v", raw, gotErr, got, want)
 		}
+		checkStream(t, raw, &want)
 	})
 }
 

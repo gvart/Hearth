@@ -454,10 +454,26 @@ func (r *jr) strMap(dst *map[string]string) {
 		*dst = map[string]string{}
 	}
 	r.object(reflect.TypeFor[map[string]string](), func(k []byte) {
+		key := validString(k)
 		var v string
 		r.str(&v)
-		(*dst)[string(k)] = v
+		(*dst)[key] = v
 	})
+}
+
+// validString is b with each byte of invalid UTF-8 replaced by U+FFFD, as
+// encoding/json reads a string.
+func validString(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	s := make([]byte, 0, len(b)+8)
+	for len(b) > 0 {
+		c, n := utf8.DecodeRune(b)
+		s = utf8.AppendRune(s, c)
+		b = b[n:]
+	}
+	return string(s)
 }
 
 func (r *jr) meta(m *objectMeta) {
