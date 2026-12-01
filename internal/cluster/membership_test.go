@@ -239,6 +239,77 @@ func TestMembershipLeaveIsBounded(t *testing.T) {
 	}
 }
 
+// TestMembershipLeaveRacingAMetadataChange: a role change or a CA rotation
+// that sets the metadata once a leave began keeps it saying the member
+// leaves: announced without it, the peers took the leave for a crash and
+// listed the member dead instead of left (#502).
+func TestMembershipLeaveRacingAMetadataChange(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(m *Membership) error
+		// landed reports whether the metadata has the change.
+		landed func(memberMeta) bool
+	}{
+		{
+			"role change", func(m *Membership) error { return m.SetLocal(LocalState{Roles: RolesOf(RoleStorage)}) },
+			func(mm memberMeta) bool { return mm.Roles == RolesOf(RoleStorage) },
+		},
+		{
+			"CA rotation", func(m *Membership) error { m.SetCA(CAMeta{Serving: "0123456789abcdef"}); return nil },
+			func(mm memberMeta) bool { return mm.CA != nil },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ca := newTestCA(t)
+			a := newTestMember(t, ca, "a", memberOpts{})
+			aAddr, _ := runMember(t, a)
+			c := newTestMember(t, ca, "c", memberOpts{seeds: []string{aAddr}})
+			// c runs without Run's loop, whose refresh would wait for updateMu too.
+			if _, err := c.start(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			c.joinSeeds(t.Context())
+			both := map[string]string{"a": MemberAlive, "c": MemberAlive}
+			waitUntil(t, 10*time.Second, "a and c to see each other", func() bool { return sees(a, both)() && sees(c, both)() })
+
+			// The leave's announcement waits behind one under way, so the
+			// change lands between the leave setting its metadata and
+			// announcing it.
+			c.updateMu.Lock()
+			locked := true
+			unlock := func() {
+				if locked {
+					locked = false
+					c.updateMu.Unlock()
+				}
+			}
+			t.Cleanup(unlock)
+			stopped := make(chan struct{})
+			go func() { c.leave(); close(stopped) }()
+			waitUntil(t, 5*time.Second, "c to set its leaving metadata", func() bool {
+				meta, err := decodeMeta(c.NodeMeta(0))
+				return err == nil && meta.Leaving
+			})
+			changed := make(chan error, 1)
+			go func() { changed <- tc.change(c) }()
+			// SetLocal returns at once; SetCA's announcement waits for updateMu.
+			waitUntil(t, 5*time.Second, "the "+tc.name+" to set c's metadata", func() bool {
+				meta, err := decodeMeta(c.NodeMeta(0))
+				return err == nil && tc.landed(meta)
+			})
+			if meta, err := decodeMeta(c.NodeMeta(0)); err != nil || !meta.Leaving {
+				t.Errorf("c's metadata after the %s = %+v, %v; want it to say c leaves", tc.name, meta, err)
+			}
+			unlock()
+			<-stopped
+			if err := <-changed; err != nil {
+				t.Fatal(err)
+			}
+			waitUntil(t, 10*time.Second, "a to see c left", sees(a, map[string]string{"a": MemberAlive, "c": MemberLeft}))
+		})
+	}
+}
+
 // TestSetLocalDoesNotWaitForTheGossip: a role change says its new roles at
 // once, and on the gossip soon, without waiting for an announcement under
 // way. A memberlist UpdateNode can wait its whole timeout, 10 s by default:
