@@ -199,7 +199,9 @@ up to 11 min**). It is decided and audited as any command. A caller that gives u
 stopped, a request cancelled) still ends the hub's wait, and the hub sends the plugin `cancel` for
 it (see [Protocol, version 2](#protocol-version-2)). A WASM plugin that has not answered by then is
 stopped, as at 30 seconds. While one command runs, the plugin's pings, its other commands and its
-pages go on: with protocol 2 each command runs on its own goroutine.
+pages go on: with protocol 2 each command runs on its own goroutine. A long `timeout` is also how
+long such a command may run, or spin in its sandbox, before the hub gives up on it, so an update
+that raises one shows it in the review as a change (**Longer timeout**), as it shows new hosts.
 
 ### Read a plugin from automations and runbooks
 
@@ -650,7 +652,7 @@ In the web UI, **Settings → Plugins** has four tabs next to **Device plugins**
 
 | Tab | What it does | CLI |
 | --- | --- | --- |
-| **Installed** | The hub plugins every master runs: tier, source, what each may reach, its state. **Update…** (a **Permissions changed** box lists what a newer version asks for beyond the installed one), **Details** (settings, other versions, and **Remove** in a danger zone). A plugin an index withdrew is shown as **Withdrawn by its publisher, stopped**, with the reason and what to do next. | `plugin list`, `update`, `settings`, `remove` |
+| **Installed** | The hub plugins every master runs: tier, source, what each may reach, its state. **Update…** (a **Permissions changed** box lists what a newer version asks for beyond the installed one, a command given a longer timeout too), **Details** (settings, other versions, and **Remove** in a danger zone). A plugin an index withdrew is shown as **Withdrawn by its publisher, stopped**, with the reason and what to do next. | `plugin list`, `update`, `settings`, `remove` |
 | **Browse** | What the indexes offer, with a search. **Install** shows the review (tier, risk in plain words, hosts, commands, SHA-256) before it asks for the password. A plugin of an expired index cannot be installed. **Install from GitHub** (also in the page header) takes a repo and an optional tag, shows the release's repo, tag and SHA-256, then confirms with the password. | `plugin search`, `install` |
 | **Sources** | The indexes: tier, address, serial, and whether it is current, **expired** (no new installs) or cannot be read. **Add a custom index** takes an https address or a file path and the public key (password again, red notice: all of it is Custom). **Remove** is off while a plugin installed from it is, and says which. | `plugin index list\|add\|remove` |
 | **Drop-ins** | The directories of `plugins.d`: **new**, **enabled**, **changed on disk** (stopped), **refused** (with why) or **name taken**. **Reload** scans again; **Enable…** and **Approve again…** show the review and ask for the password. A program drop-in is marked **High risk**: nothing fences it in. | `plugin reload`, `enable` |

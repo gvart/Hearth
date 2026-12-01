@@ -9,6 +9,7 @@ import {
   checkIndexLocation,
   diffLines,
   dropInState,
+  durationSeconds,
   entryInstallable,
   indexState,
   installedFrom,
@@ -70,6 +71,17 @@ test('a newer version that asks for more is a permission change', () => {
     'New command: dim',
     'More memory: up to 64 MiB, was 32 MiB',
   ]);
+  // A command the hub waits for longer is a change too; a shorter one is not.
+  const timed = (t) => entry({ commands: [{ name: 'turn_on', class: 'safe', ...(t ? { timeout: t } : {}) }] });
+  const longer = permissionDiff(timed(''), timed('11m'));
+  assert.equal(permissionsGrew(longer), true);
+  assert.deepEqual(diffLines(longer), ['Longer timeout: turn_on may run up to 11 min, was 30 s']);
+  assert.deepEqual(diffLines(permissionDiff(timed('2m'), timed('1m30s'))), []);
+  assert.deepEqual(diffLines(permissionDiff(timed('2m'), timed('3m'))), ['Longer timeout: turn_on may run up to 3 min, was 2 min']);
+  assert.equal(permissionsGrew(permissionDiff(timed('2m'), timed('20s'))), false);
+  assert.equal(permissionsGrew(permissionDiff(timed(''), timed('30s'))), false);
+  assert.equal(durationSeconds('1m30s'), 90);
+  assert.equal(durationSeconds('soon'), undefined);
   // Asking for less is not a change to be warned of.
   assert.equal(permissionsGrew(permissionDiff(old, entry({ http_allow: [], commands: [], capabilities: [] }))), false);
   assert.deepEqual(permissionDiff(old, entry({ http_allow: [] })).removedHosts, ['192.168.1.40:80']);

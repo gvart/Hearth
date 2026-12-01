@@ -22,6 +22,7 @@ import {
   normalHost,
   permissionDiff,
   permissionsGrew,
+  durationWords,
   pluginLabel,
   sameSettings,
   sourceLabel,
@@ -30,16 +31,6 @@ import { pluginLanding } from '../pluginui.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { changeError } from './pluginErrors.ts';
 import { CustomNotice, RiskLine, RiskPill, TierBadge } from './PluginBits.tsx';
-
-/** A command's timeout in words: 11m is "11 min", 90s "90 s"; anything else as written. */
-function durationWords(d: string): string {
-  const m = /^(\d+)(s|m|h)$/.exec(d);
-  if (!m) {
-    return d;
-  }
-  const unit = m[2] === 's' ? 's' : m[2] === 'm' ? 'min' : 'h';
-  return `${m[1] ?? ''} ${unit}`;
-}
 
 /**
  * Installs, updates (to any version the index lists, a downgrade only as one), enables a drop-in or changes

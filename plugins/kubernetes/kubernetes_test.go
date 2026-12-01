@@ -656,6 +656,29 @@ func TestListItemsCapped(t *testing.T) {
 	}
 }
 
+// A server that answers every list page empty, with a continue token,
+// fails the list after the pages its items could fill and a few more,
+// rather than paging on forever.
+func TestListPagesCapped(t *testing.T) {
+	l := newLab(t, kubemock.Options{Token: token})
+	l.api.SetEndlessPages(true)
+	x := newPlugin(dialer(l.crt, l.key, nil))
+	x.ctx = t.Context()
+	x.pace.gap = time.Millisecond
+	x.maxItems = 3 * pageSize
+	if err := configureWith(t, x, "lab", l.settings(), map[string]string{fieldToken: token}); err != nil {
+		t.Fatal(err)
+	}
+	st := waitState(t, x, "lab", stateError)
+	want := fmt.Sprintf("more than %d pages", 3+maxExtraPages)
+	if !strings.Contains(fmt.Sprint(st["error"]), want) {
+		t.Errorf("error = %v, want %q", st["error"], want)
+	}
+	if n := l.api.Lists("/api/v1/nodes"); n > 3+maxExtraPages+1 {
+		t.Errorf("%d pages of nodes listed", n)
+	}
+}
+
 // A log of control characters stays within the hub's data limit: the text
 // is the output, never the data too.
 func TestPodLogsBinary(t *testing.T) {

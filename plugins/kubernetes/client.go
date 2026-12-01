@@ -49,6 +49,9 @@ const (
 	watchSeconds = 240
 	// pageSize is the most items a list page asks for.
 	pageSize = 500
+	// maxExtraPages are the pages a list may take past those its items
+	// fill: a server may answer a page short, or empty.
+	maxExtraPages = 10
 	// maxObject bounds one object of a list or a watch: a larger one fails
 	// the read rather than the module's memory.
 	maxObject = 1 << 20
@@ -477,7 +480,7 @@ type itemFunc func(r *jr) error
 // list reads every item of path with each, page by page, and returns the
 // list's resource version.
 func (c *client) list(ctx context.Context, path, fieldSelector string, each itemFunc) (string, int, error) {
-	cont, skipped, items := "", 0, 0
+	cont, skipped, items, pages := "", 0, 0, 0
 	counted := func(r *jr) error {
 		// A server that never ends its pages cannot fill the module.
 		if items++; items > c.maxItems {
@@ -486,6 +489,10 @@ func (c *client) list(ctx context.Context, path, fieldSelector string, each item
 		return each(r)
 	}
 	for {
+		// Nor can one that sends empty pages, each with a continue token.
+		if pages++; pages > c.maxItems/pageSize+maxExtraPages {
+			return "", skipped, fmt.Errorf("list %s: more than %d pages", path, pages-1)
+		}
 		q := url.Values{"limit": {strconv.Itoa(pageSize)}}
 		if fieldSelector != "" {
 			q.Set("fieldSelector", fieldSelector)

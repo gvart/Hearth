@@ -172,6 +172,8 @@ type Server struct {
 	stall     chan struct{}
 	// noAnswer makes writes hang up without an answer, after acting.
 	noAnswer bool
+	// endless makes every list page empty, with a continue token.
+	endless bool
 	// requests counts the requests that reached the handler, by user.
 	users map[string]int
 }
@@ -293,6 +295,14 @@ func (s *Server) SetStalled(stalled bool) {
 		close(s.stall)
 	}
 	s.stalled = stalled
+}
+
+// SetEndlessPages makes every list page empty, with a continue token: a
+// server that never ends a list.
+func (s *Server) SetEndlessPages(v bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.endless = v
 }
 
 // SetNoAnswer makes writes act, then hang up without answering.
@@ -687,6 +697,9 @@ func (s *Server) serveList(w http.ResponseWriter, r *http.Request) {
 	cont := ""
 	if to < len(keys) {
 		cont = strconv.Itoa(to)
+	}
+	if s.endless {
+		from, to, cont = 0, 0, strconv.Itoa(s.lists[path])
 	}
 	fmt.Fprintf(&buf, `{"kind":"List","apiVersion":"v1","metadata":{"resourceVersion":"%d","continue":%q},"items":[`, s.rv, cont)
 	for i, k := range keys[from:to] {
