@@ -287,6 +287,27 @@ automation or an MCP client.
 - On a device that is also a hub, the hub runs the same `/usr/local/bin/hearth`: it keeps running the
   old version until its service restarts, and then runs the one the agent installed. Upgrade the
   hubs of a cluster first.
+- On such a device (its hub data dir, `/var/lib/hearth/hub` or `--hub-data-dir`, holds a `join` or
+  `cluster/node.crt`, as the installer checks), the upgrade also installs the new release's
+  [plugins archive](plugins.md#official-plugins), `hearth-plugins_<version>.tar.gz`, before the
+  binary. The agent takes its SHA-256 from the same signed `checksums.txt` as the binary's archive
+  (same URL base, same HTTPS-only client, same size cap) and refuses a mismatch; then the new binary,
+  once it named the right version, checks every module in it against the SHA-256 it pins
+  (`hearth plugin check-archive`, the hub's own check, which also refuses an archive missing a module;
+  only its success line counts, not a zero exit status).
+  The archive downloads to a temporary file in the hub's `plugins-bundle/` directory and is renamed
+  into place, so the hub never reads a partial file. Only then does the binary go in; if it does not,
+  the archive comes out again. A release whose `checksums.txt` lists an archive that is missing,
+  differs or is refused fails the whole upgrade, with the reason in its result and audit entry, and
+  leaves the old binary and the old archive running. The running agent's release's archive stays (a
+  rollback needs it), and so does the one of the release the hub runs: each hub start writes
+  `plugins-bundle/.running-<version>`, so a hub not restarted since an earlier upgrade keeps its
+  archive. Other releases' archives go, and so do partial downloads over an hour old (a crashed
+  upgrade's). A plain agent never downloads it. The agent finds the hub's data dir as
+  `--hub-data-dir` (default `/var/lib/hearth/hub` as root, where the installer puts it): a hub you
+  run with another `--data-dir` needs the agent started with the same `--hub-data-dir`. The agent that runs the upgrade is the old one: an agent of
+  v0.0.1-rc.13 or older does not fetch the archive, so a hub's device upgraded from one needs the
+  installer re-run once (or the archive put in by hand).
 - `--release-mirror URL` (or `HEARTH_RELEASE_MIRROR`) makes an agent download releases from a
   [local release mirror](getting-started.md#devices-that-cannot-reach-github) instead of GitHub. It is
   set on the device (the installer writes it into the service), never by the hub. It may be plain

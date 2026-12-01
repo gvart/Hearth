@@ -47,6 +47,9 @@ import (
 // than linked (upgrade_swap.go), and the service exits as if it crashed,
 // for the service's recovery actions to start it again (service_windows.go).
 // A hub can so make an agent install an official release, and nothing else.
+// On a device that is also a hub, the release's plugins archive goes into the
+// hub's plugins dir first, checked the same way and by the new binary
+// (upgrade_plugins.go).
 //
 // Until the new binary is welcomed by a hub, a marker in the data directory
 // (upgradePendingFile) counts its starts: after maxUpgradeStarts without a
@@ -108,6 +111,12 @@ type upgrader struct {
 	exe string
 	// dataDir holds the upgrade-pending marker.
 	dataDir string
+	// hubDir is the data dir of a hub on this device, if it has one: the
+	// upgrade then installs the release's plugins archive there
+	// (upgrade_plugins.go). Empty never does.
+	hubDir string
+	// log, if set, logs what the upgrade does with the plugins archive.
+	log *slog.Logger
 	// current is the version this agent runs.
 	current string
 	// refusal, if set, is why this agent does not upgrade itself.
@@ -289,13 +298,26 @@ func (u *upgrader) upgrade(ctx context.Context, req *agentv1.UpgradeRequest) *ag
 	defer cancel()
 	name := releaseArchive(u.goos, version, u.target)
 	res.Url = u.base + "/" + version + "/" + name
-	sum, err := u.checksum(ctx, version, name)
+	sums, sumsURL, err := u.checksums(ctx, version)
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	sum, ok, err := listedSum(sums, sumsURL, name)
+	if err == nil && !ok {
+		err = fmt.Errorf("%s lists no %s: no release of %s for this device's platform", sumsURL, name, version)
+	}
 	if err != nil {
 		res.Error = err.Error()
 		return res
 	}
 	res.Sha256 = sum
-	got, err := u.install(ctx, version, res.GetUrl(), sum)
+	pa, err := u.pluginsArchive(version, sums, sumsURL)
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	got, err := u.install(ctx, version, res.GetUrl(), sum, pa)
 	if err != nil {
 		res.Error = err.Error()
 		return res
@@ -343,49 +365,56 @@ func (u *upgrader) fetch(ctx context.Context, url string, limit int64) ([]byte, 
 	return b, nil
 }
 
-// checksum is the SHA-256 of the asset name that the checksums.txt of
-// release version lists, once that checksums.txt is found signed with the
-// release key.
-func (u *upgrader) checksum(ctx context.Context, version, name string) (string, error) {
+// checksums is the checksums.txt of release version, and its URL, once it is
+// found signed with the release key.
+func (u *upgrader) checksums(ctx context.Context, version string) ([]byte, string, error) {
 	url := u.base + "/" + version + "/checksums.txt"
 	sums, err := u.fetch(ctx, url, maxChecksums)
 	if err != nil {
-		return "", fmt.Errorf("%w (is %s a release?)", err, version)
+		return nil, "", fmt.Errorf("%w (is %s a release?)", err, version)
 	}
 	sig, err := u.fetch(ctx, url+release.SignatureSuffix, maxSignature)
 	if err != nil {
-		return "", fmt.Errorf("%s is not signed, so the agent does not trust it: %w "+
+		return nil, "", fmt.Errorf("%s is not signed, so the agent does not trust it: %w "+
 			"(releases up to %s carry no signature: upgrade to a later one, or with the installer on the device)",
 			version, err, lastUnsignedRelease)
 	}
 	if err := release.Verify(u.pubKey, sums, sig); err != nil {
-		return "", fmt.Errorf("%s: %w; nothing was changed", url, err)
+		return nil, "", fmt.Errorf("%s: %w; nothing was changed", url, err)
 	}
+	return sums, url, nil
+}
+
+// listedSum is the SHA-256 of the asset name that sums, the signed
+// checksums.txt at url, lists; false if it lists none.
+func listedSum(sums []byte, url, name string) (string, bool, error) {
 	sc := bufio.NewScanner(bytes.NewReader(sums))
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
 		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == name {
 			if b, err := hex.DecodeString(fields[0]); err != nil || len(b) != sha256.Size {
-				return "", fmt.Errorf("%s has no valid SHA-256 for %s", url, name)
+				return "", false, fmt.Errorf("%s has no valid SHA-256 for %s", url, name)
 			}
-			return strings.ToLower(fields[0]), nil
+			return strings.ToLower(fields[0]), true, nil
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return "", fmt.Errorf("read %s: %w", url, err)
+		return "", false, fmt.Errorf("read %s: %w", url, err)
 	}
-	return "", fmt.Errorf("%s lists no %s: no release of %s for this device's platform", url, name, version)
+	return "", false, nil
 }
 
 // install downloads the archive at url, checks it against sum and puts its
-// binary in place, and returns the version that binary reports.
-func (u *upgrader) install(ctx context.Context, version, url, sum string) (string, error) {
+// binary in place, and returns the version that binary reports. With pa, the
+// release's plugins archive goes into the hub's plugins dir first, once the
+// new binary accepts it.
+func (u *upgrader) install(ctx context.Context, version, url, sum string, pa *pluginsArchive) (string, error) {
 	archive, err := os.CreateTemp("", "hearth-upgrade-*"+filepath.Ext(url))
 	if err != nil {
 		return "", fmt.Errorf("create a temporary file: %w", err)
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
-	if err := u.download(ctx, url, sum, archive); err != nil {
+	if err := u.download(ctx, url, sum, archive, "the release archive"); err != nil {
 		return "", err
 	}
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
@@ -428,6 +457,20 @@ func (u *upgrader) install(ctx context.Context, version, url, sum string) (strin
 	if got != version {
 		return "", fmt.Errorf("the archive's binary reports version %q, not %s", got, version)
 	}
+	// The hub's plugins archive goes in before the binary: a hub that starts
+	// the new binary finds it. Undone if the binary does not go in.
+	placed := false
+	if pa != nil {
+		undo, err := u.installPlugins(ctx, next.Name(), pa)
+		if err != nil {
+			return "", err
+		}
+		defer func() {
+			if !placed {
+				undo()
+			}
+		}()
+	}
 
 	files := u.files()
 	if err := files.backup(u.goos, u.exe); err != nil {
@@ -448,8 +491,11 @@ func (u *upgrader) install(ctx context.Context, version, url, sum string) (strin
 		_ = os.Remove(filepath.Join(u.dataDir, upgradePendingFile))
 		return "", err
 	}
-	keep = true
+	keep, placed = true, true
 	syncDir(dir)
+	if pa != nil {
+		u.prunePlugins(pa)
+	}
 	return got, nil
 }
 
@@ -470,15 +516,16 @@ func syncDir(dir string) {
 	}
 }
 
-// download writes the archive at url to f, checking its size and SHA-256.
-func (u *upgrader) download(ctx context.Context, url, sum string, f *os.File) error {
+// download writes the archive at url (what names it) to f, checking its
+// size and SHA-256.
+func (u *upgrader) download(ctx context.Context, url, sum string, f *os.File, what string) error {
 	resp, err := u.get(ctx, url)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.ContentLength > u.maxArchive {
-		return fmt.Errorf("the release archive is larger than %d MiB: refused", u.maxArchive>>20)
+		return fmt.Errorf("%s is larger than %d MiB: refused", what, u.maxArchive>>20)
 	}
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, u.maxArchive+1))
@@ -486,10 +533,10 @@ func (u *upgrader) download(ctx context.Context, url, sum string, f *os.File) er
 		return fmt.Errorf("download %s: %w", url, err)
 	}
 	if n > u.maxArchive {
-		return fmt.Errorf("the release archive is larger than %d MiB: refused", u.maxArchive>>20)
+		return fmt.Errorf("%s is larger than %d MiB: refused", what, u.maxArchive>>20)
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != sum {
-		return fmt.Errorf("checksum mismatch: the archive's SHA-256 is %s, the release's checksums.txt says %s; nothing was changed", got, sum)
+		return fmt.Errorf("checksum mismatch: the SHA-256 of %s is %s, the release's checksums.txt says %s; nothing was changed", what, got, sum)
 	}
 	return nil
 }
