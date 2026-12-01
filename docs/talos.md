@@ -113,13 +113,22 @@ cluster on its own.
 
 ### From the built-in integration
 
-Before the plugin, the hub read Talos itself, with `hearth hub --talosconfig`. The hub no longer
-reads `--talosconfig`, `--talos-context`, `--talos-nodes` or their `HEARTH_TALOS*` variables: a hub
-started with them set logs one warning that points here. To move:
+Before the plugin, the hub read Talos itself, with `hearth hub --talosconfig`. Those flags are gone:
+
+- **The flags stop the hub.** `--talosconfig`, `--talos-context` and `--talos-nodes` are unknown
+  flags now, so `hearth hub` started with one of them exits at once with `unknown flag`. Remove them
+  from your systemd or launchd unit (or your container's command) **before** you upgrade the binary.
+- **The variables only warn.** `HEARTH_TALOSCONFIG`, `HEARTH_TALOS_CONTEXT` and `HEARTH_TALOS_NODES`
+  are ignored: the hub starts and logs one warning that names them and points here. Remove them too.
+- **A runbook with a `talos_node` check no longer loads.** The hub leaves it out of the runbooks until
+  you switch the check to the plugin's `plugin_check` (step 2).
+
+To move:
 
 1. Turn the Talos plugin on and add an instance from the same talosconfig context (above). Your
    `--talos-nodes` go into **Nodes**.
-2. In your runbooks, replace each `talos_node` check with a `plugin_check`:
+2. In each stored runbook, replace each `talos_node` check with a `plugin_check` of the instance from
+   step 1, with the same node, version and health:
 
    ```yaml
    # before
