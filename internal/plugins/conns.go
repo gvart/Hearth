@@ -39,10 +39,12 @@ const (
 
 // Connection limits.
 const (
-	// maxConns is the most connections a plugin holds at once for each of
-	// its instances (one, for a plugin without any), and maxConnsTotal the
-	// most whatever its instances: one module serves them all, such as an
-	// ESPHome device each.
+	// The cap is the module's, not an instance's: one module serves every
+	// instance (an ESPHome device each), so it may hold maxConns times its
+	// instances (one, for a plugin without any), at most maxConnsTotal, and
+	// any instance's code may use all of them. At the most, with connBuffer
+	// read ahead and queued each way, that is 128 MiB of buffers a plugin.
+	// There is no cap across plugins.
 	maxConns      = 16
 	maxConnsTotal = 256
 	// connBuffer is how much the hub reads ahead of a connection, and how

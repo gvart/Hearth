@@ -756,7 +756,10 @@ commands:
 
 Unknown fields are refused, and so are a `default` or a `format` on a secret field, a `net: setting:`
 that names a secret field or a field that is not a `url` or `hostport` string, and a `url` with
-credentials in it. A command's `actors` are enforced before policy: any other actor is denied, and
+credentials in it. A `hostport` field may declare a `default_port` (1 to 65535): a value typed
+without a port, such as `192.168.1.50`, is then granted at that port, `192.168.1.50:6053`. The hub
+grants an IP address in one form (`[::ffff:192.168.1.50]` is `192.168.1.50`, `[fe80:0::1]` is
+`[fe80::1]`), and matches a dial or a request to it in that same form. A command's `actors` are enforced before policy: any other actor is denied, and
 audited. `permissions`, `actors` and `dry_run` are for hub plugins: a device plugin's manifest with
 one is refused.
 
@@ -1025,8 +1028,10 @@ A dial is decided by policy and audited (`plugin.host.call`, with the `host:port
 server name and ALPN);
 so is the end of every connection, closed by the plugin or the hub, with its duration and the bytes
 that went each way. Reads and writes are not decided one by one: the dial granted them. A plugin
-holds at most 16 connections an instance (one module serves every instance of an `instances: many`
-plugin, so 16 times its instances, at most 256), each carrying at most 8 MiB a second each way; a dial times out after
+module holds at most 16 connections times its instances (one module serves every instance of an
+`instances: many` plugin), at most 256. The cap is the module's: any instance's code may use all of
+it, and with 256 KiB read ahead and 256 KiB queued for each, a plugin may hold up to 128 MiB of
+connection buffers on the hub. No cap is shared across plugins yet. Each connection carries at most 8 MiB a second each way; a dial times out after
 10 seconds, and an idle connection is closed after 5 minutes. A module may call `read`, and `write`,
 2,000 times a second each; past that they answer -4 until the next second, so read and write in
 large chunks (the SDK buffers its reads). Every connection ends when the plugin stops or restarts.

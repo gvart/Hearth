@@ -257,7 +257,7 @@ func settingHosts(e IndexEntry, settings map[string]any) ([]string, error) {
 		if f.Format == FormatURL {
 			h, err = urlHost(v)
 		} else {
-			h, err = CheckHost(v)
+			h, err = f.host(v)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", g.Setting, err)

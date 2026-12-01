@@ -131,7 +131,10 @@ type SettingField struct {
 	Type string `json:"type"`
 	// Format is url (an http(s) URL without credentials) or hostport, for
 	// a string.
-	Format      string `json:"format,omitempty"`
+	Format string `json:"format,omitempty"`
+	// DefaultPort, for a hostport field, is the port of a value typed without
+	// one: 192.168.1.50 grants and means 192.168.1.50:6053 for 6053.
+	DefaultPort int    `json:"default_port,omitempty"`
 	Title       string `json:"title,omitempty"`
 	Description string `json:"description,omitempty"`
 	// Secret is a credential: sealed at rest, never shown, logged or
@@ -560,6 +563,9 @@ func (f SettingField) validate(name string, s *SettingsSchema) []error {
 	default:
 		errs = append(errs, fmt.Errorf("format %q (want url or hostport)", f.Format))
 	}
+	if f.DefaultPort != 0 && (f.Format != FormatHostPort || f.DefaultPort < 1 || f.DefaultPort > 65535) {
+		errs = append(errs, errors.New("default_port is a port, 1 to 65535, of a hostport field"))
+	}
 	if len(f.Enum) > 0 && (f.Type != "string" || f.Secret || hasDuplicate(f.Enum)) {
 		errs = append(errs, errors.New("an enum is of distinct strings, not secret"))
 	}
@@ -588,6 +594,15 @@ func (f SettingField) validate(name string, s *SettingsSchema) []error {
 	return errs
 }
 
+// host is the host:port a hostport field's value s grants, checked: s with
+// f's default port when it has none.
+func (f SettingField) host(s string) (string, error) {
+	if _, _, err := net.SplitHostPort(s); err != nil && f.DefaultPort > 0 {
+		s = net.JoinHostPort(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(s), "["), "]"), strconv.Itoa(f.DefaultPort))
+	}
+	return CheckHost(s)
+}
+
 // check checks v, a JSON value, against f, and returns it normalized.
 func (f SettingField) check(v any) (any, error) {
 	switch f.Type {
@@ -608,7 +623,7 @@ func (f SettingField) check(v any) (any, error) {
 				return nil, err
 			}
 		case FormatHostPort:
-			if _, err := CheckHost(s); err != nil {
+			if _, err := f.host(s); err != nil {
 				return nil, err
 			}
 		}

@@ -34,7 +34,7 @@ their IP: that IP is the address to give the plugin.
 
    | Field                          | What to give                                                                            |
    | ------------------------------ | --------------------------------------------------------------------------------------- |
-   | Address                        | The device's IP and API port, as `192.168.1.50:6053`. Host names, `.local` too, are refused. |
+   | Address                        | The device's IP, as `192.168.1.50`, with `:port` if it is not 6053. Host names, `.local` too, are refused. |
    | API encryption key             | `api: encryption: key:` from the device's YAML: base64 of 32 bytes.                     |
    | API password                   | Only for a device without encryption that has an `api: password:`. Leave it empty otherwise. |
    | Allow switch and button calls  | Off by default: Hearth only reads the device. See [Calls](#calls).                      |

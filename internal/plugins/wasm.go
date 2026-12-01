@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -618,7 +619,10 @@ func (r httpRequest) build(maxBody, _ int, maxTimeout time.Duration) (*http.Requ
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
 	}
-	hostport := net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+	hostport, err := allowedHost(net.JoinHostPort(u.Hostname(), port))
+	if err != nil {
+		return nil, "", 0, fmt.Errorf("%w: http: %w", errHostRequest, err)
+	}
 	req, err := http.NewRequest(method, u.String(), bytes.NewReader(r.Body)) //nolint:noctx // its context is set when it runs
 	if err != nil {
 		return nil, "", 0, fmt.Errorf("%w: http: %w", errHostRequest, err)
@@ -635,10 +639,16 @@ func allowedHost(a string) (string, error) {
 	if err != nil || host == "" {
 		return "", fmt.Errorf("%q: want host:port", a)
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
 		return "", fmt.Errorf("%q: invalid port", a)
 	}
-	return net.JoinHostPort(strings.ToLower(host), port), nil
+	// An IP literal in its one form: [::ffff:192.168.1.50] is 192.168.1.50,
+	// [fe80:0::1] is [fe80::1], so a grant matches the dial of the same IP.
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.Unmap().String()
+	}
+	return net.JoinHostPort(strings.ToLower(host), strconv.Itoa(n)), nil
 }
 
 // httpAllowed reports whether the plugin's grants allow hostport: its
