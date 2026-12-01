@@ -1,0 +1,42 @@
+internal/hub/plugininstances.go
+  s_18b57982fdff93::t_48d4e3cce74fd0 89-91,218
+web/src/api/pluginviews.ts
+  s_18b57982fdff93::t_48d4e3cce74fd0 80-81
+internal/plugins/instances.go
+  s_18b57982fdff93::t_48d4e3cce74fd0 81-84,196-199,223,227,248-250,257-279,330
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_48d4e3cce74fd0 303-305
+internal/plugins/manager.go
+  s_18b57982fdff93::t_929613db9af070 38-41,450-452,455-458,462-469
+  s_18b57982fdff93::t_646b206c6f11b7 470-471
+internal/plugins/official_kubernetes_test.go
+  s_18b57982fdff93::t_a55f2a220ad1b3 372-402
+plugins/kubernetes/hearth-plugin.yaml
+  s_18b57982fdff93::t_48d4e3cce74fd0 34,39
+plugins/talos/hearth-plugin.yaml
+  s_18b57982fdff93::t_48d4e3cce74fd0 47
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_48d4e3cce74fd0 149-154,587-588
+  s_18b57982fdff93::t_9558ccfc9cd177 589
+docs/plugins.md
+  s_18b57982fdff93::t_48d4e3cce74fd0 825
+internal/plugins/instances_test.go
+  s_18b57982fdff93::t_8f3f3604f989b2 9-10,404-431
+  s_18b57982fdff93::t_503c4edc289d9b 331-403,432-433
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1b2e5b8bc16f675d65396748704b4b1a375acf3c",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
