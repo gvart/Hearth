@@ -1,0 +1,71 @@
+docs/guardrails.md
+  s_18b57982fdff93::t_7ef2bcd9a09c6b 69-90
+docs/openwrt.md
+  s_18b57982fdff93::t_93278a230b2eda 155
+docs/opnsense.md
+  s_18b57982fdff93::t_09b5e4bf7a225f 139
+docs/pihole.md
+  s_18b57982fdff93::t_37e7a5972e0019 153
+docs/plugins.md
+  s_18b57982fdff93::t_a3483bd80df3f9 166-168,181-183,189-191,269,1457-1458,1485
+docs/proxmox.md
+  s_18b57982fdff93::t_15f9442e930f16 140-141
+docs/security.md
+  s_18b57982fdff93::t_ab1621e5d3a461 186-187,426,445,452,460
+docs/unifi.md
+  s_18b57982fdff93::t_50a1892788ded4 135
+internal/agent/logs_stream_test.go
+  s_18b57982fdff93::t_6e82f36ab8f98a 10,26-29,34,36-37,40-42
+internal/cluster/membership.go
+  s_18b57982fdff93::t_b0375e31108d5e 143-148,345,363-367,534-536
+internal/cluster/membership_test.go
+  s_18b57982fdff93::t_4a1afe426e0f85 242-312
+internal/hub/agentstream.go
+  s_18b57982fdff93::t_69b728da6b08c7 191-193
+internal/hub/deviceplugins.go
+  s_18b57982fdff93::t_bd32f358a81315 515-523,561-565,625-627,642,646-649
+internal/hub/pluginreauth_test.go
+  s_18b57982fdff93::t_08e253bf951393 1-171
+internal/hub/plugins.go
+  s_18b57982fdff93::t_d5131d6b78e7a7 60-61,72,80-83
+internal/plugins/commandreauth_test.go
+  s_18b57982fdff93::t_614687f6acd81c 1-93
+internal/plugins/manager.go
+  s_18b57982fdff93::t_3cfdf106ece979 396-405,455-456
+web/src/api/deviceplugins.ts
+  s_18b57982fdff93::t_c02740eab0e019 7-8,121,124,126-134
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_ee0946e1eeaf20 4,6,87-89,116-119,122,124-125
+web/src/api/reauth.ts
+  s_18b57982fdff93::t_7376cadf015802 8,86-88,92-97
+web/src/components/DevicePlugins.tsx
+  s_18b57982fdff93::t_38daf473ff3583 6,139,152
+web/src/components/PluginActionDialog.tsx
+  s_18b57982fdff93::t_7d5914f01c7c2c 6,112-116
+web/src/components/PluginCommandDialog.tsx
+  s_18b57982fdff93::t_7c551770c1a9eb 4,58,81-85
+web/src/components/pluginActions.tsx
+  s_18b57982fdff93::t_337e62d2bea16a 3-4,61
+web/src/plugincommands.ts
+  s_18b57982fdff93::t_f729a042c79d17 9-21
+web/src/reauthflow.ts
+  s_18b57982fdff93::t_d723128afadd51 1-31
+web/test/plugincommands.test.mjs
+  s_18b57982fdff93::t_8e47e0fe85bab2 1-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9d65f110c84cc910046c2449bf649b0def525bb7",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
