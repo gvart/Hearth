@@ -50,6 +50,9 @@ const (
 	attemptTimeout = 10 * time.Second
 	// maxResponse caps a response the plugin reads.
 	maxResponse = 8 << 20
+	// maxHeaderBytes caps a response's headers and trailers: gRPC's are a
+	// few hundred bytes.
+	maxHeaderBytes = 64 << 10
 	// dialGap spaces the plugin's dials and closes, across every instance:
 	// the hub stops a WASM plugin that makes more than 10 host calls in a
 	// second, and each is one.
@@ -179,9 +182,10 @@ func newClient(instance string, endpoints, nodes []string, ca string, dial dialF
 	// connection it hands back.
 	protocols.SetUnencryptedHTTP2(true)
 	tr := &http.Transport{
-		Protocols:           &protocols,
-		MaxIdleConnsPerHost: 1,
-		IdleConnTimeout:     idleTimeout,
+		Protocols:              &protocols,
+		MaxIdleConnsPerHost:    1,
+		IdleConnTimeout:        idleTimeout,
+		MaxResponseHeaderBytes: maxHeaderBytes,
 		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
 			if err := pace.wait(ctx); err != nil {
 				return nil, err
