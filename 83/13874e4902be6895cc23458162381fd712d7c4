@@ -1,0 +1,62 @@
+internal/plugins/protocol.go
+  s_18b57982fdff93::t_2437db4a3dc2bd 40-42
+internal/plugins/manifest.go
+  s_18b57982fdff93::t_2437db4a3dc2bd 26,199-230,363-364
+  s_18b57982fdff93::t_382e192f90c109 365
+internal/plugins/plugin.go
+  s_18b57982fdff93::t_2437db4a3dc2bd 837-844
+internal/plugins/manager.go
+  s_18b57982fdff93::t_2437db4a3dc2bd 676-681,684,689
+pkg/sdk/plugin.go
+  s_18b57982fdff93::t_6899441d71941b 159-161,306-314,352-369,374-376
+pkg/sdk/protocol2_test.go
+  s_18b57982fdff93::t_829d96afc20ace 207-240
+docs/plugins.md
+  s_18b57982fdff93::t_56fd73b0bc888c 187-197,780,1036-1038
+  s_18b57982fdff93::t_48a35c194d7194 329
+docs/automations.md
+  s_18b57982fdff93::t_1905a9d6fa22dc 542,551-552
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_2437db4a3dc2bd 409-411
+internal/plugins/placement.go
+  s_18b57982fdff93::t_2437db4a3dc2bd 12,188-191,199-207
+plugins/kubernetes/hearth-plugin.yaml
+  s_18b57982fdff93::t_c7f63c2c064687 188-190,197
+plugins/kubernetes/README.md
+  s_18b57982fdff93::t_1905a9d6fa22dc 65
+plugins/kubernetes/kubernetes_test.go
+  s_18b57982fdff93::t_a068481486c283 485-486
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_2b5c0677485f8e 137-140,399-415
+  s_18b57982fdff93::t_6fc413109dc26a 11
+  s_18b57982fdff93::t_0b72d3127372d4 416
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_1cadbbbc5bed63 34-39,42,49
+  s_18b57982fdff93::t_f2aae423ae4a17 40-41,43,445
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_1905a9d6fa22dc 1272-1278
+docs/kubernetes.md
+  s_18b57982fdff93::t_1905a9d6fa22dc 122-127,168
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_1cadbbbc5bed63 16-17
+plugins/kubernetes/actions.go
+  s_18b57982fdff93::t_c7f63c2c064687 27-33,260,267
+internal/plugins/official_kubernetes_test.go
+  s_18b57982fdff93::t_0d07696943f487 403-482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8313874e4902be6895cc23458162381fd712d7c4",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
