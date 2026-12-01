@@ -1239,8 +1239,8 @@ Talos (`plugins/talos`, row 12 of the plan) settled these:
   P2b set; past it a call is busy and the SDK tries again, never a failure: a test drives the module
   through a budget of 5 a second and the check still passes, only slower. No change to the budget.
 - **Telemetry** reports `talos` when the store holds an instance of the plugin, as it did the flag.
-- **Measured** (Go 1.26.6): the module is 11.5 MB, 3.03 MB gzipped; the archive of thirteen (all but
-  `ntfy`) is 22.42 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
+- **Measured** (Go 1.26.6): the module is 11.5 MB, 3.03 MB gzipped; the archive of fourteen with ESPHome (all but
+  `ntfy`) is 24.20 MB of the 60 MB gate; the modules built in stay 1.53 MB of the 5 MB gate.
 
 ## Open questions for the owner
 
