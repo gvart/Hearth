@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -478,5 +479,44 @@ func TestOfficialKubernetesDrainCancelled(t *testing.T) {
 	time.Sleep(7 * time.Second) // past the 5 s a refused eviction is retried after
 	if got := r.evictions(); got != n {
 		t.Errorf("evictions went on after the cancel: %d, then %d", n, got)
+	}
+}
+
+// A drain from the web is dangerous: without the admin password again it is
+// denied and audited, its dry run too, and nothing reaches the cluster; a
+// cordon (safe) never asks; with the password the drain runs.
+func TestOfficialKubernetesDrainReauth(t *testing.T) {
+	r := runKubernetes(t, policy.Config{})
+	errNoPassword := fmt.Errorf("no password again: %w", policy.ErrDenied)
+	asked := 0
+	refuse := func(context.Context) error { asked++; return errNoPassword }
+	pass := func(context.Context) error { asked++; return nil }
+	run := func(command string, dryRun bool, reauth func(context.Context) error) (CommandResult, error) {
+		raw, _ := json.Marshal(map[string]any{"node": "pi-1"})
+		return r.m.CommandReauth(t.Context(), policy.ActorWeb, "10.0.0.1", "kubernetes",
+			CommandRequest{Command: command, Instance: "lab", Args: raw, DryRun: dryRun}, reauth)
+	}
+
+	for _, dry := range []bool{false, true} {
+		if _, err := run("drain", dry, refuse); !errors.Is(err, errNoPassword) {
+			t.Fatalf("drain (dry run %v) without the password: %v", dry, err)
+		}
+	}
+	if asked != 2 {
+		t.Fatalf("asked %d times, want 2", asked)
+	}
+	if w := r.writes(); len(w) != 0 {
+		t.Fatalf("a refused drain reached the cluster: %v", w)
+	}
+	if d := r.audit.find(string(policy.PluginCommandDangerous), policy.Deny); len(d) != 2 || d[0].Target != "kubernetes/drain" {
+		t.Fatalf("denied = %+v", d)
+	}
+
+	if _, err := run("cordon", false, refuse); err != nil || asked != 2 {
+		t.Fatalf("cordon: %v (asked %d)", err, asked)
+	}
+	res, err := run("drain", false, pass)
+	if err != nil || asked != 3 || res.Outcome == OutcomeUnknown || r.evictions() == 0 {
+		t.Fatalf("drain with the password = %+v, %v (asked %d, %d evictions)", res, err, asked, r.evictions())
 	}
 }

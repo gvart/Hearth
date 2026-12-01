@@ -116,6 +116,8 @@ needs. They are the plugin's commands: buttons on its pages, `plugin_command` in
   `.dangerous`) taken before the plugin sees it: a denied command sends nothing to the cluster. The
   decision is audited with the object (`args`: the node, the namespace and name, the replicas), and a
   dangerous one held for approval shows the approver which.
+- **From the web UI** a drain, like every dangerous plugin command, asks for the admin password
+  again first, its dry run too ([guardrails](guardrails.md#dangerous-plugin-commands-ask-for-the-password-again)); without it nothing is sent.
 - **From automations** the safe commands run, and a drain is denied unless that automation is granted
   dangerous actions or an operator approves it.
 - **Drain** works like `kubectl drain`: it cordons the node, then evicts every pod on it through the
