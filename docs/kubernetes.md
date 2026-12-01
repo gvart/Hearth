@@ -1,6 +1,6 @@
 ---
 title: Kubernetes
-description: Kubernetes clusters in Hearth through the official Kubernetes plugin: watch nodes, pods and workloads, and take day-two actions.
+description: "Kubernetes clusters in Hearth through the official Kubernetes plugin: watch nodes, pods and workloads, and take day-two actions."
 ---
 
 Hearth adopts an existing Kubernetes cluster (k3s, Talos, kubeadm, kind, a managed one) through the
