@@ -237,10 +237,13 @@ func TestTLSRefusals(t *testing.T) {
 		crt, key []byte
 		want     string
 	}{
-		{"a CA that is not the cluster's", l.api.Endpoint(), other.CAPEM, l.crt, l.key, "certificate"},
-		{"an API whose certificate the CA did not sign", impostor.Endpoint(), l.pki.CAPEM, l.crt, l.key, "certificate"},
-		{"a client certificate of another cluster", l.api.Endpoint(), l.pki.CAPEM, foreignCrt, foreignKey, "certificate"},
-		{"an expired client certificate", l.api.Endpoint(), l.pki.CAPEM, expiredCrt, expiredKey, "certificate"},
+		{"a CA that is not the cluster's", l.api.Endpoint(), other.CAPEM, l.crt, l.key, "certificate signed by unknown authority"},
+		{"an API whose certificate the CA did not sign", impostor.Endpoint(), l.pki.CAPEM, l.crt, l.key, "certificate signed by unknown authority"},
+		// TLS 1.3: the API refuses the client certificate after the
+		// client's side of the handshake, and HTTP/2 keeps only that the
+		// connection failed; the plugin says why, the API's alert.
+		{"a client certificate of another cluster", l.api.Endpoint(), l.pki.CAPEM, foreignCrt, foreignKey, "remote error: tls: unknown certificate authority"},
+		{"an expired client certificate", l.api.Endpoint(), l.pki.CAPEM, expiredCrt, expiredKey, "remote error: tls: expired certificate"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			x := newPlugin(dialer(tc.crt, tc.key, nil))

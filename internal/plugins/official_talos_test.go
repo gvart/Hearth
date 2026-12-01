@@ -193,8 +193,8 @@ func TestOfficialTalosPlugin(t *testing.T) {
 	// The foreign certificate: the API refuses the handshake, nothing is
 	// read, and the instance says why.
 	res, err = r.command(t, policy.ActorWeb, "foreign", "status", nil)
-	if err == nil || !strings.Contains(err.Error()+res.Output, "certificate") {
-		t.Errorf("foreign status = %+v, %v; want a certificate error", res, err)
+	if err == nil || !strings.Contains(err.Error()+res.Output, "tls: unknown certificate authority") {
+		t.Errorf("foreign status = %+v, %v; want the API refusing the certificate", res, err)
 	}
 
 	// Every dial names the fields of its client certificate and its

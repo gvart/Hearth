@@ -60,6 +60,9 @@ const (
 	// idleTimeout closes a connection unused for this long, before the
 	// hub's own 5 minutes do.
 	idleTimeout = 2 * time.Minute
+	// readErrWait is how long a failed request waits to learn why its
+	// connection's read failed.
+	readErrWait = 250 * time.Millisecond
 )
 
 // Client certificate fields of an instance's settings: secrets the hub
@@ -104,11 +107,21 @@ func (p *pacer) wait(ctx context.Context) error {
 }
 
 // pacedConn is a connection whose Close waits its turn: a close is a host
-// call too.
+// call too. It tells its client why a read failed: HTTP/2 keeps only that
+// the connection could not be set up.
 type pacedConn struct {
 	net.Conn
-	pace *pacer
-	once sync.Once
+	pace   *pacer
+	failed func(error)
+	once   sync.Once
+}
+
+func (c *pacedConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) && c.failed != nil {
+		c.failed(err)
+	}
+	return n, err
 }
 
 func (c *pacedConn) Close() error {
@@ -135,6 +148,36 @@ type client struct {
 	mu sync.Mutex
 	// first is the endpoint that answered last: tried first.
 	first int
+	// readErr is why a connection's read failed last, at readErrAt: such
+	// as a TLS 1.3 API refusing the client certificate, which the client
+	// reads only after its side of the handshake is done.
+	readErr   error
+	readErrAt time.Time
+}
+
+// noteReadErr records why a connection's read failed.
+func (c *client) noteReadErr(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.readErr, c.readErrAt = err, time.Now()
+}
+
+// readFailure is why a connection's read failed since start, waiting up to
+// readErrWait for it: the read that fails runs beside the request.
+func (c *client) readFailure(ctx context.Context, start time.Time) error {
+	deadline := time.Now().Add(readErrWait)
+	for {
+		c.mu.Lock()
+		err, at := c.readErr, c.readErrAt
+		c.mu.Unlock()
+		if err != nil && !at.Before(start) {
+			return err
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // newClient checks an instance's settings and returns its client. nodes
@@ -198,7 +241,7 @@ func newClient(instance string, endpoints, nodes []string, ca string, dial dialF
 				_ = conn.Close()
 				return nil, fmt.Errorf("%s does not speak HTTP/2 (ALPN %q): is it the Talos API?", addr, p)
 			}
-			return &pacedConn{Conn: conn, pace: pace}, nil
+			return &pacedConn{Conn: conn, pace: pace, failed: c.noteReadErr}, nil
 		},
 	}
 	c.http = &http.Client{Transport: tr}
@@ -309,8 +352,17 @@ func (c *client) callAt(ctx context.Context, endpoint, method string) ([]byte, e
 	for _, n := range c.nodes {
 		req.Header.Add("nodes", n)
 	}
+	start := time.Now()
 	res, err := c.http.Do(req)
 	if err != nil {
+		// HTTP/2 says only that the connection failed: say why, such as
+		// "remote error: tls: bad certificate" for a client certificate
+		// the API refuses.
+		if ctx.Err() == nil {
+			if why := c.readFailure(ctx, start); why != nil && !strings.Contains(err.Error(), why.Error()) {
+				return nil, fmt.Errorf("%w (%w)", why, err)
+			}
+		}
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
