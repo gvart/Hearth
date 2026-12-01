@@ -238,6 +238,22 @@ func TestScrubJSON(t *testing.T) {
 // A hostport field with a default port grants a value typed without one at
 // that port, as the plugin dials it; an IP literal is granted in its one
 // form. Without a default port a bare host is refused.
+// Hosts saved before grants had one form are compared in it: an instance
+// stored as [::ffff:10.0.0.5]:8006 that is edited, its URL unchanged, keeps
+// its secrets; one moved to another IP still loses them.
+func TestPlanInstanceNonCanonicalPrevHosts(t *testing.T) {
+	e := instanceEntry()
+	prev := &store.PluginInstance{Plugin: "pve", Instance: "a", Hosts: []string{"[::ffff:10.0.0.5]:08006"}, Secrets: []string{"token"}}
+	c, err := PlanInstance(e, "a", InstanceInput{Settings: raw(map[string]string{"url": `"https://[::ffff:10.0.0.5]:8006"`})}, prev, 1)
+	if err != nil || c.HostsChanged || len(c.Cleared) != 0 || len(c.Added) != 0 || !slices.Equal(c.Secrets, []string{"token"}) {
+		t.Fatalf("same host: %+v, %v; want the secret kept", c, err)
+	}
+	c, err = PlanInstance(e, "a", InstanceInput{Settings: raw(map[string]string{"url": `"https://10.0.0.6:8006"`})}, prev, 1)
+	if err != nil || !c.HostsChanged || !slices.Equal(c.Cleared, []string{"token"}) {
+		t.Fatalf("another host: %+v, %v; want the secret cleared", c, err)
+	}
+}
+
 func TestPlanInstanceDefaultPort(t *testing.T) {
 	e := IndexEntry{
 		Name: "esphome", Runtime: RuntimeWasm, Instances: InstancesMany,

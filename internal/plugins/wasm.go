@@ -718,18 +718,27 @@ func (p *plugin) hostRaw(inst *wasmInstance, mem api.Memory, write bool, conn in
 // pinned host checked against its pins alone (pins.go); any other https
 // host's against the system's roots.
 func (p *plugin) httpClient(pins map[string][]string) *http.Client {
-	dial := func(ctx context.Context, network, addr string) (net.Conn, string, error) {
-		hostport := strings.ToLower(addr)
+	// The transport's addr is the URL's host as typed: it is matched against
+	// grants and pins, and dialed, in their one form (allowedHost), so
+	// [::ffff:10.0.0.5]:443 is 10.0.0.5:443.
+	canonical := func(addr string) (string, error) {
+		hostport, err := allowedHost(addr)
+		if err != nil {
+			return "", fmt.Errorf("dial %s: not allowed: %w", addr, policy.ErrDenied)
+		}
+		return hostport, nil
+	}
+	dial := func(ctx context.Context, network, hostport string) (net.Conn, error) {
 		ok, static := p.hostGrant(hostport)
 		if !ok {
-			return nil, hostport, fmt.Errorf("dial %s: not allowed: %w", addr, policy.ErrDenied)
+			return nil, fmt.Errorf("dial %s: not allowed: %w", hostport, policy.ErrDenied)
 		}
-		c, err := p.dialer(static, 5*time.Second).DialContext(ctx, network, addr)
+		c, err := p.dialer(static, 5*time.Second).DialContext(ctx, network, hostport)
 		if errors.Is(err, errDialRefused) {
 			p.auditRefused(ctx, hostHTTP, hostport, err)
-			return nil, hostport, fmt.Errorf("dial %s: %w: %w", addr, unwrapOp(err), policy.ErrDenied)
+			return nil, fmt.Errorf("dial %s: %w: %w", hostport, unwrapOp(err), policy.ErrDenied)
 		}
-		return c, hostport, err
+		return c, err
 	}
 	return &http.Client{
 		Transport: &http.Transport{
@@ -737,15 +746,22 @@ func (p *plugin) httpClient(pins map[string][]string) *http.Client {
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				// A pinned host is reached over TLS only: plain http to its
 				// host:port would send the instance's login in the clear.
-				if hostport := strings.ToLower(addr); len(pins[hostport]) > 0 {
-					p.auditRefused(ctx, hostHTTP, hostport, errPinnedPlain)
-					return nil, fmt.Errorf("dial %s: %w: %w", addr, errPinnedPlain, policy.ErrDenied)
+				hostport, err := canonical(addr)
+				if err != nil {
+					return nil, err
 				}
-				c, _, err := dial(ctx, network, addr)
-				return c, err
+				if len(pins[hostport]) > 0 {
+					p.auditRefused(ctx, hostHTTP, hostport, errPinnedPlain)
+					return nil, fmt.Errorf("dial %s: %w: %w", hostport, errPinnedPlain, policy.ErrDenied)
+				}
+				return dial(ctx, network, hostport)
 			},
 			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				c, hostport, err := dial(ctx, network, addr)
+				hostport, err := canonical(addr)
+				if err != nil {
+					return nil, err
+				}
+				c, err := dial(ctx, network, hostport)
 				if err != nil {
 					return nil, err
 				}
@@ -762,7 +778,7 @@ func (p *plugin) httpClient(pins map[string][]string) *http.Client {
 					if errors.Is(err, errPinMismatch) {
 						// The host is allowed; the certificate it showed is not.
 						p.auditRefused(ctx, hostHTTP, hostport, errPinMismatch)
-						return nil, fmt.Errorf("dial %s: %w: %w", addr, errPinMismatch, policy.ErrDenied)
+						return nil, fmt.Errorf("dial %s: %w: %w", hostport, errPinMismatch, policy.ErrDenied)
 					}
 					return nil, err
 				}
