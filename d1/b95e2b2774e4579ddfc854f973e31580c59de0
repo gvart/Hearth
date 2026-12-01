@@ -1,0 +1,31 @@
+web/src/reauthflow.ts
+  s_18b57982fdff93::t_e468c2ab4f5b95 1-31
+web/src/api/deviceplugins.ts
+  s_18b57982fdff93::t_7f8d1a7b5a8505 121
+  s_18b57982fdff93::t_7709f756a87091 133
+web/src/api/reauth.ts
+  s_18b57982fdff93::t_a5d23997b601c3 86-88,92-97
+  s_18b57982fdff93::t_6cf30305690fc1 8
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_7709f756a87091 123
+  s_18b57982fdff93::t_7f8d1a7b5a8505 116
+web/test/plugincommands.test.mjs
+  s_18b57982fdff93::t_1d79eacd98dafc 2-3,9
+  s_18b57982fdff93::t_453ff9ddba59c6 38,41-42,45-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d1b95e2b2774e4579ddfc854f973e31580c59de0",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
