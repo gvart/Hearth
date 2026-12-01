@@ -1,0 +1,33 @@
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_10f5e9545e998f 380-419,426,443,445-451,459-462,464-467,476-479
+plugins/kubernetes/kubernetes_test.go
+  s_18b57982fdff93::t_b4766a88cf8e67 659-681
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_10f5e9545e998f 25
+docs/plugins.md
+  s_18b57982fdff93::t_046b6dcf14cebb 202-204
+  s_18b57982fdff93::t_4d2e6cbceaa6a1 655
+plugins/kubernetes/kubemock/kubemock.go
+  s_18b57982fdff93::t_b4766a88cf8e67 175-176,300-307,701-702
+  s_18b57982fdff93::t_130f6e5cb227ec 703
+web/test/pluginsources.test.mjs
+  s_18b57982fdff93::t_10f5e9545e998f 12,74-84
+plugins/kubernetes/client.go
+  s_18b57982fdff93::t_b4766a88cf8e67 52-54,483,492-495
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3090d8970439ed3cea60542261aea00dcffda200",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
