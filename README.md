@@ -25,8 +25,8 @@ network mappers discover. Nothing **acts**. Hearth adds the missing layer:
   watchdog can run on the device itself, so it keeps working while the hub is down.
 - **Runbooks as actions** — "Add a Talos node" becomes a guided, repeatable flow.
 - **Adopt, don't replace** — plugs into your kubeconfig, talosconfig, Pi-hole, Prometheus and Proxmox,
-  and reads ESPHome devices, OpenWrt routers, OPNsense firewalls and UniFi controllers (those four
-  tested against fakes so far, not real hardware).
+  and reads ESPHome devices, OpenWrt routers, OPNsense firewalls and UniFi controllers through official
+  plugins (those four tested against fakes so far, not real hardware).
 - **Plugins from sources you trust** — install sandboxed WASM plugins from a signed plugin index
   (**Settings → Plugins** or `hearth plugin install`) or a GitHub release
   (`hearth plugin install github.com/owner/repo`), or drop your own into the

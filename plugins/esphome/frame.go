@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package esphome
+package main
 
 import (
 	"bufio"
@@ -48,18 +48,17 @@ var noisePrologue = []byte("NoiseAPIInit\x00\x00")
 // noiseSuite is the cipher suite of Noise_NNpsk0_25519_ChaChaPoly_SHA256.
 var noiseSuite = noise.NewCipherSuite(noise.DH25519, noise.CipherChaChaPoly, noise.HashSHA256)
 
-// Errors of the framing and the handshake.
+// Errors of the framing and the handshake. None quotes the key or the
+// password.
 var (
-	// ErrInvalidKey is returned when the device rejects the encryption key.
-	ErrInvalidKey = errors.New("the device rejected the encryption key")
-	// ErrNeedsKey is returned when the device speaks Noise and no key was
-	// given.
-	ErrNeedsKey = errors.New("the device requires an encryption key")
-	// ErrNotEncrypted is returned when a key was given and the device
-	// speaks plaintext.
-	ErrNotEncrypted = errors.New("the device does not use encryption: adopt it without a key")
-	// ErrProtocol is returned for anything the framing does not allow.
-	ErrProtocol = errors.New("esphome protocol error")
+	// errInvalidKey is the device rejecting the encryption key.
+	errInvalidKey = errors.New("the device rejected the encryption key")
+	// errNeedsKey is a device that speaks Noise, and no key was given.
+	errNeedsKey = errors.New("the device requires an encryption key")
+	// errNotEncrypted is a key given for a device that speaks plaintext.
+	errNotEncrypted = errors.New("the device does not use encryption: clear the encryption key")
+	// errProtocol is anything the framing does not allow.
+	errProtocol = errors.New("esphome protocol error")
 )
 
 // packet is one message: its type and its protobuf encoding.
@@ -98,23 +97,23 @@ func readPlain(r *bufio.Reader) (packet, error) {
 	switch b {
 	case preamblePlain:
 	case preambleNoise:
-		return packet{}, ErrNeedsKey
+		return packet{}, errNeedsKey
 	default:
-		return packet{}, fmt.Errorf("%w: bad preamble 0x%02x", ErrProtocol, b)
+		return packet{}, fmt.Errorf("%w: bad preamble 0x%02x", errProtocol, b)
 	}
 	size, err := binary.ReadUvarint(r)
 	if err != nil {
-		return packet{}, fmt.Errorf("%w: frame length: %w", ErrProtocol, err)
+		return packet{}, fmt.Errorf("%w: frame length: %w", errProtocol, err)
 	}
 	if size > maxFrame {
-		return packet{}, fmt.Errorf("%w: frame of %d bytes", ErrProtocol, size)
+		return packet{}, fmt.Errorf("%w: frame of %d bytes", errProtocol, size)
 	}
 	typ, err := binary.ReadUvarint(r)
 	if err != nil {
-		return packet{}, fmt.Errorf("%w: message type: %w", ErrProtocol, err)
+		return packet{}, fmt.Errorf("%w: message type: %w", errProtocol, err)
 	}
 	if typ > 0xFFFF {
-		return packet{}, fmt.Errorf("%w: message type %d", ErrProtocol, typ)
+		return packet{}, fmt.Errorf("%w: message type %d", errProtocol, typ)
 	}
 	data := make([]byte, size)
 	if _, err := io.ReadFull(r, data); err != nil {
@@ -150,9 +149,9 @@ func readNoiseFrame(r *bufio.Reader) ([]byte, error) {
 	switch hdr[0] {
 	case preambleNoise:
 	case preamblePlain:
-		return nil, ErrNotEncrypted
+		return nil, errNotEncrypted
 	default:
-		return nil, fmt.Errorf("%w: bad preamble 0x%02x", ErrProtocol, hdr[0])
+		return nil, fmt.Errorf("%w: bad preamble 0x%02x", errProtocol, hdr[0])
 	}
 	if _, err := io.ReadFull(r, hdr[1:]); err != nil {
 		return nil, err
@@ -191,14 +190,14 @@ func (f *noiseFramer) read() (packet, error) {
 func decryptPacket(cs *noise.CipherState, frame []byte) (packet, error) {
 	msg, err := cs.Decrypt(nil, nil, frame)
 	if err != nil {
-		return packet{}, fmt.Errorf("%w: cannot decrypt a frame", ErrProtocol)
+		return packet{}, fmt.Errorf("%w: cannot decrypt a frame", errProtocol)
 	}
 	if len(msg) < 4 {
-		return packet{}, fmt.Errorf("%w: encrypted message of %d bytes", ErrProtocol, len(msg))
+		return packet{}, fmt.Errorf("%w: encrypted message of %d bytes", errProtocol, len(msg))
 	}
 	n := int(binary.BigEndian.Uint16(msg[2:4]))
 	if n > len(msg)-4 {
-		return packet{}, fmt.Errorf("%w: message length %d beyond its frame", ErrProtocol, n)
+		return packet{}, fmt.Errorf("%w: message length %d beyond its frame", errProtocol, n)
 	}
 	return packet{typ: binary.BigEndian.Uint16(msg[:2]), data: msg[4 : 4+n]}, nil
 }
@@ -217,7 +216,7 @@ func encryptPackets(cs *noise.CipherState, pkts ...packet) ([]byte, error) {
 	var out []byte
 	for _, p := range pkts {
 		if len(p.data) > maxNoisePayload {
-			return nil, fmt.Errorf("%w: message of %d bytes", ErrProtocol, len(p.data))
+			return nil, fmt.Errorf("%w: message of %d bytes", errProtocol, len(p.data))
 		}
 		msg := make([]byte, 4, 4+len(p.data))
 		binary.BigEndian.PutUint16(msg[:2], p.typ)
@@ -245,7 +244,7 @@ func noiseHandshake(rw io.ReadWriter, psk []byte) (*noiseFramer, serverHello, er
 		Prologue: noisePrologue, PresharedKey: psk, PresharedKeyPlacement: 0,
 	})
 	if err != nil {
-		return nil, serverHello{}, fmt.Errorf("noise handshake: %w", err)
+		return nil, serverHello{}, errors.New("noise handshake: cannot start")
 	}
 	msg, _, _, err := hs.WriteMessage(nil, nil)
 	if err != nil {
@@ -271,22 +270,22 @@ func noiseHandshake(rw io.ReadWriter, psk []byte) (*noiseFramer, serverHello, er
 		return nil, hello, err
 	}
 	if len(frame) == 0 {
-		return nil, hello, fmt.Errorf("%w: empty handshake frame", ErrProtocol)
+		return nil, hello, fmt.Errorf("%w: empty handshake frame", errProtocol)
 	}
 	if frame[0] != 0x00 {
 		reason := string(frame[1:])
 		if reason == macFailure {
-			return nil, hello, ErrInvalidKey
+			return nil, hello, errInvalidKey
 		}
-		return nil, hello, fmt.Errorf("%w: handshake rejected: %.64q", ErrProtocol, reason)
+		return nil, hello, fmt.Errorf("%w: handshake rejected: %.64q", errProtocol, reason)
 	}
 	_, send, recv, err := hs.ReadMessage(nil, frame[1:])
 	if err != nil {
 		// The device's answer does not open with our key.
-		return nil, hello, ErrInvalidKey
+		return nil, hello, errInvalidKey
 	}
 	if send == nil || recv == nil {
-		return nil, hello, fmt.Errorf("%w: handshake did not finish", ErrProtocol)
+		return nil, hello, fmt.Errorf("%w: handshake did not finish", errProtocol)
 	}
 	return &noiseFramer{r: r, w: rw, encrypt: send, decrypt: recv}, hello, nil
 }
@@ -295,10 +294,10 @@ func noiseHandshake(rw io.ReadWriter, psk []byte) (*noiseFramer, serverHello, er
 // device's name and MAC, each NUL-terminated (older firmware sends neither).
 func parseServerHello(frame []byte) (serverHello, error) {
 	if len(frame) == 0 {
-		return serverHello{}, fmt.Errorf("%w: empty server hello", ErrProtocol)
+		return serverHello{}, fmt.Errorf("%w: empty server hello", errProtocol)
 	}
 	if frame[0] != 0x01 {
-		return serverHello{}, fmt.Errorf("%w: unknown protocol %d chosen", ErrProtocol, frame[0])
+		return serverHello{}, fmt.Errorf("%w: unknown protocol %d chosen", errProtocol, frame[0])
 	}
 	var h serverHello
 	rest := frame[1:]

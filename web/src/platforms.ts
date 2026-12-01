@@ -6,11 +6,10 @@ import type { Plugin } from './api/plugins.ts';
 import type { PluginView } from './api/pluginviews.ts';
 import { parseUI, pluginPageHash } from './pluginui.ts';
 
-export type PlatformKind = 'kubernetes' | 'esphome';
+export type PlatformKind = 'kubernetes';
 
 export const kindLabel: Record<PlatformKind, string> = {
   kubernetes: 'Kubernetes cluster',
-  esphome: 'ESPHome device',
 };
 
 /** How a platform reads now, whatever its kind calls it. */
@@ -47,16 +46,6 @@ interface Cluster {
   pods: number;
 }
 
-interface ESPDevice {
-  id: string;
-  name: string;
-  address: string;
-  state: 'connecting' | 'connected' | 'unavailable';
-  error: string;
-  entities: number;
-  control: boolean;
-}
-
 /** The Platforms page, under Integrations. */
 export const platformsHash = '#/integrations';
 
@@ -73,7 +62,7 @@ export function platformOfHash(hash: string): { kind: PlatformKind; id: string }
     return undefined;
   }
   const [kind, id, ...rest] = hash.slice(prefix.length).split('/');
-  if ((kind !== 'kubernetes' && kind !== 'esphome') || !id || rest.length > 0) {
+  if (kind !== 'kubernetes' || !id || rest.length > 0) {
     return undefined;
   }
   try {
@@ -88,7 +77,7 @@ function count(n: number, one: string, many = `${one}s`): string {
 }
 
 /** Every connected platform as a card: unreachable ones first, then by name. */
-export function platformCards(clusters: Cluster[], devices: ESPDevice[] = []): PlatformCard[] {
+export function platformCards(clusters: Cluster[]): PlatformCard[] {
   const cards: PlatformCard[] = [
     ...clusters.map(
       (c): PlatformCard => ({
@@ -100,18 +89,6 @@ export function platformCards(clusters: Cluster[], devices: ESPDevice[] = []): P
         line: `${count(c.nodes, 'node')} · ${count(c.pods, 'pod')}`,
         error: c.error,
         hash: platformHash('kubernetes', c.id),
-      }),
-    ),
-    ...devices.map(
-      (d): PlatformCard => ({
-        kind: 'esphome',
-        id: d.id,
-        name: d.name,
-        address: d.address,
-        state: d.state === 'unavailable' ? 'unreachable' : d.state,
-        line: `${count(d.entities, 'entity', 'entities')} · ${d.control ? 'calls allowed' : 'read-only'}`,
-        error: d.error,
-        hash: platformHash('esphome', d.id),
       }),
     ),
   ];

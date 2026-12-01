@@ -100,6 +100,7 @@ test('old links still lead where they meant', () => {
     ['#/proxmox/pve1', '#/integrations/plugins/proxmox', 'platforms'],
     ['#/platforms/proxmox/a%20b', '#/integrations/plugins/proxmox', 'platforms'],
     ['#/integrations/proxmox/s1', '#/integrations/plugins/proxmox', 'platforms'],
+    ['#/integrations/esphome/e1', '#/integrations/plugins/esphome', 'platforms'],
     // The overview of integrations was a Settings page.
     ['#/settings/integrations', '#/integrations/all', 'integrations'],
     // The Activity section opens on the audit log.

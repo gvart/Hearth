@@ -8,6 +8,8 @@
 export interface SettingField {
   type: 'string' | 'number' | 'integer' | 'boolean' | 'array';
   format?: 'url' | 'hostport';
+  /** For a hostport field: the port of a value typed without one (the hub adds it). */
+  default_port?: number;
   title?: string;
   description?: string;
   secret?: boolean;
@@ -128,7 +130,12 @@ function checkURL(s: string): string | undefined {
   return undefined;
 }
 
-function checkHostPort(s: string): string | undefined {
+function checkHostPort(s: string, defaultPort?: number): string | undefined {
+  if (defaultPort && !/^(\[[^\]]*\]|[^:]+):\d+$/.test(s)) {
+    // No port: the hub adds the default one, so check it as it would be granted.
+    const host = s.replace(/^\[(.*)\]$/, '$1');
+    s = `${host.includes(':') ? `[${host}]` : host}:${String(defaultPort)}`;
+  }
   const m = /^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/.exec(s);
   const port = m ? Number(m[2]) : 0;
   return m && port >= 1 && port <= 65535 ? undefined : 'Enter a host and port, such as 10.0.0.5:8080.';
@@ -167,7 +174,7 @@ function valueOf(f: FormField, v: FormValue | undefined): { value?: unknown; err
         return e ? { error: e } : { value: s };
       }
       if (field.format === 'hostport') {
-        const e = checkHostPort(s);
+        const e = checkHostPort(s, field.default_port);
         return e ? { error: e } : { value: s };
       }
       return { value: s };

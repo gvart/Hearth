@@ -54,7 +54,6 @@ export function pluginIntegrations(
 
 export interface IntegrationInputs {
   clusters?: { state: string }[];
-  esphome?: { state: string }[];
   plugins?: { state: string }[];
   hosts?: { sources: string[] }[];
 }
@@ -94,14 +93,6 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...connected(x.clusters, 'error', 'cluster', 'Connect a cluster on the Platforms page.'),
       where: { label: 'Platforms', hash: '#/integrations' },
       docs: 'kubernetes.md',
-    },
-    {
-      id: 'esphome',
-      name: 'ESPHome',
-      gives: 'Sensors, binary sensors, switches and buttons of ESPHome devices, live, through their native API.',
-      ...connected(x.esphome, 'unavailable', 'device', 'Adopt a device on the Platforms page, or from On your network.'),
-      where: { label: 'Platforms', hash: '#/integrations' },
-      docs: 'esphome.md',
     },
     {
       id: 'plugins',

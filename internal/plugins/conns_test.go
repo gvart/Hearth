@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -66,6 +67,28 @@ func TestHostRawReadBadPointerKeepsData(t *testing.T) {
 	}
 	if got := p.hostRaw(inst, mem, false, 1, 8, 32); got != 5 || string(mem.b[8:13]) != "hello" {
 		t.Fatalf("read = %d, %q: the bytes were lost", got, mem.b[8:13])
+	}
+}
+
+// A plugin holds 16 connections for each of its instances, at most 256:
+// one module serves them all, such as an ESPHome device each. One more is
+// refused, before anything is dialled.
+func TestConnLimitPerInstance(t *testing.T) {
+	for _, c := range []struct{ instances, want int }{{0, 16}, {1, 16}, {3, 48}, {16, 256}, {100, 256}} {
+		p := &plugin{m: Manifest{Name: "p"}, now: time.Now}
+		for i := range c.instances {
+			p.m.Instances = append(p.m.Instances, RunInstance{ID: fmt.Sprint(i)})
+		}
+		if got := p.connLimit(); got != c.want {
+			t.Errorf("%d instances: limit %d, want %d", c.instances, got, c.want)
+		}
+		table := newConnTable(t.Context(), p, make(chan []byte, 1))
+		for i := range c.want {
+			table.conns[i+1] = &hostConn{id: i + 1}
+		}
+		if _, err := table.open(hostNetDial, "10.0.0.5:6053", false, nil); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%d connections open already", c.want)) {
+			t.Errorf("%d instances: connection %d = %v, want refused", c.instances, c.want+1, err)
+		}
 	}
 }
 
@@ -189,11 +212,13 @@ func TestDialClientCert(t *testing.T) {
 		m: Manifest{Name: "talos", Protocol: 2, Instances: []RunInstance{
 			{ID: "lab", Hosts: []string{"10.0.0.2:50000"}, Secrets: []string{"crt", "key", "token"}},
 			{ID: "home", Hosts: []string{"10.0.1.2:50000"}, Secrets: []string{"crt"}},
+			{ID: "mapped", Hosts: []string{"[::ffff:10.0.2.2]:50000", "[FE80:0::1]:50000", "talos.lan:50000"}, Secrets: []string{"crt", "key"}},
 		}},
 		now: time.Now,
 		opened: map[string]map[string]string{
 			"lab":  {"crt": talosmock.Base64(crt), "key": talosmock.Base64(key), "token": "not-a-key"},
-			"home": {"crt": string(crt)},
+			"home":   {"crt": string(crt)},
+			"mapped": {"crt": string(crt), "key": string(key)},
 		},
 	}
 	values := []string{talosmock.Base64(key), talosmock.Base64(crt), string(key), "not-a-key"}
@@ -212,6 +237,12 @@ func TestDialClientCert(t *testing.T) {
 		{"a field that is no secret set", &dialTLS{Instance: "home", ClientCert: "crt", ClientKey: "key"}, "10.0.1.2:50000", `"key" is not a secret`},
 		{"a field that is no setting", &dialTLS{Instance: "lab", ClientCert: "crt", ClientKey: "endpoint"}, "10.0.0.2:50000", `"endpoint" is not a secret`},
 		{"not a key", &dialTLS{Instance: "lab", ClientCert: "crt", ClientKey: "token"}, "10.0.0.2:50000", "are not a certificate and its key"},
+		// Hosts match in their one form (allowedHost), as the dial has it.
+		{"a mapped IPv4 grant", &dialTLS{Instance: "mapped", ClientCert: "crt", ClientKey: "key"}, "10.0.2.2:50000", ""},
+		{"an IPv6 grant", &dialTLS{Instance: "mapped", ClientCert: "crt", ClientKey: "key"}, "[fe80::1]:50000", ""},
+		{"a name grant", &dialTLS{Instance: "mapped", ClientCert: "crt", ClientKey: "key"}, "talos.lan:50000", ""},
+		{"a hostport not in its one form", &dialTLS{Instance: "mapped", ClientCert: "crt", ClientKey: "key"}, "[::ffff:10.0.2.2]:50000", "does not grant"},
+		{"an IP a name grant has not", &dialTLS{Instance: "mapped", ClientCert: "crt", ClientKey: "key"}, "10.0.3.2:50000", "does not grant"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			why := p.clientCert(c.tls, c.host)
@@ -247,14 +278,17 @@ func TestDialClientCertDeniedAudited(t *testing.T) {
 		opened: map[string]map[string]string{"lab": {"crt": "c-secret", "key": "k-secret"}},
 		scrub:  NewScrubber("c-secret", "k-secret"),
 	}
-	req, _ := json.Marshal(map[string]any{"addr": "10.0.1.2:50000", "tls": map[string]any{
-		"ca": "x", "instance": "lab", "client_cert": "crt", "client_key": "key",
-	}})
-	if _, err := p.host(t.Context(), &wasmInstance{}, hostTLSDial, req); !errors.Is(err, policy.ErrDenied) {
-		t.Fatalf("err = %v, want denied", err)
+	// The other instance's host, in any form of its IP.
+	for _, addr := range []string{"10.0.1.2:50000", "[::ffff:10.0.1.2]:50000"} {
+		req, _ := json.Marshal(map[string]any{"addr": addr, "tls": map[string]any{
+			"ca": "x", "instance": "lab", "client_cert": "crt", "client_key": "key",
+		}})
+		if _, err := p.host(t.Context(), &wasmInstance{}, hostTLSDial, req); !errors.Is(err, policy.ErrDenied) {
+			t.Fatalf("%s: err = %v, want denied", addr, err)
+		}
 	}
 	denied := auditDetails(audit.find(string(policy.PluginHostCall), policy.Deny))
-	if len(denied) != 1 || !strings.Contains(denied[0], `"client_cert":"crt,key"`) || !strings.Contains(denied[0], `"instance":"lab"`) {
+	if len(denied) != 2 || !strings.Contains(denied[0], `"client_cert":"crt,key"`) || !strings.Contains(denied[0], `"instance":"lab"`) {
 		t.Fatalf("denials %v", denied)
 	}
 	audit.mu.Lock()

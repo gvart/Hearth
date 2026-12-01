@@ -155,6 +155,8 @@ var droppedTables = map[string]string{
 	"unifi_controllers": `SELECT name FROM unifi_controllers WHERE _deleted = 0 ORDER BY name`,
 	// The Proxmox plugin replaced the built-in servers (migration 00052).
 	"proxmox_servers": `SELECT name FROM proxmox_servers WHERE _deleted = 0 ORDER BY name`,
+	// The ESPHome plugin replaced the built-in devices (migration 00053).
+	"esphome_devices": `SELECT name FROM esphome_devices WHERE _deleted = 0 ORDER BY name`,
 }
 
 // tables are the replicated tables, but the audit log.
@@ -179,9 +181,6 @@ var tables = map[string]tableSpec{
 	"approval_links": {pk: []string{"hash"}, setOnce: []string{"used_at"}},
 	"mcp_tokens":     {pk: []string{"name"}, setOnce: []string{"revoked_at"}},
 	"network_hosts":  {pk: []string{"mac"}},
-	"esphome_devices": {pk: []string{"id"}, deletable: true, since: esphomeDevicesSchema, tombstone: func(r row) {
-		r["connection"], r["name"] = []byte{}, deletedName(r["id"])
-	}},
 	"runbook_runs": {pk: []string{"id"}, deletable: true, tombstone: func(r row) {
 		r["source"] = []byte{}
 	}},

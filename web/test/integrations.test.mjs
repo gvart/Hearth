@@ -13,7 +13,6 @@ test('with nothing set up, every integration is off or only known on the hub', (
     list.map((i) => `${i.id}:${i.state}`),
     [
       'kubernetes:off',
-      'esphome:off',
       'plugins:off',
       'dhcp:host',
       'mqtt:host',
@@ -39,14 +38,13 @@ test('what is connected is on, with counts', () => {
 test('what is set up but cannot be read is failing, with the reason', () => {
   const list = integrations({
     clusters: [{ state: 'error' }],
-    esphome: [{ state: 'unavailable' }, { state: 'unavailable' }],
     plugins: [{ state: 'restarting' }],
   });
   const i = by(list);
-  for (const id of ['kubernetes', 'esphome', 'plugins']) {
+  for (const id of ['kubernetes', 'plugins']) {
     assert.equal(i[id].state, 'trouble', id);
   }
-  assert.equal(integrationSummary(list), '0 on · 3 failing');
+  assert.equal(integrationSummary(list), '0 on · 2 failing');
 });
 
 test('docsURL points into the docs on GitHub', () => {

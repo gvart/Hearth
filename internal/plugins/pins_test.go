@@ -119,6 +119,24 @@ func TestHTTPCertificatePins(t *testing.T) {
 			t.Fatalf("an unpinned host was refused as pinned: %v", err)
 		}
 	})
+	t.Run("a URL typed in another form of the same IP", func(t *testing.T) {
+		// The URL as typed is not the grant's form: the transport's dial is
+		// matched, pinned and dialed as the canonical host:port.
+		port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+		for _, typed := range []string{"https://[::ffff:127.0.0.1]:" + port, "https://127.0.0.1:0" + port} {
+			p, _ := pinnedPlugin(t, srv.URL, certPin(srv, false))
+			settings, _ := json.Marshal(map[string]string{"url": typed, "fingerprint": certPin(srv, false)})
+			p.m.Instances[0].Settings = settings
+			if err := get(p, typed+"/ubus"); err != nil {
+				t.Errorf("%s: %v", typed, err)
+			}
+			// Plain http to it is still refused as pinned.
+			plain := "http://" + strings.TrimPrefix(typed, "https://") + "/ubus"
+			if err := get(p, plain); err == nil || !strings.Contains(err.Error(), "pinned") {
+				t.Errorf("%s: err %v, want plain http to a pinned host refused", plain, err)
+			}
+		}
+	})
 	t.Run("stored pin that does not read", func(t *testing.T) {
 		p, _ := pinnedPlugin(t, srv.URL, "zz")
 		if err := get(p, srv.URL); err == nil {

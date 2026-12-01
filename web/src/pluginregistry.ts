@@ -25,14 +25,22 @@ export type ReachEntry = Pick<RegistryEntry, 'runtime' | 'http_allow' | 'permiss
  * The settings fields whose address the plugin reaches (its net:setting:<field> grants), by title:
  * "Relay URL" for a field relay titled so. The admin types the address in; the manifest cannot know it.
  */
-export function settingReach(e: Pick<RegistryEntry, 'permissions' | 'settings_schema'>): string[] {
+export function settingReach(
+  e: Pick<RegistryEntry, 'permissions' | 'settings_schema'>,
+  over?: 'http' | 'tcp',
+): string[] {
   const out: string[] = [];
   for (const a of e.permissions ?? []) {
     if (!a.startsWith('net:setting:')) {
       continue;
     }
     const field = a.slice('net:setting:'.length);
-    const title = e.settings_schema?.properties[field]?.title || field;
+    const f = e.settings_schema?.properties[field];
+    // A url field is an http(s) address; a host:port one is any connection the plugin opens to it.
+    if (over && (f?.format === 'url') !== (over === 'http')) {
+      continue;
+    }
+    const title = f?.title || field;
     if (!out.includes(title)) {
       out.push(title);
     }
@@ -80,9 +88,13 @@ export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
   const lines = e.http_allow.map((h) =>
     added.includes(h) ? `Make HTTP requests to ${h} (added by you: the index does not grant it)` : `Make HTTP requests to ${h}`,
   );
-  const fields = settingReach(e);
+  const fields = settingReach(e, 'http');
   if (fields.length > 0) {
     lines.push(`Make HTTP requests to ${settingWords(fields)}, once you set it up`);
+  }
+  const raw = settingReach(e, 'tcp');
+  if (raw.length > 0) {
+    lines.push(`Open TCP or TLS connections to ${settingWords(raw)}, once you set it up`);
   }
   const pins = settingPins(e);
   if (pins.length > 0) {
@@ -322,17 +334,19 @@ export function riskOf(e: ReachEntry & Pick<RegistryEntry, 'risk'>): Risk {
     };
   }
   const n = e.http_allow.length;
-  const fields = settingReach(e);
+  const fields = settingReach(e, 'http');
+  const raw = settingReach(e, 'tcp');
   const level = e.risk?.level ?? (n > 0 ? 'medium' : 'low');
   // One fixed host is named, so that the words say where it goes (api.telegram.org:443).
   const hosts = n === 1 ? (e.http_allow[0] ?? '') : n > 1 ? `${String(n)} hosts it names` : '';
-  const reach = [hosts, fields.length > 0 ? settingWords(fields) : '']
+  const http = [hosts, fields.length > 0 ? settingWords(fields) : ''].filter(Boolean).join(' and ');
+  const reach = [http ? `${http} over HTTP` : '', raw.length > 0 ? `${settingWords(raw)} over TCP or TLS` : '']
     .filter(Boolean)
     .join(' and ');
   return {
     level,
     label: riskLabels[level],
-    words: reach ? `Sandboxed. May reach ${reach} over HTTP; no files.` : 'Sandboxed. No network, no files: it can only answer the hub.',
+    words: reach ? `Sandboxed. May reach ${reach}; no files.`: 'Sandboxed. No network, no files: it can only answer the hub.',
   };
 }
 

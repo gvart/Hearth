@@ -19,6 +19,11 @@ func TestCheckHost(t *testing.T) {
 		{"Relay.LAN:80", "relay.lan:80"},
 		{" relay:443 ", "relay:443"},
 		{"[2001:db8::1]:443", "[2001:db8::1]:443"},
+		// An IP literal in its one form, as a dial of it is matched.
+		{"[::ffff:192.168.1.50]:6053", "192.168.1.50:6053"},
+		{"[fe80:0::1]:6053", "[fe80::1]:6053"},
+		{"[2001:DB8:0:0::1]:443", "[2001:db8::1]:443"},
+		{"relay:0080", "relay:80"},
 		{"*:80", ""},
 		{"*.lan:80", ""},
 		{"relay.*:80", ""},
