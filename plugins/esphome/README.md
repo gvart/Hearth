@@ -9,8 +9,8 @@ This device now: :entity[status]
 
 ## Set it up
 
-1. On this page's **Settings** tab, add one connection per device: its **Address** as an IP and
-   port (`192.168.1.50:6053`), and its **API encryption key**. Save.
+1. On this page's **Settings** tab, add one connection per device: its **Address** as an IP
+   (`192.168.1.50`, with `:port` if its API is not on 6053), and its **API encryption key**. Save.
 2. Leave **Allow switch and button calls** off to only read the device. Turn it on to control its
    switches and buttons from Hearth.
 3. The device shows under **Devices → From plugins** within seconds, with its entities. Its states

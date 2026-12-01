@@ -27,8 +27,9 @@ settings:
     address:
       type: string
       format: hostport
+      default_port: 6053
       title: Address
-      description: "The device's IP address and API port, as 192.168.1.50:6053. An IP, not a host name: give the device a fixed address (a DHCP reservation)."
+      description: "The device's IP address, with its API port if it is not 6053: 192.168.1.50 or 192.168.1.50:6053. An IP, not a host name: give the device a fixed address (a DHCP reservation)."
     encryption_key:
       type: string
       secret: true

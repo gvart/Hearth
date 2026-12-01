@@ -58,6 +58,9 @@ const (
 	// go as one devices message. The hub takes 200 lines a second of a
 	// plugin, all its devices together.
 	maxStatePush = 40
+	// maxDevicesJSON bounds the devices message: the hub takes lines of up
+	// to 1 MiB of a plugin, and 256 devices of 62 entities each can be more.
+	maxDevicesJSON = 768 << 10
 	// dialGap spaces the plugin's dials: each, and the close of one that
 	// failed, is a host call, and the hub stops a plugin making more than
 	// ten a second. A dozen devices that reboot together reconnect within
@@ -476,7 +479,23 @@ func (e *esphome) devices() []sdk.Device {
 	for _, in := range list {
 		devs = append(devs, in.device())
 	}
-	return devs
+	return fitDevices(devs)
+}
+
+// fitDevices trims the devices' own entities, the same number for each,
+// until the devices message fits maxDevicesJSON; status and error stay.
+// The entities command still lists them all.
+func fitDevices(devs []sdk.Device) []sdk.Device {
+	for keep := maxEntities; ; keep = keep * 3 / 4 {
+		if b, err := json.Marshal(devs); err != nil || len(b) <= maxDevicesJSON || keep < 1 {
+			return devs
+		}
+		for i := range devs {
+			if len(devs[i].Entities) > 2+keep {
+				devs[i].Entities = devs[i].Entities[:2+keep]
+			}
+		}
+	}
 }
 
 // displayName is the device's name: the one it gives, once read, else its
