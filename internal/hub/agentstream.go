@@ -144,19 +144,37 @@ func (s *AgentStream) Connect(ctx context.Context, stream *connect.BidiStream[ag
 		return fmt.Errorf("send welcome to %s: %w", deviceID, err)
 	}
 	s.forgetNetEdges(deviceID, hello.GetCeiling())
-	var routed time.Time
-	s.route(ctx, log, deviceID, &routed)
+	hb := &heartbeatState{rotation: rotation, pinned: pinned}
+	s.route(ctx, log, deviceID, &hb.routed)
 	s.syncCeiling(ctx, log, sess)
 	s.syncLocalRules(ctx, log, sess)
 	s.syncPlugins(ctx, log, sess)
 
+	// The store work of heartbeats and facts runs beside the receive loop,
+	// so that log lines and terminal output never wait behind it (#514).
+	// Connect owns the worker: every return below waits for it first (this
+	// defer runs before detach's), so none of its store writes outlives the
+	// stream. A verdict of the worker (a revoked certificate, a hub CA
+	// rotation) ends the receive and is what the stream ends with.
+	q := newStreamWork()
+	go q.run(ctx, func(w work) error { return s.doWork(ctx, log, deviceID, sess, hb, w) }, endReceive(ctx))
+	defer func() { _ = q.finish() }() // the returns that need its verdict take it themselves
+
 	for {
 		msg, err := stream.Receive()
 		if errors.Is(err, io.EOF) {
+			// What the agent sent before it hung up is still done, and may
+			// end the stream.
+			if v := q.finish(); v != nil {
+				return v
+			}
 			log.InfoContext(ctx, "agent disconnected")
 			return nil
 		}
 		if err != nil {
+			if v := q.finish(); v != nil {
+				return v
+			}
 			if cause := context.Cause(ctx); errors.Is(cause, errStopping) {
 				log.InfoContext(ctx, "agent stream ended: hub shutting down")
 				return connect.NewError(connect.CodeUnavailable, cause)
@@ -166,41 +184,18 @@ func (s *AgentStream) Connect(ctx context.Context, stream *connect.BidiStream[ag
 			}
 			return fmt.Errorf("receive from %s: %w", deviceID, err)
 		}
-		// A failed registry update is logged, not fatal: the next heartbeat retries.
+		if v := q.ended(); v != nil {
+			return v
+		}
 		switch p := msg.GetPayload().(type) {
 		case *agentv1.AgentMessage_Heartbeat:
-			if err := s.recheckCert(ctx, log, deviceID); err != nil {
-				return err
-			}
-			if now, ok := s.rotationState(ctx); ok && now != rotation {
-				log.InfoContext(ctx, "agent stream ended: the hub CA rotation moved on; the agent reconnects for its certificate and CAs")
-				return errRotationMoved
-			}
-			if !pinned {
-				pinned = s.pinCert(ctx, log, deviceID)
-			}
-			if err := s.registry.Heartbeat(ctx, deviceID, p.Heartbeat.GetUptime().AsDuration()); err != nil {
-				log.WarnContext(ctx, "record heartbeat", "err", err)
-			}
-			if s.now().Sub(routed) >= routeRefresh {
-				s.route(ctx, log, deviceID, &routed)
-			}
-			s.syncCeiling(ctx, log, sess)
-			s.syncLocalRules(ctx, log, sess)
-			s.syncPlugins(ctx, log, sess)
-			// Logged once handled, so that a test that waits for it does not
-			// time what follows against the rest of the handler (#499).
-			log.DebugContext(ctx, "heartbeat")
+			q.add(work{heartbeat: p.Heartbeat})
 		case *agentv1.AgentMessage_Facts:
 			log.DebugContext(ctx, "facts")
 			sess.setCeiling(p.Facts.GetCeiling())
 			sess.setNoUpgrade(p.Facts.GetNoSelfUpgrade())
 			s.forgetNetEdges(deviceID, p.Facts.GetCeiling())
-			if err := s.registry.ReportFacts(ctx, deviceID, p.Facts); err != nil {
-				log.WarnContext(ctx, "record facts", "err", err)
-			}
-			// A new ceiling may allow other plugins.
-			s.syncPlugins(ctx, log, sess)
+			q.add(work{facts: p.Facts})
 		case *agentv1.AgentMessage_ExecResult:
 			sess.deliver(p.ExecResult)
 		case *agentv1.AgentMessage_PluginEvent:
@@ -227,6 +222,51 @@ func (s *AgentStream) Connect(ctx context.Context, stream *connect.BidiStream[ag
 			return connect.NewError(connect.CodeInvalidArgument, errors.New("duplicate Hello"))
 		}
 	}
+}
+
+// heartbeatState is what the heartbeats of one stream carry from one to the
+// next. Only the stream's worker touches it.
+type heartbeatState struct {
+	rotation string    // the hub CA rotation state the Welcome carried
+	pinned   bool      // pinCert settled the certificate
+	routed   time.Time // when route last recorded the stream
+}
+
+// doWork is the store work of one heartbeat or facts report. An error ends
+// the stream.
+func (s *AgentStream) doWork(ctx context.Context, log *slog.Logger, deviceID string, sess *agentSession, hb *heartbeatState, w work) error {
+	// A failed registry update is logged, not fatal: the next heartbeat retries.
+	if w.facts != nil {
+		if err := s.registry.ReportFacts(ctx, deviceID, w.facts); err != nil {
+			log.WarnContext(ctx, "record facts", "err", err)
+		}
+		// A new ceiling may allow other plugins.
+		s.syncPlugins(ctx, log, sess)
+		return nil
+	}
+	if err := s.recheckCert(ctx, log, deviceID); err != nil {
+		return err
+	}
+	if now, ok := s.rotationState(ctx); ok && now != hb.rotation {
+		log.InfoContext(ctx, "agent stream ended: the hub CA rotation moved on; the agent reconnects for its certificate and CAs")
+		return errRotationMoved
+	}
+	if !hb.pinned {
+		hb.pinned = s.pinCert(ctx, log, deviceID)
+	}
+	if err := s.registry.Heartbeat(ctx, deviceID, w.heartbeat.GetUptime().AsDuration()); err != nil {
+		log.WarnContext(ctx, "record heartbeat", "err", err)
+	}
+	if s.now().Sub(hb.routed) >= routeRefresh {
+		s.route(ctx, log, deviceID, &hb.routed)
+	}
+	s.syncCeiling(ctx, log, sess)
+	s.syncLocalRules(ctx, log, sess)
+	s.syncPlugins(ctx, log, sess)
+	// Logged once handled, so that a test that waits for it does not time
+	// what follows against the rest of the handler (#499).
+	log.DebugContext(ctx, "heartbeat")
+	return nil
 }
 
 // route records, in an AP cluster, that this master holds the stream of

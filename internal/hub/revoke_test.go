@@ -57,12 +57,20 @@ func newRevokeFixture(t *testing.T) *revokeFixture {
 	_, h := agentv1connect.NewAgentServiceHandler(as)
 	events, unsubscribe := reg.Subscribe()
 	t.Cleanup(unsubscribe)
-	return &revokeFixture{st: st, reg: reg, as: as, h: h, events: events}
+	return &revokeFixture{st: st, reg: reg, as: as, h: abortableStream(h), events: events}
 }
 
 // open starts a stream authenticated as deviceID with serial and returns it
 // once the hub has welcomed it and recorded one heartbeat.
 func (f *revokeFixture) open(ctx context.Context, t *testing.T, deviceID, serial string) *connect.BidiStreamForClient[agentv1.AgentMessage, agentv1.HubMessage] {
+	t.Helper()
+	return f.openHello(ctx, t, deviceID, serial, hello(ProtocolMajor))
+}
+
+// openHello is open with the agent saying h.
+func (f *revokeFixture) openHello(ctx context.Context, t *testing.T, deviceID, serial string,
+	h *agentv1.AgentMessage,
+) *connect.BidiStreamForClient[agentv1.AgentMessage, agentv1.HubMessage] {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +90,7 @@ func (f *revokeFixture) open(ctx context.Context, t *testing.T, deviceID, serial
 	t.Cleanup(tr.CloseIdleConnections)
 
 	stream := agentv1connect.NewAgentServiceClient(&http.Client{Transport: tr}, srv.URL).Connect(ctx)
-	if err := stream.Send(hello(ProtocolMajor)); err != nil {
+	if err := stream.Send(h); err != nil {
 		t.Fatalf("%s: send hello: %v", deviceID, err)
 	}
 	// Hang up before the server closes, so a stream the hub kept open does
