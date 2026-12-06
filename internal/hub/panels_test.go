@@ -580,13 +580,46 @@ func TestGuestActionPolicy(t *testing.T) {
 				if r.StatusCode != http.StatusForbidden {
 					t.Fatalf("status = %d %s, want 403", r.StatusCode, r.body)
 				}
+				noRuleNamed(t, r.body)
 			case <-time.After(10 * time.Second):
 				t.Fatal("the action never answered")
 			}
 			if runs := f.runner.runs(); len(runs) != 0 {
 				t.Fatalf("ran %v", runs)
 			}
+			if tt.mode == policy.ModeDeny {
+				// The response names no rule; the audit entry does.
+				entries, err := f.st.Audit().List(t.Context(), 20)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var by string
+				for _, e := range entries {
+					if e.ActorKind == policy.ActorGuest && e.Decision == policy.Deny {
+						var d map[string]any
+						_ = json.Unmarshal(e.Detail, &d)
+						by, _ = d[policy.DetailDecidedBy].(string)
+					}
+				}
+				if want := policy.ByActorMode(policy.ActorGuest, policy.Safe); by != want {
+					t.Errorf("audited decided_by = %q, want %q", by, want)
+				}
+			}
 		})
+	}
+}
+
+// noRuleNamed fails if an error body answered without a session (a guest
+// link, an approval link) names what policy decided by: a link holder is
+// not told the hub's rules. The audit entry keeps decided_by.
+func noRuleNamed(t *testing.T, body []byte) {
+	t.Helper()
+	var got map[string]any
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("error body %s: %v", body, err)
+	}
+	if by, ok := got["by"]; ok {
+		t.Errorf("error body names the policy rule %v: %s", by, body)
 	}
 }
 

@@ -337,7 +337,8 @@ Each entry's detail names what decided it, under `decided_by`: the action table 
 `everyone:classes.safe`, `grant:dangerous_automations`), a built-in default (`default:mcp.dangerous`,
 `allow-default`), a floor no file lifts (`floor:reauth`, `floor:scope`, `floor:isolated`, `floor:ceiling`,
 `floor:refusal`, `floor:precheck`), or `approval` for the end of a hold. A refused API request says the
-same in its error's `by` field (`403 {"code": "forbidden", "by": "floor:ceiling", ...}`).
+same in its error's `by` field (`403 {"code": "forbidden", "by": "floor:ceiling", ...}`), unless it came
+without a session (a panel share link, an approval link): a link holder is not told the rules.
 
 An action is written to the audit log before it runs: if that write fails, the action is refused and
 nothing happens. Its result then replaces the entry, so each action is one row:
