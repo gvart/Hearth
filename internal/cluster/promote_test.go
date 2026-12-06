@@ -57,6 +57,9 @@ type apTestNode struct {
 	// tailnet, if set, carries its cluster port instead of loopback
 	// (tailnet_test.go).
 	tailnet *fakeTailnet
+	// dial, if set and tailnet is not, dials its cluster connections
+	// (closeowned_test.go).
+	dial DialFunc
 }
 
 type apSpec struct {
@@ -193,6 +196,7 @@ func (tn *apTestNode) start(t *testing.T, n int, seed string) {
 	if tn.tailnet != nil {
 		ln, dial = tn.tailnet.listen(t), tn.tailnet.Dial
 	} else {
+		dial = tn.dial
 		// A member restarts at the address it had, as a hub does at its
 		// --cluster-listen.
 		if tn.addr != "" {

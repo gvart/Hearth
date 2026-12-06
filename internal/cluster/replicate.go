@@ -565,6 +565,9 @@ var errUnreachable = errors.New("member unreachable")
 // member owns it (store.OwnedBy, owned.go).
 func (r *Replicator) Apply(ctx context.Context, cmd store.Command) (store.Result, error) {
 	cmd = store.OwnedBy(cmd, r.cfg.NodeID)
+	if c, ok := cmd.(store.CloseOwnedRows); ok {
+		return r.closeOwned(ctx, c)
+	}
 	if key, owner, ok := store.OwnedCreate(cmd); ok && owner == r.cfg.NodeID {
 		// Kept before the row exists: a use of it needs the record.
 		if err := r.uses.recordCreated(ctx, key, cmd); err != nil {
@@ -780,6 +783,16 @@ func (r *Replicator) applyHere(ctx context.Context, cmd store.Command, route sto
 			live, _ = v.targets(store.BucketOf(store.Token(route.Key)))
 			n = v.n
 		}
+		if route.Kind == store.RouteSplit {
+			// Every row's replicas, as for a RouteKey command's one row.
+			live, n = nil, v.n
+			for _, k := range store.SplitKeys(cmd) {
+				l, _ := v.targets(store.BucketOf(store.Token(k)))
+				if live == nil || len(l) < len(live) {
+					live = l
+				}
+			}
+		}
 		if w := writeQuorum(true, n); len(live) < w {
 			return store.Result{}, fmt.Errorf("apply %s: %d of %d replicas reachable, %d needed: %w",
 				cmd.Op(), len(live), n, w, store.ErrUnavailable)
@@ -832,6 +845,15 @@ func (r *Replicator) refresh(ctx context.Context, st *store.Store, cmd store.Com
 	switch {
 	case route.Kind == store.RouteKey:
 		peers = v.readOrder(store.BucketOf(store.Token(route.Key)))
+	case route.Kind == store.RouteSplit:
+		// One fetch per member holding some of the rows, for all it holds.
+		for _, k := range store.SplitKeys(cmd) {
+			for _, m := range v.readOrder(store.BucketOf(store.Token(k))) {
+				if !slices.Contains(peers, m) {
+					peers = append(peers, m)
+				}
+			}
+		}
 	case route.Master:
 		// The master tables' rows are read on masters only (replauth.go):
 		// one that answered without a proof is not asked.

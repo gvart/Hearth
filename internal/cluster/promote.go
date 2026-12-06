@@ -294,6 +294,8 @@ func (n *APNode) serveRoles(w http.ResponseWriter, r *http.Request) {
 	state, err := n.applyRoleChange(r.Context(), req)
 	reply := roleReply{State: state}
 	if err != nil {
+		n.log.WarnContext(r.Context(), "role change refused", "master", MasterPeer(r.Context()), "role", req.Role,
+			"promote", req.Promote, "err", err)
 		reply.Error = &wireError{Kind: RoleErrorKind(err), Message: err.Error()}
 		if reply.Error.Kind == "" {
 			reply.Error = toWireError(err)

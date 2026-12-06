@@ -70,6 +70,8 @@ type Result struct {
 	// AuditExisted is true when AppendAuditOnce found its key already
 	// written and appended nothing.
 	AuditExisted bool `json:",omitempty"`
+	// Closed are the rows CloseOwnedRows closed, as "table/key".
+	Closed []string `json:",omitempty"`
 }
 
 // UpsertDevice inserts a device or replaces every field but first_seen.
@@ -839,6 +841,8 @@ func DecodeCommand(b []byte) (Command, error) {
 		cmd, err = decodeAs[MarkOffline](env.Cmd)
 	case MarkDevicesOffline{}.Op():
 		cmd, err = decodeAs[MarkDevicesOffline](env.Cmd)
+	case CloseOwnedRows{}.Op():
+		cmd, err = decodeAs[CloseOwnedRows](env.Cmd)
 	case SetHubURL{}.Op():
 		cmd, err = decodeAs[SetHubURL](env.Cmd)
 	case RecordHubCert{}.Op():

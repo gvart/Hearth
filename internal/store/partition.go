@@ -371,6 +371,12 @@ func RouteOf(cmd Command) (Route, error) {
 		return Route{Kind: RouteEvery}, nil
 	case MarkDevicesOffline:
 		return Route{Kind: RouteSplit}, nil
+	case CloseOwnedRows:
+		// Each row where its single-row command goes, critical as those are.
+		if err := c.checkSize(); err != nil {
+			return Route{}, err
+		}
+		return Route{Kind: RouteSplit, Critical: true}, nil
 	case SetHubURL:
 		return global(false)
 	case RecordHubCert, RevokeHubCerts, PutConfigDocs, DeleteConfigDoc:
@@ -487,19 +493,60 @@ func SplitCommand(cmd Command, group func(key string) string) (map[string]Comman
 			out[g] = MarkDevicesOffline{Stamp: c.Stamp, IDs: ids, Cutoff: c.Cutoff}
 		}
 		return out, nil
+	case CloseOwnedRows:
+		parts := map[string]CloseOwnedRows{}
+		part := func(key string) (string, CloseOwnedRows) {
+			g := group(key)
+			p, ok := parts[g]
+			if !ok {
+				p = CloseOwnedRows{Stamp: c.Stamp, Master: c.Master, Now: c.Now, By: c.By}
+			}
+			return g, p
+		}
+		for _, h := range c.Tokens {
+			g, p := part(keyString(h))
+			p.Tokens = append(p.Tokens, h)
+			parts[g] = p
+		}
+		for _, h := range c.JoinTokens {
+			g, p := part(keyString(h))
+			p.JoinTokens = append(p.JoinTokens, h)
+			parts[g] = p
+		}
+		for _, id := range c.Approvals {
+			g, p := part(id)
+			p.Approvals = append(p.Approvals, id)
+			parts[g] = p
+		}
+		out := make(map[string]Command, len(parts))
+		for g, p := range parts {
+			out[g] = p
+		}
+		return out, nil
 	}
 	return nil, fmt.Errorf("%w: %s does not split", ErrNoRoute, cmd.Op())
 }
 
+// SplitKeys returns the partition key of each row of a RouteSplit command.
+func SplitKeys(cmd Command) []string {
+	var keys []string
+	_, _ = SplitCommand(cmd, func(key string) string {
+		keys = append(keys, key)
+		return ""
+	})
+	return keys
+}
+
 // MergeResults merges the results of the parts of a RouteEvery or
-// RouteSplit command: devices by id (once each, in id order), counts
-// summed for a split command and the largest for one every member ran (each
-// replica of a row counts it).
+// RouteSplit command: devices by id (once each, in id order), the rows
+// closed, counts summed for a split command and the largest for one every
+// member ran (each replica of a row counts it).
 func MergeResults(cmd Command, rs []Result) Result {
 	var out Result
 	seen := map[string]bool{}
 	_, split := cmd.(MarkDevicesOffline)
 	for _, r := range rs {
+		out.Closed = append(out.Closed, r.Closed...)
 		for _, d := range r.Devices {
 			if !seen[d.ID] {
 				seen[d.ID] = true
