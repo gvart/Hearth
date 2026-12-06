@@ -1,0 +1,20 @@
+test/e2e/cluster_test.go
+  s_18b57982fdff93::t_6bb091ccc524bb 279-284,511-515
+  s_18b57982fdff93::t_86af662c971a89 516-517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5880c6db09bf3e8d1090d7adcd1ecce2c7490b4a",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
