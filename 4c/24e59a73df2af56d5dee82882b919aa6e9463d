@@ -1,0 +1,77 @@
+docs/discovery.md
+  s_18b57982fdff93::t_5e78180648443d 198-218,220-229
+  s_18b57982fdff93::t_fe1ab7bde4e781 219
+  s_18b57982fdff93::t_a1df6509488280 18-22
+  s_18b57982fdff93::t_f8a6df18777718 139-141
+web/src/hostplugins.ts
+  s_18b57982fdff93::t_a9102d015e4627 160-161,164
+  s_18b57982fdff93::t_417b1dbee562f6 10
+  s_18b57982fdff93::t_c8878e08b14101 1-6,12-16,19-24,33,50,55,73-88,92-93,95,98-102,108,118,131,143-158
+  s_18b57982fdff93::t_669f579a18a945 7-9,11,17-18,25-32,34-49,51-54,56-72,89-91,94,96-97,103-107,109-117,119-130,132-142,159
+  s_18b57982fdff93::t_2b231a035a59ce 162-163
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_1a4a3589cf0ee1 92-94
+  s_18b57982fdff93::t_eaa1a24c4e05eb 116
+web/src/tips.ts
+  s_18b57982fdff93::t_f73f47fd70e7db 51
+web/src/components/PluginPage.tsx
+  s_18b57982fdff93::t_033fb59f24cdfb 9,88,166-174,218,225-226,228-230,245-250,257,266-269
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_a4882cf99e5400 22,398
+web/src/api/pluginviews.ts
+  s_18b57982fdff93::t_0d70276367152a 36-42
+docs/esphome.md
+  s_18b57982fdff93::t_172d8858a97b06 26-28
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_05c09a6819b1b0 30,44,54-55,66,69
+internal/plugins/registry.go
+  s_18b57982fdff93::t_8abeb9d2ae1c5e 179-181
+internal/hub/pluginviews.go
+  s_18b57982fdff93::t_8513d9e5a1d4f2 100-103,109
+  s_18b57982fdff93::t_08d50cc982c6de 49-57
+web/src/adopt.ts
+  s_18b57982fdff93::t_5ff84a1ec6ceb8 54-57,59-63
+  s_18b57982fdff93::t_dba675d5a04c92 42
+  s_18b57982fdff93::t_3b5ea1a9499aef 31
+  s_18b57982fdff93::t_f19bacc80c9adc 41
+web/src/pluginui.ts
+  s_18b57982fdff93::t_1559cb096450b7 978-980
+  s_18b57982fdff93::t_3f2faf389200e1 992-997
+plugins/esphome/hearth-plugin.yaml
+  s_18b57982fdff93::t_c7272d17a9be46 23-26
+web/src/components/UnmanagedHosts.tsx
+  s_18b57982fdff93::t_f48396417e85ca 181
+  s_18b57982fdff93::t_4645f5d58f6c69 1,5-8,11,123-145,148-150,155-157,159-160,180,182,185-194,198-213,216-226
+docs/plugins.md
+  s_18b57982fdff93::t_924833d4e96093 972-974
+  s_18b57982fdff93::t_bf122178dbdea5 806-812
+  s_18b57982fdff93::t_aa8b4c057339d7 774-776
+web/test/hostplugins.test.mjs
+  s_18b57982fdff93::t_dff3cfeae5455b 1-166
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_d7f37181ffedcd 422-469
+  s_18b57982fdff93::t_59a05d54e322f3 172-176
+internal/hub/pluginhostadd_test.go
+  s_18b57982fdff93::t_e4fe94a49c222b 1-62
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_709fa8489b3d89 452
+  s_18b57982fdff93::t_c50aedd1b8cab3 399
+  s_18b57982fdff93::t_cefa84285b13a7 18
+  s_18b57982fdff93::t_d48881687ec8f8 220-279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4c24e59a73df2af56d5dee82882b919aa6e9463d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
