@@ -1,0 +1,54 @@
+plugins/kubernetes/main.go
+  s_18b57982fdff93::t_f8cf43f335995f 363-365
+  s_18b57982fdff93::t_a11feefca162a2 366,368,372-373,375,382-384,387,396
+  s_18b57982fdff93::t_8b543404ac8365 367,374
+  s_18b57982fdff93::t_b06b1ae6577d26 421
+internal/plugins/idle_cpu_test.go
+  s_18b57982fdff93::t_1b782c0b5aaff7 46
+  s_18b57982fdff93::t_12cb785c6e75e2 1-23,31-45,47-88,92-95,130,132,134-136,141-144,146-153
+  s_18b57982fdff93::t_df591b16041c0c 133
+  s_18b57982fdff93::t_518278add5d523 138-140
+  s_18b57982fdff93::t_228cd75907ca88 24-28,30,89-91,96-129,131,145
+  s_18b57982fdff93::t_483c976026e236 29
+  s_18b57982fdff93::t_ae3e20b1438729 137
+plugins/kubernetes/watch.go
+  s_18b57982fdff93::t_a11feefca162a2 404-405,407-413,415-420
+  s_18b57982fdff93::t_8b543404ac8365 406,414
+plugins/unifi/client.go
+  s_18b57982fdff93::t_93e125d5cbf050 221-223,278-282,284-291,313
+internal/plugins/official_unifi_test.go
+  s_18b57982fdff93::t_39c0f8052e8839 248-251
+  s_18b57982fdff93::t_09cab2a3a3b996 270
+  s_18b57982fdff93::t_187cbabe97de5f 276
+  s_18b57982fdff93::t_c1f2387a32f7d8 271-275
+internal/plugins/testdata/wasmcompile/main.go
+  s_18b57982fdff93::t_187cbabe97de5f 8-11,24-30,34,44,46,63,68
+internal/plugins/testdata/wasmv2/main.go
+  s_18b57982fdff93::t_041b1219ecb3d4 143-147,150
+  s_18b57982fdff93::t_2b02d54bfa7e4a 22,32-34,36,148
+plugins/esphome/esphome_test.go
+  s_18b57982fdff93::t_080c6ef1371a38 542-549
+  s_18b57982fdff93::t_ff368b17bc8b82 533
+plugins/esphome/main.go
+  s_18b57982fdff93::t_fe6573e59cee6b 326-328,330-339,343
+internal/plugins/wasm_test.go
+  s_18b57982fdff93::t_187cbabe97de5f 71,76
+pkg/sdk/host_wasip1.go
+  s_18b57982fdff93::t_0183cb5305ad64 10,56-66,68-70,76-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "92c5a99bb5fbc44ee90276b53112cbf80e911727",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
