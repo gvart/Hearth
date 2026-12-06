@@ -260,7 +260,7 @@ A run that stops can be continued, or ended:
   (`hearth runbook skip <run> <step>`). What the step should have done stays undone, and a later
   roll back leaves it alone: only completed steps are undone. A prompt step cannot be skipped, since
   skipping a declined "Go ahead?" would pass its gate by, and neither can a step of a rollback (pass
-  over it instead). Skipping a step whose own action is dangerous is itself dangerous
+  over it instead). Skipping a step whose own action is dangerous, when the run started or now, is itself dangerous
   (`runbook.skip.dangerous`): the web UI and the CLI ask for the admin password again, as the steps
   after it run as if it had done its part. For a step of unknown outcome, check the device first: it
   may have half happened.
@@ -384,7 +384,7 @@ hearth runbook answer <run> <step> [value] # answer a prompt; a secret is only e
 hearth runbook retry <run>                # run the stopped step again
 hearth runbook rollback <run>             # roll a stopped run back
 hearth runbook pass-over <run> <step>     # give up on a stopped rollback step and go on
-hearth runbook skip <run> <step>          # skip the stopped step and go on (the password again if it is dangerous)
+hearth runbook skip <run> <step>          # skip the stopped step and go on (enters the password again)
 hearth runbook stop <run>                 # end a run for good, cancelling the step it runs
 ```
 

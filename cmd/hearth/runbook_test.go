@@ -16,7 +16,7 @@ import (
 func fakeRunbookHub(t *testing.T, answers *[]map[string]string) *httptest.Server {
 	t.Helper()
 	const run = `{"id":"r1","runbook_id":"rb","status":"failed","can_retry":true,"can_rollback":true,
-		"can_skip":true,"skip_step":"s","skip_dangerous":true,"can_stop":true,"version":7,
+		"can_skip":true,"skip_step":"s","skip_dangerous":false,"can_stop":true,"version":7,
 		"steps":[{"id":"s","type":"action","what":"do it","status":"failed","error":"boom"},
 			{"id":"token","type":"prompt","what":"ask","status":"waiting",
 			 "prompt":{"kind":"input","message":"The token?","secret":true,"timeout_ms":1000}}],
@@ -66,7 +66,8 @@ func fakeRunbookHub(t *testing.T, answers *[]map[string]string) *httptest.Server
 		}
 		_, _ = w.Write([]byte(run))
 	}))
-	// A dangerous skip needs the password again first.
+	// A skip needs the password again first, whatever the run says of its
+	// class: the hub decides it by the class the step has now.
 	reauthed := false
 	mux.HandleFunc("POST /api/v1/session/reauth", authed(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -130,7 +131,7 @@ func TestRunbookCommands(t *testing.T) {
 			name: "show offers retry and rollback", args: []string{"show", "r1"}, stdin: "pw\n",
 			want: []string{"error: boom", "hearth runbook retry r1, skip r1 s, rollback r1, or stop r1", "failed: boom"},
 		},
-		{name: "skip enters the password again for a dangerous step", args: []string{"skip", "r1", "s"}, stdin: "pw\n", want: []string{"Run r1 of rb: stopped"}},
+		{name: "skip enters the password again, the class the hub decides", args: []string{"skip", "r1", "s"}, stdin: "pw\n", want: []string{"Run r1 of rb: stopped"}},
 		{name: "skip of another step is refused", args: []string{"skip", "r1", "other"}, stdin: "pw\n", wantErr: "the run has moved on"},
 		{name: "skip needs the step", args: []string{"skip", "r1"}, stdin: "pw\n", wantErr: "accepts 2 arg"},
 		{name: "stop names the version", args: []string{"stop", "r1"}, stdin: "pw\n", want: []string{"Run r1 of rb: stopped"}},

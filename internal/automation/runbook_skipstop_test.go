@@ -225,6 +225,59 @@ steps:
 	}
 }
 
+// A step's skip is dangerous if its class was dangerous when the run started
+// or is now, the higher of the two: a plugin that lowers its command's class
+// since does not make the skip a safe one. A skip of a run that does not exist
+// is audited too.
+func TestRunbookSkipClassIsTheHigher(t *testing.T) {
+	h := newRBHarness(t, `id: rb
+steps:
+  - id: one
+    type: action
+    action: {type: script, name: fail}
+  - id: two
+    type: action
+    action: {type: script, name: after}
+`, policy.Config{})
+	h.script.failNext("fail", 1)
+	h.run(h.rb)
+	id := h.start("rb")
+	h.await(id, RunbookFailed)
+	ctx := context.Background()
+	// The run recorded the step as dangerous when it started; its action
+	// reads as safe now.
+	run, err := h.rb.cfg.Runs.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := decodeRunbookState(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Steps[0].Class == string(policy.Dangerous) {
+		t.Fatalf("the step is already dangerous: %+v", st.Steps[0])
+	}
+	st.Steps[0].Class = string(policy.Dangerous)
+	if err := h.rb.save(ctx, &run, st); err != nil {
+		t.Fatal(err)
+	}
+	noPassword := fmt.Errorf("no password again: %w", policy.ErrDenied)
+	if _, err := h.rb.Skip(ctx, policy.ActorWeb, "x", id, "one", runVersion(t, h, id),
+		func(context.Context) error { return noPassword }); !errors.Is(err, noPassword) {
+		t.Fatalf("skip of a step recorded dangerous, without the password: %v", err)
+	}
+	if es := h.audited(policy.RunbookSkipDangerous); len(es) != 1 || len(h.audited(policy.RunbookSkip)) != 0 {
+		t.Errorf("skip audit = %+v, want one dangerous", es)
+	}
+
+	if _, err := h.rb.Skip(ctx, policy.ActorWeb, "x", "no-such-run", "one", 1, nil); err == nil {
+		t.Fatal("skipped a step of no run")
+	}
+	if missing := h.auditedOn(policy.RunbookSkipDangerous, "no-such-run"); len(missing) != 1 {
+		t.Errorf("the skip of a missing run was not audited: %+v", missing)
+	}
+}
+
 // operatorRefusals are the decisions a run that ended for good refuses.
 func operatorRefusals(t *testing.T, h *rbHarness, id string, steps ...string) {
 	t.Helper()

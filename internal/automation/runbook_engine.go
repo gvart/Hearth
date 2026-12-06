@@ -585,24 +585,24 @@ func (r *Runbooks) PassOver(ctx context.Context, actorKind, actorID, runID, step
 // version, and goes on with the next step. A later rollback leaves the step
 // alone: what it did, if anything, stays. Skipping a step whose own action is
 // dangerous is policy.RunbookSkipDangerous, and reauth, when set, is its
-// precheck: the web UI's password asked again.
+// precheck: the web UI's password asked again. A run that cannot be read is
+// asked about as a dangerous skip, which then fails, audited.
 func (r *Runbooks) Skip(ctx context.Context, actorKind, actorID, runID, step string, version int64,
 	reauth func(context.Context) error,
 ) (RunbookRunJSON, error) {
-	run, err := r.cfg.Runs.Get(ctx, runID)
-	if err != nil {
-		return RunbookRunJSON{}, err
-	}
-	action := policy.RunbookSkip
-	if r.dangerousStep(run, step) {
-		action = policy.RunbookSkipDangerous
-	} else {
-		reauth = nil
+	action := policy.RunbookSkipDangerous
+	if run, err := r.cfg.Runs.Get(ctx, runID); err == nil && !r.dangerousStep(run, step) {
+		action, reauth = policy.RunbookSkip, nil
 	}
 	return r.operateChecked(ctx, actorKind, actorID, action, runID, map[string]any{"version": version, "step": step}, reauth,
 		func(run *store.RunbookRun, st *RunbookState, actor string) error {
 			if err := decidable(run, version); err != nil {
 				return err
+			}
+			// The run as decided: a step that turned dangerous meanwhile is
+			// not skipped as a safe one.
+			if action == policy.RunbookSkip && r.dangerousStep(*run, step) {
+				return fmt.Errorf("%w: step %s is now dangerous to skip: ask again", ErrRunbookState, step)
 			}
 			s := st.skippable(run.Status)
 			if s == nil {
@@ -624,23 +624,31 @@ func (r *Runbooks) Skip(ctx context.Context, actorKind, actorID, runID, step str
 }
 
 // dangerousStep reports whether step of run is an action whose class is
-// dangerous, by the run's own copy of its runbook; by the class the run
-// recorded, or dangerous, if that copy cannot be read here.
+// dangerous: by the class the run recorded when it started, or by the class
+// its action has now (a plugin's command may have changed class since), the
+// higher of the two. An action whose class cannot be told is dangerous.
 func (r *Runbooks) dangerousStep(run store.RunbookRun, step string) bool {
-	if rb, err := r.definition(run); err == nil {
-		for i := range rb.Steps {
-			if d := &rb.Steps[i]; d.ID == step {
-				return d.Action != nil && actionClass(d.Action.Impl) == policy.Dangerous
-			}
-		}
-		return false
-	}
 	st, err := decodeRunbookState(run)
 	if err != nil {
 		return true
 	}
 	s := st.step(step)
-	return s != nil && s.Type == RunbookStepAction && s.Class != string(policy.Safe) && s.Class != string(policy.Read)
+	if s == nil || s.Type != RunbookStepAction {
+		return false
+	}
+	if s.Class == string(policy.Dangerous) {
+		return true
+	}
+	rb, err := r.definition(run)
+	if err != nil {
+		return s.Class != string(policy.Safe) && s.Class != string(policy.Read)
+	}
+	for i := range rb.Steps {
+		if d := &rb.Steps[i]; d.ID == step {
+			return d.Action == nil || actionClass(d.Action.Impl) == policy.Dangerous
+		}
+	}
+	return s.Class != string(policy.Safe) && s.Class != string(policy.Read)
 }
 
 // errRunStopped is why the step of a run an operator stopped was cancelled.

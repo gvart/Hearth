@@ -472,10 +472,11 @@ export function useRunbookRunAction<T>(id: string, act: (vars: T) => Promise<unk
 /** Skips the step a run stopped at; skipping a dangerous one asks for the admin password again. */
 export function useSkipRunbookStep(run: RunbookRun) {
   const withReauth = useWithReauth();
-  return useRunbookRunAction(run.id, () => {
-    const skip = () => api.skipRunbookStep(run.id, run.skip_step ?? '', run.version);
-    return run.skip_dangerous ? withReauth(skip) : skip();
-  });
+  // A skip the run shows as safe asks for the password only if the hub
+  // refuses it: the hub decides by the step's class now, which may be higher.
+  return useRunbookRunAction(run.id, () =>
+    withReauth(() => api.skipRunbookStep(run.id, run.skip_step ?? '', run.version), run.skip_dangerous === true),
+  );
 }
 
 /** Stops a run for good. */

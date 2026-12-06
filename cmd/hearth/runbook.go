@@ -343,18 +343,18 @@ func (c *runbookClient) decide(ctx context.Context, runID, suffix, step string, 
 	return c.act(ctx, runbookRunPath(runID, suffix), body, out)
 }
 
-// skip skips step of the run as it stands now. A step whose own action is
-// dangerous takes the admin password again, the one signed in with.
+// skip skips step of the run as it stands now. It always enters the admin
+// password again, the one signed in with: the hub decides whether the skip is
+// dangerous by the step's class now, which the run's skip_dangerous may not
+// show yet.
 func (c *runbookClient) skip(ctx context.Context, runID, step string, out io.Writer) error {
 	var run automation.RunbookRunJSON
 	if err := c.do(ctx, http.MethodGet, runbookRunPath(runID, ""), nil, &run); err != nil {
 		return err
 	}
-	if run.SkipDangerous && run.SkipStep == step {
-		var ok map[string]any
-		if err := c.do(ctx, http.MethodPost, "/api/v1/session/reauth", map[string]string{"password": c.password}, &ok); err != nil {
-			return fmt.Errorf("enter the admin password again: %w", err)
-		}
+	var ok map[string]any
+	if err := c.do(ctx, http.MethodPost, "/api/v1/session/reauth", map[string]string{"password": c.password}, &ok); err != nil {
+		return fmt.Errorf("enter the admin password again: %w", err)
 	}
 	return c.act(ctx, runbookRunPath(runID, "/skip"), map[string]any{"version": run.Version, "step": step}, out)
 }
