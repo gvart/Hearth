@@ -218,7 +218,9 @@ type envelope struct {
 		RC  string `json:"rc"`
 		Msg string `json:"msg"`
 	} `json:"meta"`
-	Data json.RawMessage `json:"data"`
+	// Data is decoded straight into what the caller wants, in the same pass
+	// as Meta: a client list of several MiB is read once.
+	Data any `json:"data"`
 }
 
 // send makes one request, paced.
@@ -273,8 +275,20 @@ func (c *client) call(ctx context.Context, method, path string, body, out any) e
 		c.csrf = t
 		c.mu.Unlock()
 	}
-	var env envelope
+	var discard json.RawMessage
+	env := envelope{Data: &discard}
+	if out != nil {
+		env.Data = out
+	}
 	jsonErr := json.Unmarshal(resp.Body, &env)
+	var form *json.UnmarshalTypeError
+	if errors.As(jsonErr, &form) {
+		// Valid JSON, its data of another form: told once the answer
+		// is known to be an ok one.
+		jsonErr = nil
+	} else {
+		form = nil
+	}
 	if env.Meta.Msg == "api.err.NoSiteContext" {
 		return fmt.Errorf("the controller has no site %q: give the site's short name, as in /network/<name>/ or /manage/site/<name>/", c.site)
 	}
@@ -296,7 +310,7 @@ func (c *client) call(ctx context.Context, method, path string, body, out any) e
 	case env.Meta.RC != "ok":
 		return fmt.Errorf("the controller answered an error (%s)", clip(env.Meta.Msg, 64))
 	}
-	if out != nil && json.Unmarshal(env.Data, out) != nil {
+	if form != nil {
 		return errors.New("the controller's answer has an unexpected form")
 	}
 	return nil

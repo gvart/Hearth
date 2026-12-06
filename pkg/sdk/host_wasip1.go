@@ -7,6 +7,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -52,21 +53,28 @@ func call(name string, req, result any) error {
 	if n > 0 && hostReply(unsafe.Pointer(unsafe.SliceData(buf)), uint32(n)) != n {
 		return ErrHostCall
 	}
-	var r struct {
-		OK     bool            `json:"ok"`
-		Result json.RawMessage `json:"result"`
-		Error  string          `json:"error"`
+	// The reply is decoded once, its result straight into result: an
+	// answer of several MiB, such as an http body, costs one pass of
+	// encoding/json, not two.
+	var discard json.RawMessage
+	r := struct {
+		OK     bool   `json:"ok"`
+		Result any    `json:"result"`
+		Error  string `json:"error"`
+	}{Result: &discard}
+	if result != nil {
+		r.Result = result
 	}
-	if err := json.Unmarshal(buf, &r); err != nil {
+	err = json.Unmarshal(buf, &r)
+	var form *json.UnmarshalTypeError
+	if err != nil && !errors.As(err, &form) {
 		return fmt.Errorf("sdk: %s: %w", name, err)
 	}
 	if !r.OK {
 		return fmt.Errorf("sdk: %s: %s", name, r.Error)
 	}
-	if result == nil || len(r.Result) == 0 {
-		return nil
-	}
-	return json.Unmarshal(r.Result, result)
+	// A result of another form than result's.
+	return err
 }
 
 func doHTTP(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {

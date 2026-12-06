@@ -323,26 +323,28 @@ type pacer struct {
 	next time.Time
 }
 
-// wait waits for the next dial's turn.
+// wait waits for the next dial's turn: gap after the turn before it, as it
+// happened. A turn is taken only when it comes, not booked ahead: a waiter
+// that wakes late would otherwise dial just before the next one, on time.
 func (p *pacer) wait(ctx context.Context) error {
-	p.mu.Lock()
-	now := time.Now()
-	at := now
-	if p.next.After(now) {
-		at = p.next
-	}
-	p.next = at.Add(p.gap)
-	p.mu.Unlock()
-	if d := at.Sub(now); d > 0 {
+	for {
+		p.mu.Lock()
+		now := time.Now()
+		d := p.next.Sub(now)
+		if d <= 0 {
+			p.next = now.Add(p.gap)
+			p.mu.Unlock()
+			return ctx.Err()
+		}
+		p.mu.Unlock()
 		t := time.NewTimer(d)
-		defer t.Stop()
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return ctx.Err()
 		case <-t.C:
 		}
 	}
-	return ctx.Err()
 }
 
 // changed says a device's state or entities changed: the next flush, now,
