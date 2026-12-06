@@ -64,7 +64,7 @@ Some actions are never held or denied by the file: logging in, enrolling a devic
 promoting hubs (each proves itself with a credential, mid-protocol), setting the admin password (the
 way back in), and approving or denying an approval itself.
 
-In a cluster the file is per hub, not replicated: keep it the same on every hub.
+In a cluster the file is a document in the store, replicated: every hub applies the same policy. Only the `--allow-dangerous-automation` host flags are per hub (`hearth cluster status` shows them when they differ).
 
 ### Dangerous plugin commands ask for the password again
 
