@@ -22,6 +22,7 @@ func TestPluginViewsForAddToPlugin(t *testing.T) {
 	const secret = "s3cr3t-token-value-43"
 	reg := newTestRegistry(t)
 	e := pveEntry(reg)
+	e.Protocol = 2 // suggest is a manifest 2 field
 	e.Suggest = &plugins.Suggest{MDNS: []string{"_lamp._tcp"}}
 	reg.publish(e)
 	withSecrets, _ := withPluginSecrets(t)
