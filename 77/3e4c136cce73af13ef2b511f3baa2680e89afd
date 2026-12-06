@@ -1,0 +1,72 @@
+cmd/hearth/runbook_test.go
+  s_18b57982fdff93::t_6484cc0fb1f99a 19,69-103,131,133-136
+web/src/components/RunbooksPage.tsx
+  s_18b57982fdff93::t_83e06ea4fa0da6 617
+  s_18b57982fdff93::t_24c50547d4f281 395-396
+  s_18b57982fdff93::t_6baebb23f757f7 661
+  s_18b57982fdff93::t_38502314c16485 9,11,13,383,393-394,397,400,505,523,562-616,618-660
+internal/automation/runbook_state.go
+  s_18b57982fdff93::t_94dbed56a3e2d5 294-297
+  s_18b57982fdff93::t_4b6ff06c978b46 89-92
+  s_18b57982fdff93::t_96bfa50ce73eea 11
+  s_18b57982fdff93::t_6acda197ea4c3b 37-39
+  s_18b57982fdff93::t_485dcdb04b7549 229-252
+  s_18b57982fdff93::t_4da88b624b8696 140-142
+  s_18b57982fdff93::t_28b695f13d1244 279-285
+internal/automation/runbook_engine.go
+  s_18b57982fdff93::t_6f78f4173f8d94 141,388,583-663,665-676,679-681,683-689,691,693-733
+  s_18b57982fdff93::t_fba7f86cbf3510 120-121,140
+  s_18b57982fdff93::t_cadfc6c18d5ec6 389-395,401
+  s_18b57982fdff93::t_18a16320d77774 664,677-678,682,690,692
+  s_18b57982fdff93::t_44b13595c9a05e 926-938
+  s_18b57982fdff93::t_b74d0e4a756d5a 138-139
+web/src/api/hooks.ts
+  s_18b57982fdff93::t_c4c42c39d8a18f 485
+  s_18b57982fdff93::t_8f7d136d195c21 18,472-484
+docs/runbooks.md
+  s_18b57982fdff93::t_20a2f56525ad0f 256,259-266,268-273,346-348,387-388
+internal/policy/policy.go
+  s_18b57982fdff93::t_ee1b1302457aa3 190-198,569-578
+web/test/home.test.mjs
+  s_18b57982fdff93::t_990d99e985635a 66-74
+docs/security.md
+  s_18b57982fdff93::t_9a559bb8006bb3 187
+web/src/api/client.ts
+  s_18b57982fdff93::t_90e9f357b3f421 461-462,484-485,516-521,762-765
+web/test/runstatus.test.mjs
+  s_18b57982fdff93::t_990d99e985635a 20-21
+internal/policy/guardrails_test.go
+  s_18b57982fdff93::t_ee1b1302457aa3 182-184
+web/src/runstatus.ts
+  s_18b57982fdff93::t_990d99e985635a 21-23
+cmd/hearth/runbook.go
+  s_18b57982fdff93::t_e79ac16f6f83ef 170-193,214-216,240,346-361,465-468
+web/src/audit.ts
+  s_18b57982fdff93::t_90e9f357b3f421 55-57,335-343
+internal/automation/runbook_skipstop_test.go
+  s_18b57982fdff93::t_6c1d3a246efb90 123
+  s_18b57982fdff93::t_a48c6af3ef98c6 286-289
+  s_18b57982fdff93::t_992a70b39c7ad8 1-122,124-285,290-392
+internal/hub/runbooks.go
+  s_18b57982fdff93::t_50fb397faf2ac6 41-42
+  s_18b57982fdff93::t_50a125000aa8f6 180-203,207-210
+internal/hub/runbooks_skipstop_test.go
+  s_18b57982fdff93::t_b4152f0167ec7b 1-64,69-139
+  s_18b57982fdff93::t_ae5d15429eae7d 65-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "773e4c136cce73af13ef2b511f3baa2680e89afd",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
