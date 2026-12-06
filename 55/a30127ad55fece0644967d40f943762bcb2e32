@@ -1,0 +1,30 @@
+plugins/kubernetes/main.go
+  s_18b57982fdff93::t_f8cf43f335995f 363-365
+  s_18b57982fdff93::t_a11feefca162a2 366,368,372-373,375,382-384,387,396
+  s_18b57982fdff93::t_8b543404ac8365 367,374
+  s_18b57982fdff93::t_b06b1ae6577d26 421
+internal/plugins/idle_cpu_test.go
+  s_18b57982fdff93::t_1b782c0b5aaff7 45
+  s_18b57982fdff93::t_12cb785c6e75e2 1-44,46-97,102-103,105-122,124-140
+  s_18b57982fdff93::t_df591b16041c0c 104,123
+  s_18b57982fdff93::t_d9a21c099cf461 98-101
+plugins/kubernetes/watch.go
+  s_18b57982fdff93::t_a11feefca162a2 404-405,407-413,415-420
+  s_18b57982fdff93::t_8b543404ac8365 406,414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "55a30127ad55fece0644967d40f943762bcb2e32",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
