@@ -12,7 +12,7 @@
 // and a fresh --data-dir AGENT_DIR on this machine), CHROMIUM (optional browser).
 
 const { chromium } = require('playwright');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -69,6 +69,18 @@ async function main() {
 	await ui.getByLabel('Admin password').fill(env('ADMIN_PASSWORD', ''));
 	await ui.getByLabel('Admin password').press('Enter');
 	await ui.getByRole('button', { name: /Add device/ }).first().waitFor();
+	// Before the clip starts: show, for real, that the device is fresh, so the
+	// terminal is not an empty pane in the first frame.
+	const fresh =
+		MODE === 'docker'
+			? [['. /etc/os-release; echo "$PRETTY_NAME"'], ['command -v hearth || echo "hearth: not installed"']]
+			: [[`ls ${env('AGENT_DIR', 'agent')} 2>&1 || true`]];
+	for (const [cmd] of fresh) {
+		const argv = MODE === 'docker' ? ['docker', 'exec', env('DEMO_CONTAINER', 'hearth-demo-device'), 'sh', '-c', cmd] : ['sh', '-c', cmd];
+		await type(cmd);
+		const r = spawnSync(argv[0], argv.slice(1), { encoding: 'utf8' });
+		for (const line of (r.stdout + r.stderr).split('\n').filter(Boolean)) await print(line, 'd');
+	}
 	await ui.waitForTimeout(800);
 	mark('start');
 
@@ -131,7 +143,7 @@ async function main() {
 		for (;;) {
 			const r = await ui.request.get(new URL('/api/v1/devices', HUB_URL).href);
 			if (r.ok() && (await r.json()).devices.some((d) => d.name === DEVICE && d.status === 'online')) return Date.now();
-			if (Date.now() - started > 30000) throw new Error('device not online within 30 s');
+			if (Date.now() - started > 60000) throw new Error('device not online within 60 s');
 			await new Promise((r) => setTimeout(r, 100));
 		}
 	})();
