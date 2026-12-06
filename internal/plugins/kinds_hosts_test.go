@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The hub reads a hosts answer page after page, while each page names a next
@@ -28,7 +29,7 @@ func TestPagedHosts(t *testing.T) {
 
 	t.Run("a plugin that does not page", func(t *testing.T) {
 		var asked []HostsRequest
-		hosts, err := pagedHosts(ctx, func(_ context.Context, req HostsRequest) (json.RawMessage, error) {
+		hosts, err := pagedHosts(ctx, time.Minute, func(_ context.Context, req HostsRequest) (json.RawMessage, error) {
 			asked = append(asked, req)
 			return json.RawMessage(`{"hosts":[{"ip":"10.0.0.9"}]}`), nil
 		})
@@ -38,7 +39,7 @@ func TestPagedHosts(t *testing.T) {
 	})
 	t.Run("pages", func(t *testing.T) {
 		var cursors []string
-		hosts, err := pagedHosts(ctx, func(_ context.Context, req HostsRequest) (json.RawMessage, error) {
+		hosts, err := pagedHosts(ctx, time.Minute, func(_ context.Context, req HostsRequest) (json.RawMessage, error) {
 			cursors = append(cursors, req.Cursor)
 			switch req.Cursor {
 			case "":
@@ -54,7 +55,7 @@ func TestPagedHosts(t *testing.T) {
 	})
 	t.Run("a page's error", func(t *testing.T) {
 		boom := errors.New("boom")
-		_, err := pagedHosts(ctx, func(_ context.Context, req HostsRequest) (json.RawMessage, error) {
+		_, err := pagedHosts(ctx, time.Minute, func(_ context.Context, req HostsRequest) (json.RawMessage, error) {
 			if req.Cursor != "" {
 				return nil, boom
 			}
@@ -75,10 +76,18 @@ func TestPagedHosts(t *testing.T) {
 				return page(0, maxHosts/4+1, r.Cursor+"x")
 			}, fmt.Sprintf("more than %d", maxHosts)},
 			"not JSON": {func(HostsRequest) json.RawMessage { return json.RawMessage(`[`) }, "hosts"},
+			"a page of no hosts": {func(r HostsRequest) json.RawMessage { return page(0, 0, r.Cursor+"x") }, "no hosts"},
+			"pages in a loop": {func(r HostsRequest) json.RawMessage {
+				next := map[string]string{"": "a", "a": "b", "b": "a"}[r.Cursor]
+				return page(0, 1, next)
+			}, "no next page"},
+			"a long cursor": {func(HostsRequest) json.RawMessage {
+				return page(0, 1, strings.Repeat("c", maxHostsCursor+1))
+			}, "no next page"},
 		} {
 			t.Run(name, func(t *testing.T) {
 				calls := 0
-				_, err := pagedHosts(ctx, func(_ context.Context, req HostsRequest) (json.RawMessage, error) {
+				_, err := pagedHosts(ctx, time.Minute, func(_ context.Context, req HostsRequest) (json.RawMessage, error) {
 					calls++
 					return tc.answer(req), nil
 				})
@@ -86,6 +95,24 @@ func TestPagedHosts(t *testing.T) {
 					t.Errorf("err = %v after %d calls, want %q", err, calls, tc.want)
 				}
 			})
+		}
+	})
+	// One deadline holds the whole read, however promptly each page answers:
+	// a slow plugin cannot hold the import for pages × the command timeout.
+	t.Run("one deadline for all the pages", func(t *testing.T) {
+		calls := 0
+		start := time.Now()
+		_, err := pagedHosts(ctx, 200*time.Millisecond, func(ctx context.Context, _ HostsRequest) (json.RawMessage, error) {
+			calls++
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(50 * time.Millisecond):
+				return page(calls, 1, fmt.Sprintf("p%d", calls)), nil
+			}
+		})
+		if !errors.Is(err, ErrCommandFailed) || !strings.Contains(err.Error(), "within") || time.Since(start) > 10*time.Second {
+			t.Errorf("err = %v after %d pages in %s", err, calls, time.Since(start))
 		}
 	})
 }

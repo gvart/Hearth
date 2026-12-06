@@ -490,7 +490,9 @@ In the SDK: `HandleNotify`, `HandleMetricsQuery`, `HandleHosts` and `HandleCompl
 
 A hosts answer comes in pages: each answer is a result's `data`, at most 256 KiB, so a list larger
 than that (a site of a couple of thousand clients) is read page after page, while each page names a
-`next` cursor. The hub reads at most 16,384 hosts in at most 128 pages; past that the import of that
+`next` cursor. The hub reads at most 4,096 hosts (as many as discovery takes from one source) in at
+most 128 pages and 2 minutes, and refuses a page of no hosts that names a next page or a cursor it
+was already given; past that the import of that
 source fails, naming the bound. The Go SDK pages every `HandleHosts` answer itself, in pages of up to
 192 KiB, all cut from one call, kept for a minute for the next page; a plugin needs no change. A
 plugin of another SDK that ignores `paged` answers its whole list in one result, as before.

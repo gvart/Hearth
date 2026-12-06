@@ -1168,7 +1168,7 @@ UniFi (`plugins/unifi`, row 9 of the plan) followed OPNsense's shape and settled
   reads only in its first 10 s, failed controllers last; views trimmed under 240 KiB.
 - **The hosts answer pages (#505).** It was refused over 240 KiB, so a site past about 1,600 clients
   fed discovery nothing. A `hosts` request now carries `{"paged": true, "cursor": "…"}` and its answer
-  a `next` cursor, until a page names none; the hub reads at most 16,384 hosts in 128 pages. In
+  a `next` cursor, until a page names none; the hub reads at most 4,096 hosts in 128 pages and 2 min. In
   `pkg/sdk` (the contract), additive: the SDK pages every `HandleHosts` answer itself, in pages of up
   to 192 KiB cut from one call and kept a minute (one list an instance), so no plugin's code changes,
   and an SDK or plugin that does not page leaves out `next` and is read as one page, as before

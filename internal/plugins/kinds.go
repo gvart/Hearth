@@ -100,7 +100,7 @@ func (m *Manager) QueryMetrics(ctx context.Context, name, instance string, q Met
 // Hosts asks discovery-source plugin name's instance for the network hosts
 // it knows.
 func (m *Manager) Hosts(ctx context.Context, name, instance string) ([]DiscoveredHost, error) {
-	return pagedHosts(ctx, func(ctx context.Context, req HostsRequest) (json.RawMessage, error) {
+	return pagedHosts(ctx, hostsReadTimeout, func(ctx context.Context, req HostsRequest) (json.RawMessage, error) {
 		return m.kindRequestTo(ctx, name, instance, typeHosts, req)
 	})
 }
@@ -114,20 +114,30 @@ type HostsRequest struct {
 }
 
 // Bounds of a paged hosts answer: each page is a result's data (maxData),
-// and the pages together hold at most maxHosts hosts, in at most
-// maxHostsPages pages.
+// and the pages together hold at most maxHosts hosts (as many as network
+// discovery takes from one source), in at most maxHostsPages pages, all read
+// within hostsReadTimeout.
 const (
-	maxHosts      = 16384
-	maxHostsPages = 128
+	maxHosts         = 4096
+	maxHostsPages    = 128
+	maxHostsCursor   = 256
+	hostsReadTimeout = 2 * time.Minute
 )
 
-// pagedHosts reads a hosts answer through request, page after page.
-func pagedHosts(ctx context.Context, request func(context.Context, HostsRequest) (json.RawMessage, error)) ([]DiscoveredHost, error) {
+// pagedHosts reads a hosts answer through request, page after page, the
+// whole of it within limit.
+func pagedHosts(ctx context.Context, limit time.Duration, request func(context.Context, HostsRequest) (json.RawMessage, error)) ([]DiscoveredHost, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	var all []DiscoveredHost
+	seen := map[string]bool{}
 	req := HostsRequest{Paged: true}
 	for page := 1; ; page++ {
 		b, err := request(ctx, req)
 		if err != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return nil, fmt.Errorf("%w: hosts: not read within %s: %w", ErrCommandFailed, limit, err)
+			}
 			return nil, err
 		}
 		var out struct {
@@ -146,9 +156,12 @@ func pagedHosts(ctx context.Context, request func(context.Context, HostsRequest)
 			return all, nil
 		case page >= maxHostsPages:
 			return nil, fmt.Errorf("%w: hosts: more than %d pages", ErrCommandFailed, maxHostsPages)
-		case out.Next == req.Cursor || len(out.Next) > 256:
+		case len(out.Hosts) == 0:
+			return nil, fmt.Errorf("%w: hosts: a page of no hosts names a next page", ErrCommandFailed)
+		case out.Next == req.Cursor || seen[out.Next] || len(out.Next) > maxHostsCursor:
 			return nil, fmt.Errorf("%w: hosts: a page names no next page of its own", ErrCommandFailed)
 		}
+		seen[out.Next] = true
 		req.Cursor = out.Next
 	}
 }
