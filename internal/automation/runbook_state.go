@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
 
@@ -33,6 +34,9 @@ const (
 	RunbookSucceeded = "succeeded"
 	// RunbookRolledBack finished rolling back.
 	RunbookRolledBack = "rolled_back"
+	// RunbookStopped was ended for good by an operator: nothing of it runs
+	// again, and the step it was at, if one was running, was cancelled.
+	RunbookStopped = "stopped"
 )
 
 // The phases of a run.
@@ -82,7 +86,10 @@ type RunbookStepState struct {
 	Type string `json:"type"`
 	What string `json:"what"`
 	// Kind is the step's kind within its type: see RunbookStep.Kind.
-	Kind        string             `json:"kind,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	// Class is an action step's policy class when the run started: skipping
+	// it is as dangerous as it is (policy.RunbookSkipDangerous).
+	Class       string             `json:"class,omitempty"`
 	Description string             `json:"description,omitempty"`
 	Status      string             `json:"status"`
 	Attempts    int                `json:"attempts"`
@@ -129,6 +136,9 @@ func newRunbookState(rb *Runbook) *RunbookState {
 		s := &rb.Steps[i]
 		st.Steps[i] = RunbookStepState{
 			ID: s.ID, Type: s.Type, What: s.What(), Kind: s.Kind(), Description: s.Description, Status: stepPending,
+		}
+		if s.Action != nil {
+			st.Steps[i].Class = string(actionClass(s.Action.Impl))
 		}
 		if s.Prompt != nil {
 			st.Steps[i].Prompt = &RunbookPromptJSON{
@@ -216,7 +226,30 @@ func (st *RunbookState) stoppedRollbackStep() string {
 
 // runbookFinished reports whether a run in status has ended for good.
 func runbookFinished(status string) bool {
-	return status == RunbookSucceeded || status == RunbookRolledBack
+	return status == RunbookSucceeded || status == RunbookRolledBack || status == RunbookStopped
+}
+
+// actionClass is the policy class of a, dangerous if policy does not know it.
+func actionClass(a Action) policy.Class {
+	if c, ok := policy.ClassOf(a.Policy()); ok {
+		return c
+	}
+	return policy.Dangerous
+}
+
+// skippable is the forward step the run stopped at that an operator may skip,
+// or nil: one that failed, was denied or has an unknown outcome, and is not a
+// prompt, whose skip would pass by its gate.
+func (st *RunbookState) skippable(status string) *RunbookStepState {
+	if !runbookStopped(status) || st.Phase != phaseForward {
+		return nil
+	}
+	s := st.current()
+	if s == nil || s.Type == RunbookStepPrompt ||
+		(s.Status != stepFailed && s.Status != stepDenied && s.Status != stepUnknown) {
+		return nil
+	}
+	return s
 }
 
 // runbookStopped reports whether a run in status waits for an operator to
@@ -243,6 +276,13 @@ type RunbookRunJSON struct {
 	CanPassOver bool `json:"can_pass_over"`
 	// PassOverStep is the step whose rollback a pass-over has to name.
 	PassOverStep string `json:"pass_over_step,omitempty"`
+	// CanSkip says the step SkipStep may be skipped, and SkipDangerous that
+	// skipping it is dangerous: the web UI asks for the password again.
+	CanSkip       bool   `json:"can_skip"`
+	SkipStep      string `json:"skip_step,omitempty"`
+	SkipDangerous bool   `json:"skip_dangerous,omitempty"`
+	// CanStop says the run may be stopped for good: it has not finished.
+	CanStop bool `json:"can_stop"`
 	RunbookState
 }
 
@@ -251,7 +291,10 @@ func runbookRunJSON(run store.RunbookRun, st *RunbookState) RunbookRunJSON {
 	out := RunbookRunJSON{
 		ID: run.ID, RunbookID: run.RunbookID, Status: run.Status, Version: run.Version, StartedBy: run.StartedBy,
 		StartedAt: run.StartedAt, UpdatedAt: run.UpdatedAt, RunbookState: *st,
-		CanRetry: runbookStopped(run.Status),
+		CanRetry: runbookStopped(run.Status), CanStop: !runbookFinished(run.Status),
+	}
+	if s := st.skippable(run.Status); s != nil {
+		out.CanSkip, out.SkipStep, out.SkipDangerous = true, s.ID, s.Class == string(policy.Dangerous)
 	}
 	if runbookStopped(run.Status) {
 		out.CanRollback = st.Phase != phaseRollback

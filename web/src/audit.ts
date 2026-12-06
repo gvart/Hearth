@@ -52,6 +52,9 @@ const actionNames: Record<string, string> = {
   'runbook.retry': 'Retried a runbook step',
   'runbook.rollback': 'Rolled back a runbook run',
   'runbook.pass_over': 'Passed over a runbook step',
+  'runbook.skip': 'Skipped a runbook step',
+  'runbook.skip.dangerous': 'Skipped a dangerous runbook step',
+  'runbook.stop': 'Stopped a runbook run',
   'approval.approve': 'Approved an action',
   'approval.deny': 'Denied an action',
   'hub.backup': 'Downloaded a backup',
@@ -329,7 +332,15 @@ export function runLogText(l: { step?: string; actor?: string; message: string }
 }
 
 /** The actions on a run of a runbook that name the run as their target. */
-const runTargetActions = new Set(['runbook.answer', 'runbook.retry', 'runbook.rollback', 'runbook.pass_over']);
+const runTargetActions = new Set([
+  'runbook.answer',
+  'runbook.retry',
+  'runbook.rollback',
+  'runbook.pass_over',
+  'runbook.skip',
+  'runbook.skip.dangerous',
+  'runbook.stop',
+]);
 
 /**
  * The runbook run an entry acted on, if any: the target of an answer, retry, rollback or pass

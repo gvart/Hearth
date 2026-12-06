@@ -63,6 +63,15 @@ test('the inbox lists what needs a look, then updates, and the health line count
           finished_at: ago(day),
         },
         { id: 'r4', runbook_id: 'ask', status: 'waiting', awaiting: 'go', started_at: ago(min), updated_at: ago(min) },
+        // Stopped for good by an operator: finished, nothing to look at.
+        {
+          id: 'r6',
+          runbook_id: 'halted',
+          status: 'stopped',
+          started_at: ago(min * 3),
+          updated_at: ago(min * 2),
+          finished_at: ago(min * 2),
+        },
         // Too old to be news.
         {
           id: 'r5',

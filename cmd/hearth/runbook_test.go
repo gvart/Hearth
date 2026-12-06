@@ -16,7 +16,7 @@ import (
 func fakeRunbookHub(t *testing.T, answers *[]map[string]string) *httptest.Server {
 	t.Helper()
 	const run = `{"id":"r1","runbook_id":"rb","status":"failed","can_retry":true,"can_rollback":true,
-		"version":7,
+		"can_skip":true,"skip_step":"s","skip_dangerous":true,"can_stop":true,"version":7,
 		"steps":[{"id":"s","type":"action","what":"do it","status":"failed","error":"boom"},
 			{"id":"token","type":"prompt","what":"ask","status":"waiting",
 			 "prompt":{"kind":"input","message":"The token?","secret":true,"timeout_ms":1000}}],
@@ -66,6 +66,41 @@ func fakeRunbookHub(t *testing.T, answers *[]map[string]string) *httptest.Server
 		}
 		_, _ = w.Write([]byte(run))
 	}))
+	// A dangerous skip needs the password again first.
+	reauthed := false
+	mux.HandleFunc("POST /api/v1/session/reauth", authed(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Password string `json:"password"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Password != "pw" {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":"wrong password","code":"reauth_failed"}`))
+			return
+		}
+		reauthed = true
+		_, _ = w.Write([]byte(`{"reauth_until":"2026-01-01T00:05:00Z"}`))
+	}))
+	decision := func(step string) http.HandlerFunc {
+		return authed(func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Version int64  `json:"version"`
+				Step    string `json:"step"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Version != 7 || body.Step != step {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"error":"the run has moved on: reload it and try again","code":"conflict"}`))
+				return
+			}
+			if step != "" && !reauthed {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"error":"enter the admin password again to do this","code":"reauth_required"}`))
+				return
+			}
+			_, _ = w.Write([]byte(strings.Replace(run, `"status":"failed"`, `"status":"stopped"`, 1)))
+		})
+	}
+	mux.HandleFunc("POST /api/v1/runbook-runs/r1/skip", decision("s"))
+	mux.HandleFunc("POST /api/v1/runbook-runs/r1/stop", decision(""))
 	mux.HandleFunc("POST /api/v1/runbook-runs/r1/answer", authed(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -93,8 +128,12 @@ func TestRunbookCommands(t *testing.T) {
 		},
 		{
 			name: "show offers retry and rollback", args: []string{"show", "r1"}, stdin: "pw\n",
-			want: []string{"error: boom", "hearth runbook retry r1", "failed: boom"},
+			want: []string{"error: boom", "hearth runbook retry r1, skip r1 s, rollback r1, or stop r1", "failed: boom"},
 		},
+		{name: "skip enters the password again for a dangerous step", args: []string{"skip", "r1", "s"}, stdin: "pw\n", want: []string{"Run r1 of rb: stopped"}},
+		{name: "skip of another step is refused", args: []string{"skip", "r1", "other"}, stdin: "pw\n", wantErr: "the run has moved on"},
+		{name: "skip needs the step", args: []string{"skip", "r1"}, stdin: "pw\n", wantErr: "accepts 2 arg"},
+		{name: "stop names the version", args: []string{"stop", "r1"}, stdin: "pw\n", want: []string{"Run r1 of rb: stopped"}},
 		{name: "a refused retry is an error", args: []string{"retry", "r1"}, stdin: "pw\n", wantErr: "the run has moved on"},
 		{name: "pass-over names the step", args: []string{"pass-over", "r1", "s"}, stdin: "pw\n", want: []string{"Run r1"}},
 		{name: "pass-over of another step is refused", args: []string{"pass-over", "r1", "other"}, stdin: "pw\n", wantErr: "the run has moved on"},

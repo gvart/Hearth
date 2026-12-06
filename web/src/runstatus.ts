@@ -18,7 +18,9 @@ const statuses: Record<string, RunStatus> = {
   skipped: { label: 'Skipped', tone: 'neutral' },
   running: { label: 'Running', tone: 'warn' },
   waiting: { label: 'Waiting for you', tone: 'warn' },
-  unknown: { label: 'Stopped', tone: 'danger' },
+  // A step that did not answer: it may or may not have happened. "Stopped" is a run ended for good.
+  unknown: { label: 'Outcome unknown', tone: 'danger' },
+  stopped: { label: 'Stopped', tone: 'neutral' },
   rolling_back: { label: 'Rolling back', tone: 'warn' },
   rollback_failed: { label: 'Rollback failed', tone: 'danger' },
   rolled_back: { label: 'Rolled back', tone: 'ok' },
