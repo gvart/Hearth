@@ -212,11 +212,14 @@ func (s *Store) Write(ctx context.Context, deviceID string, at time.Time, sample
 
 // Names are the names of a device's metrics with data since since, sorted,
 // at most limit of them: what a plugin device's samples are of, any name its
-// plugin chose (metrics.put).
+// plugin chose (metrics.put). It reads the hourly rollups, which every sample
+// adds to as it does the one-minute ones: a week of a series is 168 rows to
+// scan, not 10080. The hour since falls in counts whole.
 func (s *Store) Names(ctx context.Context, deviceID string, since time.Time, limit int) ([]string, error) {
+	hour := resolutions[len(resolutions)-1]
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT DISTINCT name FROM rollups WHERE device_id = ? AND res = ? AND ts >= ? ORDER BY name LIMIT ?`,
-		deviceID, resolutions[0].Milliseconds(), since.Truncate(resolutions[0]).UnixMilli(), limit)
+		deviceID, hour.Milliseconds(), since.Truncate(hour).UnixMilli(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("metric names of %s: %w", deviceID, err)
 	}

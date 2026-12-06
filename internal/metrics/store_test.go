@@ -154,6 +154,40 @@ func TestPrune(t *testing.T) {
 	}
 }
 
+func TestNames(t *testing.T) {
+	clock := &fakeClock{t0}
+	s := openTest(t, clock)
+	write(t, s, "lamp", t0.Add(-6*24*time.Hour), "old", 1) // no data for days, still in a week's range
+	write(t, s, "lamp", t0.Add(-2*time.Hour), "watts", 4)
+	write(t, s, "lamp", t0.Add(-time.Minute), "cpu", 10)
+	write(t, s, "lamp", t0.Add(-30*time.Second), "cpu", 12)
+	write(t, s, "other", t0.Add(-time.Minute), "theirs", 1)
+	for _, tc := range []struct {
+		since time.Time
+		limit int
+		want  []string
+	}{
+		{t0.Add(-7 * 24 * time.Hour), 16, []string{"cpu", "old", "watts"}},
+		{t0.Add(-24 * time.Hour), 16, []string{"cpu", "watts"}},
+		{t0.Add(-time.Hour), 16, []string{"cpu"}},
+		{t0.Add(-7 * 24 * time.Hour), 2, []string{"cpu", "old"}},
+	} {
+		got, err := s.Names(t.Context(), "lamp", tc.since, tc.limit)
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("Names(since %v, %d) = %v, %v; want %v", t0.Sub(tc.since), tc.limit, got, err, tc.want)
+		}
+	}
+	// It reads the hourly rollups, not the one-minute ones (a week of those is
+	// 10080 rows a series): a series with an hourly rollup alone is named.
+	if _, err := s.db.ExecContext(t.Context(), `INSERT INTO rollups (device_id, res, name, ts, sum, count) VALUES ('lamp', ?, 'hourly', ?, 1, 1)`,
+		time.Hour.Milliseconds(), t0.Truncate(time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Names(t.Context(), "lamp", t0.Add(-time.Hour), 16); err != nil || !slices.Equal(got, []string{"cpu", "hourly"}) {
+		t.Errorf("Names = %v, %v; want the hourly rollups' names", got, err)
+	}
+}
+
 func TestLatest(t *testing.T) {
 	clock := &fakeClock{t0}
 	s := openTest(t, clock)
