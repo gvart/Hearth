@@ -119,7 +119,7 @@ func TestOfficialOPNsensePlugin(t *testing.T) {
 		t.Error("the firewall with a wrong pin answered hosts")
 	}
 
-	res, err := m.Command(t.Context(), policy.ActorWeb, "x", "opnsense", CommandRequest{Command: "status", Instance: "edge"})
+	res, err := m.Command(webSession(t.Context()), policy.ActorWeb, "x", "opnsense", CommandRequest{Command: "status", Instance: "edge"})
 	if err != nil || !strings.Contains(res.Output, "edge.home.arpa") {
 		t.Errorf("status = %+v, %v", res, err)
 	}
@@ -133,7 +133,7 @@ func TestOfficialOPNsensePlugin(t *testing.T) {
 	if r.mock.Restarts() != 0 {
 		t.Fatal("a denied restart reached the firewall")
 	}
-	res, err = m.Command(t.Context(), policy.ActorWeb, "x", "opnsense", CommandRequest{Command: "restart_unbound", Instance: "edge"})
+	res, err = m.Command(webSession(t.Context()), policy.ActorWeb, "x", "opnsense", CommandRequest{Command: "restart_unbound", Instance: "edge"})
 	if err != nil || r.mock.Restarts() != 1 || res.Output != "Unbound restarted on edge.home.arpa" {
 		t.Errorf("restart_unbound = %+v, %v; %d restarts", res, err, r.mock.Restarts())
 	}
@@ -162,7 +162,7 @@ func TestOfficialOPNsensePlugin(t *testing.T) {
 // UI too, and audits it; the firewall never sees it.
 func TestOfficialOPNsenseRestartDeniedByPolicy(t *testing.T) {
 	r := runOPNsense(t, policy.Config{Classes: map[policy.Class]policy.Mode{policy.Dangerous: policy.ModeDeny}})
-	if _, err := r.m.Command(t.Context(), policy.ActorWeb, "x", "opnsense", CommandRequest{Command: "restart_unbound", Instance: "edge"}); !errors.Is(err, policy.ErrDenied) {
+	if _, err := r.m.Command(webSession(t.Context()), policy.ActorWeb, "x", "opnsense", CommandRequest{Command: "restart_unbound", Instance: "edge"}); !errors.Is(err, policy.ErrDenied) {
 		t.Errorf("restart_unbound = %v, want ErrDenied", err)
 	}
 	if r.mock.Restarts() != 0 {

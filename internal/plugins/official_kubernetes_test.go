@@ -146,7 +146,7 @@ func (r *kubeRun) command(t *testing.T, actor, instance, name string, args map[s
 	if args != nil {
 		raw, _ = json.Marshal(args)
 	}
-	return r.m.Command(t.Context(), actor, "x", "kubernetes", CommandRequest{Command: name, Instance: instance, Args: raw})
+	return r.m.Command(webSession(t.Context()), actor, "x", "kubernetes", CommandRequest{Command: name, Instance: instance, Args: raw})
 }
 
 // writes is the requests that changed something on the fake.
@@ -242,7 +242,7 @@ func TestOfficialKubernetesPlugin(t *testing.T) {
 	// A dry run of a drain: the plan, and nothing written. It is decided
 	// as the command is (under confirm it waits for an approval too).
 	raw, _ := json.Marshal(map[string]any{"node": "pi-1"})
-	res, err = r.m.Command(t.Context(), policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "drain", Instance: "lab", Args: raw, DryRun: true})
+	res, err = r.m.Command(webSession(t.Context()), policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "drain", Instance: "lab", Args: raw, DryRun: true})
 	if err != nil || !strings.Contains(res.Output, "Drain node pi-1") || !strings.Contains(res.Output, "Evict apps/web-a") {
 		t.Errorf("drain dry run = %+v, %v", res, err)
 	}
@@ -262,7 +262,7 @@ func TestOfficialKubernetesPlugin(t *testing.T) {
 	}
 	// A case-duplicate key is refused before the plugin sees it.
 	raw = json.RawMessage(`{"node":"pi-1","Node":"pi-2"}`)
-	if _, err := r.m.Command(t.Context(), policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "uncordon", Instance: "lab", Args: raw}); err == nil {
+	if _, err := r.m.Command(webSession(t.Context()), policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "uncordon", Instance: "lab", Args: raw}); err == nil {
 		t.Error("uncordon with a case-duplicate key: no error")
 	}
 	if got := r.writes(); len(got) != 1 {
@@ -467,7 +467,7 @@ func TestOfficialKubernetesDrainCancelled(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		raw, _ := json.Marshal(map[string]any{"node": "pi-1", "timeout_seconds": 60})
-		_, err := r.m.Command(ctx, policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "drain", Instance: "lab", Args: raw})
+		_, err := r.m.Command(webSession(ctx), policy.ActorWeb, "x", "kubernetes", CommandRequest{Command: "drain", Instance: "lab", Args: raw})
 		done <- err
 	}()
 	waitFor(t, "the first eviction", func() bool { return r.evictions() > 0 })
