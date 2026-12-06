@@ -439,6 +439,63 @@ func TestCheckPlugin(t *testing.T) {
 	}
 }
 
+// TestPluginConfigResentWhenGrantsMove: a device's grant moved to another
+// release, as the hub and the agent both see it, gets its plugins again even
+// when the programs sent are the same: the agent checks a program against
+// its ceiling only when it gets a config, so the release it refused before
+// is installed only from a config sent after the move.
+func TestPluginConfigResentWhenGrantsMove(t *testing.T) {
+	f := newWebAdminFixture(t, policy.Config{})
+	a := NewAgents(f.st.Devices())
+	a.SetPlugins(f.st, nil)
+	v1 := saveRelease(t, f.st, "go-lamp", "program")
+	v2 := saveRelease(t, f.st, "go-lamp", "program, relabelled")
+	reportHello(t, f, "pi", piHello(14, false, nil))
+	grant := func(digest string) *agentv1.Ceiling {
+		return &agentv1.Ceiling{Plugins: []*agentv1.PluginGrant{{Name: "go-lamp", MaxClass: "read", Digest: digest}}}
+	}
+	setHub := func(c *agentv1.Ceiling) {
+		b, err := protojson.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.st.DeviceCeilings().Set(t.Context(), "pi", b, "test", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sent []*agentv1.PluginConfig
+	s := &agentSession{
+		device: "pi", minor: 14, sendTimeout: time.Minute, abort: func() {}, ceiling: grant(v1),
+		send: func(m *agentv1.HubMessage) error {
+			sent = append(sent, m.GetPluginRequest().GetConfig())
+			return nil
+		},
+	}
+	sync := func(want int, what string) {
+		t.Helper()
+		if err := a.syncPlugins(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+		if len(sent) != want {
+			t.Fatalf("%s: %d configs sent, want %d", what, len(sent), want)
+		}
+	}
+	setHub(grant(v1))
+	sync(1, "first sync")
+	sync(1, "nothing changed")
+	// Both sides move at once: the hub's ceiling and the ceiling the agent
+	// reports, as when the agent's Facts are taken before the next sync.
+	setHub(grant(v2))
+	s.mu.Lock()
+	s.ceiling = grant(v2)
+	s.mu.Unlock()
+	sync(2, "the grant moved to v2")
+	if !proto.Equal(sent[0], sent[1]) {
+		t.Errorf("the programs sent changed: %v, then %v; the test wants the same programs", sent[0], sent[1])
+	}
+	sync(2, "nothing changed after the move")
+}
+
 // TestPluginBlobsFetch: a hub lacking a program fetches it from the hub that
 // holds it, and refuses one whose SHA-256 is not the one asked for.
 func TestPluginBlobsFetch(t *testing.T) {
