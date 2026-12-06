@@ -167,6 +167,30 @@ func newRunbookCmd() *cobra.Command {
 				return c.decide(cmd.Context(), args[0], "/pass-over", args[1], cmd.OutOrStdout())
 			},
 		},
+		&cobra.Command{
+			Use:   "skip <run> <step>",
+			Short: "Skip the step a run stopped at (not a prompt) and go on with the next one; what it should have done stays undone",
+			Args:  cobra.ExactArgs(2),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				c, err := client(cmd)
+				if err != nil {
+					return err
+				}
+				return c.skip(cmd.Context(), args[0], args[1], cmd.OutOrStdout())
+			},
+		},
+		&cobra.Command{
+			Use:   "stop <run>",
+			Short: "Stop a run for good, cancelling the step it is running; it cannot be resumed",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				c, err := client(cmd)
+				if err != nil {
+					return err
+				}
+				return c.decide(cmd.Context(), args[0], "/stop", "", cmd.OutOrStdout())
+			},
+		},
 	)
 	return cmd
 }
@@ -187,6 +211,9 @@ type runbookClient struct {
 	base    string
 	http    *http.Client
 	cookies []*http.Cookie
+	// password is the admin password signed in with, entered again for a
+	// dangerous skip. It is never printed.
+	password string
 }
 
 // loginRunbookClient signs in with the admin password.
@@ -210,7 +237,7 @@ func loginRunbookClient(ctx context.Context, base string, lines *lineReader) (*r
 	if err := apiError(resp); err != nil {
 		return nil, fmt.Errorf("sign in: %w", err)
 	}
-	c.cookies = resp.Cookies()
+	c.cookies, c.password = resp.Cookies(), password
 	return c, nil
 }
 
@@ -316,6 +343,22 @@ func (c *runbookClient) decide(ctx context.Context, runID, suffix, step string, 
 	return c.act(ctx, runbookRunPath(runID, suffix), body, out)
 }
 
+// skip skips step of the run as it stands now. It always enters the admin
+// password again, the one signed in with: the hub decides whether the skip is
+// dangerous by the step's class now, which the run's skip_dangerous may not
+// show yet.
+func (c *runbookClient) skip(ctx context.Context, runID, step string, out io.Writer) error {
+	var run automation.RunbookRunJSON
+	if err := c.do(ctx, http.MethodGet, runbookRunPath(runID, ""), nil, &run); err != nil {
+		return err
+	}
+	var ok map[string]any
+	if err := c.do(ctx, http.MethodPost, "/api/v1/session/reauth", map[string]string{"password": c.password}, &ok); err != nil {
+		return fmt.Errorf("enter the admin password again: %w", err)
+	}
+	return c.act(ctx, runbookRunPath(runID, "/skip"), map[string]any{"version": run.Version, "step": step}, out)
+}
+
 func (c *runbookClient) list(ctx context.Context, out io.Writer) error {
 	var res struct {
 		Runbooks []hub.RunbookJSON `json:"runbooks"`
@@ -419,6 +462,10 @@ func printRunbookRun(out io.Writer, run automation.RunbookRunJSON) error {
 		fmt.Fprintf(&b, "\nWaiting for an answer: hearth runbook answer %s %s\n", run.ID, run.Awaiting)
 	}
 	switch {
+	case run.CanSkip && run.CanRollback:
+		fmt.Fprintf(&b, "\nStopped: hearth runbook retry %s, skip %s %s, rollback %s, or stop %s\n", run.ID, run.ID, run.SkipStep, run.ID, run.ID)
+	case run.CanSkip:
+		fmt.Fprintf(&b, "\nStopped: hearth runbook retry %s, skip %s %s, or stop %s\n", run.ID, run.ID, run.SkipStep, run.ID)
 	case run.CanRetry && run.CanRollback:
 		fmt.Fprintf(&b, "\nStopped: hearth runbook retry %s, or hearth runbook rollback %s\n", run.ID, run.ID)
 	case run.CanRetry && run.CanPassOver:

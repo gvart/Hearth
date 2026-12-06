@@ -458,7 +458,8 @@ export type RunbookRunStatus =
   | 'rolling_back'
   | 'rollback_failed'
   | 'succeeded'
-  | 'rolled_back';
+  | 'rolled_back'
+  | 'stopped';
 
 export interface RunbookPrompt {
   kind: 'input' | 'confirm';
@@ -480,6 +481,8 @@ export interface RunbookStep {
   what: string;
   /** Its kind within its type: an action's type, a check's type, a prompt's kind. Absent from older runs. */
   kind?: string;
+  /** An action step's policy class when the run started. */
+  class?: 'read' | 'safe' | 'dangerous';
   description?: string;
   status: string;
   attempts: number;
@@ -510,6 +513,12 @@ export interface RunbookRun {
   can_pass_over: boolean;
   /** The step whose rollback a pass-over has to name. */
   pass_over_step?: string;
+  /** The step a skip has to name; skip_dangerous: skipping it asks for the password again. */
+  can_skip: boolean;
+  skip_step?: string;
+  skip_dangerous?: boolean;
+  /** The run has not finished: it may be stopped for good. */
+  can_stop: boolean;
   phase: 'forward' | 'rollback';
   /** The prompt step waiting for an answer. */
   awaiting?: string;
@@ -750,6 +759,10 @@ export const api = {
     request<RunbookRun>('POST', `/runbook-runs/${encodeURIComponent(id)}/rollback`, { version }),
   passOverRunbookStep: (id: string, step: string, version: number) =>
     request<RunbookRun>('POST', `/runbook-runs/${encodeURIComponent(id)}/pass-over`, { step, version }),
+  skipRunbookStep: (id: string, step: string, version: number) =>
+    request<RunbookRun>('POST', `/runbook-runs/${encodeURIComponent(id)}/skip`, { step, version }),
+  stopRunbookRun: (id: string, version: number) =>
+    request<RunbookRun>('POST', `/runbook-runs/${encodeURIComponent(id)}/stop`, { version }),
   telemetry: () => request<TelemetrySetting>('GET', '/telemetry'),
   /** Stores the admin's answer: yes sends anonymous usage stats weekly, no sends nothing. */
   setTelemetry: (enabled: boolean) => request<TelemetrySetting>('PUT', '/telemetry', { enabled }),

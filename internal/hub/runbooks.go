@@ -38,6 +38,8 @@ func (a *api) runbookRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/runbook-runs/{id}/retry", a.auth(a.retryRunbookRun))
 	mux.Handle("POST /api/v1/runbook-runs/{id}/rollback", a.auth(a.rollbackRunbookRun))
 	mux.Handle("POST /api/v1/runbook-runs/{id}/pass-over", a.auth(a.passOverRunbookRun))
+	mux.Handle("POST /api/v1/runbook-runs/{id}/skip", a.auth(a.skipRunbookStep))
+	mux.Handle("POST /api/v1/runbook-runs/{id}/stop", a.auth(a.stopRunbookRun))
 }
 
 // RunbookJSON is a runbook in the list.
@@ -175,9 +177,37 @@ func (a *api) passOverRunbookRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, run)
 }
 
+// skipRunbookStep skips the forward step a run stopped at. Skipping a step
+// whose own action is dangerous takes the admin password again.
+func (a *api) skipRunbookStep(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Version int64  `json:"version"`
+		Step    string `json:"step"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRunbookAnswerBody)).Decode(&body); err != nil ||
+		body.Version <= 0 || body.Step == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", `body must be {"version": <the run's version>, "step": <the step skipped>}`)
+		return
+	}
+	run, err := a.runbooks.Skip(r.Context(), policy.ActorWeb, remoteHost(r), r.PathValue("id"), body.Step, body.Version, a.recentAuth(r))
+	if err != nil {
+		a.writeRunbookError(w, r, "skip runbook step", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, run)
+}
+
+func (a *api) stopRunbookRun(w http.ResponseWriter, r *http.Request) {
+	a.decideRunbookRun(w, r, "stop runbook run", a.runbooks.Stop)
+}
+
 // writeRunbookError answers a failed runbook request.
 func (a *api) writeRunbookError(w http.ResponseWriter, r *http.Request, what string, err error) {
 	switch {
+	// errReauthRequired wraps policy.ErrDenied: it goes first, so the web UI
+	// asks for the password.
+	case errors.Is(err, errReauthRequired):
+		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "no such runbook or run")
 	case errors.Is(err, automation.ErrRunbookAnswer):
