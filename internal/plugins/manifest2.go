@@ -450,6 +450,11 @@ func (e IndexEntry) validateV2() []error {
 	errs = append(errs, e.Schema.validate()...)
 	errs = append(errs, e.Permissions.validate(e.Schema)...)
 	errs = append(errs, e.Suggest.validate(e.Permissions)...)
+	// suggest is a manifest 2 field: a protocol 1 entry, which has no host
+	// grants to prefill, never carries one.
+	if e.Suggest != nil && e.protocol() < 2 {
+		errs = append(errs, errors.New("suggest: needs protocol 2"))
+	}
 	if e.Permissions != nil && e.Permissions.Inventory == "write" && !slices.Contains(e.Capabilities, CapDiscover) {
 		errs = append(errs, errors.New("permissions.inventory: write needs the discover capability"))
 	}

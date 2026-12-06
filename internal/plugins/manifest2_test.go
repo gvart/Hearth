@@ -467,3 +467,27 @@ settings:
 		t.Fatal("index entry with a bad suggest accepted")
 	}
 }
+
+func TestSuggestNeedsProtocol2(t *testing.T) {
+	m, err := ParseManifestV2([]byte(strings.Replace(proxmoxManifest, "settings:", "suggest: {mdns: [_pve._tcp]}\nsettings:", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := m.Entry()
+	if errs := e.validateV2(); len(errs) != 0 {
+		t.Fatalf("protocol %d entry refused: %v", e.Protocol, errs)
+	}
+	// A protocol 1 entry (protocol unset means 1) never carries suggest, even
+	// with a host grant to prefill.
+	for _, p := range []int{0, 1} {
+		v1 := e
+		v1.Protocol = p
+		if !slices.ContainsFunc(v1.validateV2(), func(err error) bool { return strings.Contains(err.Error(), "suggest: needs protocol 2") }) {
+			t.Errorf("protocol %d entry with suggest accepted", p)
+		}
+		v1.Suggest = nil
+		if slices.ContainsFunc(v1.validateV2(), func(err error) bool { return strings.Contains(err.Error(), "suggest") }) {
+			t.Errorf("protocol %d entry without suggest refused for it", p)
+		}
+	}
+}
