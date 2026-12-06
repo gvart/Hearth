@@ -4,6 +4,8 @@ package hub
 
 import (
 	"context"
+	"fmt"
+	"runtime/debug"
 	"sync"
 
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
@@ -15,10 +17,15 @@ import (
 // worker, owned by Connect, does them in the order they came.
 //
 // It holds at most one heartbeat and one facts report not yet started: a
-// newer one replaces the one waiting, in its place. A heartbeat only says
-// the agent is there now, and facts are a whole snapshot, so the newer
-// carries all the older did. A backlog under a slow store is that one of
-// each, plus the one in hand.
+// newer one replaces the one waiting. A heartbeat only says the agent is
+// there now, and facts are a whole snapshot, so the newer carries all the
+// older did. A backlog under a slow store is that one of each, plus the one
+// in hand.
+//
+// A newer heartbeat takes the waiting one's place; newer facts go to the
+// back. So no facts report ever runs before a heartbeat that came before
+// it: a heartbeat that ends the stream (a revoked certificate) keeps every
+// later report from being written.
 type streamWork struct {
 	mu      sync.Mutex
 	pending []work // at most one of each kind
@@ -43,9 +50,15 @@ func (q *streamWork) add(w work) {
 	q.mu.Lock()
 	replaced := false
 	for i, p := range q.pending {
-		if (p.heartbeat != nil) == (w.heartbeat != nil) {
-			q.pending[i], replaced = w, true
+		if (p.heartbeat != nil) != (w.heartbeat != nil) {
+			continue
 		}
+		if w.heartbeat != nil {
+			q.pending[i], replaced = w, true
+		} else {
+			q.pending = append(q.pending[:i], q.pending[i+1:]...)
+		}
+		break
 	}
 	if !replaced {
 		q.pending = append(q.pending, w)
@@ -91,7 +104,7 @@ func (q *streamWork) run(ctx context.Context, do func(work) error, end func()) {
 			if ctx.Err() != nil {
 				break
 			}
-			if err := do(w); err != nil {
+			if err := doSafely(do, w); err != nil {
 				q.verdict = err
 				end()
 				return
@@ -101,6 +114,26 @@ func (q *streamWork) run(ctx context.Context, do func(work) error, end func()) {
 			return
 		}
 	}
+}
+
+// workPanic is the verdict of work that panicked: the stream ends, as the
+// HTTP server's recovery ended it when the work ran on the handler's
+// goroutine, and the hub goes on serving the others.
+type workPanic struct {
+	value any
+	stack []byte
+}
+
+func (p *workPanic) Error() string { return fmt.Sprintf("heartbeat work: panic: %v", p.value) }
+
+// doSafely is do(w), with a panic turned into a workPanic.
+func doSafely(do func(work) error, w work) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = &workPanic{value: r, stack: debug.Stack()}
+		}
+	}()
+	return do(w)
 }
 
 // ended returns the worker's verdict once it has ended the stream, and nil

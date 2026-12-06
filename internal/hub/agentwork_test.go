@@ -444,6 +444,33 @@ func TestStreamWorkCoalesces(t *testing.T) {
 		t.Errorf("second job: facts %q, want the latest", got)
 	}
 
+	// No facts report gets ahead of a heartbeat that came before it.
+	for _, tt := range []struct {
+		name string
+		add  []work
+		want string // h for a heartbeat, else the facts' hostname
+	}{
+		{"facts, heartbeat, facts", []work{{facts: &agentv1.Hello{Hostname: "f1"}}, {heartbeat: &agentv1.Heartbeat{}}, {facts: &agentv1.Hello{Hostname: "f2"}}}, "h f2"},
+		{"heartbeat, facts, heartbeat", []work{{heartbeat: &agentv1.Heartbeat{}}, {facts: &agentv1.Hello{Hostname: "f"}}, {heartbeat: &agentv1.Heartbeat{}}}, "h f"},
+	} {
+		q := newStreamWork()
+		for _, w := range tt.add {
+			q.add(w)
+		}
+		jobs, _ := q.take()
+		var got []string
+		for _, j := range jobs {
+			if j.heartbeat != nil {
+				got = append(got, "h")
+			} else {
+				got = append(got, j.facts.GetHostname())
+			}
+		}
+		if g := strings.Join(got, " "); g != tt.want {
+			t.Errorf("%s: pending %q, want %q", tt.name, g, tt.want)
+		}
+	}
+
 	// The worker does what was handed over before close, and stops at the
 	// first verdict.
 	var did []time.Duration
@@ -466,4 +493,113 @@ func TestStreamWorkCoalesces(t *testing.T) {
 	if err := q.ended(); !errors.Is(err, errRotationMoved) {
 		t.Errorf("ended = %v, want the verdict", err)
 	}
+}
+
+// firstPass passes the first certificate check and asks next for the rest.
+type firstPass struct {
+	next certChecker
+	n    atomic.Int32
+}
+
+func (f *firstPass) Check(ctx context.Context, serial, deviceID string) error {
+	if f.n.Add(1) == 1 {
+		return nil
+	}
+	return f.next.Check(ctx, serial, deviceID)
+}
+
+func factsNamed(name string) *agentv1.AgentMessage {
+	h := shellHello().GetHello()
+	h.Hostname = name
+	return &agentv1.AgentMessage{Payload: &agentv1.AgentMessage_Facts{Facts: h}}
+}
+
+// Facts the agent sends after a heartbeat that ends its stream (a revoked
+// certificate) are never written, however the queue coalesces them.
+func TestFactsAfterRevokingHeartbeatNotWritten(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		msgs []*agentv1.AgentMessage // after the heartbeat in hand
+	}{
+		{"facts, heartbeat, facts", []*agentv1.AgentMessage{factsNamed("f1"), heartbeat(), factsNamed("f2")}},
+		{"heartbeat, facts, heartbeat", []*agentv1.AgentMessage{heartbeat(), factsNamed("f"), heartbeat()}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			f := newRevokeFixture(t)
+			g := newGatedCerts(&firstPass{next: f.st.Certs()})
+			f.as.certs = g
+			stream := f.openHello(ctx, t, "dev-1", "0a", shellHello())
+			t.Cleanup(g.open)
+
+			send(t, stream, heartbeat()) // in hand, and its check passes
+			g.waitEntered(t)
+			for _, m := range tt.msgs {
+				send(t, stream, m)
+			}
+			// The receive loop took them all, so they wait together.
+			openTestShell(ctx, t, f, stream)
+			if _, err := f.st.Certs().RevokeDevice(ctx, "dev-1", time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			g.open()
+			select {
+			case err := <-endOf(stream):
+				if !isRevoked(err) {
+					t.Fatalf("the stream ended with %v, want revoked", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the stream did not end")
+			}
+			d, err := f.st.Devices().Get(ctx, "dev-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Hostname != "pi" {
+				t.Errorf("hostname = %q, want the Hello's (pi): facts sent after the revoking heartbeat were written", d.Hostname)
+			}
+		})
+	}
+}
+
+// panicCerts panics on the certificate check of dev-1.
+type panicCerts struct{ next certChecker }
+
+func (p panicCerts) Check(ctx context.Context, serial, deviceID string) error {
+	if deviceID == "dev-1" {
+		panic("check exploded")
+	}
+	return p.next.Check(ctx, serial, deviceID)
+}
+
+// Heartbeat work that panics ends its own stream, logged, and the hub goes
+// on serving the others, as when the work ran on the handler's goroutine.
+func TestPanickingHeartbeatWorkEndsOnlyItsStream(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	f := newRevokeFixture(t)
+	logs := &syncBuffer{}
+	f.as.log = slog.New(slog.NewTextHandler(logs, nil))
+	f.as.certs = panicCerts{next: f.st.Certs()}
+	dev1 := f.open(ctx, t, "dev-1", "0a")
+	dev2 := f.open(ctx, t, "dev-2", "0b")
+
+	send(t, dev1, heartbeat())
+	select {
+	case err := <-endOf(dev1):
+		if connect.CodeOf(err) != connect.CodeInternal || strings.Contains(err.Error(), "exploded") {
+			t.Fatalf("dev-1 stream ended with %v, want Internal, without the panic", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("dev-1 stream still open after its heartbeat work panicked")
+	}
+	if out := logs.String(); !strings.Contains(out, "heartbeat work panicked") || !strings.Contains(out, "check exploded") {
+		t.Errorf("the panic is not in the log:\n%s", out)
+	}
+	assertStreaming(t, "dev-2", dev2)
 }

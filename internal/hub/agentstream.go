@@ -166,14 +166,14 @@ func (s *AgentStream) Connect(ctx context.Context, stream *connect.BidiStream[ag
 			// What the agent sent before it hung up is still done, and may
 			// end the stream.
 			if v := q.finish(); v != nil {
-				return v
+				return endedBy(ctx, log, v)
 			}
 			log.InfoContext(ctx, "agent disconnected")
 			return nil
 		}
 		if err != nil {
 			if v := q.finish(); v != nil {
-				return v
+				return endedBy(ctx, log, v)
 			}
 			if cause := context.Cause(ctx); errors.Is(cause, errStopping) {
 				log.InfoContext(ctx, "agent stream ended: hub shutting down")
@@ -185,7 +185,7 @@ func (s *AgentStream) Connect(ctx context.Context, stream *connect.BidiStream[ag
 			return fmt.Errorf("receive from %s: %w", deviceID, err)
 		}
 		if v := q.ended(); v != nil {
-			return v
+			return endedBy(ctx, log, v)
 		}
 		switch p := msg.GetPayload().(type) {
 		case *agentv1.AgentMessage_Heartbeat:
@@ -222,6 +222,18 @@ func (s *AgentStream) Connect(ctx context.Context, stream *connect.BidiStream[ag
 			return connect.NewError(connect.CodeInvalidArgument, errors.New("duplicate Hello"))
 		}
 	}
+}
+
+// endedBy is what the stream ends with for the worker's verdict v. Work
+// that panicked is logged with its stack, as the HTTP server logs a
+// handler's panic; the agent learns only that it failed.
+func endedBy(ctx context.Context, log *slog.Logger, v error) error {
+	var p *workPanic
+	if !errors.As(v, &p) {
+		return v
+	}
+	log.ErrorContext(ctx, "agent stream ended: heartbeat work panicked", "panic", fmt.Sprint(p.value), "stack", string(p.stack))
+	return connect.NewError(connect.CodeInternal, errors.New("heartbeat work failed"))
 }
 
 // heartbeatState is what the heartbeats of one stream carry from one to the
