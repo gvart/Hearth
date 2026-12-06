@@ -211,10 +211,18 @@ func TestKubernetesBench(t *testing.T) {
 	cpu0 := cpuTime()
 	listStart := time.Now()
 	var st map[string]any
-	waitWithin(t, 5*time.Minute, "the cluster listed", func() bool {
+	// Sampled every 50 ms, as the watch below is: asked back to back, an
+	// interpreted module spends its time on status, not on the list, which
+	// then took minutes (#516).
+	for deadline := time.Now().Add(5 * time.Minute); ; time.Sleep(50 * time.Millisecond) {
 		st = kstatus()
-		return st != nil && st["state"] == "connected" && int(num(st["pods"])) == pods
-	})
+		if st != nil && st["state"] == "connected" && int(num(st["pods"])) == pods {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for the cluster listed")
+		}
+	}
 	t.Logf("initial list of %d pods (%s): %v ms in the module (synced_in_ms), %s seen from the hub; CPU %s",
 		pods, st["protocol"], st["synced_in_ms"], time.Since(listStart).Round(time.Millisecond), (cpuTime() - cpu0).Round(time.Millisecond))
 	t.Logf("module memory after the list: %.1f MiB (Go runtime Sys)", num(st["module_memory_mib"]))
