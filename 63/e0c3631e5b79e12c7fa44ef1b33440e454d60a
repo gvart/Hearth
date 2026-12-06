@@ -1,0 +1,30 @@
+plugins/esphome/main.go
+  s_18b57982fdff93::t_fe6573e59cee6b 326-328,330-339,343
+plugins/unifi/client.go
+  s_18b57982fdff93::t_93e125d5cbf050 221-223,278-282,284-291,313
+internal/plugins/official_unifi_test.go
+  s_18b57982fdff93::t_45ff02e1ecdc75 262-267,269,293
+internal/plugins/testdata/wasmv2/main.go
+  s_18b57982fdff93::t_2b02d54bfa7e4a 22,32-34,36,148
+  s_18b57982fdff93::t_041b1219ecb3d4 143-147,150
+plugins/esphome/esphome_test.go
+  s_18b57982fdff93::t_ff368b17bc8b82 533-537,547
+pkg/sdk/host_wasip1.go
+  s_18b57982fdff93::t_0183cb5305ad64 10,56-66,68-70,76-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "63e0c3631e5b79e12c7fa44ef1b33440e454d60a",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": null
+    }
+  }
+}
