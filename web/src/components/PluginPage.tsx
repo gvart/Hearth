@@ -6,6 +6,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
 import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
+import { addHostOfQuery, hostPrefill } from '../hostplugins.ts';
 import { devicesHash } from '../nav.ts';
 import { parseUI, pluginPageHash, type PluginUI } from '../pluginui.ts';
 import { platformsHash } from '../platforms.ts';
@@ -84,7 +85,7 @@ function NotFound({ name, back, loading, error }: { name: string; back: { href: 
   );
 }
 
-export function PluginPage({ name, instance, page }: { name: string; instance?: string; page?: string }) {
+export function PluginPage({ name, instance, page, query = '' }: { name: string; instance?: string; page?: string; query?: string }) {
   const { views, view, ui, runtime, decisions } = usePlugin(name);
   const back = { href: platformsHash, label: 'Platforms' };
   const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
@@ -162,7 +163,15 @@ export function PluginPage({ name, instance, page }: { name: string; instance?: 
             Could not load its settings: {instances.error.message}
           </div>
         ) : instances.data ? (
-          <SettingsTab view={view} label={ui.nav.label} data={instances.data} needsSetup={needsSetup} current={current} />
+          <SettingsTab
+            key={query}
+            view={view}
+            label={ui.nav.label}
+            data={instances.data}
+            needsSetup={needsSetup}
+            current={current}
+            addHost={addHostOfQuery(query)}
+          />
         ) : (
           <p className="muted">Loading…</p>
         )
@@ -206,14 +215,19 @@ function SettingsTab({
   data,
   needsSetup,
   current,
+  addHost,
 }: {
   view: PluginView;
   label: string;
   data: PluginInstances;
   needsSetup: boolean;
   current?: string;
+  /** The host an Add to <plugin> link brought: a new connection for it, prefilled. */
+  addHost?: { ip: string; name: string };
 }) {
-  const [adding, setAdding] = useState(false);
+  // The host's address goes into the field that takes one; a plugin of one instance edits its own.
+  const prefill = addHost && data.instances === 'many' ? hostPrefill({ ...view, settings_schema: data.settings_schema }, addHost) : undefined;
+  const [adding, setAdding] = useState(prefill !== undefined);
   const [editing, setEditing] = useState<string>();
   const [removing, setRemoving] = useState<string>();
   const remove = useRemoveInstance(view.name);
@@ -228,12 +242,19 @@ function SettingsTab({
         {needsSetup ? (
           <p className="muted pv-lead">{view.description || `Tell ${label} what to connect to.`} You can change this later.</p>
         ) : null}
+        {prefill && addHost ? (
+          <p className="muted pv-lead">
+            For the host found at <span className="mono">{addHost.ip}</span>: its address is filled in. Add what else it needs, such as
+            its key or password.
+          </p>
+        ) : null}
         <PluginInstanceForm
           key={inst?.instance ?? 'new'}
           view={view}
           label={label}
           data={data}
           instance={inst}
+          prefill={inst ? undefined : prefill}
           onSaved={(id) => {
             setAdding(false);
             if (!inst) {
@@ -242,6 +263,10 @@ function SettingsTab({
           }}
           onCancel={adding ? () => {
             setAdding(false);
+            if (prefill) {
+              // Off the link: its host is not added.
+              window.location.hash = pluginPageHash(view.name, current, 'settings');
+            }
           } : undefined}
         />
         {inst ? <RemoveRow onRemove={() => { setRemoving(inst.instance); }} denied={data.decisions.remove === 'deny'} /> : null}

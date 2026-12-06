@@ -23,7 +23,9 @@ plugin, with its key.
 
 ESPHome devices with the native API announce `_esphomelib._tcp` over mDNS. A network scan (see
 [Network discovery](discovery.md)) lists them under **On your network** as smart-home devices, with
-their IP: that IP is the address to give the plugin.
+their IP: that IP is the address to give the plugin. Once the plugin is installed, such a row shows
+**Add to ESPHome**, which opens its form with the name and address filled in (see
+[Adding a host to a plugin](discovery.md#adding-a-host-to-a-plugin)): add the key and save.
 
 ## Turn it on
 

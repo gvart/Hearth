@@ -33,6 +33,13 @@ export interface PluginView {
   ui?: unknown;
   commands: PluginCommandSpec[];
   revoked?: string;
+  /** Its permission atoms, such as net:setting:address: which settings field takes a host. */
+  permissions?: string[];
+  settings_schema?: SettingsSchema;
+  /** The discovered hosts its manifest suggests it for: an mDNS service, or a part of the vendor. */
+  suggest?: { mdns?: string[]; vendors?: string[] };
+  /** The host:port each instance reaches, by instance. */
+  instance_hosts?: Record<string, string[]>;
 }
 
 /** An instance: never a secret's value, only whether each secret field is set. */
