@@ -12,7 +12,13 @@ import (
 	"github.com/gvart/hearth/internal/policy"
 )
 
-// CommandReauth checks reauth for a dangerous command only, by the class of
+// webSession is ctx carrying the re-authentication of a web session that
+// entered the admin password again, as the hub's web API puts it there.
+func webSession(ctx context.Context) context.Context {
+	return policy.WithReauth(ctx, func(context.Context) error { return nil })
+}
+
+// Command asks for re-authentication for a dangerous command only, by the class of
 // the manifest it runs by: a refusal is a denial, audited, and the plugin
 // never sees the command; a safe one never asks; a passing check runs it.
 func TestCommandReauth(t *testing.T) {
@@ -25,7 +31,7 @@ func TestCommandReauth(t *testing.T) {
 	refuse := func(context.Context) error { asked++; return errNoPassword }
 	pass := func(context.Context) error { asked++; return nil }
 
-	_, err := m.CommandReauth(t.Context(), policy.ActorWeb, "10.0.0.1", "p", CommandRequest{Command: "wipe", Device: "lamp"}, refuse)
+	_, err := m.Command(policy.WithReauth(t.Context(), refuse), policy.ActorWeb, "10.0.0.1", "p", CommandRequest{Command: "wipe", Device: "lamp"})
 	if !errors.Is(err, errNoPassword) || asked != 1 {
 		t.Fatalf("dangerous without the password: %v (asked %d), want the reauth refusal", err, asked)
 	}
@@ -38,12 +44,12 @@ func TestCommandReauth(t *testing.T) {
 	}
 
 	// A safe command never asks.
-	if _, err := m.CommandReauth(t.Context(), policy.ActorWeb, "10.0.0.1", "p", CommandRequest{Command: "toggle", Device: "lamp"}, refuse); err != nil || asked != 1 {
+	if _, err := m.Command(policy.WithReauth(t.Context(), refuse), policy.ActorWeb, "10.0.0.1", "p", CommandRequest{Command: "toggle", Device: "lamp"}); err != nil || asked != 1 {
 		t.Fatalf("safe: %v (asked %d)", err, asked)
 	}
 
 	// With the password again it runs.
-	if _, err := m.CommandReauth(t.Context(), policy.ActorWeb, "10.0.0.1", "p", CommandRequest{Command: "wipe", Device: "lamp"}, pass); errors.Is(err, policy.ErrDenied) || asked != 2 {
+	if _, err := m.Command(policy.WithReauth(t.Context(), pass), policy.ActorWeb, "10.0.0.1", "p", CommandRequest{Command: "wipe", Device: "lamp"}); errors.Is(err, policy.ErrDenied) || asked != 2 {
 		t.Fatalf("dangerous with the password: %v (asked %d)", err, asked)
 	}
 	if a := audit.find(string(policy.PluginCommandDangerous), policy.Allow); len(a) == 0 || a[len(a)-1].Result != "ok" {
@@ -85,8 +91,8 @@ func TestCommandReauthAfterActors(t *testing.T) {
 	m, _ := startManager(t, policy.Config{}, man)
 	waitFor(t, "the plugin's devices", func() bool { return commandsRun(m, "p") == "0" })
 	asked := false
-	_, err := m.CommandReauth(t.Context(), policy.ActorWeb, "10.0.0.1", "p", CommandRequest{Command: "wipe", Device: "lamp"},
-		func(context.Context) error { asked = true; return nil })
+	ctx := policy.WithReauth(t.Context(), func(context.Context) error { asked = true; return nil })
+	_, err := m.Command(ctx, policy.ActorWeb, "10.0.0.1", "p", CommandRequest{Command: "wipe", Device: "lamp"})
 	if !errors.Is(err, policy.ErrDenied) || !strings.Contains(err.Error(), "may not run it") || asked {
 		t.Fatalf("web on an mcp-only command: %v (asked %v)", err, asked)
 	}

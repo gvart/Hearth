@@ -493,8 +493,8 @@ func TestOfficialKubernetesDrainReauth(t *testing.T) {
 	pass := func(context.Context) error { asked++; return nil }
 	run := func(command string, dryRun bool, reauth func(context.Context) error) (CommandResult, error) {
 		raw, _ := json.Marshal(map[string]any{"node": "pi-1"})
-		return r.m.CommandReauth(t.Context(), policy.ActorWeb, "10.0.0.1", "kubernetes",
-			CommandRequest{Command: command, Instance: "lab", Args: raw, DryRun: dryRun}, reauth)
+		return r.m.Command(policy.WithReauth(t.Context(), reauth), policy.ActorWeb, "10.0.0.1", "kubernetes",
+			CommandRequest{Command: command, Instance: "lab", Args: raw, DryRun: dryRun})
 	}
 
 	for _, dry := range []bool{false, true} {

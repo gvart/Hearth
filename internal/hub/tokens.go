@@ -145,8 +145,8 @@ func (a *api) createToken(w http.ResponseWriter, r *http.Request) {
 		// device: decided as Add hub's join token is, nested in token.create.
 		hubReq = policy.Request{
 			ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.ClusterTokenCreate,
-			Detail:   ClusterTokenDetail(ttl, tok.Secret),
-			Precheck: a.recentAuth(r), DryRun: body.DryRun,
+			Detail: ClusterTokenDetail(ttl, tok.Secret),
+			DryRun: body.DryRun,
 		}
 		plain := create
 		create = func(ctx context.Context) error { return a.policy.Do(ctx, hubReq, plain) }
@@ -156,14 +156,14 @@ func (a *api) createToken(w http.ResponseWriter, r *http.Request) {
 		err = a.policy.Do(ctx, hubReq, func(context.Context) error { return nil })
 	}
 	switch {
-	case errors.Is(err, errReauthRequired):
-		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
+	case reauthRefused(err):
+		writeReauthRequired(w, err)
 		return
 	case errors.Is(err, policy.ErrDenied) && strings.Contains(err.Error(), policy.ErrIsolated):
 		writeError(w, http.StatusForbidden, "isolated", policy.ErrIsolated)
 		return
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "token creation denied by policy")
+		writeDenied(w, err, "token creation denied by policy")
 		return
 	case errors.Is(err, store.ErrUnavailable):
 		writeUnavailable(w)
@@ -249,10 +249,8 @@ func (a *api) revokeToken(w http.ResponseWriter, r *http.Request) {
 	tok, found := a.store.Tokens().Unused(r.Context(), id, now)
 	req := policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.TokenRevoke, Target: id,
-		Detail: RevokeTokenDetail(tok),
-	}
-	if found == nil && tok.HubEligible {
-		req.Precheck = a.recentAuth(r)
+		// Its sensitive form: policy asks for the password again.
+		Detail: RevokeTokenDetail(tok), Sensitive: found == nil && tok.HubEligible,
 	}
 	err := a.policy.Do(r.Context(), req, func(ctx context.Context) error {
 		if found != nil {

@@ -59,7 +59,7 @@ func (a *api) downloadBackup(w http.ResponseWriter, r *http.Request) {
 	}()
 	err := a.policy.Do(ctx, policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.HubBackup, Target: name,
-		Detail: map[string]any{"download": true}, Precheck: a.recentAuth(r),
+		Detail: map[string]any{"download": true},
 	}, func(ctx context.Context) error {
 		dir, rm, err := store.NewTempDir(a.backupDir, store.BackupTempPrefix)
 		if err != nil {

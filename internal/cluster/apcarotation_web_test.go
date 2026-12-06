@@ -18,9 +18,13 @@ import (
 
 var errNoReauth = fmt.Errorf("the admin password was not entered again: %w", policy.ErrDenied)
 
-// webActor is the web UI asking, with its re-authentication done or not.
-func webActor(reauthed bool, called *int) CAActor {
-	return CAActor{Kind: policy.ActorWeb, ID: "192.0.2.7", Precheck: func(context.Context) error {
+// webActor is the web UI asking.
+var webActor = CAActor{Kind: policy.ActorWeb, ID: "192.0.2.7"}
+
+// webCtx is ctx carrying the web session's re-authentication, done or not,
+// as the hub's web API puts it there: policy checks it.
+func webCtx(ctx context.Context, reauthed bool, called *int) context.Context {
+	return policy.WithReauth(ctx, func(context.Context) error {
 		if called != nil {
 			*called++
 		}
@@ -28,7 +32,7 @@ func webActor(reauthed bool, called *int) CAActor {
 			return errNoReauth
 		}
 		return nil
-	}}
+	})
 }
 
 // webCAAudit is st's audit entries of action by the web actor, as
@@ -67,7 +71,7 @@ func TestAPCARotationWebActor(t *testing.T) {
 	a, b, c := rotationTrio(t)
 
 	// No re-authentication: denied, audited, nothing started.
-	if _, err := a.node.ChangeCAAs(ctx, CARequest{Op: CAOpRotate}, webActor(false, nil)); !errors.Is(err, errNoReauth) {
+	if _, err := a.node.ChangeCAAs(webCtx(ctx, false, nil), CARequest{Op: CAOpRotate}, webActor); !errors.Is(err, errNoReauth) {
 		t.Fatalf("rotate without re-auth: %v, want the re-auth denial", err)
 	}
 	if a.ca.Next() != nil {
@@ -81,7 +85,7 @@ func TestAPCARotationWebActor(t *testing.T) {
 	a.node.SetCAPolicy(policy.NewWithConfig(a.st.Audit(), a.st.Approvals(), policy.Config{
 		Actors: map[string]map[policy.Class]policy.Mode{policy.ActorWeb: {policy.Dangerous: policy.ModeDeny}},
 	}))
-	if _, err := a.node.ChangeCAAs(ctx, CARequest{Op: CAOpRotate}, webActor(true, nil)); !errors.Is(err, policy.ErrDenied) {
+	if _, err := a.node.ChangeCAAs(webCtx(ctx, true, nil), CARequest{Op: CAOpRotate}, webActor); !errors.Is(err, policy.ErrDenied) {
 		t.Fatalf("rotate denied by policy: %v, want denied", err)
 	}
 	// An isolated master refuses before anything else.
@@ -89,7 +93,7 @@ func TestAPCARotationWebActor(t *testing.T) {
 	isolated.FailClosedWhen(func() bool { return true })
 	a.node.SetCAPolicy(isolated)
 	calls := 0
-	_, err := a.node.ChangeCAAs(ctx, CARequest{Op: CAOpRotate}, webActor(true, &calls))
+	_, err := a.node.ChangeCAAs(webCtx(ctx, true, &calls), CARequest{Op: CAOpRotate}, webActor)
 	if !errors.Is(err, policy.ErrDenied) || !strings.Contains(err.Error(), policy.ErrIsolated) || calls != 0 {
 		t.Fatalf("rotate on an isolated master: %v (precheck called %d times), want the isolation denial", err, calls)
 	}
@@ -99,7 +103,7 @@ func TestAPCARotationWebActor(t *testing.T) {
 	prepareRotation(t, a)
 
 	// Nothing to finish: refused, as an audited denial.
-	_, err = a.node.ChangeCAAs(ctx, CARequest{Op: CAOpFinish}, webActor(true, nil))
+	_, err = a.node.ChangeCAAs(webCtx(ctx, true, nil), CARequest{Op: CAOpFinish}, webActor)
 	if !errors.Is(err, ErrNoRotation) || !errors.Is(err, policy.ErrDenied) || CAErrorKind(err) != "no_rotation" {
 		t.Fatalf("finish with no rotation: %v, want ErrNoRotation", err)
 	}
@@ -108,7 +112,7 @@ func TestAPCARotationWebActor(t *testing.T) {
 	}
 
 	// The web UI starts it on a, which owns it.
-	if _, err := a.node.ChangeCAAs(ctx, CARequest{Op: CAOpRotate}, webActor(true, nil)); err != nil {
+	if _, err := a.node.ChangeCAAs(webCtx(ctx, true, nil), CARequest{Op: CAOpRotate}, webActor); err != nil {
 		t.Fatal(err)
 	}
 	if got := webCAAudit(t, a.st, policy.ClusterCARotate); !hasEntry(got, policy.Allow, "ok") {
@@ -128,12 +132,12 @@ func TestAPCARotationWebActor(t *testing.T) {
 
 	// b may not finish or abort it while a is alive: it names a. The
 	// re-authentication comes first.
-	if _, err := b.node.ChangeCAAs(ctx, CARequest{Op: CAOpFinish}, webActor(false, nil)); !errors.Is(err, errNoReauth) ||
+	if _, err := b.node.ChangeCAAs(webCtx(ctx, false, nil), CARequest{Op: CAOpFinish}, webActor); !errors.Is(err, errNoReauth) ||
 		errors.Is(err, ErrRotationOwner) {
 		t.Fatalf("finish on b without re-auth: %v, want the re-auth denial", err)
 	}
 	for _, op := range []string{CAOpFinish, CAOpAbort} {
-		_, err := b.node.ChangeCAAs(ctx, CARequest{Op: op}, webActor(true, nil))
+		_, err := b.node.ChangeCAAs(webCtx(ctx, true, nil), CARequest{Op: op}, webActor)
 		if !errors.Is(err, ErrRotationOwner) || CAErrorKind(err) != "rotation_owner" || !strings.Contains(err.Error(), "master a ") {
 			t.Fatalf("%s on b: %v, want ErrRotationOwner naming a", op, err)
 		}
@@ -151,7 +155,7 @@ func TestAPCARotationWebActor(t *testing.T) {
 	waitUntil(t, 10*time.Second, "every member to hold the new CA", func() bool {
 		return b.ca.HasNextKey() && b.node.nextCert.Load() != nil && c.node.nextCert.Load() != nil
 	})
-	if _, err := a.node.ChangeCAAs(ctx, CARequest{Op: CAOpFinish}, webActor(true, nil)); err != nil {
+	if _, err := a.node.ChangeCAAs(webCtx(ctx, true, nil), CARequest{Op: CAOpFinish}, webActor); err != nil {
 		t.Fatal(err)
 	}
 	if got := webCAAudit(t, a.st, policy.ClusterCAFinish); !hasEntry(got, policy.Allow, "ok") {

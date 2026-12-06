@@ -64,7 +64,6 @@ func (a *api) revokeDevice(w http.ResponseWriter, r *http.Request) {
 	var n int
 	err := a.policy.Do(r.Context(), policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.DeviceRevoke, Target: id,
-		Precheck: a.recentAuth(r),
 	}, func(ctx context.Context) error {
 		var err error
 		n, err = a.store.Certs().RevokeDevice(ctx, id, a.now())
@@ -157,7 +156,7 @@ func (a *api) createMCPToken(w http.ResponseWriter, r *http.Request) {
 	secret := mcpserver.TokenPrefix + strings.ToLower(rand.Text())
 	err := a.policy.Do(r.Context(), policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.MCPTokenCreate, Target: body.Name,
-		Detail: map[string]any{"scope": body.Scope}, Precheck: a.recentAuth(r),
+		Detail: map[string]any{"scope": body.Scope},
 	}, func(ctx context.Context) error {
 		return a.store.MCPTokens().Create(ctx, body.Name, secret, body.Scope, a.now())
 	})
@@ -180,7 +179,6 @@ func (a *api) revokeMCPToken(w http.ResponseWriter, r *http.Request) {
 	ctx, reach := store.WithReach(r.Context())
 	err := a.policy.Do(ctx, policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.MCPTokenRevoke, Target: name,
-		Precheck: a.recentAuth(r),
 	}, func(ctx context.Context) error { return a.store.MCPTokens().Revoke(ctx, name, a.now()) })
 	switch {
 	case err == nil:

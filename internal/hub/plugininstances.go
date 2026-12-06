@@ -297,7 +297,6 @@ func (a *api) removePluginInstance(w http.ResponseWriter, r *http.Request) {
 		Action: policy.PluginInstanceRemove, Target: in.Entry.Name + "/" + id,
 		Detail: map[string]any{"plugin": in.Entry.Name, "instance": id},
 	})
-	req.Precheck = nil
 	if err := a.policy.Do(ctx, req, func(ctx context.Context) error {
 		return a.store.PluginInstances().Remove(ctx, in.Entry.Name, id)
 	}); err != nil {

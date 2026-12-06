@@ -21,6 +21,10 @@ import (
 	"github.com/gvart/hearth/internal/store/storetest"
 )
 
+// reauthed is the re-authentication check of a web session that entered the
+// admin password again.
+func reauthed(context.Context) error { return nil }
+
 // protocolHub is a broker with the hub's Device Protocol handler on a real
 // store, registry and policy engine.
 type protocolHub struct {
@@ -110,9 +114,9 @@ type commandOutcome struct {
 func (h *protocolHub) command(id, name, params string) <-chan commandOutcome {
 	out := make(chan commandOutcome, 1)
 	go func() {
-		res, err := h.p.Command(context.Background(), policy.ActorWeb, "127.0.0.1", id, hub.CommandRequest{
+		res, err := h.p.Command(policy.WithReauth(context.Background(), reauthed), policy.ActorWeb, "127.0.0.1", id, hub.CommandRequest{
 			Command: name, Params: json.RawMessage(params),
-		}, nil)
+		})
 		out <- commandOutcome{res, err}
 	}()
 	return out
@@ -193,7 +197,7 @@ func TestDeviceProtocolEndToEnd(t *testing.T) {
 	// The device goes away.
 	_ = kitchen.conn.Close()
 	h.waitDevice(t, id, func(d store.Device) bool { return d.Status == store.StatusOffline })
-	if _, err := h.p.Command(t.Context(), policy.ActorWeb, "127.0.0.1", id, hub.CommandRequest{Command: "relay.set"}, nil); !errors.Is(err, hub.ErrProtocolUnavailable) {
+	if _, err := h.p.Command(policy.WithReauth(t.Context(), reauthed), policy.ActorWeb, "127.0.0.1", id, hub.CommandRequest{Command: "relay.set"}); !errors.Is(err, hub.ErrProtocolUnavailable) {
 		t.Fatalf("Command to a gone device = %v, want unavailable", err)
 	}
 }
@@ -208,31 +212,33 @@ func TestDeviceProtocolCommandRefusals(t *testing.T) {
 	kitchen.subscribe("hearth/v1/kitchen/command")
 	kitchen.publish("hearth/v1/kitchen/announce", announceJSON)
 	h.waitDevice(t, id, func(d store.Device) bool { return d.Status == store.StatusOnline })
-	ctx := t.Context()
+	// The web actor is a session that entered the password again, as the web
+	// API's requests carry it.
+	ctx := policy.WithReauth(t.Context(), reauthed)
 
-	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", id, hub.CommandRequest{Command: "reboot"}, nil); !errors.Is(err, hub.ErrProtocolUnknownCommand) {
+	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", id, hub.CommandRequest{Command: "reboot"}); !errors.Is(err, hub.ErrProtocolUnknownCommand) {
 		t.Fatalf("undeclared command: %v", err)
 	}
-	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", id, hub.CommandRequest{Command: "relay.set", Params: json.RawMessage(`[1]`)}, nil); !errors.Is(err, hub.ErrProtocolBadCommand) {
+	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", id, hub.CommandRequest{Command: "relay.set", Params: json.RawMessage(`[1]`)}); !errors.Is(err, hub.ErrProtocolBadCommand) {
 		t.Fatalf("bad params: %v", err)
 	}
-	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", "0000000000000000", hub.CommandRequest{Command: "relay.set"}, nil); !errors.Is(err, hub.ErrProtocolDeviceNotFound) {
+	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", "0000000000000000", hub.CommandRequest{Command: "relay.set"}); !errors.Is(err, hub.ErrProtocolDeviceNotFound) {
 		t.Fatalf("unknown device: %v", err)
 	}
 	// An enrolled device is not a protocol device.
 	if err := h.st.Devices().Upsert(ctx, store.Device{ID: "cdb1a1c4399bb039bdc3", Name: "pi", Status: store.StatusOnline}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", "cdb1a1c4399bb039bdc3", hub.CommandRequest{Command: "relay.set"}, nil); !errors.Is(err, hub.ErrProtocolDeviceNotFound) {
+	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", "cdb1a1c4399bb039bdc3", hub.CommandRequest{Command: "relay.set"}); !errors.Is(err, hub.ErrProtocolDeviceNotFound) {
 		t.Fatalf("an agent's device: %v", err)
 	}
 	// Automations and MCP clients may not send commands at all.
-	if _, err := h.p.Command(ctx, policy.ActorAutomation, "a1", id, hub.CommandRequest{Command: "relay.set"}, nil); !errors.Is(err, policy.ErrDenied) {
+	if _, err := h.p.Command(ctx, policy.ActorAutomation, "a1", id, hub.CommandRequest{Command: "relay.set"}); !errors.Is(err, policy.ErrDenied) {
 		t.Fatalf("automation: %v", err)
 	}
 	// A policy that denies dangerous actions denies every command.
 	h.pol.SetConfig(policy.Config{Classes: map[policy.Class]policy.Mode{policy.Dangerous: policy.ModeDeny}})
-	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", id, hub.CommandRequest{Command: "relay.set"}, nil); !errors.Is(err, policy.ErrDenied) {
+	if _, err := h.p.Command(ctx, policy.ActorWeb, "x", id, hub.CommandRequest{Command: "relay.set"}); !errors.Is(err, policy.ErrDenied) {
 		t.Fatalf("denied by policy: %v", err)
 	}
 	kitchen.none()
@@ -308,7 +314,7 @@ func TestDeviceProtocolRemoveEndToEnd(t *testing.T) {
 	kitchen.publish("hearth/v1/kitchen/announce", announceJSON)
 	h.waitDevice(t, id, func(d store.Device) bool { return d.Status == store.StatusOnline })
 
-	res, err := h.p.Remove(t.Context(), policy.ActorWeb, "127.0.0.1", id, nil)
+	res, err := h.p.Remove(policy.WithReauth(t.Context(), reauthed), policy.ActorWeb, "127.0.0.1", id)
 	if err != nil || !res.MQTTUserRemoved {
 		t.Fatalf("Remove = %+v, %v", res, err)
 	}
@@ -334,7 +340,7 @@ func TestDeviceProtocolRemoveEndToEnd(t *testing.T) {
 		t.Fatalf("removed device: %v, want not found", err)
 	}
 	// Again: no device, nothing changed.
-	if _, err := h.p.Remove(t.Context(), policy.ActorWeb, "127.0.0.1", id, nil); !errors.Is(err, hub.ErrProtocolDeviceNotFound) {
+	if _, err := h.p.Remove(policy.WithReauth(t.Context(), reauthed), policy.ActorWeb, "127.0.0.1", id); !errors.Is(err, hub.ErrProtocolDeviceNotFound) {
 		t.Fatalf("Remove again: %v", err)
 	}
 	entries, err := h.st.Audit().List(t.Context(), 20)

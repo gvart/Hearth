@@ -45,7 +45,7 @@ func (a *api) testNotifyChannel(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, store.ErrUnavailable):
 		writeUnavailable(w)
 	default:

@@ -271,18 +271,22 @@ func TestEveryActionClassActor(t *testing.T) {
 		for _, kind := range actorKinds {
 			for cfgName, cfg := range configs {
 				for _, dry := range []bool{false, true} {
-					name := fmt.Sprintf("%s/%s/%s/%s/dry=%v", action, exp.class, kind, cfgName, dry)
-					t.Run(name, func(t *testing.T) {
-						t.Parallel()
-						checkDecision(t, action, kind, cfgName, cfg, dry)
-					})
+					// With and without the session's re-authentication: it
+					// changes nothing but the actions whose rule needs it.
+					for _, reauth := range []bool{true, false} {
+						name := fmt.Sprintf("%s/%s/%s/%s/dry=%v/reauth=%v", action, exp.class, kind, cfgName, dry, reauth)
+						t.Run(name, func(t *testing.T) {
+							t.Parallel()
+							checkDecision(t, action, kind, cfgName, cfg, dry, reauth)
+						})
+					}
 				}
 			}
 		}
 	}
 }
 
-func checkDecision(t *testing.T, action Action, kind, cfgName string, cfg Config, dry bool) {
+func checkDecision(t *testing.T, action Action, kind, cfgName string, cfg Config, dry, reauth bool) {
 	exp := expected[action]
 	// The decision the rules and the configuration should make.
 	want := Allow
@@ -301,12 +305,22 @@ func checkDecision(t *testing.T, action Action, kind, cfgName string, cfg Config
 	case cfgName == "defaults" && exp.class == Dangerous && kind == ActorGuest:
 		want = Deny
 	}
+	checked := want
+	// A session that did not enter the password again is refused what needs
+	// it, before any hold.
+	if !reauth && want != Deny && kind == ActorWeb && reauthActions[action] == ReauthAlways {
+		want = Deny
+	}
 
 	audit, approvals := &memAudit{}, &autoApprovals{decision: store.ApprovalApproved}
 	e := NewWithConfig(audit, approvals, cfg)
 	e.poll = time.Millisecond
 	ran := false
-	err := e.Do(t.Context(), Request{ActorKind: kind, ActorID: "id", Action: action, Target: "x", DryRun: dry},
+	ctx := t.Context()
+	if reauth {
+		ctx = WithReauth(ctx, reauthed)
+	}
+	err := e.Do(ctx, Request{ActorKind: kind, ActorID: "id", Action: action, Target: "x", DryRun: dry},
 		func(context.Context) error { ran = true; return nil })
 
 	if errors.Is(err, ErrDenied) != (want == Deny) {
@@ -343,8 +357,18 @@ func checkDecision(t *testing.T, action Action, kind, cfgName string, cfg Config
 			t.Fatal("an allowed or denied action held an approval")
 		}
 	}
-	if got, _ := e.Check(Request{ActorKind: kind, ActorID: "id", Action: action}); got != want {
-		t.Errorf("Check = %s, want %s", got, want)
+	for _, entry := range entries {
+		var d map[string]any
+		if err := json.Unmarshal(entry.Detail, &d); err != nil || d[DetailDecidedBy] == nil || d[DetailDecidedBy] == "" {
+			t.Errorf("audit entry %+v names nothing that decided it", entry)
+		}
+	}
+	if want == Deny && DecidedBy(err) == "" {
+		t.Errorf("denial %v names nothing that decided it", err)
+	}
+	// Check leaves re-authentication out: it has no session.
+	if got, _ := e.Check(Request{ActorKind: kind, ActorID: "id", Action: action}); got != checked {
+		t.Errorf("Check = %s, want %s", got, checked)
 	}
 }
 

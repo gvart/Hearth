@@ -418,7 +418,7 @@ func (a *api) serveShell(r *http.Request, ws *websocket.Conn, dev store.Device, 
 // shellErrorCode classifies why a terminal did not open, for the browser.
 func shellErrorCode(err error) string {
 	switch {
-	case errors.Is(err, errReauthRequired):
+	case reauthRefused(err):
 		return "reauth_required"
 	case errors.Is(err, errRecordAIOff):
 		return "ai_off"
@@ -435,14 +435,11 @@ func shellErrorCode(err error) string {
 // entered the password again lately, AI is set up and the hub has room for
 // another recording.
 func (a *api) allowRecording(ctx context.Context, r *http.Request, dev store.Device, onHold func(string, time.Time)) error {
-	reauthed := a.recentAuth(r)
 	return a.policy.Do(ctx, policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.DeviceShellRecord, Target: dev.ID,
 		Detail: map[string]any{"device": dev.Name},
+		// Policy asked for the password again first.
 		Precheck: func(ctx context.Context) error {
-			if err := reauthed(ctx); err != nil {
-				return err
-			}
 			// A legacy ai.yaml (one naming a provider) is off too.
 			cfg, _, _, err := a.aiConfig(ctx)
 			if err != nil {

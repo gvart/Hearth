@@ -72,27 +72,35 @@ type ApprovalNotify struct {
 // mode returns the mode for an action of class by kind/id, and whether the
 // configuration set it rather than the built-in defaults.
 func (c Config) mode(class Class, kind, id string) (Mode, bool) {
+	m, by := c.modeBy(class, kind, id)
+	return m, by == ByGrant || by == ByActorMode(kind, class) || by == ByClassMode(class)
+}
+
+// modeBy returns the mode for an action of class by kind/id, and what
+// decided it: the grant, the actor kind's or every kind's setting, or a
+// built-in default (see the By names).
+func (c Config) modeBy(class Class, kind, id string) (Mode, string) {
 	if class == Dangerous && kind == ActorAutomation && slices.Contains(c.DangerousAutomations, id) {
-		return ModeAllow, true
+		return ModeAllow, ByGrant
 	}
 	if m, ok := c.Actors[kind][class]; ok {
-		return m, true
+		return m, ByActorMode(kind, class)
 	}
 	if m, ok := c.Classes[class]; ok {
-		return m, true
+		return m, ByClassMode(class)
 	}
 	if class == Dangerous && kind == ActorAutomation {
-		return ModeDeny, false
+		return ModeDeny, ByDefault(kind, class)
 	}
 	if class == Dangerous && kind == ActorMCP {
-		return ModeConfirm, false
+		return ModeConfirm, ByDefault(kind, class)
 	}
 	// No rule admits a guest to a dangerous action; should one ever, it is
 	// still refused unless the configuration says otherwise.
 	if class == Dangerous && kind == ActorGuest {
-		return ModeDeny, false
+		return ModeDeny, ByDefault(kind, class)
 	}
-	return ModeAllow, false
+	return ModeAllow, ByAllowDefault
 }
 
 // Validate checks every class, mode and actor kind the configuration names.

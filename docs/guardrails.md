@@ -51,7 +51,8 @@ CLI on the hub host, Automations, AI assistants (MCP), Panel share links, Dashbo
 Deny). The built-in defaults are listed under them. **Add rule**, or a row, opens a side panel to set or
 remove one; **Trusted automations** is `dangerous_automations`, **Approvals** holds `approval_timeout`
 and `approval_notify`, and **Test a request** says what the rules as edited decide for a client and
-kind of action, and why. **Edit as YAML** shows the file itself: both views change the same text, and
+kind of action, and why; for the Web UI it also lists the actions of that kind that ask for the admin
+password again first, which no rule lifts. **Edit as YAML** shows the file itself: both views change the same text, and
 an edit keeps the rest of it, comments included. A file the rules cannot show (anchors, tags, a key
 they do not know) opens as YAML only, and says why. **Save** checks the file with the hub first.
 
@@ -330,6 +331,13 @@ one outcome: **Done**, **Failed**, **Denied**, **Waiting for approval** (or **He
 are still recorded, the page only leaves them out. Click a row for its detail: who and from where, how policy
 decided, the seal, and the detail (approval id, automation run, step). A row shows its seal only when it does not
 match; the line at the top says whether every seal checks.
+
+Each entry's detail names what decided it, under `decided_by`: the action table (`table:fixed`,
+`table:actor-kind`, `table:unknown-action`), a rule of the policy file (`rule:actors.mcp.dangerous`,
+`everyone:classes.safe`, `grant:dangerous_automations`), a built-in default (`default:mcp.dangerous`,
+`allow-default`), a floor no file lifts (`floor:reauth`, `floor:scope`, `floor:isolated`, `floor:ceiling`,
+`floor:refusal`, `floor:precheck`), or `approval` for the end of a hold. A refused API request says the
+same in its error's `by` field (`403 {"code": "forbidden", "by": "floor:ceiling", ...}`).
 
 An action is written to the audit log before it runs: if that write fails, the action is refused and
 nothing happens. Its result then replaces the entry, so each action is one row:

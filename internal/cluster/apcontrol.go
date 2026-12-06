@@ -152,8 +152,8 @@ func (n *APNode) ChangeCA(ctx context.Context, req CARequest) (CAResult, error) 
 type CAActor struct {
 	// Kind and ID name the actor, as policy decides and audits it.
 	Kind, ID string
-	// Precheck is the request's policy.Request.Precheck: the web UI's
-	// re-authentication.
+	// Precheck, if set, is the request's policy.Request.Precheck. The web
+	// UI's re-authentication is policy's own (policy.NeedsReauth).
 	Precheck func(context.Context) error
 }
 

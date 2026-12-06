@@ -392,17 +392,12 @@ type CommandResult struct {
 // errors match policy.ErrDenied. Only the arguments the command's manifest
 // lists under audit are audited, and shown on its approval: the others may
 // hold secrets.
+//
+// A dangerous command of the web actor needs the session to have entered
+// the admin password again: policy asks, by the class of the manifest the
+// command runs by, after the refusals below and before it can hold the
+// command for approval.
 func (m *Manager) Command(ctx context.Context, actorKind, actorID, name string, req CommandRequest) (CommandResult, error) {
-	return m.CommandReauth(ctx, actorKind, actorID, name, req, nil)
-}
-
-// CommandReauth runs a command as Command does. reauth, if not nil, is the
-// Precheck of a dangerous command (the web UI's re-authentication), by the
-// class of the manifest the command runs by: a refusal is a denial, audited,
-// before policy can hold the command for approval.
-func (m *Manager) CommandReauth(ctx context.Context, actorKind, actorID, name string, req CommandRequest,
-	reauth func(context.Context) error,
-) (CommandResult, error) {
 	p, man, master, err := m.route(name, req)
 	if err != nil {
 		return CommandResult{}, err
@@ -437,23 +432,15 @@ func (m *Manager) CommandReauth(ctx context.Context, actorKind, actorID, name st
 	}
 	switch {
 	case !declared:
-		preq.Precheck = func(context.Context) error {
-			return fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
-		}
+		preq.Refusal = fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 	case !spec.AllowsActor(actorKind):
 		// The manifest names who may run it: any other actor is denied
 		// before policy runs, and audited.
-		preq.Precheck = func(context.Context) error {
-			return fmt.Errorf("plugin %s command %s: actor %s may not run it: %w", name, req.Command, actorKind, policy.ErrDenied)
-		}
+		preq.Refusal = fmt.Errorf("plugin %s command %s: actor %s may not run it: %w", name, req.Command, actorKind, policy.ErrDenied)
 	case argsErr != nil:
 		// Args the audit and the plugin could read apart: denied, and
 		// audited.
-		preq.Precheck = func(context.Context) error {
-			return fmt.Errorf("plugin %s command %s: %w: %w", name, req.Command, argsErr, policy.ErrDenied)
-		}
-	case action == policy.PluginCommandDangerous && reauth != nil:
-		preq.Precheck = reauth
+		preq.Refusal = fmt.Errorf("plugin %s command %s: %w: %w", name, req.Command, argsErr, policy.ErrDenied)
 	}
 	var res CommandResult
 	err = m.pol.Do(ctx, preq, func(ctx context.Context) error {

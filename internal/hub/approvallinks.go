@@ -221,7 +221,7 @@ func (a *api) decideApprovalLink(approve bool) http.HandlerFunc {
 			writeError(w, http.StatusForbidden, "signin_required",
 				"an approval link can only deny: sign in to Hearth and approve on the Approvals page, with your password")
 		case errors.Is(err, policy.ErrDenied):
-			writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+			writeDenied(w, err, "denied by policy")
 		default:
 			a.log.ErrorContext(r.Context(), "decide approval link", "err", err)
 			writeError(w, http.StatusInternalServerError, "internal", "cannot decide the approval")

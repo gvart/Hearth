@@ -69,7 +69,7 @@ func (a *api) pluginCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", `body must be a command: {"command": "turn_on", "device": "lamp", "args": {}}`)
 		return
 	}
-	res, err := a.plugins.CommandReauth(r.Context(), policy.ActorWeb, remoteHost(r), r.PathValue("name"), req, a.recentAuth(r))
+	res, err := a.plugins.Command(r.Context(), policy.ActorWeb, remoteHost(r), r.PathValue("name"), req)
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, res)
@@ -77,12 +77,12 @@ func (a *api) pluginCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such plugin")
 	case errors.Is(err, plugins.ErrBadRequest):
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-	// errReauthRequired wraps policy.ErrDenied: it goes first, so the web UI
+	// A refused re-authentication is a denial too: it goes first, so the web UI
 	// asks for the password.
-	case errors.Is(err, errReauthRequired):
-		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
+	case reauthRefused(err):
+		writeReauthRequired(w, err)
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, automation.ErrOutcomeUnknown):
 		writeError(w, http.StatusBadGateway, "outcome_unknown", err.Error())
 	case errors.Is(err, plugins.ErrUnavailable):

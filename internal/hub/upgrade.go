@@ -125,18 +125,12 @@ func (a *api) upgradeDevice(w http.ResponseWriter, r *http.Request) {
 	var f Facts
 	_ = json.Unmarshal(d.Facts, &f)
 	ctx := r.Context()
-	reauth := a.recentAuth(r)
 	var res *agentv1.UpgradeResult
 	detail := map[string]any{"version": version, "from": f.AgentVersion}
 	err := a.policy.Do(ctx, policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.DeviceUpgrade, Target: d.ID,
-		Detail: detail,
-		Precheck: func(ctx context.Context) error {
-			if err := reauth(ctx); err != nil {
-				return err
-			}
-			return a.agents.CheckUpgrade(ctx, d.ID)
-		},
+		Detail:   detail,
+		Precheck: func(ctx context.Context) error { return a.agents.CheckUpgrade(ctx, d.ID) },
 	}, func(ctx context.Context) error {
 		// The wait starts once policy allowed it, not while it was held.
 		ctx, cancel := context.WithTimeout(ctx, upgradeWait)
@@ -176,8 +170,8 @@ func (a *api) upgradeDevice(w http.ResponseWriter, r *http.Request) {
 func (a *api) writeUpgradeError(w http.ResponseWriter, r *http.Request, err error) {
 	var refused *refusedUpgrade
 	switch {
-	case errors.Is(err, errReauthRequired):
-		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
+	case reauthRefused(err):
+		writeReauthRequired(w, err)
 	case errors.Is(err, errAgentTooOld):
 		writeError(w, http.StatusConflict, "agent_too_old", agentTooOld)
 	case errors.As(err, &refused):
@@ -187,7 +181,7 @@ func (a *api) writeUpgradeError(w http.ResponseWriter, r *http.Request, err erro
 		// Forwarded from another master: only its message is left.
 		writeError(w, http.StatusConflict, "cannot_upgrade", err.Error())
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, ErrAgentNotConnected):
 		writeError(w, http.StatusConflict, "agent_not_connected", "the device's agent is not connected")
 	case errors.Is(err, errUpgradeFailed):

@@ -147,7 +147,7 @@ func TestOfficialUniFiPlugin(t *testing.T) {
 		t.Fatal("a denied restart reached the controller")
 	}
 	for _, id := range []string{"home", "console"} {
-		res, err := m.Command(t.Context(), policy.ActorWeb, "x", "unifi", CommandRequest{Command: "restart_ap", Instance: id, Args: ap})
+		res, err := m.Command(webSession(t.Context()), policy.ActorWeb, "x", "unifi", CommandRequest{Command: "restart_ap", Instance: id, Args: ap})
 		if err != nil || !strings.HasPrefix(res.Output, "Living room AP is restarting") {
 			t.Errorf("%s restart_ap = %+v, %v", id, res, err)
 		}

@@ -218,7 +218,7 @@ func (a *api) writeDashboardTokenError(w http.ResponseWriter, r *http.Request, o
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "no such dashboard token in use")
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, store.ErrSchemaTooOld):
 		writeError(w, http.StatusConflict, "schema_too_old",
 			"the hub cluster's database predates dashboard tokens: upgrade every hub of the cluster first")

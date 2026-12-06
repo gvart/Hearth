@@ -400,16 +400,37 @@ type rule struct {
 	// fixedFor are the actors for whom the rule is fixed, when not every
 	// actor's is.
 	fixedFor []string
+	// reauth says when the web actor must have entered the admin password
+	// again lately to take the action: a floor no configuration lifts (see
+	// Engine.Do). No other actor kind is ever asked.
+	reauth Reauth
 }
+
+// Reauth says when an action of the web actor needs the admin password
+// entered again lately.
+type Reauth string
+
+// When an action needs re-authentication.
+const (
+	// ReauthNever is an action the session alone may take.
+	ReauthNever Reauth = ""
+	// ReauthAlways is an action that always needs it.
+	ReauthAlways Reauth = "always"
+	// ReauthSensitive is an action that needs it only in its sensitive form,
+	// which the request marks (Request.Sensitive): revoking a hub-eligible
+	// token, promoting to master, a sensitive configuration write, a plugin
+	// update that grows what the plugin may do.
+	ReauthSensitive Reauth = "sensitive"
+)
 
 // rules is the action table. Anything not listed here is denied.
 var rules = map[Action]rule{
 	// The web UI's "Add device" creates tokens behind an admin session.
 	TokenCreate:  {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
-	TokenRevoke:  {class: Safe, actors: []string{ActorAdmin, ActorWeb}}, // only takes access away
+	TokenRevoke:  {class: Safe, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthSensitive}, // only takes access away
 	DeviceEnroll: {class: Safe, actors: []string{ActorToken}, fixed: true},
 	// The web UI revokes behind an admin session and the password again.
-	DeviceRevoke: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	DeviceRevoke: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// Changing the credential that guards everything else is dangerous. On
 	// the hub host it is also how a hub gets its first password, and the way
 	// back in when it is lost, so it is never held for approval there. A
@@ -427,7 +448,7 @@ var rules = map[Action]rule{
 	// "Add device" (behind the password again too) mints one for the device
 	// it enrolls: never held, the admin decided already, but refused while
 	// the hub is cut off, as every dangerous action is.
-	ClusterTokenCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorToken}, fixedFor: []string{ActorToken}},
+	ClusterTokenCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorToken}, fixedFor: []string{ActorToken}, reauth: ReauthAlways},
 	ClusterJoin:        {class: Dangerous, actors: []string{ActorJoinToken}, fixed: true},
 	// A promotion moves the CA key or the rows: dangerous, and held or
 	// denied as the policy says. A master promotes a live storage member to
@@ -435,7 +456,7 @@ var rules = map[Action]rule{
 	// joined as a hub-eligible device: the admin consented to it becoming a
 	// master when they made its enrollment token hub-eligible. It follows
 	// the modes all the same: a policy may hold it for approval or deny it.
-	ClusterPromote: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorHub}},
+	ClusterPromote: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorHub}, reauth: ReauthSensitive},
 	// A demotion takes a master's CA key and tokens away, or moves a
 	// storage member's rows; the last master or storage member stays.
 	ClusterDemote: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
@@ -446,9 +467,9 @@ var rules = map[Action]rule{
 	// A rotation hands out a new CA key and, once finished, cuts off whatever
 	// still holds an old-CA certificate. The web UI asks behind an admin
 	// session and the password again.
-	ClusterCARotate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
-	ClusterCAFinish: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
-	ClusterCAAbort:  {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	ClusterCARotate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
+	ClusterCAFinish: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
+	ClusterCAAbort:  {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// A member fetching the new CA key proves itself with its pinned node
 	// certificate, in a protocol no operator could stop to approve.
 	ClusterCAFetchKey: {class: Dangerous, actors: []string{ActorHub}, fixed: true},
@@ -523,7 +544,7 @@ var rules = map[Action]rule{
 	// command. Only a signed-in admin, with the password again, asks for
 	// one (the CLI does through the web API); never an automation or an
 	// MCP client.
-	DeviceUpgrade: {class: Dangerous, actors: []string{ActorWeb}},
+	DeviceUpgrade: {class: Dangerous, actors: []string{ActorWeb}, reauth: ReauthAlways},
 	// A plan only parses the file.
 	AutomationPlan: {class: Read, actors: []string{ActorMCP}},
 	// An applied automation runs on its own, again and again, long after the
@@ -531,8 +552,8 @@ var rules = map[Action]rule{
 	AutomationApply: {class: Dangerous, actors: []string{ActorMCP, ActorWeb}},
 	// A token may carry the dangerous scope; revoking one only takes access
 	// away.
-	MCPTokenCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
-	MCPTokenRevoke: {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
+	MCPTokenCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
+	MCPTokenRevoke: {class: Safe, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// A scan only asks who is there (one datagram per address, one mDNS
 	// query) and changes nothing on any host, whether the hub or a device's
 	// agent sends it, on the hub's schedule or an admin's request; an agent
@@ -561,7 +582,7 @@ var rules = map[Action]rule{
 	RunbookCheck: {class: Read, actors: []string{ActorAutomation}},
 	// A backup carries the CA key out of the data dir, encrypted.
 	// The web UI streams it to the browser behind the password again.
-	HubBackup: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	HubBackup: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// A restore brings back a CA and every credential. It is the way back
 	// after losing the hub, when no one is left to approve it.
 	HubRestore: {class: Dangerous, actors: []string{ActorAdmin}, fixed: true},
@@ -574,7 +595,7 @@ var rules = map[Action]rule{
 	// on a hub host, or a signed-in admin in the web UI's editors (policy,
 	// notification channels, runbooks, deleting an automation), and never
 	// fixed, so a policy may hold it for approval.
-	ConfigImport: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	ConfigImport: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthSensitive},
 	// The first import records the files a hub already runs with: nothing
 	// changes, and the hub is starting, with no one to approve it.
 	ConfigImportFirst: {class: Dangerous, actors: []string{ActorHub}, fixed: true},
@@ -596,7 +617,7 @@ var rules = map[Action]rule{
 	// change the device: dangerous, and the web UI asks for the password
 	// again. Only an admin, on the hub host or behind the admin session.
 	DeviceCapabilitiesSet:   {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
-	DeviceCapabilitiesRaise: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	DeviceCapabilitiesRaise: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// A panel shows a few entities and allows only read and safe actions on
 	// them, each decided again when a guest takes it. Sharing it hands out
 	// that much, and revoking or deleting only takes it away.
@@ -620,7 +641,7 @@ var rules = map[Action]rule{
 	// does, each under its own class modes and an MCP token's scope.
 	PluginCommandRead:      {class: Read, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
 	PluginCommandSafe:      {class: Safe, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
-	PluginCommandDangerous: {class: Dangerous, actors: []string{ActorWeb, ActorAutomation, ActorMCP}},
+	PluginCommandDangerous: {class: Dangerous, actors: []string{ActorWeb, ActorAutomation, ActorMCP}, reauth: ReauthAlways},
 	// A WASM plugin reaches nothing outside its sandbox but through host
 	// functions, and only those its manifest grants, to the hosts it names:
 	// the manifest is the grant, and no one is there to approve each call.
@@ -631,22 +652,22 @@ var rules = map[Action]rule{
 	// whose ceiling allows its name: replacing its program changes what
 	// runs there without any ceiling change, so an upload is dangerous, and
 	// the web UI asks for the password again. Removing one only takes away.
-	PluginBinaryUpload: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	PluginBinaryUpload: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	PluginBinaryDelete: {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
 	// A plugin from a registry is third-party code the hub runs, with the
 	// host access its index entry grants: installing or updating one is
 	// dangerous, and the web UI asks for the password again. Removing one
 	// only takes away.
-	PluginRegistryInstall: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
-	PluginRegistryUpdate:  {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	PluginRegistryInstall: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
+	PluginRegistryUpdate:  {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthSensitive},
 	PluginRegistryRemove:  {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
 	// Settings can widen what a plugin reaches beyond what its index grants.
-	PluginRegistrySettings: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	PluginRegistrySettings: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// Another index's key decides what the hub may install: trusting one
 	// is dangerous, the web UI asks for the password again. Forgetting one
 	// only takes away.
-	PluginIndexAdd:    {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
-	PluginIndexRemove: {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
+	PluginIndexAdd:    {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
+	PluginIndexRemove: {class: Safe, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// A revocation only stops: the signed index is the grant, no one is
 	// there to approve it, and a policy that could hold it would keep a
 	// known-bad plugin running.
@@ -654,8 +675,8 @@ var rules = map[Action]rule{
 	// An instance stores credentials and grants the hosts typed into its
 	// settings: dangerous, and the web UI asks for the password again.
 	// Removing one only takes away.
-	PluginInstanceCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
-	PluginInstanceUpdate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	PluginInstanceCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
+	PluginInstanceUpdate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	PluginInstanceRemove: {class: Safe, actors: []string{ActorAdmin, ActorWeb}},
 	// Reading what a plugin's pages declare changes nothing: the data of
 	// each section comes from the plugin's inventory, or from a read
@@ -670,16 +691,16 @@ var rules = map[Action]rule{
 	// ceiling allows for the plugin.
 	DevicePluginCommandRead:      {class: Read, actors: []string{ActorWeb, ActorMCP}},
 	DevicePluginCommandSafe:      {class: Safe, actors: []string{ActorWeb, ActorMCP}},
-	DevicePluginCommandDangerous: {class: Dangerous, actors: []string{ActorWeb, ActorMCP}},
+	DevicePluginCommandDangerous: {class: Dangerous, actors: []string{ActorWeb, ActorMCP}, reauth: ReauthAlways},
 	// A Device Protocol command does whatever the device's firmware makes
 	// of it, and its announce, the device's own word, is all the hub knows
 	// of it: a relay may switch a heater or a pump. Each one is dangerous,
 	// whatever the device calls it.
-	DeviceCommand: {class: Dangerous, actors: []string{ActorWeb}},
+	DeviceCommand: {class: Dangerous, actors: []string{ActorWeb}, reauth: ReauthAlways},
 	// Removing a Device Protocol device rewrites the hub's MQTT clients file
 	// and cuts the device off for good: it cannot log in again until an
 	// operator gives it a user anew.
-	DeviceRemove: {class: Dangerous, actors: []string{ActorWeb}},
+	DeviceRemove: {class: Dangerous, actors: []string{ActorWeb}, reauth: ReauthAlways},
 	// An explanation only reads: the model's answer is text, and nothing it
 	// suggests runs unless the operator takes it through policy. What it
 	// reads leaves the lab when the model is not local, so every one is
@@ -694,7 +715,7 @@ var rules = map[Action]rule{
 	// A recording keeps everything the terminal shows, secrets the screen
 	// shows included, for a model that may not be local: as dangerous as the
 	// shell itself, and only for a person at the web UI.
-	DeviceShellRecord: {class: Dangerous, actors: []string{ActorWeb}},
+	DeviceShellRecord: {class: Dangerous, actors: []string{ActorWeb}, reauth: ReauthAlways},
 	// A runbook draft only reads: the recording it sends was decided on as
 	// device.shell.record, and the draft is text in the editor until the
 	// operator saves it, as config.import. Every draft is audited, with the

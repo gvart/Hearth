@@ -186,6 +186,8 @@ creating or revoking a hub-eligible enrollment token, creating or revoking an MC
 a backup, creating a cluster join token (**Add hub**), upgrading a device's agent, running a dangerous plugin command (on the hub or on a device, see
 [guardrails](guardrails.md#dangerous-plugin-commands-ask-for-the-password-again)), opening a terminal recorded for a runbook, and starting, finishing or
 aborting a hub CA rotation. Each asks for the admin password again, then goes through policy like any other action.
+Which actions ask is part of the hub's action table, not of each page: policy checks it for every web request, and
+no policy file can turn it off. **Settings → Policy → Test a request** lists them for the Web UI.
 
 - An answer is good for **5 minutes**, for that session only, and is held in the hub's memory: a hub
   restart, a sign-out or a password change forgets it. Signing in counts as entering it. A recorded

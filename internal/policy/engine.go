@@ -46,10 +46,21 @@ type Request struct {
 	// DryRun, and never runs it nor holds it for approval. Do then returns
 	// nil, unless the request would be denied.
 	DryRun bool
+	// Refusal, when it matches ErrDenied, is a refusal the caller knew of
+	// before asking, such as a plugin command its manifest does not declare:
+	// once the configuration would allow or hold the request, it turns the
+	// decision into a denial, with the refusal as the reason, before
+	// re-authentication is asked for. Other errors are ignored.
+	Refusal error
+	// Sensitive marks the sensitive form of an action whose rule needs
+	// re-authentication only in that form (ReauthSensitive), such as
+	// revoking a hub-eligible token. It adds nothing to other actions.
+	Sensitive bool
 	// Precheck, when set, runs once the configuration would allow or hold
-	// the request, before anything else happens. An error matching ErrDenied
-	// (such as ErrBeyondCeiling) turns the decision into a denial, with the
-	// error as the reason. Other errors are ignored: the action meets them.
+	// the request, after the Refusal and re-authentication, before anything
+	// else happens. An error matching ErrDenied (such as ErrBeyondCeiling)
+	// turns the decision into a denial, with the error as the reason. Other
+	// errors are ignored: the action meets them.
 	Precheck func(ctx context.Context) error
 	// OnHold, when set, is called once the request is held for approval,
 	// with the approval's id and expiry.
@@ -210,20 +221,39 @@ func (e *Engine) Config() Config { return *e.cfg.Load() }
 // the audit log, and fn never runs unless its entry was written first (see
 // run). A denied request returns an error wrapping ErrDenied; an allowed one
 // returns fn's error.
+//
+// The decision is made in this order, each step only able to make it
+// stricter: the rule table and the configuration (decide), the credential's
+// scope, a cut-off master failing closed, the request's Refusal,
+// re-authentication of the web actor where the action's rule needs it
+// (NeedsReauth, checked with what WithReauth put on ctx), and the Precheck.
+// Every audit entry names what decided it (DetailDecidedBy), and a denial's
+// error carries it (DecidedBy).
 func (e *Engine) Do(ctx context.Context, req Request, fn func(context.Context) error) error {
-	decision, reason, class := e.decide(req)
+	decision, reason, by, class := e.decide(req)
 	if decision != Deny {
 		if scope, ok := ctx.Value(scopeKey{}).(Class); ok && !Within(class, scope) {
-			decision, reason = Deny, fmt.Sprintf("%s action beyond the credential's scope (%s)", class, scope)
+			decision, reason, by = Deny, fmt.Sprintf("%s action beyond the credential's scope (%s)", class, scope), ByScope
 		}
 	}
 	if decision != Deny && e.isolated != nil && failsClosed(req.Action, class) && e.isolated() {
-		decision, reason = Deny, ErrIsolated
+		decision, reason, by = Deny, ErrIsolated, ByIsolated
 	}
 	var precheckErr error
+	if decision != Deny && isDenial(req.Refusal) {
+		decision, reason, by, precheckErr = Deny, req.Refusal.Error(), ByRefusal, req.Refusal
+	}
+	if decision != Deny && NeedsReauth(req) {
+		if err := checkSessionReauth(ctx); err != nil {
+			decision, reason, by, precheckErr = Deny, err.Error(), ByReauth, err
+		}
+	}
 	if decision != Deny && req.Precheck != nil {
-		if err := req.Precheck(ctx); errors.Is(err, ErrDenied) {
-			decision, reason, precheckErr = Deny, err.Error(), err
+		if err := req.Precheck(ctx); isDenial(err) {
+			decision, reason, by, precheckErr = Deny, err.Error(), ByPrecheck, err
+			if errors.Is(err, ErrBeyondCeiling) {
+				by = ByCeiling
+			}
 		}
 	}
 
@@ -232,11 +262,11 @@ func (e *Engine) Do(ctx context.Context, req Request, fn func(context.Context) e
 		if reason != "" {
 			result += ": " + reason
 		}
-		if err := e.record(ctx, req, decision, result, nil); err != nil {
+		if err := e.record(ctx, req, decision, result, decidedBy(nil, by)); err != nil {
 			return err
 		}
 		if decision == Deny {
-			return denied(req, reason, precheckErr)
+			return denied(req, reason, by, precheckErr)
 		}
 		return nil
 	}
@@ -246,15 +276,16 @@ func (e *Engine) Do(ctx context.Context, req Request, fn func(context.Context) e
 	held := decision == Confirm
 	if held {
 		var err error
-		if decision, reason, extra, err = e.hold(ctx, req, class); err != nil {
+		if decision, reason, extra, err = e.hold(ctx, req, class, by); err != nil {
 			return err
 		}
+		by = ByApproval
 		// The hold's outcome is audited even when the requester gave up.
 		auditCtx = context.WithoutCancel(ctx)
 	}
 
 	if decision == Allow {
-		return e.run(ctx, req, class, held, extra, fn)
+		return e.run(ctx, req, class, held, decidedBy(extra, by), fn)
 	}
 	record := e.record
 	if held && extra != nil {
@@ -263,10 +294,15 @@ func (e *Engine) Do(ctx context.Context, req Request, fn func(context.Context) e
 		// plain one.
 		record = e.recordOutcome
 	}
-	if err := record(auditCtx, req, decision, reason, extra); err != nil {
+	if err := record(auditCtx, req, decision, reason, decidedBy(extra, by)); err != nil {
 		return err
 	}
-	return denied(req, reason, precheckErr)
+	return denied(req, reason, by, precheckErr)
+}
+
+// decidedBy returns a copy of extra naming by as what decided the request.
+func decidedBy(extra map[string]any, by string) map[string]any {
+	return withDetail(extra, DetailDecidedBy, by)
 }
 
 // run runs the allowed req with its audit entry written first: fn is not
@@ -387,12 +423,12 @@ func WithGrant(ctx, granted context.Context) context.Context {
 	return ctx
 }
 
-func denied(req Request, reason string, precheckErr error) error {
+func denied(req Request, reason, by string, precheckErr error) error {
 	if precheckErr != nil {
 		// It wraps ErrDenied already, and says why.
-		return fmt.Errorf("%s by %s/%s: %w", req.Action, req.ActorKind, req.ActorID, precheckErr)
+		return &deniedError{err: fmt.Errorf("%s by %s/%s: %w", req.Action, req.ActorKind, req.ActorID, precheckErr), by: by}
 	}
-	return fmt.Errorf("%s by %s/%s: %s: %w", req.Action, req.ActorKind, req.ActorID, reason, ErrDenied)
+	return &deniedError{err: fmt.Errorf("%s by %s/%s: %s: %w", req.Action, req.ActorKind, req.ActorID, reason, ErrDenied), by: by}
 }
 
 // RecordEnd audits the end of what an allowed req started and outlives Do,
@@ -455,9 +491,11 @@ func detailJSON(detail, extra map[string]any) (json.RawMessage, error) {
 	}
 	m := make(map[string]any, len(detail)+len(extra))
 	maps.Copy(m, detail)
-	// These tie an action's entries together: only the engine sets them.
+	// These tie an action's entries together, or say what decided it: only
+	// the engine sets them.
 	delete(m, store.AuditOpKey)
 	delete(m, store.AuditOutcomeOfKey)
+	delete(m, DetailDecidedBy)
 	maps.Copy(m, extra)
 	b, err := json.Marshal(m)
 	if err == nil && store.AuditDetailTooDeep(b) {
@@ -473,7 +511,7 @@ func detailJSON(detail, extra map[string]any) (json.RawMessage, error) {
 // the reason for a denial, and the detail that ties the final audit entry
 // to the approval, nil unless the hold's pending entry was written. It fails
 // only when the hold could not be audited.
-func (e *Engine) hold(ctx context.Context, req Request, class Class) (decision, reason string, extra map[string]any, err error) {
+func (e *Engine) hold(ctx context.Context, req Request, class Class, by string) (decision, reason string, extra map[string]any, err error) {
 	if e.approvals == nil {
 		return Deny, "needs approval, which this hub cannot hold", nil, nil
 	}
@@ -492,7 +530,7 @@ func (e *Engine) hold(ctx context.Context, req Request, class Class) (decision, 
 		return Deny, "needs approval, but it could not be held: " + err.Error(), nil, nil
 	}
 	extra = map[string]any{"approval": ap.ID}
-	if err := e.record(ctx, req, Confirm, "pending approval "+ap.ID, extra); err != nil {
+	if err := e.record(ctx, req, Confirm, "pending approval "+ap.ID, decidedBy(extra, by)); err != nil {
 		e.expire(ctx, ap.ID)
 		return "", "", nil, err
 	}
@@ -692,35 +730,43 @@ func orUnknown(s string) string {
 // Check returns the decision Do would make on req (Allow, Confirm or Deny)
 // and the reason for a denial, without Precheck, auditing or running
 // anything. It is for explaining a decision Do already audited.
+//
+// Re-authentication is not part of it either: see NeedsReauth.
 func (e *Engine) Check(req Request) (decision, reason string) {
-	decision, reason, _ = e.decide(req)
+	decision, reason, _, _ = e.decide(req)
 	return decision, reason
 }
 
+// Explain is Check, also naming what decided req (the By names).
+func (e *Engine) Explain(req Request) (decision, reason, by string) {
+	decision, reason, by, _ = e.decide(req)
+	return decision, reason, by
+}
+
 // decide applies the rule table and then the configuration to req.
-func (e *Engine) decide(req Request) (decision, reason string, class Class) {
+func (e *Engine) decide(req Request) (decision, reason, by string, class Class) {
 	r, ok := rules[req.Action]
 	if !ok {
-		return Deny, "unknown action", ""
+		return Deny, "unknown action", ByUnknownAction, ""
 	}
 	if req.ActorID == "" {
-		return Deny, "anonymous actor", r.class
+		return Deny, "anonymous actor", ByAnonymous, r.class
 	}
 	if !slices.Contains(r.actors, req.ActorKind) {
-		return Deny, "actor kind not allowed", r.class
+		return Deny, "actor kind not allowed", ByActorKind, r.class
 	}
 	if r.fixed || slices.Contains(r.fixedFor, req.ActorKind) {
-		return Allow, "", r.class
+		return Allow, "", ByFixed, r.class
 	}
-	mode, configured := e.Config().mode(r.class, req.ActorKind, req.ActorID)
+	mode, by := e.Config().modeBy(r.class, req.ActorKind, req.ActorID)
 	switch mode {
 	case ModeAllow:
-		return Allow, "", r.class
+		return Allow, "", by, r.class
 	case ModeConfirm:
-		return Confirm, "", r.class
+		return Confirm, "", by, r.class
 	}
-	if !configured {
-		return Deny, "dangerous action not granted to this automation", r.class
+	if by == ByDefault(req.ActorKind, r.class) {
+		return Deny, "dangerous action not granted to this automation", by, r.class
 	}
-	return Deny, fmt.Sprintf("%s actions by %s are denied by the policy configuration", r.class, req.ActorKind), r.class
+	return Deny, fmt.Sprintf("%s actions by %s are denied by the policy configuration", r.class, req.ActorKind), by, r.class
 }

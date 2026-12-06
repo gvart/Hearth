@@ -42,14 +42,11 @@ func (f *fakeClusterCA) CAStatus(context.Context) (ClusterCAJSON, error) {
 	return st, nil
 }
 
-func (f *fakeClusterCA) ChangeCA(ctx context.Context, op, kind, id string, precheck func(context.Context) error) error {
+func (f *fakeClusterCA) ChangeCA(ctx context.Context, op, kind, id string) error {
 	action := map[string]policy.Action{"rotate": policy.ClusterCARotate, "finish": policy.ClusterCAFinish, "abort": policy.ClusterCAAbort}[op]
-	req := policy.Request{ActorKind: kind, ActorID: id, Action: action, Target: "hub CA", Precheck: precheck}
+	req := policy.Request{ActorKind: kind, ActorID: id, Action: action, Target: "hub CA"}
 	if f.refuse != nil {
-		req.Precheck = func(ctx context.Context) error {
-			if err := precheck(ctx); err != nil {
-				return err
-			}
+		req.Precheck = func(context.Context) error {
 			return fmt.Errorf("%w (%w)", f.refuse, policy.ErrDenied)
 		}
 	}

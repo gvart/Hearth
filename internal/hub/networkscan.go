@@ -158,7 +158,7 @@ func (a *api) scanNetwork(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "no_subnet",
 			"nothing to scan: the hub has no private IPv4 address and no --discover-subnet")
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, store.ErrUnavailable):
 		writeUnavailable(w)
 	case r.Context().Err() != nil:

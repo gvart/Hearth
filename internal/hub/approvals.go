@@ -143,7 +143,7 @@ func (a *api) decideApproval(approve bool) http.HandlerFunc {
 			a.log.ErrorContext(ctx, "approval refused: cannot check the password", "approval", id, "err", err)
 			writeError(w, http.StatusInternalServerError, "internal", "cannot check the password")
 		case errors.Is(err, policy.ErrDenied):
-			writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+			writeDenied(w, err, "denied by policy")
 		default:
 			a.log.ErrorContext(ctx, "decide approval", "err", err)
 			writeError(w, http.StatusInternalServerError, "internal", "cannot decide the approval")

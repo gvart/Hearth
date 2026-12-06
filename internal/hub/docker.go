@@ -299,7 +299,7 @@ func (a *api) writeDockerError(w http.ResponseWriter, r *http.Request, err error
 	case errors.Is(err, policy.ErrDenied):
 		// The reason (beyond the ceiling, agent too old) is no secret, and
 		// says what to change.
-		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+		writeDenied(w, err, err.Error())
 	case errors.Is(err, ErrAgentNotConnected):
 		writeError(w, http.StatusConflict, "agent_not_connected", "the device's agent is not connected to this hub")
 	case errors.Is(err, store.ErrNotFound):

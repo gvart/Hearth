@@ -120,7 +120,7 @@ func TestAPIAdoptNetworkHost(t *testing.T) {
 	if len(got) != 5 {
 		t.Fatalf("network.host.adopt audit entries = %q, want 5", got)
 	}
-	if !strings.Contains(strings.Join(got, "\n"), `00:11:32:00:00:05 allow {"name":"Living room TV","op":"adopt"}`) {
+	if !strings.Contains(strings.Join(got, "\n"), `00:11:32:00:00:05 allow {"decided_by":"allow-default","name":"Living room TV","op":"adopt"}`) {
 		t.Errorf("audit entries = %q; want the adoption with its name", got)
 	}
 }

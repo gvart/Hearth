@@ -99,7 +99,7 @@ func runProxmox(t *testing.T, cfg policy.Config) *proxmoxRun {
 func (r *proxmoxRun) command(t *testing.T, actor, name string, args map[string]any) (CommandResult, error) {
 	t.Helper()
 	raw, _ := json.Marshal(args)
-	return r.m.Command(t.Context(), actor, "x", "proxmox", CommandRequest{Command: name, Instance: "rack", Args: raw})
+	return r.m.Command(webSession(t.Context()), actor, "x", "proxmox", CommandRequest{Command: name, Instance: "rack", Args: raw})
 }
 
 // The plugin's nodes from the pinned server, the wrong pin refused by the

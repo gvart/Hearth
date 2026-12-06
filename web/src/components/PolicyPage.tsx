@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { problemsOf, usePolicy, useSavePolicy, useValidatePolicy } from '../api/admin.ts';
+import { problemsOf, usePolicy, useSavePolicy, useValidatePolicy, type ReauthAction } from '../api/admin.ts';
 import type { AutomationProblem } from '../api/automations.ts';
 import { useAutomations } from '../api/automations.ts';
 import { ApiError } from '../api/client.ts';
@@ -77,7 +77,7 @@ export function PolicyPage() {
       </main>
     );
   }
-  return <PolicyEditor initial={policy.data.yaml} revision={policy.data.revision} header={header} />;
+  return <PolicyEditor initial={policy.data.yaml} revision={policy.data.revision} reauth={policy.data.reauth ?? []} header={header} />;
 }
 
 type Editing = { rule: Rule; isNew: boolean } | null;
@@ -85,10 +85,12 @@ type Editing = { rule: Rule; isNew: boolean } | null;
 function PolicyEditor({
   initial,
   revision,
+  reauth,
   header,
 }: {
   initial: string;
   revision: string;
+  reauth: ReauthAction[];
   header: (actions: ReactNode) => ReactNode;
 }) {
   const [source, setSource] = useState(initial);
@@ -215,6 +217,7 @@ function PolicyEditor({
       ) : read.ok ? (
         <PolicyForm
           model={read.model}
+          reauth={reauth}
           source={source}
           onChange={change}
           onEdit={(rule, isNew) => {
@@ -283,11 +286,13 @@ function PolicyEditor({
 
 function PolicyForm({
   model,
+  reauth,
   source,
   onChange,
   onEdit,
 }: {
   model: PolicyModel;
+  reauth: ReauthAction[];
   source: string;
   onChange: (next: string) => void;
   onEdit: (rule: Rule, isNew: boolean) => void;
@@ -358,7 +363,7 @@ function PolicyForm({
 
       <Grants model={model} source={source} onChange={onChange} />
       <ApprovalSettings model={model} source={source} onChange={onChange} />
-      <TestRequest model={model} />
+      <TestRequest model={model} reauth={reauth} />
     </>
   );
 }
@@ -720,11 +725,15 @@ const byWords: Record<DecidedBy, (who: string) => string> = {
 };
 
 /** Asks the rules as written here what they decide: the action table and token scopes still apply on the hub. */
-function TestRequest({ model }: { model: PolicyModel }) {
+function TestRequest({ model, reauth }: { model: PolicyModel; reauth: ReauthAction[] }) {
   const [who, setWho] = useState<Exclude<Who, 'everyone'>>('automation');
   const [cls, setCls] = useState<PolicyClass>('dangerous');
   const [id, setId] = useState('');
   const d = decide(model, who, cls, who === 'automation' ? id.trim() : '');
+  // Re-authentication is a floor of the hub's action table: no rule here lifts it.
+  const always = reauth.filter((a) => a.class === cls && a.when === 'always').map((a) => a.action);
+  const sensitive = reauth.filter((a) => a.class === cls && a.when === 'sensitive').map((a) => a.action);
+  const asksAgain = who === 'web' && d.mode !== 'deny' && always.length + sensitive.length > 0;
   return (
     <Section title="Test a request" description="What these rules, as edited here, decide for one client and kind of action.">
       <div className="policy-test">
@@ -781,6 +790,24 @@ function TestRequest({ model }: { model: PolicyModel }) {
           {byWords[d.by](whoInfo[who].label)} The hub still checks that this client may take the action at all.
         </span>
       </p>
+      {asksAgain ? (
+        <p className="small muted policy-reauth">
+          Whatever the rules say, these also ask for the admin password again first
+          {always.length ? (
+            <>
+              : <span className="mono">{always.join(', ')}</span>
+            </>
+          ) : null}
+          {sensitive.length ? (
+            <>
+              {always.length ? '; and ' : ': '}
+              <span className="mono">{sensitive.join(', ')}</span> in their sensitive form (a hub-eligible token, a promotion
+              to master, a sensitive configuration change, a plugin update that grows what it may do)
+            </>
+          ) : null}
+          .
+        </p>
+      ) : null}
     </Section>
   );
 }

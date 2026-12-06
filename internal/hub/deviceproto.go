@@ -446,12 +446,10 @@ type CommandResult struct {
 // Command sends device id the command req on behalf of actorKind/actorID and
 // waits for its result. It is the policy action device.command: nothing is
 // sent unless policy allows it, and the decision and outcome are audited,
-// with the command's name but never its params. precheck, if not nil, is the
-// policy request's Precheck (the web UI's re-authentication). The device must
-// have announced the command and be connected to this hub's broker.
-func (p *DeviceProtocol) Command(ctx context.Context, actorKind, actorID, id string, req CommandRequest,
-	precheck func(context.Context) error,
-) (CommandResult, error) {
+// with the command's name but never its params; the web actor needs the
+// admin password entered again (policy asks). The device must have announced
+// the command and be connected to this hub's broker.
+func (p *DeviceProtocol) Command(ctx context.Context, actorKind, actorID, id string, req CommandRequest) (CommandResult, error) {
 	d, err := p.devices.Get(ctx, id)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && d.Labels[store.LabelSource] != store.SourceDeviceProtocol) {
 		return CommandResult{}, ErrProtocolDeviceNotFound
@@ -470,8 +468,7 @@ func (p *DeviceProtocol) Command(ctx context.Context, actorKind, actorID, id str
 	res := CommandResult{Command: req.Command, Class: commandClass()}
 	err = p.pol.Do(ctx, policy.Request{
 		ActorKind: actorKind, ActorID: actorID, Action: policy.DeviceCommand, Target: d.Name + "/" + req.Command,
-		Detail:   map[string]any{"device_id": id, "device": name, "command": req.Command},
-		Precheck: precheck,
+		Detail: map[string]any{"device_id": id, "device": name, "command": req.Command},
 	}, func(ctx context.Context) error {
 		r, err := p.send(ctx, name, req)
 		res.ID, res.OK, res.Message = r.ID, r.OK, r.Message
@@ -497,11 +494,9 @@ type RemoveResult struct {
 // its MQTT user from this hub's clients file and broker, which ends its
 // connections, then what the hub holds of it and its row in the registry.
 // It is the policy action device.remove: nothing is changed unless policy
-// allows it, and the decision and outcome are audited. precheck, if not nil,
-// is the policy request's Precheck (the web UI's re-authentication).
-func (p *DeviceProtocol) Remove(ctx context.Context, actorKind, actorID, id string,
-	precheck func(context.Context) error,
-) (RemoveResult, error) {
+// allows it, and the decision and outcome are audited; the web actor needs
+// the admin password entered again (policy asks).
+func (p *DeviceProtocol) Remove(ctx context.Context, actorKind, actorID, id string) (RemoveResult, error) {
 	d, err := p.devices.Get(ctx, id)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && d.Labels[store.LabelSource] != store.SourceDeviceProtocol) {
 		return RemoveResult{}, ErrProtocolDeviceNotFound
@@ -516,8 +511,7 @@ func (p *DeviceProtocol) Remove(ctx context.Context, actorKind, actorID, id stri
 	res := RemoveResult{ID: id, Class: removeClass()}
 	err = p.pol.Do(ctx, policy.Request{
 		ActorKind: actorKind, ActorID: actorID, Action: policy.DeviceRemove, Target: d.Name,
-		Detail:   map[string]any{"device_id": id, "device": name},
-		Precheck: precheck,
+		Detail: map[string]any{"device_id": id, "device": name},
 	}, func(ctx context.Context) error {
 		p.mu.Lock()
 		bus := p.bus

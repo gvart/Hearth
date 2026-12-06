@@ -69,7 +69,7 @@ func (a *api) setTelemetry(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusOK, TelemetryJSON{Answered: true, Enabled: enabled})
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, store.ErrSchemaTooOld):
 		writeError(w, http.StatusConflict, "schema_too_old",
 			"the hub cluster's database predates telemetry: upgrade every hub of the cluster first")

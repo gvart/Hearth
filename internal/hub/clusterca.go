@@ -23,10 +23,10 @@ type ClusterCA interface {
 	// CAStatus is the latest rotation and every member's side of it.
 	CAStatus(ctx context.Context) (ClusterCAJSON, error)
 	// ChangeCA runs the step op (rotate, finish or abort) on this master as
-	// the actor, through policy, with precheck as the request's Precheck. A
-	// step refused before it runs (another master owns the rotation, say)
-	// is an audited denial whose error matches the refusal.
-	ChangeCA(ctx context.Context, op, actorKind, actorID string, precheck func(context.Context) error) error
+	// the actor, through policy, which asks a web session for the password
+	// again first. A step refused before it runs (another master owns the
+	// rotation, say) is an audited denial whose error matches the refusal.
+	ChangeCA(ctx context.Context, op, actorKind, actorID string) error
 	// CAErrorKind names a refusal of a step ("rotation_owner",
 	// "old_ca_holders", ...), or "" for any other error.
 	CAErrorKind(err error) string
@@ -115,7 +115,7 @@ func (a *api) clusterCAChange(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "the steps are rotate, finish and abort")
 		return
 	}
-	if err := a.clusterCA.ChangeCA(r.Context(), op, policy.ActorWeb, remoteHost(r), a.recentAuth(r)); err != nil {
+	if err := a.clusterCA.ChangeCA(r.Context(), op, policy.ActorWeb, remoteHost(r)); err != nil {
 		a.writeCAError(w, r, "hub CA "+op, err)
 		return
 	}
@@ -125,14 +125,14 @@ func (a *api) clusterCAChange(w http.ResponseWriter, r *http.Request) {
 // writeCAError answers a hub CA rotation step that failed or was refused.
 func (a *api) writeCAError(w http.ResponseWriter, r *http.Request, op string, err error) {
 	switch {
-	case errors.Is(err, errReauthRequired):
-		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
+	case reauthRefused(err):
+		writeReauthRequired(w, err)
 	case errors.Is(err, policy.ErrDenied) && strings.Contains(err.Error(), policy.ErrIsolated):
 		writeError(w, http.StatusForbidden, "isolated", policy.ErrIsolated)
 	case a.clusterCA.CAErrorKind(err) != "":
 		writeError(w, http.StatusConflict, a.clusterCA.CAErrorKind(err), err.Error())
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, store.ErrUnavailable):
 		writeUnavailable(w)
 	case r.Context().Err() != nil:
@@ -202,14 +202,13 @@ func (a *api) createClusterToken(w http.ResponseWriter, r *http.Request) {
 	expires := a.now().Add(ttl).UTC().Truncate(time.Millisecond)
 	err = a.policy.Do(r.Context(), policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.ClusterTokenCreate,
-		Detail:   map[string]any{"ttl": ttl.String(), "roles": roles},
-		Precheck: a.recentAuth(r),
+		Detail: map[string]any{"ttl": ttl.String(), "roles": roles},
 	}, func(ctx context.Context) error {
 		return a.store.JoinTokens().Create(ctx, tok.Secret, expires, roles)
 	})
 	switch {
 	case err == nil:
-	case !errors.Is(err, errReauthRequired) && errors.Is(err, policy.ErrDenied) &&
+	case !reauthRefused(err) && errors.Is(err, policy.ErrDenied) &&
 		strings.Contains(err.Error(), policy.ErrIsolated):
 		writeError(w, http.StatusForbidden, "isolated", policy.ErrIsolated)
 		return

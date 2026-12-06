@@ -103,9 +103,11 @@ func (a *api) reauthUntil(r *http.Request) time.Time {
 	return until
 }
 
-// recentAuth is the Precheck of a sensitive web action: it refuses, as an
-// audited denial, unless the session entered the admin password again within
-// ReauthTTL. It runs before a hold, so a refused request is never held.
+// recentAuth is the session's re-authentication check, which auth puts on
+// every signed-in request's context (policy.WithReauth): policy runs it for
+// an action whose rule needs the password again, and refuses, as an audited
+// denial, unless the session entered it within ReauthTTL. It runs before a
+// hold, so a refused request is never held.
 func (a *api) recentAuth(r *http.Request) func(context.Context) error {
 	return func(context.Context) error {
 		if a.reauthUntil(r).IsZero() {
@@ -114,6 +116,10 @@ func (a *api) recentAuth(r *http.Request) func(context.Context) error {
 		return nil
 	}
 }
+
+// reauthRefused reports whether policy refused err's action because the
+// session did not enter the admin password again.
+func reauthRefused(err error) bool { return policy.DecidedBy(err) == policy.ByReauth }
 
 // ReauthJSON answers a re-authentication: sensitive actions need no
 // password again until Until.
@@ -179,10 +185,10 @@ func (a *api) reauth(w http.ResponseWriter, r *http.Request) {
 // internal error, logged without the request's body.
 func (a *api) writeActionError(w http.ResponseWriter, r *http.Request, op string, err error) {
 	switch {
-	case errors.Is(err, errReauthRequired):
-		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
+	case reauthRefused(err):
+		writeReauthRequired(w, err)
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case r.Context().Err() != nil:
 		// The client went away.
 	case errors.Is(err, store.ErrUnavailable):
