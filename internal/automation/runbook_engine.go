@@ -117,6 +117,8 @@ type Runbooks struct {
 	// here only, while the run goes on: a run that stops, a restart or a new
 	// leader asks for them again.
 	secrets map[string]map[string]string
+	// driving cancels the drive of each run this hub is carrying out.
+	driving map[string]context.CancelCauseFunc
 	// answering is held while an answer is saved and remembered, so that the
 	// engine never finds a saved answer it does not hold yet.
 	answering sync.RWMutex
@@ -133,7 +135,10 @@ func NewRunbooks(cfg RunbooksConfig) *Runbooks {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Runbooks{cfg: cfg, wake: make(chan struct{}, 1), secrets: map[string]map[string]string{}}
+	return &Runbooks{
+		cfg: cfg, wake: make(chan struct{}, 1), secrets: map[string]map[string]string{},
+		driving: map[string]context.CancelCauseFunc{},
+	}
 }
 
 // List loads the runbooks. The errors are the files left out.
@@ -381,11 +386,19 @@ func (r *Runbooks) GetRun(ctx context.Context, id string) (RunbookRunJSON, error
 func (r *Runbooks) operate(ctx context.Context, actorKind, actorID string, action policy.Action, runID string,
 	detail map[string]any, change func(run *store.RunbookRun, st *RunbookState, actor string) error,
 ) (RunbookRunJSON, error) {
+	return r.operateChecked(ctx, actorKind, actorID, action, runID, detail, nil, change)
+}
+
+// operateChecked is operate with policy's Precheck, such as the web UI's
+// password asked again.
+func (r *Runbooks) operateChecked(ctx context.Context, actorKind, actorID string, action policy.Action, runID string,
+	detail map[string]any, precheck func(context.Context) error, change func(run *store.RunbookRun, st *RunbookState, actor string) error,
+) (RunbookRunJSON, error) {
 	var out RunbookRunJSON
 	saved := false
 	detail["run"] = runID
 	err := r.cfg.Policy.Do(ctx, policy.Request{
-		ActorKind: actorKind, ActorID: actorID, Action: action, Target: runID, Detail: detail,
+		ActorKind: actorKind, ActorID: actorID, Action: action, Target: runID, Detail: detail, Precheck: precheck,
 	}, func(ctx context.Context) error {
 		run, err := r.cfg.Runs.Get(ctx, runID)
 		if err != nil {
@@ -565,6 +578,165 @@ func (r *Runbooks) PassOver(ctx context.Context, actorKind, actorID, runID, step
 			run.Status = RunbookRollingBack
 			return nil
 		})
+}
+
+// Skip marks step, the forward step the run stopped at (failed, denied or of
+// unknown outcome, never a prompt), as skipped, if the run is still at
+// version, and goes on with the next step. A later rollback leaves the step
+// alone: what it did, if anything, stays. Skipping a step whose own action is
+// dangerous is policy.RunbookSkipDangerous, and reauth, when set, is its
+// precheck: the web UI's password asked again. A run that cannot be read is
+// asked about as a dangerous skip, which then fails, audited.
+func (r *Runbooks) Skip(ctx context.Context, actorKind, actorID, runID, step string, version int64,
+	reauth func(context.Context) error,
+) (RunbookRunJSON, error) {
+	action := policy.RunbookSkipDangerous
+	if run, err := r.cfg.Runs.Get(ctx, runID); err == nil && !r.dangerousStep(run, step) {
+		action, reauth = policy.RunbookSkip, nil
+	}
+	return r.operateChecked(ctx, actorKind, actorID, action, runID, map[string]any{"version": version, "step": step}, reauth,
+		func(run *store.RunbookRun, st *RunbookState, actor string) error {
+			if err := decidable(run, version); err != nil {
+				return err
+			}
+			// The run as decided: a step that turned dangerous meanwhile is
+			// not skipped as a safe one.
+			if action == policy.RunbookSkip && r.dangerousStep(*run, step) {
+				return fmt.Errorf("%w: step %s is now dangerous to skip: ask again", ErrRunbookState, step)
+			}
+			s := st.skippable(run.Status)
+			if s == nil {
+				return fmt.Errorf("%w: it has not stopped at a step that can be skipped", ErrRunbookState)
+			}
+			if s.ID != step {
+				return fmt.Errorf("%w: it did not stop at step %s", ErrRunbookState, step)
+			}
+			now := r.cfg.Now()
+			was := s.Status
+			// The error stays: it says why the step was skipped.
+			s.Status, s.FinishedAt = stepSkipped, &now
+			st.Error = ""
+			st.Cursor++
+			st.log(now, s.ID, actor, "skipped the step, which was %s: what it should have done stays undone", was)
+			run.Status = RunbookRunning
+			return nil
+		})
+}
+
+// dangerousStep reports whether step of run is an action whose class is
+// dangerous: by the class the run recorded when it started, or by the class
+// its action has now (a plugin's command may have changed class since), the
+// higher of the two. An action whose class cannot be told is dangerous.
+func (r *Runbooks) dangerousStep(run store.RunbookRun, step string) bool {
+	st, err := decodeRunbookState(run)
+	if err != nil {
+		return true
+	}
+	s := st.step(step)
+	if s == nil || s.Type != RunbookStepAction {
+		return false
+	}
+	if s.Class == string(policy.Dangerous) {
+		return true
+	}
+	rb, err := r.definition(run)
+	if err != nil {
+		return s.Class != string(policy.Safe) && s.Class != string(policy.Read)
+	}
+	for i := range rb.Steps {
+		if d := &rb.Steps[i]; d.ID == step {
+			return d.Action == nil || actionClass(d.Action.Impl) == policy.Dangerous
+		}
+	}
+	return s.Class != string(policy.Safe) && s.Class != string(policy.Read)
+}
+
+// errRunStopped is why the step of a run an operator stopped was cancelled.
+var errRunStopped = errors.New("the run was stopped")
+
+// Stop ends a run that has not finished for good, if it is still at version:
+// it then counts as finished, nothing of it runs again, and its secret
+// answers are forgotten. A step it is running is cancelled, on whichever hub
+// runs it (see watchStop), and is marked cancelled: an action cancelled while
+// it ran may or may not have completed. A stopped run cannot be resumed.
+func (r *Runbooks) Stop(ctx context.Context, actorKind, actorID, runID string, version int64) (RunbookRunJSON, error) {
+	out, err := r.operate(ctx, actorKind, actorID, policy.RunbookStop, runID, map[string]any{"version": version},
+		func(run *store.RunbookRun, st *RunbookState, actor string) error {
+			if runbookFinished(run.Status) {
+				return fmt.Errorf("%w: it has finished", ErrRunbookState)
+			}
+			if run.Version != version {
+				return fmt.Errorf("%w: it changed since version %d", ErrRunbookState, version)
+			}
+			now := r.cfg.Now()
+			st.cancelStep(now)
+			st.Awaiting, st.Deadline, st.Error = "", nil, ""
+			st.log(now, "", actor, "stopped the run")
+			run.Status = RunbookStopped
+			return nil
+		})
+	if err == nil {
+		r.cancelDrive(runID)
+	}
+	return out, err
+}
+
+// cancelStep marks the step, or rollback step, the run is running or waiting
+// at as cancelled; the log says who stopped the run.
+func (st *RunbookState) cancelStep(now time.Time) {
+	if st.Phase == phaseRollback {
+		if i := st.nextRollback(); i >= 0 && st.Steps[i].Rollback.Status == stepRunning {
+			rs := st.Steps[i].Rollback
+			rs.Status, rs.Error = stepCancelled, "the run was stopped while this ran: it may or may not have completed"
+		}
+		return
+	}
+	s := st.current()
+	if s == nil || (s.Status != stepRunning && s.Status != stepWaiting) {
+		return
+	}
+	s.Error = "the run was stopped"
+	if s.Status == stepRunning && s.Type == RunbookStepAction {
+		s.Error += " while this ran: it may or may not have completed"
+	}
+	s.Status, s.FinishedAt = stepCancelled, &now
+}
+
+// cancelDrive cancels the step this hub is running for run, if any.
+func (r *Runbooks) cancelDrive(runID string) {
+	r.mu.Lock()
+	cancel := r.driving[runID]
+	r.mu.Unlock()
+	if cancel != nil {
+		cancel(errRunStopped)
+	}
+}
+
+// watchStop cancels the drive of run, through cancel, once the run is stopped
+// in the store: by an operator on any hub of the cluster. stop ends it.
+func (r *Runbooks) watchStop(ctx context.Context, runID string, cancel context.CancelCauseFunc) (stop func()) {
+	wctx, end := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTicker(r.cfg.Poll)
+		defer t.Stop()
+		for {
+			select {
+			case <-wctx.Done():
+				return
+			case <-t.C:
+			}
+			if run, err := r.cfg.Runs.Get(wctx, runID); err == nil && run.Status == RunbookStopped {
+				cancel(errRunStopped)
+				return
+			}
+		}
+	}()
+	return func() {
+		end()
+		<-done
+	}
 }
 
 // save writes the run if it is unchanged since it was read.
@@ -759,6 +931,19 @@ func (r *Runbooks) expirePrompt(ctx context.Context, run store.RunbookRun) {
 // reports whether the run got anywhere.
 func (r *Runbooks) drive(ctx context.Context, runID string) (progressed bool) {
 	log := r.cfg.Log.With("run", runID)
+	// An operator's stop cancels the step running: Stop on this hub at once,
+	// watchStop for a stop on another.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	r.mu.Lock()
+	r.driving[runID] = cancel
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		delete(r.driving, runID)
+		r.mu.Unlock()
+	}()
+	defer r.watchStop(ctx, runID, cancel)()
 	var rb *Runbook
 	for ctx.Err() == nil {
 		// Held so that a run read as answered already has its secret kept,

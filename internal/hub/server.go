@@ -257,7 +257,8 @@ type abortKey struct{}
 // abortableStream lets the handler of an agent stream tear it down without
 // the agent's help: a send blocked on a peer that stopped reading ends only
 // with a write deadline, and the stream's Receive only with its body closed.
-// The agent sees the stream reset, which ends its shells.
+// The agent sees the stream reset, which ends its shells. It also gives the
+// handler endReceive, which ends only its Receive.
 func abortableStream(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithCancelCause(r.Context())
@@ -268,8 +269,22 @@ func abortableStream(next http.Handler) http.Handler {
 			_ = rc.SetWriteDeadline(time.Now())
 			_ = r.Body.Close()
 		})
-		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, abortKey{}, abort)))
+		ctx = context.WithValue(ctx, abortKey{}, abort)
+		ctx = context.WithValue(ctx, endReceiveKey{}, func() { _ = r.Body.Close() })
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+type endReceiveKey struct{}
+
+// endReceive is the function that ends the stream's Receive of ctx, and only
+// that: it closes the request body, so a Receive blocked on the agent returns,
+// and the handler still writes its response, an error for the agent included.
+func endReceive(ctx context.Context) func() {
+	if end, ok := ctx.Value(endReceiveKey{}).(func()); ok {
+		return end
+	}
+	return func() {}
 }
 
 // streamAbort is the function that tears down the agent stream of ctx.

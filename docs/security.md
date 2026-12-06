@@ -184,7 +184,7 @@ proxy every login comes from the proxy's address and shares one limit.
 A signed-in session is not enough for the most sensitive actions of the web UI: revoking a device,
 creating or revoking a hub-eligible enrollment token, creating or revoking an MCP token, saving the policy, changing a notification channel, downloading
 a backup, creating a cluster join token (**Add hub**), upgrading a device's agent, running a dangerous plugin command (on the hub or on a device, see
-[guardrails](guardrails.md#dangerous-plugin-commands-ask-for-the-password-again)), opening a terminal recorded for a runbook, and starting, finishing or
+[guardrails](guardrails.md#dangerous-plugin-commands-ask-for-the-password-again)), skipping a runbook step whose own action is dangerous ([runbooks](runbooks.md#when-a-step-fails)), opening a terminal recorded for a runbook, and starting, finishing or
 aborting a hub CA rotation. Each asks for the admin password again, then goes through policy like any other action.
 
 - An answer is good for **5 minutes**, for that session only, and is held in the hub's memory: a hub

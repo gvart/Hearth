@@ -483,10 +483,19 @@ answer, and goes to the master running the instance it names, as a command does.
 | --- | --- | --- | --- |
 | `notifier` | `{"type":"notify","id":"1","instance":"lan","data":{"channel":"home","title":"…","body":"…","link":"…","link_label":"Review"}}`: `link` is an approval link only on the channel `approval_notify` picks | `{}` | a notification channel of `type: plugin` (see [notifications.md](notifications.md)) |
 | `metrics-source` | `metrics.query`, `data` `{"device","metric","from","to","step"}`: `device` is one of the plugin's devices, `metric` `cpu`, `memory` or `disk` (empty: every chart it has), `step` a Go duration (empty: the value at `to`); or `{"query"}`, a query in the source's own language (PromQL) instead | `{"target":"…","series":[{"metric","name","unit","points":[[ms,value]]}]}`; for a `query`, `{"series":[{"labels":{},"points":[[ms,value]]}]}` | a Hearth device's charts, metric triggers and MCP `device_metrics`, when a device of the plugin links to it ([link keys](#link-keys)); a metric trigger's `query`, when one instance is set up. A plugin that does not declare the kind is never asked, whatever its devices link to |
-| `discovery-source` | `hosts` | `{"hosts":[{"mac","ip","name","vendor","seen","lease"}]}`: `seen` is when the source last saw the host (Unix seconds, left out if it does not say), `lease` marks a DHCP lease, whose name wins over a network table's | the network import: every instance set up is one of its sources (see [How hosts are merged](pihole.md#how-hosts-are-merged)) |
+| `discovery-source` | `hosts`, `data` `{"paged":true}`, then `{"paged":true,"cursor":"…"}` for each next page | `{"hosts":[{"mac","ip","name","vendor","seen","lease"}],"next":"…"}`: `seen` is when the source last saw the host (Unix seconds, left out if it does not say), `lease` marks a DHCP lease, whose name wins over a network table's. `next` names the next page's cursor, left out on the last one; a plugin that does not page leaves it out and answers its whole list | the network import: every instance set up is one of its sources (see [How hosts are merged](pihole.md#how-hosts-are-merged)) |
 | `llm` | `complete`, `data` `{"messages":[{"role","content"}],"max_tokens":…,"timeout_seconds":…}` (the first message may be `system`), credentials redacted first; up to 1 MiB, answered within `timeout_seconds` plus 10 s | `{"text":"…","model":"…","stop_reason":"…","input_tokens":…,"output_tokens":…}`, the text up to 200 KiB | the AI features, through the instance `ai.yaml` picks (see [ai.md](ai.md)) |
 
 In the SDK: `HandleNotify`, `HandleMetricsQuery`, `HandleHosts` and `HandleComplete`.
+
+A hosts answer comes in pages: each answer is a result's `data`, at most 256 KiB, so a list larger
+than that (a site of a couple of thousand clients) is read page after page, while each page names a
+`next` cursor. The hub reads at most 4,096 hosts (as many as discovery takes from one source) in at
+most 128 pages and 2 minutes, and refuses a page of no hosts that names a next page or a cursor it
+was already given; past that the import of that
+source fails, naming the bound. The Go SDK pages every `HandleHosts` answer itself, in pages of up to
+192 KiB, all cut from one call, kept for a minute for the next page; a plugin needs no change. A
+plugin of another SDK that ignores `paged` answers its whole list in one result, as before.
 
 ### The Go SDK
 

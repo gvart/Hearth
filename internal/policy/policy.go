@@ -187,6 +187,15 @@ const (
 	// RunbookPassOver gives up on the rollback step a run stopped at and goes
 	// on with the others: what that step should have undone stays as it is.
 	RunbookPassOver Action = "runbook.pass_over" //nolint:gosec // an action name, not a credential
+	// RunbookSkip marks the forward step a run stopped at as skipped and goes
+	// on with the next one: what the step should have done stays undone. A
+	// step whose own action is dangerous is skipped as RunbookSkipDangerous.
+	RunbookSkip Action = "runbook.skip"
+	// RunbookSkipDangerous skips a stopped step whose own action is
+	// dangerous: the steps after it run as if it had done its part.
+	RunbookSkipDangerous Action = "runbook.skip.dangerous"
+	// RunbookStop ends a run for good, cancelling the step it is running.
+	RunbookStop Action = "runbook.stop"
 	// RunbookCheck is a check step of a runbook run: the hub reads a service
 	// over the network and changes nothing.
 	RunbookCheck Action = "runbook.check"
@@ -557,6 +566,16 @@ var rules = map[Action]rule{
 	RunbookRetry:    {class: Safe, actors: []string{ActorWeb}},
 	RunbookRollback: {class: Safe, actors: []string{ActorWeb}},
 	RunbookPassOver: {class: Safe, actors: []string{ActorWeb}},
+	// Skipping a step runs nothing; each step after it is decided on its
+	// own. Skipping one whose own action is dangerous lets the steps after it
+	// act as if a dangerous change had happened (or may have half happened,
+	// for an unknown outcome): as dangerous as the step, and the web UI asks
+	// for the password again.
+	RunbookSkip:          {class: Safe, actors: []string{ActorWeb}},
+	RunbookSkipDangerous: {class: Dangerous, actors: []string{ActorWeb}},
+	// Stopping a run only takes work away: nothing runs after it, and the
+	// step in flight is cancelled as a hub shutdown cancels it.
+	RunbookStop: {class: Safe, actors: []string{ActorWeb}},
 	// A check reads a service and changes nothing.
 	RunbookCheck: {class: Read, actors: []string{ActorAutomation}},
 	// A backup carries the CA key out of the data dir, encrypted.

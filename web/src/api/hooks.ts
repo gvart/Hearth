@@ -15,6 +15,7 @@ import {
   type MetricsRange,
   type NetworkHostState,
   type PendingToken,
+  type RunbookRun,
 } from './client.ts';
 import { useWithReauth } from './reauth.ts';
 import { applyScanDone, scanInterrupted, scanStarted, scanTimeoutMs, type NetworkScanState } from '../networkscan.ts';
@@ -466,6 +467,21 @@ export function useRunbookRunAction<T>(id: string, act: (vars: T) => Promise<unk
         qc.invalidateQueries({ queryKey: keys.runbookRuns }),
       ]),
   });
+}
+
+/** Skips the step a run stopped at; skipping a dangerous one asks for the admin password again. */
+export function useSkipRunbookStep(run: RunbookRun) {
+  const withReauth = useWithReauth();
+  // A skip the run shows as safe asks for the password only if the hub
+  // refuses it: the hub decides by the step's class now, which may be higher.
+  return useRunbookRunAction(run.id, () =>
+    withReauth(() => api.skipRunbookStep(run.id, run.skip_step ?? '', run.version), run.skip_dangerous === true),
+  );
+}
+
+/** Stops a run for good. */
+export function useStopRunbookRun(run: RunbookRun) {
+  return useRunbookRunAction(run.id, () => api.stopRunbookRun(run.id, run.version));
 }
 
 export function usePanels() {

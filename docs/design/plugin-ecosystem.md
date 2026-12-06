@@ -502,7 +502,7 @@ The same JSON lines; v1 messages keep their meaning. New messages:
 | hub → plugin | `stream.open {id, view, params}` / `stream.close` | log-style views; the plugin sends `stream.line` |
 | hub → plugin | `notify {channel, title, body, actions}` | notifier kind |
 | hub → plugin | `metrics.query {device, metric, from, to, step}` | metrics-source kind |
-| hub → plugin | `hosts {}` | discovery-source kind: the network hosts it knows (MAC, IP, name, vendor) |
+| hub → plugin | `hosts {paged, cursor}` | discovery-source kind: the network hosts it knows (MAC, IP, name, vendor), in pages, each naming the `next` cursor until the last (#505; the Go SDK pages for the plugin, and one that does not page answers in one) |
 | hub → plugin | `complete {messages, max_tokens}` | llm kind; the input is already redacted by the hub |
 | hub → plugin | `event {name, device, …}`, `io {…}` | subscriptions, connections |
 | plugin → hub | `call {id, fn, req}` → `call.result` | exec plugins only: the host functions above, minus `net` and `tls`. An exec plugin has its own network, which cannot be restricted: one more reason its risk is High |
@@ -1165,7 +1165,15 @@ UniFi (`plugins/unifi`, row 9 of the plan) followed OPNsense's shape and settled
   Dropped: the platform page and dialog, `unifi.controller.add`/`remove` and `unifi.ap.restart`,
   `/api/v1/unifi`.
 - **Within the budgets.** Three GETs a read (four with a login), 150 ms apart; a discover starts
-  reads only in its first 10 s, failed controllers last; answers and views trimmed under 240 KiB.
+  reads only in its first 10 s, failed controllers last; views trimmed under 240 KiB.
+- **The hosts answer pages (#505).** It was refused over 240 KiB, so a site past about 1,600 clients
+  fed discovery nothing. A `hosts` request now carries `{"paged": true, "cursor": "…"}` and its answer
+  a `next` cursor, until a page names none; the hub reads at most 4,096 hosts in 128 pages and 2 min. In
+  `pkg/sdk` (the contract), additive: the SDK pages every `HandleHosts` answer itself, in pages of up
+  to 192 KiB cut from one call and kept a minute (one list an instance), so no plugin's code changes,
+  and an SDK or plugin that does not page leaves out `next` and is read as one page, as before
+  (`TestPagedHosts`, `TestHostsPages`). Each page stays a result's data under `maxData`, so the
+  cluster forwarding of kind requests is unchanged. Measured on the plugin's mock: see the PR.
 - **Already official.** `unifi` was in `officialNames`; telemetry reports it when the store holds an
   instance, new.
 - **Measured** (Go 1.26.6): the module is 5.78 MB, 1.60 MB gzipped; the archive of eleven (all but

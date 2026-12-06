@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -751,36 +752,73 @@ func TestDiscoverBudget(t *testing.T) {
 	}
 }
 
-// A hosts answer that would not fit the hub's result is an error naming the
-// cap, never a cut list; a view is cut and says how many it left out.
-func TestHostsAnswerCap(t *testing.T) {
-	var sta strings.Builder
-	sta.WriteString(`{"meta":{"rc":"ok"},"data":[`)
-	for i := range 3000 {
+// largeSite writes a site of n clients and d devices as a controller sends
+// them: about 2 KiB a client, most of it fields Hearth does not read.
+func largeSite(n, d int) (sta, dev string) {
+	pad := strings.Repeat("x", 1500)
+	var b strings.Builder
+	b.WriteString(`{"meta":{"rc":"ok"},"data":[`)
+	for i := range n {
 		if i > 0 {
-			sta.WriteString(",")
+			b.WriteString(",")
 		}
-		fmt.Fprintf(&sta, `{"mac":"02:00:00:00:%02x:%02x","ip":"10.0.%d.%d","hostname":"host-with-a-rather-long-name-%s","oui":"Some Vendor, Inc."}`,
-			i>>8, i&0xff, i/250, i%250+1, strings.Repeat("x", 40))
+		fmt.Fprintf(&b, `{"mac":"02:00:00:%02x:%02x:%02x","ip":"10.0.%d.%d","hostname":"host-%d-in-the-big-office","name":"Desk %d, second floor, east wing","oui":"Some Vendor, Inc.",`+
+			`"is_wired":false,"ap_mac":"74:ac:b9:00:%02x:%02x","essid":"office","signal":-61,"rssi":35,"last_seen":%d,"tx_bytes":123456789,"rx_bytes":987654321,"_unused":"%s"}`,
+			i>>16&0xff, i>>8&0xff, i&0xff, i/250, i%250+1, i, i, (i%d)>>8, (i%d)&0xff, 1764200000+i, pad)
 	}
-	sta.WriteString(`]}`)
+	b.WriteString(`]}`)
+	sta = b.String()
+	b.Reset()
+	b.WriteString(`{"meta":{"rc":"ok"},"data":[`)
+	for i := range d {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"_id":"d%d","mac":"74:ac:b9:00:%02x:%02x","ip":"10.250.%d.%d","name":"AP %d","model":"U6LR","type":"uap",`+
+			`"version":"6.6.77.15402","state":1,"adopted":true,"uptime":860000,"num_sta":7,"_unused":"%s"}`,
+			i, i>>8, i&0xff, i>>8, i&0xff+1, i, strings.Repeat("y", 3000))
+	}
+	b.WriteString(`]}`)
+	return sta, b.String()
+}
+
+// A large site, 2,000 clients and 300 devices, is discovered in full: the
+// hosts answer holds every client with an address, and the SDK pages it for
+// the hub (pkg/sdk/hostpages.go). A view is cut and says how many it left
+// out.
+func TestLargeSiteHosts(t *testing.T) {
+	sta, dev := largeSite(2000, 300)
 	mock := unifimock.New(unifimock.UniFiOS)
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/stat/sta") {
-			_, _ = w.Write([]byte(sta.String()))
-			return
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/stat/sta"):
+			_, _ = w.Write([]byte(sta))
+		case strings.HasSuffix(r.URL.Path, "/stat/device"):
+			_, _ = w.Write([]byte(dev))
+		default:
+			mock.ServeHTTP(w, r)
 		}
-		mock.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
 	u := serving(t, via(srv.Client()), modes["unifi os, key"], map[string]string{"home": srv.URL})
-	if _, err := u.hosts(t.Context(), "home"); err == nil || !strings.Contains(err.Error(), "KiB") {
-		t.Errorf("hosts = %v, want the cap named", err)
+	hosts, err := u.hosts(t.Context(), "home")
+	if err != nil || len(hosts) != 2000 {
+		t.Fatalf("hosts = %d, %v; want 2000", len(hosts), err)
 	}
-	res, err := u.handle(t.Context(), sdk.Command{Name: "clients", Instance: "home"})
-	data := res.Data.(map[string]any)                                                                         //nolint:forcetypeassert // the plugin's own
-	if b, _ := json.Marshal(res.Data); err != nil || len(b) > maxAnswerData || data["not_shown"].(int) == 0 { //nolint:forcetypeassert // the plugin's own
-		t.Errorf("clients view of %d bytes, %v not shown: %v", len(b), data["not_shown"], err)
+	i := slices.IndexFunc(hosts, func(h sdk.NetworkHost) bool { return h.MAC == "02:00:00:00:07:cf" })
+	if i < 0 || hosts[i].IP != "10.0.7.250" || hosts[i].Name != "Desk 1999, second floor, east wing" || hosts[i].Seen != 1764201999 {
+		t.Errorf("host 1999 = %+v", hosts[i])
+	}
+	if b, _ := json.Marshal(hosts); len(b) <= maxAnswerData {
+		t.Errorf("the answer is %d bytes: no larger than one result, so it tests no paging", len(b))
+	}
+	for view, cut := range map[string]bool{"clients": true, "network_devices": false} {
+		res, err := u.handle(t.Context(), sdk.Command{Name: view, Instance: "home"})
+		data := res.Data.(map[string]any) //nolint:forcetypeassert // the plugin's own
+		b, _ := json.Marshal(res.Data)
+		if err != nil || len(b) > maxAnswerData || (data["not_shown"].(int) > 0) != cut { //nolint:forcetypeassert // the plugin's own
+			t.Errorf("%s view of %d bytes, %v not shown: %v", view, len(b), data["not_shown"], err)
+		}
 	}
 }
 

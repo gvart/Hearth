@@ -403,7 +403,13 @@ func (a *Agents) syncPlugins(ctx context.Context, sess *agentSession) error {
 		}
 		cfg.Plugins = append(cfg.Plugins, b)
 	}
-	if sess.sentPlugins != nil && proto.Equal(cfg, sess.sentPlugins) {
+	// The same programs are sent again when the grants moved: the agent
+	// checks each program against its ceiling only when it gets a config,
+	// so a release it refused before its grant moved to it (a new release
+	// approved) is installed only from a config sent after.
+	grants := c.GetPlugins()
+	if sess.sentPlugins != nil && proto.Equal(cfg, sess.sentPlugins) &&
+		slices.EqualFunc(grants, sess.sentGrants, func(a, b *agentv1.PluginGrant) bool { return proto.Equal(a, b) }) {
 		return nil
 	}
 	msg := &agentv1.HubMessage{Payload: &agentv1.HubMessage_PluginRequest{PluginRequest: &agentv1.PluginRequest{
@@ -412,7 +418,7 @@ func (a *Agents) syncPlugins(ctx context.Context, sess *agentSession) error {
 	if err := sess.sendMsg(msg); err != nil {
 		return err
 	}
-	sess.sentPlugins = cfg
+	sess.sentPlugins, sess.sentGrants = cfg, grants
 	return nil
 }
 

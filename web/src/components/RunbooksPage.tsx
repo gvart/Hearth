@@ -6,8 +6,11 @@ import {
   useRunbookRunAction,
   useRunbookRuns,
   useRunbooks,
+  useSkipRunbookStep,
   useStartRunbook,
+  useStopRunbookRun,
 } from '../api/hooks.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { useRunbookFiles } from '../api/admin.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
 import { planOfHash } from '../nav.ts';
@@ -377,6 +380,7 @@ function RunDetail({ run }: { run: RunbookRun }) {
     const text = runLogText({ ...l, step: no > 0 ? undefined : l.step });
     return no > 0 ? `Step ${String(no)}: ${text}` : text;
   };
+  const stopped = run.can_retry || run.can_rollback || run.can_pass_over;
   return (
     <>
       <div className="page-head">
@@ -386,10 +390,14 @@ function RunDetail({ run }: { run: RunbookRun }) {
             <span className="mono">{run.runbook_id}</span> · started by {startedByLabel(run.started_by)}
           </p>
         </div>
-        <Status status={run.status} />
+        <div className="runbook-actions runbook-head-actions">
+          <Status status={run.status} />
+          {/* Always here, so its dialog stays open while the run moves on (a step fails, or ends). */}
+          {run.can_stop ? <StopRun run={run} /> : null}
+        </div>
       </div>
 
-      {run.can_retry || run.can_rollback || run.can_pass_over ? <Stopped run={run} file={file} /> : null}
+      {stopped ? <Stopped run={run} file={file} /> : null}
       {awaiting?.prompt ? <Prompt key={awaiting.id} run={run} step={awaiting} /> : null}
       {run.error ? (
         <div className="error-box" role="alert">
@@ -494,6 +502,7 @@ function Stopped({ run, file }: { run: RunbookRun; file?: string }) {
               ? 'Retry the step, or undo the completed steps through their rollback steps.'
               : 'Fix what made it fail, then retry the step.'}
         {file && !inRollback && run.status !== 'unknown' ? ' A change to the runbook applies to the next run.' : ''}
+        {run.can_skip ? ' Or skip the step and go on with the next one.' : ''}
       </p>
       {failure ? (
         <p className="error" role="alert">
@@ -511,6 +520,7 @@ function Stopped({ run, file }: { run: RunbookRun; file?: string }) {
         >
           {inRollback ? 'Retry rollback step' : 'Retry step'}
         </button>
+        {run.can_skip ? <SkipStep run={run} disabled={busy} /> : null}
         {inRollback ? (
           <button
             className="btn"
@@ -546,6 +556,106 @@ function Stopped({ run, file }: { run: RunbookRun; file?: string }) {
         ) : null}
       </div>
     </section>
+  );
+}
+
+/** Skips the step a run stopped at, once confirmed; a dangerous one asks for the password again. */
+function SkipStep({ run, disabled }: { run: RunbookRun; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const skip = useSkipRunbookStep(run);
+  const no = run.steps.findIndex((s) => s.id === run.skip_step) + 1;
+  const step = run.steps[no - 1];
+  if (!step) {
+    return null;
+  }
+  return (
+    <>
+      <button
+        className="btn"
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          skip.reset();
+          setOpen(true);
+        }}
+      >
+        Skip step
+      </button>
+      {open ? (
+        <ConfirmDialog
+          title={`Skip step ${String(no)}?`}
+          actionClass={run.skip_dangerous ? 'dangerous' : 'safe'}
+          asksPassword={run.skip_dangerous}
+          confirmLabel="Skip step"
+          pendingLabel="Skipping…"
+          pending={skip.isPending}
+          error={skip.error?.message}
+          onConfirm={() => {
+            skip.mutate(undefined, {
+              onSuccess: () => {
+                setOpen(false);
+              },
+            });
+          }}
+          onClose={() => {
+            setOpen(false);
+          }}
+        >
+          <p>
+            Marks step {no}, {stepTitle(step, Infinity)}, as skipped and goes on with the next step. What it should have done
+            stays undone, and a roll back leaves it alone.
+          </p>
+          {step.status === 'unknown' ? <p>No answer came back from it, so it may have half happened: check the device first.</p> : null}
+          {run.skip_dangerous ? <p>Its action is dangerous: the steps after it run as if it had done its part.</p> : null}
+        </ConfirmDialog>
+      ) : null}
+    </>
+  );
+}
+
+/** Stops a run for good, once confirmed. */
+function StopRun({ run }: { run: RunbookRun }) {
+  const [open, setOpen] = useState(false);
+  const stop = useStopRunbookRun(run);
+  const busy = run.status === 'running' || run.status === 'rolling_back';
+  return (
+    <>
+      <button
+        className="btn btn-ghost"
+        type="button"
+        onClick={() => {
+          stop.reset();
+          setOpen(true);
+        }}
+      >
+        Stop run
+      </button>
+      {open ? (
+        <ConfirmDialog
+          title="Stop this run?"
+          actionClass="safe"
+          confirmLabel="Stop run"
+          pendingLabel="Stopping…"
+          pending={stop.isPending}
+          error={stop.error?.message}
+          onConfirm={() => {
+            stop.mutate(undefined, {
+              onSuccess: () => {
+                setOpen(false);
+              },
+            });
+          }}
+          onClose={() => {
+            setOpen(false);
+          }}
+        >
+          <p>Ends the run for good: nothing more of it runs, and it cannot be resumed. Start a new run to try again.</p>
+          {busy ? (
+            <p>The step it is running is cancelled. An action cancelled while it runs may or may not have completed: check the device.</p>
+          ) : null}
+        </ConfirmDialog>
+      ) : null}
+    </>
   );
 }
 

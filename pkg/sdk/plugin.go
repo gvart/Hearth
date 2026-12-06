@@ -159,6 +159,8 @@ type Plugin struct {
 	// running cancels the context of each command running, by id: the hub
 	// sends cancel when it no longer waits for one (protocol 2).
 	running map[string]context.CancelFunc
+	// hostPages keeps the hosts list a paging hub is reading (hostpages.go).
+	hostPages hostsPages
 	// conns are the connections the plugin dialled, by handle (protocol 2,
 	// WASM).
 	conns connRouter

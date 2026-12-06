@@ -253,10 +253,24 @@ the policy decision it would get now: allow, confirm or deny. A plan executes no
 
 ## When a step fails
 
-A run that stops can be continued in two ways:
+A run that stops can be continued, or ended:
 
 - **Retry** runs the step it stopped at again, with a new policy decision.
+- **Skip step** marks the step it stopped at as skipped and goes on with the next one
+  (`hearth runbook skip <run> <step>`). What the step should have done stays undone, and a later
+  roll back leaves it alone: only completed steps are undone. A prompt step cannot be skipped, since
+  skipping a declined "Go ahead?" would pass its gate by, and neither can a step of a rollback (pass
+  over it instead). Skipping a step whose own action is dangerous, when the run started or now, is itself dangerous
+  (`runbook.skip.dangerous`): the web UI and the CLI ask for the admin password again, as the steps
+  after it run as if it had done its part. For a step of unknown outcome, check the device first: it
+  may have half happened.
 - **Roll back** runs the declared rollback steps of the completed steps, last step first.
+- **Stop run** ends the run for good (`hearth runbook stop <run>`). It then counts as finished, no
+  longer shows on Home as needing attention, forgets its secret answers, and cannot be resumed: start a
+  new run instead. A run can be stopped while it waits for an answer, while it runs a step, or while it
+  rolls back. A step it is running is cancelled, on whichever master runs it, within a second: its
+  context is cancelled, so a plugin command gets the protocol's `cancel`. A cancelled action may or may
+  not have completed, and the step is marked `cancelled` with that said.
 
 If a rollback step fails, the rollback stops too. Retry that rollback step, or pass over it and go on
 with the rest (`hearth runbook pass-over <run> <step>`, **Pass over and continue** on the page). The
@@ -329,6 +343,9 @@ People act through a signed-in session. These actions are audited with who took 
 | `runbook.retry`    | safe  | retry a stopped step    |
 | `runbook.rollback` | safe  | roll a stopped run back |
 | `runbook.pass_over` | safe | pass over a stopped rollback step |
+| `runbook.skip`     | safe  | skip the step a run stopped at, when its own action is read or safe, or it is a check or a wait |
+| `runbook.skip.dangerous` | dangerous | skip the step a run stopped at whose own action is dangerous; the password again |
+| `runbook.stop`     | safe  | stop a run for good, cancelling the step it runs |
 | `runbook.check`    | read  | run a check step        |
 | `automation.probe` | read  | run a check step `from` a device |
 | `plugin.command.*` | the manifest's | run a `plugin_command` action step (see [automations.md](automations.md#plugin-commands)) |
@@ -367,6 +384,8 @@ hearth runbook answer <run> <step> [value] # answer a prompt; a secret is only e
 hearth runbook retry <run>                # run the stopped step again
 hearth runbook rollback <run>             # roll a stopped run back
 hearth runbook pass-over <run> <step>     # give up on a stopped rollback step and go on
+hearth runbook skip <run> <step>          # skip the stopped step and go on (enters the password again)
+hearth runbook stop <run>                 # end a run for good, cancelling the step it runs
 ```
 
 The commands use the hub's API (`--hub-url`, default `http://127.0.0.1:7080`) and sign in with the admin

@@ -17,7 +17,8 @@ test('every status the hub records has a word, and the words match the activity 
     // internal/automation/runbook_state.go
     running: 'Running',
     waiting: 'Waiting for you',
-    unknown: 'Stopped',
+    unknown: 'Outcome unknown',
+    stopped: 'Stopped',
     rolling_back: 'Rolling back',
     rollback_failed: 'Rollback failed',
     rolled_back: 'Rolled back',

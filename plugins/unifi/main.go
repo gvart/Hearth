@@ -58,8 +58,8 @@ const (
 	// it; an older one is read again, within hostsBudget.
 	hostsFresh  = 2 * time.Minute
 	hostsBudget = 15 * time.Second
-	// maxAnswerData bounds a hosts answer or a view's data, under the 256
-	// KiB the hub takes as a request's result.
+	// maxAnswerData bounds a view's data, under the 256 KiB the hub takes as
+	// a request's result. A hosts answer is paged by the SDK instead.
 	maxAnswerData = 240 << 10
 )
 
@@ -375,8 +375,9 @@ func (u *unifi) hosts(ctx context.Context, id string) ([]sdk.NetworkHost, error)
 	in.mu.Lock()
 	clients, at := slices.Clone(in.last.clients), in.readAt
 	in.mu.Unlock()
-	out := []sdk.NetworkHost{}
-	size := 0
+	// Every client, up to the maxEntries a read keeps: the SDK pages the
+	// answer for the hub, each page under the hub's 256 KiB.
+	out := make([]sdk.NetworkHost, 0, len(clients))
 	for _, c := range clients {
 		if c.IP == "" {
 			continue // no address to merge
@@ -384,10 +385,6 @@ func (u *unifi) hosts(ctx context.Context, id string) ([]sdk.NetworkHost, error)
 		h := sdk.NetworkHost{MAC: c.MAC, IP: c.IP, Name: c.Hostname, Vendor: c.Vendor, Seen: c.LastSeen}
 		if h.Seen == 0 {
 			h.Seen = at.Unix()
-		}
-		b, _ := json.Marshal(h) // strings and numbers: it encodes
-		if size += len(b) + 1; size > maxAnswerData {
-			return nil, fmt.Errorf("the site's %d clients are more than one answer to the hub holds (%d KiB)", len(clients), maxAnswerData>>10)
 		}
 		out = append(out, h)
 	}
