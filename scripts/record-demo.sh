@@ -89,7 +89,7 @@ ffmpeg -loglevel error -y -i "$ui" -i "$term" -filter_complex "$filter,format=yu
 ffmpeg -loglevel error -y -i "$out/any-device.mp4" -c:v libvpx-vp9 -crf 40 -b:v 0 -an "$out/any-device.webm"
 ffmpeg -loglevel error -y -sseof -0.1 -i "$out/any-device.mp4" -frames:v 1 -update 1 -q:v 4 "$out/any-device.jpg"
 ffmpeg -loglevel error -y -i "$out/any-device.mp4" \
-  -vf "fps=8,scale=720:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=96:stats_mode=diff[p];[s1][p]paletteuse=dither=none:diff_mode=rectangle" \
+  -vf "fps=8,split[s0][s1];[s0]palettegen=max_colors=96:stats_mode=diff[p];[s1][p]paletteuse=dither=none:diff_mode=rectangle" \
   "$out/any-device.gif"
 echo "record-demo: device visible after $(mark visible) s; wrote $out/any-device.{mp4,webm,jpg,gif}"
 ls -l "$out"

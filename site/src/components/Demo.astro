@@ -8,21 +8,22 @@ const src = (f: string) => `${base}demo/${f}`;
 ---
 
 <figure class="demo not-content">
-	<video autoplay muted loop playsinline preload="metadata" width="960" height="840" poster={src('any-device.jpg')} aria-label="Adding a device: the web UI creates an install command, the device runs it, and it shows up online in the hub.">
+	<video autoplay muted loop playsinline preload="metadata" width="600" height="940" poster={src('any-device.jpg')} aria-label="Adding a device: the web UI creates an install command, the device runs it, and it shows up online in the hub.">
 		<source src={src('any-device.webm')} type="video/webm" />
 		<source src={src('any-device.mp4')} type="video/mp4" />
 		<a href={src('any-device.gif')}>Watch the clip as a GIF</a>.
 	</video>
 	<figcaption>
-		Real time, not sped up: a v0.0.1-rc.14 hub, its <strong>Add device</strong> dialog, and a fresh agent
-		joining with the command it gives. Recorded with <code>scripts/record-demo.sh</code>.
+		Real time: a v0.0.1-rc.14 hub on loopback, its <strong>Add device</strong> dialog, and a fresh agent on the
+		same machine joining with the dialog's <em>Join only</em> command. On another device the installer
+		first downloads the agent. Recorded with <code>scripts/record-demo.sh</code>.
 	</figcaption>
 </figure>
 
 <style>
 	.demo {
 		margin: 0 auto;
-		max-width: 52rem;
+		max-width: 30rem;
 	}
 	video {
 		display: block;

@@ -21,14 +21,14 @@ const HUB_URL = env('HUB_URL', 'http://hub.localhost:17080');
 const OUT = env('OUT', '.');
 const MODE = env('DEMO_MODE', 'docker');
 const DEVICE = env('DEVICE_NAME', 'fresh-device');
-const UI = { width: 960, height: 600 };
-const TERM = { width: 960, height: 240 };
+const UI = { width: 600, height: 660 };
+const TERM = { width: 600, height: 280 };
 
 const termHTML = `<!doctype html><meta charset=utf-8><style>
-html,body{margin:0;height:100%;background:#16161a;color:#e6e6e6;font:17px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+html,body{margin:0;height:100%;background:#16161a;color:#e6e6e6;font:15px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
 header{display:flex;justify-content:space-between;padding:8px 16px;background:#222227;color:#a0a0a8;font:600 15px system-ui,sans-serif}
 #t{color:#f76707;font-variant-numeric:tabular-nums}
-#o{padding:10px 16px;white-space:pre-wrap;word-break:break-all;overflow:hidden;height:calc(100% - 56px);display:flex;flex-direction:column;justify-content:flex-end}
+#o{padding:10px 16px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;height:calc(100% - 56px);display:flex;flex-direction:column;justify-content:flex-end}
 .c{color:#fff}.c::before{content:"$ ";color:#7ee787}.d{color:#9a9aa2}.ok{color:#7ee787}
 </style><header><span>${MODE === 'docker' ? 'a fresh Debian container' : 'a fresh agent on this machine (Join only)'} · terminal</span><span id=t></span></header><div id=o></div>`;
 
@@ -90,7 +90,7 @@ async function main() {
 		const c = env('DEMO_CONTAINER', 'hearth-demo-device');
 		steps = [
 			{ show: short(installCmd), argv: ['docker', 'exec', c, 'sh', '-c', installCmd] },
-			{ show: 'hearth agent run', argv: ['docker', 'exec', c, 'hearth', 'agent', 'run'], keep: true },
+			{ show: 'hearth agent run --data-dir /var/lib/hearth/agent', argv: ['docker', 'exec', c, 'hearth', 'agent', 'run', '--data-dir', '/var/lib/hearth/agent'], keep: true },
 		];
 	} else {
 		await ui.getByText('Hearth already installed, or no root?').click();

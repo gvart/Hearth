@@ -7,8 +7,10 @@ import { unified } from '@astrojs/markdown-remark';
 import { pages, repoURL, sections } from './src/pages.mjs';
 
 // The site is served from a GitHub Pages project site: https://gvart.dev/Hearth/.
-const site = 'https://gvart.dev';
-const base = '/Hearth';
+// SITE_URL and SITE_BASE build it for another host, such as Cloudflare Pages at
+// a domain's root (SITE_BASE=/). base has no trailing slash: '' for the root.
+const site = process.env.SITE_URL || 'https://gvart.dev';
+const base = (process.env.SITE_BASE ?? '/Hearth').replace(/\/+$/, '');
 
 // The pages in docs/ link to each other and to the repository with relative
 // links that work on GitHub. On the site, a link to a published page becomes
@@ -43,7 +45,7 @@ function docsLinks() {
 
 export default defineConfig({
 	site,
-	base,
+	base: base || '/',
 	markdown: { processor: unified({ remarkPlugins: [docsLinks] }) },
 	integrations: [
 		// Renders ```mermaid fences in the browser, in the site's light or dark
