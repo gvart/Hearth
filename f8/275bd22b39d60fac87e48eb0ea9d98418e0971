@@ -1,0 +1,35 @@
+site/src/components/Hero.astro
+  s_18b57982fdff93::t_b7d42c3981fd81 1-47
+site/src/styles/theme.css
+  s_18b57982fdff93::t_5a1ceb4a196e9e 10
+  s_18b57982fdff93::t_b5b6bbbdc79175 13-28
+README.md
+  s_18b57982fdff93::t_4144653d27f935 50-54
+site/src/components/Demo.astro
+  s_18b57982fdff93::t_379ce4d1a44b4a 1-2,5-13,15-16,19-26,28-44
+  s_18b57982fdff93::t_5a1ceb4a196e9e 3-4,14,27
+  s_18b57982fdff93::t_8039db8e51a655 17-18
+site/src/content/docs/index.mdx
+  s_18b57982fdff93::t_536577cb6d118b 3,6-7,9,14,22,29-30,32,34-35,38,40-41,44,47-52,54-57,59-61,64-66,68,72-75,81-88
+  s_18b57982fdff93::t_b5b6bbbdc79175 36,53
+  s_18b57982fdff93::t_3b2564ac51fcc3 69-70,79-80
+  s_18b57982fdff93::t_b4bb8e059174d3 45
+site/astro.config.mjs
+  s_18b57982fdff93::t_b5b6bbbdc79175 57-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f8275bd22b39d60fac87e48eb0ea9d98418e0971",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
