@@ -1,0 +1,206 @@
+docs/guardrails.md
+  s_18b57982fdff93::t_d4a8948deba8f4 335-341
+  s_18b57982fdff93::t_a64953809d063d 54-55
+internal/hub/logs.go
+  s_18b57982fdff93::t_cbe68e48680ddd 189
+internal/policy/isolation_test.go
+  s_18b57982fdff93::t_829ed097f17014 22
+internal/hub/reauthfloor_test.go
+  s_18b57982fdff93::t_e350138074bee4 56
+  s_18b57982fdff93::t_6b0f303430db96 1-17,19-27,30-54,57-67
+  s_18b57982fdff93::t_6b0c24b248849d 28-29
+  s_18b57982fdff93::t_d929cb400745db 18,55
+internal/cluster/apcarotation_web_test.go
+  s_18b57982fdff93::t_4cb91599e812c3 21-27,35
+  s_18b57982fdff93::t_d193e407681147 74,88,96,106,115,135,140,158
+internal/hub/clusterca_test.go
+  s_18b57982fdff93::t_a576c2ac23d0a2 45,47,49
+internal/hub/telemetry.go
+  s_18b57982fdff93::t_cbe68e48680ddd 72
+internal/hub/cluster.go
+  s_18b57982fdff93::t_886685bcd5857a 108-113
+  s_18b57982fdff93::t_cbe68e48680ddd 179
+  s_18b57982fdff93::t_9f422efacf4afe 175
+  s_18b57982fdff93::t_807fffacab1ecf 174
+  s_18b57982fdff93::t_14b475e1d4e5ef 78,80,86
+  s_18b57982fdff93::t_6988c529bd5bc4 154
+internal/hub/devicehub.go
+  s_18b57982fdff93::t_807fffacab1ecf 206
+  s_18b57982fdff93::t_57e1ad02ca5ca5 200
+internal/hub/automations.go
+  s_18b57982fdff93::t_cbe68e48680ddd 127
+internal/hub/panels.go
+  s_18b57982fdff93::t_cbe68e48680ddd 460
+internal/policy/auditfirst_test.go
+  s_18b57982fdff93::t_15618fbc3f8141 266
+internal/policy/policy.go
+  s_18b57982fdff93::t_ddf1dc9b328a84 403-406,409-425,430,433,459,470-472,547,555-556,585,598,620,644,655,661-662,665,669-670,678-679,694,699,703,718
+  s_18b57982fdff93::t_3414dc457fe253 451
+internal/hub/deviceprotoapi.go
+  s_18b57982fdff93::t_807fffacab1ecf 45,94
+  s_18b57982fdff93::t_cbe68e48680ddd 48,97
+  s_18b57982fdff93::t_9f422efacf4afe 46,95
+  s_18b57982fdff93::t_154bd9044786c1 39,84
+  s_18b57982fdff93::t_a759035d65fa2a 92
+internal/hub/deviceproto.go
+  s_18b57982fdff93::t_09bb28f106a18f 497-499
+  s_18b57982fdff93::t_fde1d83843e853 471,514
+  s_18b57982fdff93::t_423e2ad90467f5 449-452
+internal/plugins/commandreauth_test.go
+  s_18b57982fdff93::t_3a5e756d670b04 34
+  s_18b57982fdff93::t_61117cc25bfec5 15-20
+  s_18b57982fdff93::t_5a8726c3cafeda 52
+  s_18b57982fdff93::t_f056850468fcfa 94-95
+  s_18b57982fdff93::t_6b3f197dc29829 47
+  s_18b57982fdff93::t_f8c48b74db9b46 21
+internal/policy/guardrails_test.go
+  s_18b57982fdff93::t_c9e8efc1f28bd7 274-282
+  s_18b57982fdff93::t_d88ab556655066 289
+  s_18b57982fdff93::t_a2f3f695dbaf11 308-313,319-323
+  s_18b57982fdff93::t_0c6eed59a3504b 360-371
+internal/plugins/manager.go
+  s_18b57982fdff93::t_d743ffdfe91020 435,439,443
+  s_18b57982fdff93::t_e9afc5180e631c 395-399
+internal/hub/configedit.go
+  s_18b57982fdff93::t_41b9a863469230 126
+  s_18b57982fdff93::t_06297afac9907b 213-223,226-241
+  s_18b57982fdff93::t_f161f186febcd8 224-225,287-290
+  s_18b57982fdff93::t_6eb533bad2d77c 72-73
+internal/hub/api.go
+  s_18b57982fdff93::t_b9bd7e7820001f 761-764
+  s_18b57982fdff93::t_7e69310619d314 833-846
+  s_18b57982fdff93::t_e298b780fb7a73 476-478
+internal/hub/pluginregistry.go
+  s_18b57982fdff93::t_1fe1b80f6e25d8 489-490,492
+  s_18b57982fdff93::t_3213449d13de1e 560
+  s_18b57982fdff93::t_041d3940ef4a66 508,510
+internal/hub/reauth.go
+  s_18b57982fdff93::t_7b4b19d64c24d3 188-189,191
+  s_18b57982fdff93::t_6f1ae26b65aa75 106-110,120-122
+  s_18b57982fdff93::t_1ff4c084f64873 123
+internal/hub/backup.go
+  s_18b57982fdff93::t_8ccc1ed3fbb0eb 62
+internal/plugins/official_proxmox_test.go
+  s_18b57982fdff93::t_a5598ef6f57dff 102
+internal/hub/topology.go
+  s_18b57982fdff93::t_cbe68e48680ddd 92
+internal/hub/tokens.go
+  s_18b57982fdff93::t_11016b4b10ee26 148
+  s_18b57982fdff93::t_9f422efacf4afe 160
+  s_18b57982fdff93::t_24431e1cf390bf 252-253
+  s_18b57982fdff93::t_cbe68e48680ddd 166
+  s_18b57982fdff93::t_807fffacab1ecf 159
+  s_18b57982fdff93::t_00ec8d7e4bd3a0 149
+internal/hub/dashboard.go
+  s_18b57982fdff93::t_cbe68e48680ddd 221
+internal/policy/reauth.go
+  s_18b57982fdff93::t_5c29c6569a639f 1-61
+internal/hub/deviceplugins.go
+  s_18b57982fdff93::t_9f422efacf4afe 635
+  s_18b57982fdff93::t_995c9808ac068d 512-515
+  s_18b57982fdff93::t_a759035d65fa2a 632
+  s_18b57982fdff93::t_b5879e2b45689e 233
+  s_18b57982fdff93::t_1df9e017ad9a90 550-553
+  s_18b57982fdff93::t_807fffacab1ecf 634
+  s_18b57982fdff93::t_63e0bba8905817 628
+internal/plugins/official_kubernetes_test.go
+  s_18b57982fdff93::t_0a29f4610829c5 496-497
+internal/hub/netedges.go
+  s_18b57982fdff93::t_cbe68e48680ddd 192
+web/src/api/admin.ts
+  s_18b57982fdff93::t_cb3fd4c837aa1e 38-49
+  s_18b57982fdff93::t_ff68753095d0d5 137
+web/src/components/PolicyPage.tsx
+  s_18b57982fdff93::t_b05defffd6d57b 220
+  s_18b57982fdff93::t_eec21383514414 2,80,366
+  s_18b57982fdff93::t_f4a0cc552112cf 88,93
+  s_18b57982fdff93::t_344daadd2adb57 289,295
+  s_18b57982fdff93::t_c3f4150e463180 728,733-736
+  s_18b57982fdff93::t_ebdaa7ff69b182 793-810
+internal/plugins/official_unifi_test.go
+  s_18b57982fdff93::t_a5598ef6f57dff 150
+internal/policy/config.go
+  s_18b57982fdff93::t_d0310d85acf65d 75-82,84,87,90,93,96,101,103
+docs/security.md
+  s_18b57982fdff93::t_e8803d818f2cc2 189-190
+internal/policy/reason.go
+  s_18b57982fdff93::t_3893ebaca5c8db 1-87
+internal/cluster/apcontrol.go
+  s_18b57982fdff93::t_5c0ff11d7dce2e 155-156
+internal/policy/engine.go
+  s_18b57982fdff93::t_824909d2d2b937 494-495,498
+  s_18b57982fdff93::t_4730f46a0cec17 514
+  s_18b57982fdff93::t_03e2393f8dc962 426,429,431
+  s_18b57982fdff93::t_4c507634dd9791 224-231,233,236,240,243-250,252-256,265,269,279,282,288,297,300-305
+  s_18b57982fdff93::t_9756a13df6d36a 49-58,60-63
+  s_18b57982fdff93::t_e50a695871ca70 733-734,736,740-745,747,750,753,756,759,761,764,766,768-769,771
+  s_18b57982fdff93::t_eb44de0ab8589a 533
+internal/hub/docker.go
+  s_18b57982fdff93::t_cbe68e48680ddd 302
+internal/policy/reauthfloor_test.go
+  s_18b57982fdff93::t_10b43c73920db6 19
+  s_18b57982fdff93::t_1caf660c0399d1 1-18,20-395
+internal/hub/networkadopt_test.go
+  s_18b57982fdff93::t_a672a9f4a87ae1 123
+internal/hub/plugins.go
+  s_18b57982fdff93::t_9f422efacf4afe 83
+  s_18b57982fdff93::t_807fffacab1ecf 82
+  s_18b57982fdff93::t_cbe68e48680ddd 85
+  s_18b57982fdff93::t_a759035d65fa2a 80
+  s_18b57982fdff93::t_671080c140ac05 72
+internal/hub/webadmin.go
+  s_18b57982fdff93::t_8ccc1ed3fbb0eb 159
+internal/hub/approvals.go
+  s_18b57982fdff93::t_cbe68e48680ddd 146
+internal/hub/upgrade.go
+  s_18b57982fdff93::t_1813f94aeffaa2 132-133
+  s_18b57982fdff93::t_9f422efacf4afe 174
+  s_18b57982fdff93::t_807fffacab1ecf 173
+  s_18b57982fdff93::t_cbe68e48680ddd 184
+internal/policy/policy_test.go
+  s_18b57982fdff93::t_8ba9f559a230c1 292-294
+  s_18b57982fdff93::t_0169335160a33a 431
+internal/hub/networkscan.go
+  s_18b57982fdff93::t_cbe68e48680ddd 161
+internal/hub/shell.go
+  s_18b57982fdff93::t_807fffacab1ecf 421
+  s_18b57982fdff93::t_2581915bbe5910 441
+internal/hub/approvallinks.go
+  s_18b57982fdff93::t_cbe68e48680ddd 224
+internal/hub/notify.go
+  s_18b57982fdff93::t_cbe68e48680ddd 48
+internal/hub/clusterca.go
+  s_18b57982fdff93::t_807fffacab1ecf 128,211
+  s_18b57982fdff93::t_5b5f26e9041ea1 29,118
+  s_18b57982fdff93::t_ea9840ccb1cc83 26-28
+  s_18b57982fdff93::t_9f422efacf4afe 129
+  s_18b57982fdff93::t_57e1ad02ca5ca5 205
+  s_18b57982fdff93::t_cbe68e48680ddd 135
+cmd/hearth/hub_master.go
+  s_18b57982fdff93::t_5b5f26e9041ea1 223-224
+  s_18b57982fdff93::t_fe6d94fbe99a21 241
+internal/mqtt/deviceproto_e2e_test.go
+  s_18b57982fdff93::t_b062f5aae1a8c1 117,119
+  s_18b57982fdff93::t_a5598ef6f57dff 200
+  s_18b57982fdff93::t_0274fd1520cc3f 24-27
+  s_18b57982fdff93::t_83fd148863f402 215-217
+  s_18b57982fdff93::t_fde1d83843e853 219,222,225,232,236,241,317,343
+internal/hub/capabilities.go
+  s_18b57982fdff93::t_31b023db2da1e8 270-275,278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f657e3f16826ddb34e8d2ec71946da2073c411f9",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
