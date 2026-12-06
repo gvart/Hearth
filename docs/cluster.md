@@ -63,6 +63,9 @@ certificates and revocation checks as every hub-to-hub call: an enrolled device'
 certificate of another CA or a revoked hub certificate is refused. A member's name is bound to its
 certificate: a hub adds a member only after a TLS handshake it made itself to that member's address
 showed a hub certificate for that name, so no hub can join, or be added, under another hub's name.
+A hub that comes back on another address (a new DHCP lease) is taken back under its name at that
+address once the others take its old one for dead: within about a probe interval of that, rather
+than the half minute memberlist otherwise waits before it forgets a dead member's address.
 What other members relay about a member (its metadata, or that it is suspect or dead) is trusted as
 coming from a cluster member. There is no shared gossip key.
 

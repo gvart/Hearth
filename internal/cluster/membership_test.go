@@ -27,6 +27,8 @@ type memberOpts struct {
 	claim string
 	// message takes the broadcasts of other members.
 	message func([]byte)
+	// refresh is RefreshEvery, 200 ms if not set.
+	refresh time.Duration
 }
 
 func (o memberOpts) name(id string) string {
@@ -49,6 +51,9 @@ func newTestMember(t *testing.T, ca *pki.CA, id string, o memberOpts) *Membershi
 	if o.roles == 0 {
 		o.roles = HubRoles
 	}
+	if o.refresh == 0 {
+		o.refresh = 200 * time.Millisecond
+	}
 	seeds := o.seeds
 	m, err := NewMembership(MembershipConfig{
 		NodeID: o.name(id), Roles: o.roles, Allowed: RolesOf(RoleNode, RoleStorage, RoleMaster),
@@ -59,7 +64,7 @@ func newTestMember(t *testing.T, ca *pki.CA, id string, o memberOpts) *Membershi
 		CA:           ca, Cert: func() *tls.Certificate { return &o.cert }, Check: o.check,
 		ProbeInterval: 100 * time.Millisecond, ProbeTimeout: 80 * time.Millisecond,
 		GossipInterval: 20 * time.Millisecond, PushPullInterval: time.Second, SuspicionMult: 2,
-		TCPTimeout: time.Second, RefreshEvery: 200 * time.Millisecond,
+		TCPTimeout: time.Second, RefreshEvery: o.refresh,
 		Message: o.message,
 	})
 	if err != nil {
@@ -429,6 +434,118 @@ func TestMembershipBindsNamesToCertificates(t *testing.T) {
 					}
 				}
 			}
+		})
+	}
+}
+
+// TestMembershipReadmitsAMemberOnANewAddress: a hub that crashed and comes
+// back on another address (DHCP) is a member again within a few seconds,
+// not once memberlist reaps its dead entry, 30 s later (#485): whether it
+// comes back once the others took it for dead, or at once, while they still
+// hold it alive at its old address. Under its name at a new address, an
+// impostor is still refused: one with a hub certificate of another hub, or
+// of another CA.
+func TestMembershipReadmitsAMemberOnANewAddress(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// dead: b comes back once a and c took it for dead.
+		dead bool
+	}{
+		{name: "taken for dead", dead: true},
+		{name: "at once", dead: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ca := newTestCA(t)
+			a := newTestMember(t, ca, "a", memberOpts{})
+			aAddr, _ := runMember(t, a)
+			c := newTestMember(t, ca, "c", memberOpts{seeds: []string{aAddr}})
+			runMember(t, c)
+			b := newTestMember(t, ca, "b", memberOpts{seeds: []string{aAddr}})
+			bML, err := b.start(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = bML.Shutdown() })
+			b.joinSeeds(t.Context())
+			all := map[string]string{"a": MemberAlive, "b": MemberAlive, "c": MemberAlive}
+			for _, m := range []*Membership{a, b, c} {
+				waitUntil(t, 10*time.Second, m.cfg.NodeID+" to see all three alive", sees(m, all))
+			}
+
+			// b crashes: no leave.
+			if err := bML.Shutdown(); err != nil {
+				t.Fatal(err)
+			}
+			if tc.dead {
+				bDead := map[string]string{"a": MemberAlive, "b": MemberDead, "c": MemberAlive}
+				for _, m := range []*Membership{a, c} {
+					waitUntil(t, 15*time.Second, m.cfg.NodeID+" to see b dead", sees(m, bDead))
+				}
+				refuseImpostors(t, ca, aAddr, a, c)
+			}
+
+			// b comes back with its own certificate, on another port. Its
+			// refresh, which joins the seeds again, is as slow as by default.
+			b2 := newTestMember(t, ca, "b", memberOpts{seeds: []string{aAddr}, refresh: defaultGossipRefresh})
+			b2Addr, _ := runMember(t, b2)
+			back := time.Now()
+			bAt := func(m *Membership) bool {
+				for _, mi := range m.Members() {
+					if mi.ID == "b" {
+						return mi.State == MemberAlive && mi.Address == b2Addr
+					}
+				}
+				return false
+			}
+			for _, m := range []*Membership{a, c} {
+				waitUntil(t, 5*time.Second, m.cfg.NodeID+" to see b alive at its new address", func() bool { return bAt(m) })
+			}
+			t.Logf("b readmitted at its new address in %v", time.Since(back))
+			// The claims of b's old incarnation still on the gossip do not
+			// take it down again for long.
+			time.Sleep(2 * time.Second)
+			for _, m := range []*Membership{a, c} {
+				waitUntil(t, 2*time.Second, m.cfg.NodeID+" to keep b alive at its new address", func() bool { return bAt(m) })
+			}
+			if !sees(b2, all)() {
+				t.Errorf("b sees %v, want all three alive", states(b2))
+			}
+		})
+	}
+}
+
+// refuseImpostors checks that hubs claiming the name b, which a and c hold
+// dead, at new addresses are refused: one with another hub's certificate,
+// and one with a certificate of another CA.
+func refuseImpostors(t *testing.T, ca *pki.CA, aAddr string, a, c *Membership) {
+	t.Helper()
+	for _, tc := range []struct {
+		name string
+		ca   *pki.CA
+		cert tls.Certificate
+	}{
+		{name: "another hub's certificate", ca: ca, cert: hubCert(t, ca, "evil")},
+		{name: "another CA's certificate", ca: newTestCA(t)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cert := tc.cert
+			if cert.Certificate == nil {
+				cert = hubCert(t, tc.ca, "b")
+			}
+			x := newTestMember(t, tc.ca, "b", memberOpts{cert: cert, seeds: []string{aAddr}})
+			xAddr, stopX := runMember(t, x)
+			if _, err := a.ml.Load().Join([]string{xAddr}); err == nil {
+				t.Errorf("a joined the impostor")
+			}
+			time.Sleep(time.Second) // several refresh rounds of x joining a
+			for _, m := range []*Membership{a, c} {
+				for _, mi := range m.Members() {
+					if mi.ID == "b" && (mi.Address == xAddr || mi.State != MemberDead) {
+						t.Errorf("%s lists b as %+v, want dead at its old address", m.cfg.NodeID, mi)
+					}
+				}
+			}
+			stopX()
 		})
 	}
 }

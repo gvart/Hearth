@@ -194,8 +194,7 @@ func (tn *apTestNode) start(t *testing.T, n int, seed string) {
 		ln, dial = tn.tailnet.listen(t), tn.tailnet.Dial
 	} else {
 		// A member restarts at the address it had, as a hub does at its
-		// --cluster-listen: at a new one, a peer that took it as dead
-		// before its leave arrived refuses it until it reaps it (30 s).
+		// --cluster-listen.
 		if tn.addr != "" {
 			ln, _ = net.Listen("tcp", tn.addr) // taken since: a new port
 		}
