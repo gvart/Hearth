@@ -129,9 +129,10 @@ type agentSession struct {
 	pluginRuns   map[string]chan *agentv1.PluginResult
 	pluginStatus *agentv1.PluginStatus
 	// pluginMu serialises PluginConfig pushes; sentPlugins is the config
-	// the agent last got.
+	// the agent last got, and sentGrants the plugin grants it was sent for.
 	pluginMu    sync.Mutex
 	sentPlugins *agentv1.PluginConfig
+	sentGrants  []*agentv1.PluginGrant
 }
 
 // attach records the stream of deviceID and sends welcome on it, if set. A
