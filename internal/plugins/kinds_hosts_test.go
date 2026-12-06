@@ -75,7 +75,7 @@ func TestPagedHosts(t *testing.T) {
 			"too many hosts": {func(r HostsRequest) json.RawMessage {
 				return page(0, maxHosts/4+1, r.Cursor+"x")
 			}, fmt.Sprintf("more than %d", maxHosts)},
-			"not JSON": {func(HostsRequest) json.RawMessage { return json.RawMessage(`[`) }, "hosts"},
+			"not JSON":           {func(HostsRequest) json.RawMessage { return json.RawMessage(`[`) }, "hosts"},
 			"a page of no hosts": {func(r HostsRequest) json.RawMessage { return page(0, 0, r.Cursor+"x") }, "no hosts"},
 			"pages in a loop": {func(r HostsRequest) json.RawMessage {
 				next := map[string]string{"": "a", "a": "b", "b": "a"}[r.Cursor]
