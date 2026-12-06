@@ -276,12 +276,8 @@ func TestCluster(t *testing.T) {
 		other = "hub-b"
 	}
 	demoteAt = time.Now()
-	// The demotion spends the master's tokens, each a write its replicas
-	// must take: with a replica slow enough for the gossip to suspect it,
-	// that takes longer than the client's 5 s, though no longer than the
-	// step's own bound (#454).
-	if status, code, err := apis[other].postStatusWithin(ctx, time.Until(demoteAt.Add(DeviceVisibleWithin)),
-		"/api/v1/cluster/members/"+streamHub+"/demote", map[string]string{"role": "master"}); err != nil || status != http.StatusOK {
+	if status, code, err := apis[other].postStatus(ctx, "/api/v1/cluster/members/"+streamHub+"/demote",
+		map[string]string{"role": "master"}); err != nil || status != http.StatusOK {
 		t.Fatalf("demote %s from master: %d %s %v", streamHub, status, code, err)
 	}
 	waitFor(ctx, t, demoteAt.Add(DeviceVisibleWithin), "the agent on another master", func() (bool, string) {
@@ -506,13 +502,6 @@ func since(t time.Time) time.Duration { return time.Since(t).Round(time.Millisec
 func (s *stack) finishedAt(ctx context.Context, service string) time.Time {
 	s.t.Helper()
 	return s.containerTime(ctx, service, "{{.State.FinishedAt}}")
-}
-
-// postStatusWithin is postStatus with a timeout of d instead of the client's.
-func (c *apiClient) postStatusWithin(ctx context.Context, d time.Duration, path string, body any) (int, string, error) {
-	long := *c
-	long.http = &http.Client{Jar: c.http.Jar, Timeout: d}
-	return long.postStatus(ctx, path, body)
 }
 
 // postStatus posts body and returns the HTTP status and the API error code.
