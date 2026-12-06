@@ -81,8 +81,8 @@ func TestCloseOwnedBatches(t *testing.T) {
 	now := time.UnixMilli(1_700_000_000_000)
 	n := MaxCloseRows + 10
 	for i := range n {
-		if _, err := s.apply(ctx, CreateToken{Hash: []byte{byte(i >> 8), byte(i)}, Labels: `{}`,
-			ExpiresAt: toMillis(now.Add(time.Hour)), Owner: "hub-a"}); err != nil {
+		cmd := CreateToken{Hash: []byte{byte(i >> 8), byte(i)}, Labels: `{}`, ExpiresAt: toMillis(now.Add(time.Hour)), Owner: "hub-a"}
+		if _, err := s.apply(ctx, cmd); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -116,14 +116,14 @@ func TestCloseOwnedRowsRefused(t *testing.T) {
 	}
 	bigKeys := CloseOwnedRows{Master: "hub-a", Now: toMillis(now), Approvals: []string{string(bytes.Repeat([]byte("a"), MaxCloseKeyBytes+1))}}
 	for _, tc := range []struct {
-		name string
-		cmd  CloseOwnedRows
-		want error
+		name     string
+		cmd      CloseOwnedRows
+		notOwner bool // else ErrNoRoute, from RouteOf too
 	}{
-		{"too many rows", over, ErrNoRoute},
-		{"too many key bytes", bigKeys, ErrNoRoute},
+		{"too many rows", over, false},
+		{"too many key bytes", bigKeys, false},
 		// Another master's token among them: none is closed.
-		{"another master's row", CloseOwnedRows{Master: "hub-a", Now: toMillis(now), Tokens: [][]byte{{1}, {3}}}, &NotOwnerError{}},
+		{"another master's row", CloseOwnedRows{Master: "hub-a", Now: toMillis(now), Tokens: [][]byte{{1}, {3}}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := openTest(t)
@@ -135,15 +135,15 @@ func TestCloseOwnedRowsRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if tc.want == ErrNoRoute {
+			if !tc.notOwner {
 				if _, err := RouteOf(tc.cmd); !errors.Is(err, ErrNoRoute) {
 					t.Fatalf("RouteOf = %v, want ErrNoRoute", err)
 				}
 			}
 			_, err := s.ApplyLocal(ctx, tc.cmd)
 			var notOwner *NotOwnerError
-			if tc.want == ErrNoRoute && !errors.Is(err, ErrNoRoute) || tc.want != ErrNoRoute && !errors.As(err, &notOwner) {
-				t.Fatalf("apply = %v, want %v", err, tc.want)
+			if tc.notOwner && !errors.As(err, &notOwner) || !tc.notOwner && !errors.Is(err, ErrNoRoute) {
+				t.Fatalf("apply = %v, want a refusal (not owner: %v)", err, tc.notOwner)
 			}
 			var n int
 			if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM tokens WHERE used_at IS NOT NULL`).Scan(&n); err != nil || n != 0 {
