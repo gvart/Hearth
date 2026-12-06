@@ -1,0 +1,34 @@
+internal/automation/runbook_engine.go
+  s_18b57982fdff93::t_54d886dffad4bb 627-629,636-651
+  s_18b57982fdff93::t_0755d8d25ac9c3 588-589,593-595,602-605
+  s_18b57982fdff93::t_26d16f1e6466e0 606
+docs/runbooks.md
+  s_18b57982fdff93::t_c4672891a10e76 263,387
+web/src/api/hooks.ts
+  s_18b57982fdff93::t_2815cdd4dc73b5 475-476,478
+  s_18b57982fdff93::t_c31150b35da311 477,479
+cmd/hearth/runbook.go
+  s_18b57982fdff93::t_fb7733a7197ecc 346-349,355-357
+internal/automation/runbook_skipstop_test.go
+  s_18b57982fdff93::t_3c0d305e47d96b 276
+  s_18b57982fdff93::t_56f3845b289935 242
+  s_18b57982fdff93::t_c136ad4373c5a9 228-241,243-275,277-280
+cmd/hearth/runbook_test.go
+  s_18b57982fdff93::t_59fc55d62bad6c 19,69-70,134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3a10ace56a312166a2dda2becea1422a5f3556c5",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
