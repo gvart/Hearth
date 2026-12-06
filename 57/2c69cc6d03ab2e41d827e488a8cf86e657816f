@@ -1,0 +1,55 @@
+internal/cluster/replauth_test.go
+  s_18b57982fdff93::t_8e421d05f9539c 118-119,139-144
+  s_18b57982fdff93::t_52b1bd43fa7142 145
+internal/cluster/owned.go
+  s_18b57982fdff93::t_2a0da73bf5e6e9 243-326
+  s_18b57982fdff93::t_a87991eddafcaf 8,12-13
+internal/cluster/promote.go
+  s_18b57982fdff93::t_47d652339f4e2b 297-298
+internal/store/command.go
+  s_18b57982fdff93::t_e88589a1928855 73-74,844-845
+internal/store/partition.go
+  s_18b57982fdff93::t_c738b90ba6dedb 530-539,541-543
+  s_18b57982fdff93::t_e88589a1928855 374-379,496-524,549
+  s_18b57982fdff93::t_ceb68d90de175a 525
+internal/store/reads.go
+  s_18b57982fdff93::t_e88589a1928855 65-77
+internal/cluster/closeowned_test.go
+  s_18b57982fdff93::t_936a45b35ae5f8 339-363,366-367
+  s_18b57982fdff93::t_47d652339f4e2b 364-365
+  s_18b57982fdff93::t_e20508d3b57fe7 18,22-53
+  s_18b57982fdff93::t_068d307f4d4c3d 1-17,19-21,54-212,215-228,230,232-275,333-338
+  s_18b57982fdff93::t_74cc7d7fff7737 213-214,229,231,276-332
+internal/cluster/replicate.go
+  s_18b57982fdff93::t_d9da8d9de6379c 568-570,786-795,848-856
+docs/cluster.md
+  s_18b57982fdff93::t_c27ebb432b6c07 529-530
+  s_18b57982fdff93::t_d2784d8e9a386b 528
+internal/cluster/promote_test.go
+  s_18b57982fdff93::t_8e421d05f9539c 60-62,199
+internal/store/ownedclose.go
+  s_18b57982fdff93::t_8ccda404f2f96f 9,20-28,34-38,45-47,49,51-55,57-61,66-188,191-193
+internal/store/masters.go
+  s_18b57982fdff93::t_e88589a1928855 113-115
+internal/store/ownedclose_test.go
+  s_18b57982fdff93::t_a670fb54861b9d 1-176
+internal/store/command_test.go
+  s_18b57982fdff93::t_ae08eddda73df5 591-598
+  s_18b57982fdff93::t_c738b90ba6dedb 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "572c69cc6d03ab2e41d827e488a8cf86e657816f",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
