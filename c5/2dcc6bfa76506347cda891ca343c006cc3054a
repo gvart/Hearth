@@ -1,0 +1,48 @@
+pkg/sdk/hostpages_test.go
+  s_18b57982fdff93::t_15be1ec29bab39 1-34,36-54,56-118
+  s_18b57982fdff93::t_a49bb598bb9524 35
+  s_18b57982fdff93::t_7a73188ec4ef2c 55
+internal/plugins/kinds_hosts_test.go
+  s_18b57982fdff93::t_861c5d98a6c51b 1-91
+docs/unifi.md
+  s_18b57982fdff93::t_bb8cb054b3284d 118-120
+pkg/sdk/plugin.go
+  s_18b57982fdff93::t_73f59963a48bc1 162-163
+docs/plugins.md
+  s_18b57982fdff93::t_bb8cb054b3284d 486,491-496
+  s_18b57982fdff93::t_b87c4ec9dd02d8 497
+plugins/unifi/unifi_test.go
+  s_18b57982fdff93::t_8cae730af44bc0 767
+  s_18b57982fdff93::t_4e302317fbea59 755-761,763,766,769-790,793-799,804-806,811-814,816,820-821
+  s_18b57982fdff93::t_4739fd932f1cbe 14
+  s_18b57982fdff93::t_eae707f8a65f71 765,808-810,815,817-819
+pkg/sdk/host.go
+  s_18b57982fdff93::t_7db6ebbbc99744 9
+  s_18b57982fdff93::t_3f555e8dac84b3 244-247,249-251,258-260
+pkg/sdk/hostpages.go
+  s_18b57982fdff93::t_0b5bd6653a5f4e 1-110
+plugins/unifi/main.go
+  s_18b57982fdff93::t_739e21b91d7740 378-380
+  s_18b57982fdff93::t_1ecd3c3f5393bf 61-62
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_162a6cb3908530 505
+  s_18b57982fdff93::t_bb8cb054b3284d 1168-1176
+internal/plugins/kinds.go
+  s_18b57982fdff93::t_0ea64c88a02300 103-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c52dcc6bfa76506347cda891ca343c006cc3054a",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
