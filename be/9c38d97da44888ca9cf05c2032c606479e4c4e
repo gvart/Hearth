@@ -1,0 +1,21 @@
+internal/plugins/manifest2_test.go
+  s_18b57982fdff93::t_fad2d8c5f7f540 470-493
+internal/plugins/manifest2.go
+  s_18b57982fdff93::t_dc8b8b13d0fd97 453-457
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "be9c38d97da44888ca9cf05c2032c606479e4c4e",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
