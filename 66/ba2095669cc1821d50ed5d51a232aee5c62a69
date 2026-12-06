@@ -1,0 +1,35 @@
+internal/hub/agentwork.go
+  s_18b57982fdff93::t_c35328094be0e1 1-122
+internal/hub/revoke_test.go
+  s_18b57982fdff93::t_bde2d8e8e8a4cc 93
+  s_18b57982fdff93::t_2b39fd0d407ebc 60
+  s_18b57982fdff93::t_9ebdde3d89354a 67-73
+  s_18b57982fdff93::t_6f8779ee922d68 66
+internal/hub/agentstream.go
+  s_18b57982fdff93::t_672c921e0ed7a4 161
+  s_18b57982fdff93::t_ce49cba352c75c 147-148,153-160,162,166-170,175-177,187-189,192,198,227-270
+  s_18b57982fdff93::t_b3d564041fd40a 271
+internal/hub/agentwork_test.go
+  s_18b57982fdff93::t_195c92a1abf8a8 1-269,272-469
+  s_18b57982fdff93::t_a8b38807692ad4 270-271
+internal/hub/server.go
+  s_18b57982fdff93::t_e221183e0829e9 260-261
+  s_18b57982fdff93::t_0c024782d44230 272-274,278-287
+  s_18b57982fdff93::t_7e149399d2d3d5 288-289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "66ba2095669cc1821d50ed5d51a232aee5c62a69",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
