@@ -47,6 +47,11 @@ How it fits next to Beszel, Komodo, NetAlertX and Homepage, and when to use thos
 
 ## Demo
 
+![Adding a device: the web UI creates an install command, a fresh agent joins with it, and it shows up online in the hub](site/public/demo/any-device.gif)
+
+Real time, not sped up: a v0.0.1-rc.14 hub and a fresh agent joining with the command its **Add
+device** dialog gives (recorded with [`scripts/record-demo.sh`](scripts/record-demo.sh)).
+
 Join a new device and it shows up online in the hub in **under 10 seconds**. CI holds the project to
 that: on every pull request an end-to-end test starts a hub and two agents in Docker Compose, enrolls
 both through the API and fails if either is not online within `DeviceVisibleWithin` of running

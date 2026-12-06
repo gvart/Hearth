@@ -1,0 +1,47 @@
+---
+// Starlight's hero (only the landing page has one), centred, with the demo clip
+// under it at full width, where its UI text stays readable.
+import Default from '@astrojs/starlight/components/Hero.astro';
+import Demo from './Demo.astro';
+---
+
+<div class="landing-hero">
+	<Default />
+	<Demo />
+</div>
+
+<style>
+	.landing-hero {
+		padding-block: 2rem 1rem;
+	}
+	.landing-hero :global(.hero) {
+		grid-template-columns: 100%;
+		padding-block: 0 2.5rem;
+	}
+	.landing-hero :global(.stack) {
+		text-align: center;
+	}
+	.landing-hero :global(.copy) {
+		align-items: center;
+	}
+	.landing-hero :global(.copy > *) {
+		max-width: 40rem;
+	}
+	.landing-hero :global(.actions) {
+		justify-content: center;
+	}
+	.landing-hero :global(h1) {
+		font-size: clamp(var(--sl-text-3xl), calc(1rem + 3.5vw), var(--sl-text-5xl));
+		letter-spacing: -0.02em;
+		text-wrap: balance;
+	}
+	.landing-hero :global(.tagline) {
+		font-size: clamp(var(--sl-text-base), calc(0.5rem + 1vw), var(--sl-text-lg));
+		text-wrap: pretty;
+	}
+	@media (min-width: 50rem) {
+		.landing-hero {
+			padding-block: 4rem 2rem;
+		}
+	}
+</style>

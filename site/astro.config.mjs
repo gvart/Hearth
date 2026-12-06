@@ -54,6 +54,8 @@ export default defineConfig({
 			description: 'Open-source control plane for homelabs: every device an entity you can see, control and automate.',
 			favicon: '/favicon.svg',
 			customCss: ['./src/styles/theme.css'],
+			// The landing page's hero carries the demo clip (src/components/Demo.astro).
+			components: { Hero: './src/components/Hero.astro' },
 			// Long commands wrap instead of scrolling sideways; wrapped lines keep their indentation.
 			expressiveCode: { defaultProps: { wrap: true, preserveIndent: true } },
 			social: [{ icon: 'github', label: 'GitHub', href: repoURL }],
