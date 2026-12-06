@@ -1,0 +1,21 @@
+internal/plugins/idle_cpu_test.go
+  s_18b57982fdff93::t_bb1368d614899f 1-153
+plugins/kubernetes/watch.go
+  s_18b57982fdff93::t_695512fb082363 404-420
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5996112f3e4aec42b1c08d1cb407eed6cff71e8a",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
