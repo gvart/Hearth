@@ -14,9 +14,12 @@
 #                                     # "Join only" command with a fresh data dir
 #
 # Env: HEARTH_BIN (a hearth binary for this machine; default: download
-# VERSION's release), VERSION (default: the newest docs version), DEMO_HUB_HOST
-# (docker mode: this machine's LAN IP, which the container dials), CHROMIUM
+# VERSION's release), VERSION (default: the newest docs version), CHROMIUM
 # (browser for Playwright; default: Playwright's own). Needs node, npm and ffmpeg.
+#
+# The hub listens on loopback only. In docker mode its certificate names
+# hearth-hub, which the container resolves to the Docker host (host-gateway:
+# Docker Desktop and colima forward it to the host's loopback).
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -52,11 +55,10 @@ echo "record-demo: installing Playwright in $work/node"
 
 password=demo-$RANDOM-$RANDOM
 if [ "$mode" = docker ]; then
-  host=${DEMO_HUB_HOST:?set DEMO_HUB_HOST to this machine LAN IP, which the container dials}
-  listen=(--listen ":17443" --http-listen ":17080" --host "$host")
+  listen=(--listen 127.0.0.1:17443 --http-listen 127.0.0.1:17080 --host hearth-hub)
   hub_url=http://127.0.0.1:17080
   echo "record-demo: starting a fresh debian:12 container with curl"
-  docker run -d --rm --name "$container" debian:12 sleep infinity >/dev/null
+  docker run -d --rm --name "$container" --add-host hearth-hub:host-gateway debian:12 sleep infinity >/dev/null
   docker exec "$container" sh -c 'apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null'
 else
   # hub.localhost resolves to loopback without touching /etc/hosts.

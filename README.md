@@ -47,11 +47,11 @@ How it fits next to Beszel, Komodo, NetAlertX and Homepage, and when to use thos
 
 ## Demo
 
-<img src="site/public/demo/any-device.gif" width="400" alt="Adding a device: the web UI creates an install command, a fresh agent joins with it, and it shows up online in the hub">
+<img src="site/public/demo/any-device.gif" width="400" alt="Adding a device: the web UI creates an install command, a fresh Debian container runs it, and the device shows up online in the hub">
 
-Real time: a v0.0.1-rc.14 hub on loopback, its **Add device** dialog, and a fresh agent on the same
-machine joining with the dialog's **Join only** command (on another device the installer first
-downloads the agent). Recorded with [`scripts/record-demo.sh`](scripts/record-demo.sh).
+Real time: a v0.0.1-rc.14 hub, its **Add device** dialog, and a fresh Debian 12 container running the
+command it gives. The installer downloads the agent from GitHub, and the device is online in about
+five seconds. Recorded with [`scripts/record-demo.sh`](scripts/record-demo.sh).
 
 Join a new device and it shows up online in the hub in **under 10 seconds**. CI holds the project to
 that: on every pull request an end-to-end test starts a hub and two agents in Docker Compose, enrolls

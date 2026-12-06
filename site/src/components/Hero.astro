@@ -1,14 +1,21 @@
 ---
-// Starlight's hero (only the landing page has one) next to the demo clip on wide
-// screens, above it on narrow ones.
+// Starlight's hero. On the landing page it sits next to the demo clip on wide
+// screens and above it on narrow ones; any other page with a hero (Starlight's
+// own 404) gets the default.
 import Default from '@astrojs/starlight/components/Hero.astro';
 import Demo from './Demo.astro';
+
+const landing = Astro.locals.starlightRoute.id === '';
 ---
 
-<div class="landing-hero">
+{landing ? (
+	<div class="landing-hero">
+		<Default />
+		<Demo />
+	</div>
+) : (
 	<Default />
-	<Demo />
-</div>
+)}
 
 <style>
 	.landing-hero {

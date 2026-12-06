@@ -30,7 +30,7 @@ header{display:flex;justify-content:space-between;padding:8px 16px;background:#2
 #t{color:#f76707;font-variant-numeric:tabular-nums}
 #o{padding:10px 16px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;height:calc(100% - 56px);display:flex;flex-direction:column;justify-content:flex-end}
 .c{color:#fff}.c::before{content:"$ ";color:#7ee787}.d{color:#9a9aa2}.ok{color:#7ee787}
-</style><header><span>${MODE === 'docker' ? 'a fresh Debian container' : 'a fresh agent on this machine (Join only)'} · terminal</span><span id=t></span></header><div id=o></div>`;
+</style><header><span>${MODE === 'docker' ? 'fresh debian:12 container' : 'fresh agent, this machine (Join only)'} · terminal</span><span id=t></span></header><div id=o></div>`;
 
 async function main() {
 	const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
@@ -146,7 +146,7 @@ async function main() {
 		const t = document.getElementById('t');
 		t.textContent = s;
 		t.style.color = '#7ee787';
-	}, `online in the hub after ${visible.toFixed(1)} s`);
+	}, `online after ${visible.toFixed(1)} s`);
 	await ui.waitForTimeout(2200);
 	await ui.getByRole('button', { name: 'Done' }).click();
 	await ui.getByRole('link', { name: 'Devices' }).first().click();

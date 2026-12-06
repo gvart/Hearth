@@ -14,9 +14,9 @@ const src = (f: string) => `${base}demo/${f}`;
 		<a href={src('any-device.gif')}>Watch the clip as a GIF</a>.
 	</video>
 	<figcaption>
-		Real time: a v0.0.1-rc.14 hub on loopback, its <strong>Add device</strong> dialog, and a fresh agent on the
-		same machine joining with the dialog's <em>Join only</em> command. On another device the installer
-		first downloads the agent. Recorded with <code>scripts/record-demo.sh</code>.
+		Real time: a v0.0.1-rc.14 hub, its <strong>Add device</strong> dialog, and a fresh Debian 12 container running
+		the command it gives. The installer downloads the agent from GitHub, and the device is online in
+		about five seconds. Recorded with <code>scripts/record-demo.sh</code>.
 	</figcaption>
 </figure>
 
