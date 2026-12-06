@@ -1,0 +1,23 @@
+docs/design/app-lifecycle.md
+  s_18b57982fdff93::t_5366d9b1bdb5fa 1-590
+docs/design/iam-policies.md
+  s_18b57982fdff93::t_8f133e5fe73139 1-448
+docs/guardrails.md
+  s_18b57982fdff93::t_6ecd41bdaabf79 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3fd8b51709f86eeb2bbbf63f118e604f04f01e7b",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
