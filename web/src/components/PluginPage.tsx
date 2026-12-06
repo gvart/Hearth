@@ -11,6 +11,7 @@ import { devicesHash } from '../nav.ts';
 import { parseUI, pluginPageHash, type PluginUI } from '../pluginui.ts';
 import { platformsHash } from '../platforms.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { PluginDeviceCharts } from './DeviceCharts.tsx';
 import { TierBadge } from './PluginBits.tsx';
 import { PluginInstanceForm } from './PluginInstanceForm.tsx';
 import { PluginSections, type SectionContext } from './PluginSections.tsx';
@@ -442,6 +443,15 @@ export function PluginDevicePage({ name, device: id }: { name: string; device: s
           <PluginSections sections={p.sections} ctx={ctx} />
         </section>
       ))}
+      {/* A plugin that pushes samples (metrics: write) gets its devices charted, as a device's metrics are. */}
+      {view.permissions?.includes('metrics:write') ? (
+        <section className="pv-panel" aria-label="Metrics">
+          <h2 className="pv-panel-title">Metrics</h2>
+          <div className="panel-card">
+            <PluginDeviceCharts plugin={name} device={device.id} />
+          </div>
+        </section>
+      ) : null}
       <Problems ui={ui} />
     </main>
   );

@@ -5,9 +5,9 @@
 // Creating or updating an instance stores credentials and grants hosts: it asks for the password
 // again (reauth.ts).
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SettingsSchema } from "../pluginsettingsform.ts";
-import { ApiError, request } from "./client.ts";
+import { ApiError, request, type DeviceMetrics, type MetricsRange } from "./client.ts";
 import type { Tier } from "./pluginregistry.ts";
 import type {
   PluginCommandResult,
@@ -105,6 +105,27 @@ export function usePluginViews() {
       ),
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/**
+ * The samples a plugin pushed for one of its devices (metrics.put), charted as a device's metrics
+ * are: from the metrics of the hub that ran it. Refreshed every 15 s while shown.
+ */
+export function usePluginDeviceMetrics(name: string, device: string, range: MetricsRange, enabled = true) {
+  return useQuery({
+    queryKey: ["plugin-metrics", name, device, range],
+    queryFn: () =>
+      request<DeviceMetrics>(
+        "GET",
+        `/plugins/${enc(name)}/devices/${enc(device)}/metrics?range=${enc(range)}`,
+      ),
+    enabled,
+    refetchInterval: 15_000,
+    staleTime: 15_000,
+    refetchOnWindowFocus: false,
+    placeholderData: keepPreviousData,
     retry: false,
   });
 }

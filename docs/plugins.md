@@ -446,7 +446,11 @@ plugins and other masters, not from each other.
   the plugin, removes its keys in the same write: a new instance or install of the name starts
   with none.
 - **Samples** go to the hub's metrics store as of the device `plugin/<plugin>/<device>`, never as a
-  Hearth device's.
+  Hearth device's. The plugin device's page charts them under **Metrics** (1 h, 24 h or 7 d), up to
+  16 series: a metric Hearth knows (`cpu`, `memory`, `disk`, `temperature`, `net_rx`, `net_tx`) with
+  its name and unit, any other by the name the plugin gave it. `GET
+  /api/v1/plugins/{name}/devices/{device}/metrics?range=1h` answers them as a device's metrics are
+  answered. Like an agent's metrics, the samples stay on the master that ran the plugin.
 - **Devices** are given as the table says: never their labels, facts beyond their addresses, logs,
   ceilings, tokens or audit.
 - **Notifications** have the plugin's secrets scrubbed from their title and body (whatever their
@@ -816,6 +820,13 @@ The hub turns the manifest into **permission atoms**, shown in the review, the r
 `http_response:<size>`, `memory:<n>MiB`, `command:<name>:<class>` and `kind:<kind>` (a kind changes what core asks the plugin and, for `llm`, its http limits). A permission **grew** when an atom is new, `kv`,
 `http_response` or `memory` is larger, a command's class went up, or more actors may run a command. One dropped or
 lowered never asks.
+
+The web UI's install review lists every atom in words (**Push metric samples to the hub**, **Read
+your Hearth devices**, **Send notifications**, **Be told of hub events**, **Keep up to 256 KiB of
+data on the hub**, the kinds), and shows an atom it has no words for as it is, so no grant is left
+out. An update's **Permissions changed** box lists every atom the hub says grew, `metrics:write` or
+a larger `kv` too; `hearth plugin install|update` print the atoms (**Permissions**, **New
+permissions**).
 
 From the atoms the hub rates the plugin's **risk**, with its reasons (`risk` in the API, **Risk** in
 the CLI):
