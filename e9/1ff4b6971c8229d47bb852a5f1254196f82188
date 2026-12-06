@@ -1,0 +1,47 @@
+internal/hub/pluginsamples_test.go
+  s_18b57982fdff93::t_597f6e79e452f7 1-34,37-103
+  s_18b57982fdff93::t_ce0c405fdb1ecf 35-36
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_80371ec7753c42 111
+web/src/api/pluginviews.ts
+  s_18b57982fdff93::t_23b934fbd62f74 112-132
+  s_18b57982fdff93::t_22daad9cf9a5af 8,10
+web/src/api/pluginregistry.ts
+  s_18b57982fdff93::t_e3f044b20d994c 194-195
+web/test/plugingrants.test.mjs
+  s_18b57982fdff93::t_b08e2554a73222 1-116
+web/src/components/PluginPage.tsx
+  s_18b57982fdff93::t_d8a5c7cc7b6d70 14,446-454
+internal/metrics/store.go
+  s_18b57982fdff93::t_4a0c7875b8031a 213-237
+internal/hub/pluginsamples.go
+  s_18b57982fdff93::t_79191e3c8eaaf0 1-108
+web/src/pluginregistry.ts
+  s_18b57982fdff93::t_f99fdf1413b3a7 80-126,128-167,174,200,205
+  s_18b57982fdff93::t_176b82f92d2348 519-539,542-545,548-549,560,562,578-579,583,594
+  s_18b57982fdff93::t_1bfd084230dae9 173
+  s_18b57982fdff93::t_3b1345c5e0c5a3 127
+internal/hub/api.go
+  s_18b57982fdff93::t_552bf62bf7de77 187
+docs/plugins.md
+  s_18b57982fdff93::t_fbaebf6482f573 449-453
+  s_18b57982fdff93::t_a181f8c07b88bc 824-830
+web/src/components/DeviceCharts.tsx
+  s_18b57982fdff93::t_26655a1bbd0c6b 3,14-19,29-57,77,81,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e91ff4b6971c8229d47bb852a5f1254196f82188",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
