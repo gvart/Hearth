@@ -7,6 +7,22 @@
 
 :root[data-theme='light'] {
 	--sl-color-accent-low: #ffe3d1;
-	--sl-color-accent: #c94d08;
+	--sl-color-accent: #b84607; /* #c94d08 in the web UI; darker here for 4.5:1 on the header */
 	--sl-color-accent-high: #6b2804;
+}
+
+/* Landing page (the only page with a hero): one accent, borders only. */
+[data-has-hero] .card {
+	--sl-card-border: var(--sl-color-gray-5);
+	--sl-card-bg: transparent;
+	padding: 1.5rem;
+	border-radius: 8px;
+}
+[data-has-hero] .card .icon {
+	color: var(--sl-color-accent);
+}
+@media (min-width: 72rem) {
+	[data-has-hero] .grid-3 .card-grid {
+		grid-template-columns: repeat(3, 1fr);
+	}
 }
