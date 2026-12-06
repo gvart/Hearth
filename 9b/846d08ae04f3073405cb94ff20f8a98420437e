@@ -1,0 +1,22 @@
+scripts/record-demo.cjs
+  s_18b57982fdff93::t_b851bbdde9ead9 15,72-83
+  s_18b57982fdff93::t_c630344d2ec9ba 146
+site/src/components/Hero.astro
+  s_18b57982fdff93::t_b851bbdde9ead9 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9b846d08ae04f3073405cb94ff20f8a98420437e",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
