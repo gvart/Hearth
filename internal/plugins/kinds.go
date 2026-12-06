@@ -100,17 +100,57 @@ func (m *Manager) QueryMetrics(ctx context.Context, name, instance string, q Met
 // Hosts asks discovery-source plugin name's instance for the network hosts
 // it knows.
 func (m *Manager) Hosts(ctx context.Context, name, instance string) ([]DiscoveredHost, error) {
-	b, err := m.kindRequestTo(ctx, name, instance, typeHosts, struct{}{})
-	if err != nil {
-		return nil, err
+	return pagedHosts(ctx, func(ctx context.Context, req HostsRequest) (json.RawMessage, error) {
+		return m.kindRequestTo(ctx, name, instance, typeHosts, req)
+	})
+}
+
+// HostsRequest is a hosts request: Paged says the hub reads the answer in
+// pages, each answer naming the next page's Cursor in next, until one names
+// none. A plugin that does not page answers its whole list, as before.
+type HostsRequest struct {
+	Paged  bool   `json:"paged"`
+	Cursor string `json:"cursor,omitempty"`
+}
+
+// Bounds of a paged hosts answer: each page is a result's data (maxData),
+// and the pages together hold at most maxHosts hosts, in at most
+// maxHostsPages pages.
+const (
+	maxHosts      = 16384
+	maxHostsPages = 128
+)
+
+// pagedHosts reads a hosts answer through request, page after page.
+func pagedHosts(ctx context.Context, request func(context.Context, HostsRequest) (json.RawMessage, error)) ([]DiscoveredHost, error) {
+	var all []DiscoveredHost
+	req := HostsRequest{Paged: true}
+	for page := 1; ; page++ {
+		b, err := request(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		var out struct {
+			Hosts []DiscoveredHost `json:"hosts"`
+			Next  string           `json:"next"`
+		}
+		if err := json.Unmarshal(b, &out); err != nil {
+			return nil, fmt.Errorf("%w: hosts: %w", ErrCommandFailed, err)
+		}
+		if len(all)+len(out.Hosts) > maxHosts {
+			return nil, fmt.Errorf("%w: hosts: more than %d", ErrCommandFailed, maxHosts)
+		}
+		all = append(all, out.Hosts...)
+		switch {
+		case out.Next == "":
+			return all, nil
+		case page >= maxHostsPages:
+			return nil, fmt.Errorf("%w: hosts: more than %d pages", ErrCommandFailed, maxHostsPages)
+		case out.Next == req.Cursor || len(out.Next) > 256:
+			return nil, fmt.Errorf("%w: hosts: a page names no next page of its own", ErrCommandFailed)
+		}
+		req.Cursor = out.Next
 	}
-	var out struct {
-		Hosts []DiscoveredHost `json:"hosts"`
-	}
-	if err := json.Unmarshal(b, &out); err != nil {
-		return nil, fmt.Errorf("%w: hosts: %w", ErrCommandFailed, err)
-	}
-	return out.Hosts, nil
 }
 
 // Completion is what an llm plugin is asked to complete: the conversation,

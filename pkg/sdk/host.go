@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 )
 
 // The host functions of protocol 2 beyond the network (docs/plugins.md, Host
@@ -240,15 +241,23 @@ func (p *Plugin) runKind(ctx context.Context, m message) error {
 			}
 		}
 	case "hosts":
-		if p.HandleHosts == nil {
+		var req hostsRequest
+		_ = json.Unmarshal(raw, &req) // a hub that does not page sends {}
+		switch {
+		case p.HandleHosts == nil:
 			err = errors.New("this plugin knows no hosts")
-		} else {
+		case req.Cursor != "":
+			data, err = p.hostPages.page(m.Instance, req.Cursor, time.Now())
+		default:
 			var hosts []NetworkHost
 			if hosts, err = p.HandleHosts(ctx, m.Instance); err == nil {
 				if hosts == nil {
 					hosts = []NetworkHost{}
 				}
 				data = map[string]any{"hosts": hosts}
+				if req.Paged {
+					data = p.hostPages.first(m.Instance, hosts, time.Now())
+				}
 			}
 		}
 	case "complete":

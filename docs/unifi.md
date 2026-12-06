@@ -115,8 +115,9 @@ fingerprint, a part that does not answer) shows the controller offline and says 
 An answer larger than 8 MiB (a site of a few thousand clients; the plugin's manifest raises the
 hub's default 1 MiB), a field that is not what the
 controller returns, a redirect, or a controller that takes more than 10 seconds is refused, not read.
-A list is capped: the clients a page and the discovery answer hold (256 KiB each), 4096 rows of a
-table.
+A list is capped: the clients a page holds (256 KiB), 4096 rows of a table. The discovery answer
+holds every client with an address, up to those 4096, in pages for the hub (a site of 2,000 clients
+is about 300 KiB of hosts, two pages).
 
 ## Discovery
 
