@@ -272,3 +272,17 @@
 .cluster-advanced .unmanaged {
   margin-top: var(--space-6);
 }
+
+/* The members table: roles as a list, actions in a row */
+.role-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

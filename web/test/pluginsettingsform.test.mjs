@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formBody, formFields, instanceBody, initialForm, pinLines, plainHTTPFields, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
+import { applyFields, constraintOf, exampleOf, isLongField, formBody, formFields, instanceBody, initialForm, pinLines, plainHTTPFields, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
 
 const schema = {
   type: 'object',
@@ -153,4 +153,24 @@ test('an edit names its instance, so its review plans that instance', () => {
   const b = instanceBody('homelab', schema, s);
   assert.equal(b.instance, 'homelab');
   assert.deepEqual({ settings: b.settings, clear_secrets: b.clear_secrets }, formBody(schema, s));
+});
+
+test('a pasted config fills plain fields and secrets, and leaves the rest', () => {
+  const sch = { type: 'object', required: ['server'], properties: { server: { type: 'string', format: 'url' }, ca: { type: 'string', max_length: 16384 }, token: { type: 'string', secret: true, max_length: 16384 } } };
+  const state = applyFields(sch, initialForm(sch, { ca: 'keep-me' }, {}), { server: 'https://h:6443', token: 'abcd1234', ca: '', nope: 'x' });
+  assert.equal(state.values.server, 'https://h:6443');
+  assert.equal(state.values.ca, 'keep-me');
+  assert.deepEqual(state.secrets.token, { set: false, mode: 'replace', value: 'abcd1234' });
+  assert.deepEqual(formBody(sch, state).settings, { server: 'https://h:6443', ca: 'keep-me', token: 'abcd1234' });
+  assert.equal(isLongField(sch.properties.ca), true);
+  assert.equal(isLongField(sch.properties.server), false);
+});
+
+test('the placeholder example comes from the hint, and the rule is stated up front', () => {
+  assert.equal(exampleOf('The server, such as https://10.0.0.2:6443.'), 'https://10.0.0.2:6443');
+  assert.equal(exampleOf('No example here'), undefined);
+  const f = (field) => ({ name: 'x', label: 'X', field, required: false });
+  assert.match(constraintOf(f({ type: 'string', format: 'hostport', default_port: 50000 })), /50000/);
+  assert.match(constraintOf(f({ type: 'string', format: 'url' })), /https/);
+  assert.equal(constraintOf(f({ type: 'string' })), undefined);
 });

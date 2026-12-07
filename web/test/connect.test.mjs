@@ -62,6 +62,9 @@ test('the route reads ?category=notify and a safe return, from both spellings', 
   // Only a page of this app: never another site, never the wizard itself.
   assert.deepEqual(parseConnectHash('#/integrations/connect?return=https%3A%2F%2Fevil.example'), {});
   assert.deepEqual(parseConnectHash('#/integrations/connect?return=%23%2Fintegrations%2Fconnect'), {});
+  for (const bad of ['%2F%2Fevil.example', '%23%2F%2Fevil.example', 'javascript%3Aalert(1)', '%23evil', '']) {
+    assert.deepEqual(parseConnectHash(`#/integrations/connect?category=notify&return=${bad}`), { purpose: 'notify' }, bad);
+  }
   assert.equal(parseConnectHash('#/integrations'), undefined);
   assert.equal(connectHash({ purpose: 'notify', back: '#/automations' }), '#/integrations/connect?category=notify&return=%23%2Fautomations');
   assert.equal(connectHash(), '#/integrations/connect');

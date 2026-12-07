@@ -8,7 +8,7 @@ import { accessSummary, browseState, commandTitle, entryInstallable, indexLabel,
 import { classPill } from '../plugincommands.ts';
 import { RiskLine, TierBadge } from './PluginBits.tsx';
 import type { OpenDialog } from './pluginDialog.ts';
-import { Alert, Badge, Button, EmptyState, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
+import { Alert, Button, EmptyState, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
 
 /** Settings, Plugins, Browse: what the indexes offer, each installed only after a review. Install is secondary: the page's one way in is its header. */
 export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: OpenDialog }) {
@@ -175,7 +175,7 @@ export function BrowseTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: Op
             </Button>
           );
         }
-        return <Badge>Installed</Badge>;
+        return null;
       },
     },
   ];

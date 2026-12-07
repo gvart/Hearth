@@ -144,6 +144,11 @@ export interface ConnectQuery {
   back?: string;
 }
 
+/** Whether a hash is a page of this app the wizard may return to: "#/..." (not "#//", no scheme), never the wizard itself. */
+export function isAppHash(h: string | undefined): h is string {
+  return h !== undefined && h.startsWith('#/') && !h.startsWith('#//') && !h.startsWith(connectRoute) && !h.startsWith('#/platforms/connect');
+}
+
 /** The wizard's options from the hash: ?category=notify, and ?return=<hash> (a hash of this app only). */
 export function parseConnectHash(hash: string): ConnectQuery | undefined {
   const [path, query = ''] = hash.split('?', 2);
@@ -154,7 +159,7 @@ export function parseConnectHash(hash: string): ConnectQuery | undefined {
   const back = p.get('return') ?? '';
   return {
     ...(p.get('category') === 'notify' ? { purpose: 'notify' as const } : {}),
-    ...(back.startsWith('#/') && !back.startsWith(connectRoute) ? { back } : {}),
+    ...(isAppHash(back) ? { back } : {}),
   };
 }
 
@@ -176,11 +181,10 @@ export function connectHash(opts: { purpose?: 'notify'; back?: string; plugin?: 
  * hash outside the wizard, kept by rememberHash), else Platforms.
  */
 export function returnTarget(query: ConnectQuery | undefined, previous: string | undefined, fallback: string): string {
-  const ok = (h: string | undefined): h is string => h !== undefined && h.startsWith('#/') && !h.startsWith(connectRoute) && !h.startsWith('#/platforms/connect');
-  if (ok(query?.back)) {
+  if (isAppHash(query?.back)) {
     return query.back;
   }
-  return ok(previous) ? previous : fallback;
+  return isAppHash(previous) ? previous : fallback;
 }
 
 /** The return hash with the new channel's name added (channel=<name>), for the page it returns to to pick up. */

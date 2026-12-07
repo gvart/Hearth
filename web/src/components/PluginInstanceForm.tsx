@@ -143,7 +143,7 @@ export function PluginInstanceForm({
               </span>
             ) : (
               <span className="muted small">
-                Tells this connection from the others, such as office or pve1.
+                Tells this connection from the others, such as home or lab.
               </span>
             )}
           </label>
