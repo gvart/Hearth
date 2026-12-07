@@ -272,8 +272,10 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
     busy,
     isNew: id === undefined,
     changed: dirty || typing,
-    missing: read.ok ? firstMissing(read.model) : undefined,
+    // Only the visual form blocks on it; in YAML the hub validates and it is a warning.
+    missing: shownView === 'visual' && read.ok ? firstMissing(read.model) : undefined,
   });
+  const missingWarning = shownView === 'yaml' && read.ok ? firstMissing(read.model) : undefined;
   // Called by its name; its id is the small print.
   const name = read.ok ? read.model.description : '';
   const shownId = read.ok ? read.model.id : id;
@@ -404,7 +406,11 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
         >
           {dryRun.isPending ? 'Testing…' : 'Test'}
         </Button>
-        {saveReason && !busy ? <span className="muted small formbar-why">{saveReason}</span> : null}
+        {saveReason && !busy ? (
+          <span className="muted small formbar-why">{saveReason}</span>
+        ) : missingWarning ? (
+          <span className="muted small formbar-why">{missingWarning}. The hub will check it on Save.</span>
+        ) : null}
         <Button variant="primary" disabledReason={saveReason} onClick={runSave}>
           {save.isPending ? 'Saving…' : 'Save'}
         </Button>

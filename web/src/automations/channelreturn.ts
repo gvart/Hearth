@@ -13,3 +13,8 @@ export function channelFromHash(hash: string): string {
   const q = hash.split('?')[1];
   return q ? (new URLSearchParams(q).get('channel') ?? '') : '';
 }
+
+/** The returned channel, only if the hub has a channel of that name: the address is anyone's to write. */
+export function knownChannel(name: string, names: readonly string[]): string {
+  return names.includes(name) ? name : '';
+}

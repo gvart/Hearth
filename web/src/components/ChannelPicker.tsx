@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNotifyChannels } from '../api/hooks.ts';
-import { channelFromHash, setUpChannelHref } from '../automations/channelreturn.ts';
+import { channelFromHash, knownChannel, setUpChannelHref } from '../automations/channelreturn.ts';
 import { ChannelDialog } from './ChannelDialog.tsx';
 import './ChannelPicker.css';
 
@@ -39,9 +39,15 @@ export function ChannelPicker({
     if (back.current && value === '' && channels.isSuccess) {
       const name = back.current;
       back.current = '';
-      onChange(name);
+      const known = knownChannel(
+        name,
+        channels.data.map((c) => c.name),
+      );
+      if (known) {
+        onChange(known);
+      }
     }
-  }, [channels.isSuccess, value, onChange]);
+  }, [channels.isSuccess, channels.data, value, onChange]);
   const unknown = value !== '' && !names.includes(value) && channels.isSuccess;
   // Nothing to pick from and nothing picked: the way to get a channel is the one control.
   if (channels.isSuccess && names.length === 0 && value === '') {

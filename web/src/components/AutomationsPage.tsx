@@ -226,7 +226,7 @@ function AutomationList() {
                     items={[
                       {
                         label: 'Duplicate',
-                        hint: 'Saves a copy under a new id.',
+                        hint: 'Opens a copy in the editor, unsaved, under a new id.',
                         disabled: duplicating !== null || a.problems.length > 0,
                         onSelect: () => {
                           setDuplicating(a);
