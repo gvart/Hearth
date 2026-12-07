@@ -134,7 +134,7 @@ export function DashboardTokens() {
           pendingLabel="Revoking…"
           pending={revoke.isPending}
           error={revoke.isError ? revoke.error.message : undefined}
-          typeToConfirm
+          typeToConfirm={revoking.name}
           onConfirm={() => {
             revoke.mutate(revoking.id, {
               onSuccess: () => {

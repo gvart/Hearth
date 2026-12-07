@@ -541,7 +541,7 @@ function RevokeDevice({ device }: { device: Device }) {
             ) : undefined
           }
           asksPassword
-          typeToConfirm
+          typeToConfirm={displayName(device)}
           onConfirm={() => {
             revoke.mutate(device.id);
           }}

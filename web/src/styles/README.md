@@ -50,8 +50,9 @@ come after them and may refine them.
 - **A disabled button says why.** `Button disabledReason="..."` (hover, focus and `aria-describedby`).
   Never a bare disabled primary.
 - **An irreversible action asks the word.** `ConfirmDialog typeToConfirm` keeps the primary
-  disabled until the viewer types "confirm" (any case). This is on top of the admin password, never
-  instead of it.
+  disabled until the viewer types the name of what it removes (`typeToConfirm={name}`: a device, a token,
+  a channel, a file), or "confirm" (`typeToConfirm`) when it has no name; any case. This is on top of
+  the admin password, never instead of it.
 - **Width.** One content width, `--content-max`, for every page; a table fills it. No page sets its
   own narrower cap.
 - **Placeholders are not examples.** A placeholder is the muted-text colour and reads like a value:

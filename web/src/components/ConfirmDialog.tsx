@@ -27,7 +27,8 @@ interface Props {
   badge?: ReactNode;
   /**
    * For an action that cannot be undone: the primary stays disabled, saying why, until the viewer
-   * types the word (true asks for "confirm", in any case). This is asked on top of the admin
+   * types the word, in any case: the name of what it removes when it has one (a device, token,
+   * channel, file), else true, which asks for "confirm". This is asked on top of the admin
    * password, never instead of it.
    */
   typeToConfirm?: boolean | string;

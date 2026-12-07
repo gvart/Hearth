@@ -353,5 +353,6 @@ nothing happens. Its result then replaces the entry, so each action is one row:
 `GET /api/v1/audit` serves the same data. It takes the query parameters `actor_kind`, `actor`
 (part of the actor id), `action`, `class` (`read` / `safe` / `dangerous`, or several separated by commas), `decision`, `device` (a
 device id; matches entries that target its id, name or hostname), `since` and `until` (RFC 3339),
-and `limit` (1-500, default 100). A page answers `{"entries": [...], "next_before": <id>,
-"actions": [...]}`; pass `before=<next_before>` for the next, older page.
+and `limit` (1-500, default 100). A page answers `{"entries": [...], "next_before": "<id>",
+"actions": [...]}`; pass `before=<next_before>` for the next, older page. Entry ids and `next_before` are
+strings: they are 64-bit, past what a JavaScript number holds exactly.

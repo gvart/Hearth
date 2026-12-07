@@ -1,12 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAutomation, useDryRunAutomation, type AutomationSummary } from '../api/automations.ts';
 import { readAutomation, setKey } from '../automations/model.ts';
 import { copyId } from '../automations/lastrun.ts';
 import { AutomationTestResult } from './AutomationEditor.tsx';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
 import { Alert, Button } from './ui/index.tsx';
 import { flash } from './ui/flashes.ts';
-import { draftKey, keepDraft } from '../editordraft.ts';
+import { draftKey, keepDraft, readDraft } from '../editordraft.ts';
 
 /**
  * Test from the list: asks the hub, as the editor's Test does, whether it accepts the saved file and
@@ -52,7 +53,8 @@ export function TestAutomationDialog({ id, onClose }: { id: string; onClose: () 
 /**
  * Duplicate from the list: reads the saved file, gives it a new id and a "Copy of" name, and opens
  * it in the editor as an unsaved new automation. Nothing is saved until the admin presses Save, which
- * shows the usual plan and policy: a copy saved at once would run on the same triggers.
+ * shows the usual plan and policy: a copy saved at once would run on the same triggers. This tab
+ * keeps one unsaved new automation: one already kept is replaced only once the admin says so.
  */
 export function DuplicateAutomation({
   automation,
@@ -66,31 +68,71 @@ export function DuplicateAutomation({
 }) {
   const source = useAutomation(automation.id);
   const started = useRef(false);
+  // Whether this tab already keeps an unsaved new automation: then the admin is asked first.
+  const [kept] = useState(() => readDraft(newDraftKey, '') !== null);
   const { data } = source;
-  useEffect(() => {
-    if (!data || started.current) {
-      return;
+  const copy = useMemo((): { yaml: string } | { error: string } | undefined => {
+    if (!data) {
+      return undefined;
     }
-    started.current = true;
     const read = readAutomation(data.yaml);
     const name = read.ok ? read.model.description : automation.description;
     try {
-      const yaml = copyYaml(data.yaml, copyId(automation.id, taken), `Copy of ${name || automation.id}`);
-      keepDraft(draftKey('automation', 'new'), { yaml, revision: '' });
-      onDone();
-      window.location.hash = '#/automations/new';
+      return { yaml: copyYaml(data.yaml, copyId(automation.id, taken), `Copy of ${name || automation.id}`) };
     } catch (err) {
-      flash({ type: 'error', header: `Could not duplicate ${automation.id}`, content: err instanceof Error ? err.message : String(err) });
-      onDone();
+      return { error: err instanceof Error ? err.message : String(err) };
     }
-  }, [data, automation, taken, onDone]);
+  }, [data, automation, taken]);
+  useEffect(() => {
+    if (!copy || started.current || (kept && 'yaml' in copy)) {
+      return;
+    }
+    started.current = true;
+    if ('error' in copy) {
+      flash({ type: 'error', header: `Could not duplicate ${automation.id}`, content: copy.error });
+    } else {
+      openCopy(copy.yaml);
+    }
+    onDone();
+  }, [copy, kept, automation.id, onDone]);
   useEffect(() => {
     if (source.isError) {
       flash({ type: 'error', header: `Could not duplicate ${automation.id}`, content: source.error.message });
       onDone();
     }
   }, [source.isError, source.error, automation.id, onDone]);
-  return null;
+  if (!kept || !copy || !('yaml' in copy)) {
+    return null;
+  }
+  const held = copy.yaml;
+  return (
+    <ConfirmDialog
+      title="Replace your unsaved automation?"
+      actionClass="safe"
+      badge={null}
+      confirmLabel="Replace it with the copy"
+      pendingLabel="Opening…"
+      pending={false}
+      onConfirm={() => {
+        openCopy(held);
+        onDone();
+      }}
+      onClose={onDone}
+    >
+      <p>
+        This tab keeps a new automation you have not saved. The copy of <span className="mono">{automation.id}</span>{' '}
+        opens in its place, and that unsaved automation is lost. Cancel, then resume it from the list to save it first.
+      </p>
+    </ConfirmDialog>
+  );
+}
+
+const newDraftKey = draftKey('automation', 'new');
+
+/** Opens the copy in the editor as the tab's unsaved new automation. */
+function openCopy(yaml: string) {
+  keepDraft(newDraftKey, { yaml, revision: '' });
+  window.location.hash = '#/automations/new';
 }
 
 /** The file with a new id and name. */

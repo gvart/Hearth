@@ -3,13 +3,64 @@
 package hub
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gvart/hearth/internal/store"
 )
+
+// An HLC id is past 2^53: as a JSON number a browser would round it, so the
+// API sends ids as strings, exactly.
+func TestAuditJSONIDsAreStrings(t *testing.T) {
+	const big = int64(1)<<62 + 1 // 4611686018427387905, not a double
+	tests := []struct {
+		name string
+		page AuditPageJSON
+		want []string
+		not  []string
+	}{
+		{
+			name: "entry id and cursor",
+			page: AuditPageJSON{Entries: []AuditEntryJSON{{ID: big, Detail: json.RawMessage(`{}`)}}, NextBefore: big - 1},
+			want: []string{`"id":"4611686018427387905"`, `"next_before":"4611686018427387904"`},
+		},
+		{
+			name: "last page",
+			page: AuditPageJSON{Entries: []AuditEntryJSON{{ID: 1, Detail: json.RawMessage(`{}`)}}},
+			want: []string{`"id":"1"`},
+			not:  []string{"next_before"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, err := json.Marshal(tt.page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(string(b), w) {
+					t.Errorf("%s lacks %s", b, w)
+				}
+			}
+			for _, n := range tt.not {
+				if strings.Contains(string(b), n) {
+					t.Errorf("%s has %s", b, n)
+				}
+			}
+			var back AuditPageJSON
+			if err := json.Unmarshal(b, &back); err != nil {
+				t.Fatal(err)
+			}
+			if back.Entries[0].ID != tt.page.Entries[0].ID || back.NextBefore != tt.page.NextBefore {
+				t.Errorf("round trip = %+v, want %+v", back, tt.page)
+			}
+		})
+	}
+}
 
 func TestAPIAudit(t *testing.T) {
 	f := newAPIFixture(t, true)
@@ -83,6 +134,20 @@ func TestAPIAudit(t *testing.T) {
 	p := decode[AuditPageJSON](t, f.do(t, http.MethodGet, "/api/v1/audit?action=device.revoke", "", c))
 	if e := p.Entries[0]; e.Class != "dangerous" || e.Result != "nope" || e.ActorID != "root" || e.Target != "d1" {
 		t.Errorf("entry = %+v", e)
+	}
+	// On the wire, entry ids and the next_before cursor are strings.
+	var raw struct {
+		Entries    []map[string]any `json:"entries"`
+		NextBefore any              `json:"next_before"`
+	}
+	if err := json.Unmarshal(f.do(t, http.MethodGet, "/api/v1/audit?limit=2", "", c).body, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := raw.Entries[0]["id"].(string); !ok || id != "8" {
+		t.Errorf("id on the wire = %#v, want \"8\"", raw.Entries[0]["id"])
+	}
+	if raw.NextBefore != "7" {
+		t.Errorf("next_before on the wire = %#v, want \"7\"", raw.NextBefore)
 	}
 	for _, q := range []string{"?class=risky", "?class=safe,", "?class=safe,risky", "?since=yesterday", "?before=-1", "?limit=0", "?limit=501"} {
 		if resp := f.do(t, http.MethodGet, "/api/v1/audit"+q, "", c); resp.StatusCode != http.StatusBadRequest {

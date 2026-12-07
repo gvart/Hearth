@@ -171,6 +171,9 @@ export function Table<T>({
   const noMatch = !loading && !error && items.length > 0 && matching.length === 0;
   const none = !loading && !error && items.length === 0;
   const clearFilter = () => {
+    if (text !== '' && chosen.length > 0) {
+      choose([]);
+    }
     setText('');
     propertyFilter?.clear();
     setPage(1);
@@ -217,6 +220,10 @@ export function Table<T>({
               onChange={(e) => {
                 setText(e.target.value);
                 setPage(1);
+                // A choice made before the filter would act on rows it now hides.
+                if (chosen.length > 0) {
+                  choose([]);
+                }
               }}
             />
           </label>

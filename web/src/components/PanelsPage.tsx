@@ -300,6 +300,7 @@ function PanelCard({
           pendingLabel="Revoking…"
           pending={revoke.isPending}
           error={revoke.isError ? revoke.error.message : undefined}
+          // A share link has no name of its own: the word is "confirm".
           typeToConfirm
           onConfirm={() => {
             revoke.mutate(

@@ -7,6 +7,7 @@ import {
   type NotifyChannelConfig,
 } from "../api/admin.ts";
 import { usePluginViews } from "../api/pluginviews.ts";
+import { connectPlatformHash } from "../nav.ts";
 import { pluginLabel, pluginPageHash } from "../pluginui.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Modal } from "./Modal.tsx";
@@ -248,7 +249,7 @@ function NoNotifier({
           <>
             Turn on the official <strong>ntfy</strong> or{" "}
             <strong>Telegram</strong> plugin in{" "}
-            <a href="#/platforms/connect?category=notify">Connect a platform</a>{" "}
+            <a href={`${connectPlatformHash}?category=notify`}>Connect a platform</a>{" "}
             (it comes with Hearth, no download), set up an instance, then come
             back.
           </>
@@ -288,7 +289,7 @@ export function DeleteChannelDialog({
         ) : undefined
       }
       asksPassword
-      typeToConfirm
+      typeToConfirm={name}
       onConfirm={() => {
         del.mutate(name);
       }}

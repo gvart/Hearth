@@ -413,7 +413,7 @@ function Editor({
           pending={del.isPending}
           error={del.isError ? del.error.message : undefined}
           asksPassword
-          typeToConfirm
+          typeToConfirm={file}
           onConfirm={() => {
             del.mutate(file, {
               onSuccess: () => {

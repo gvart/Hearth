@@ -406,7 +406,7 @@ func (c *apiClient) auditIDs(ctx context.Context) map[string]string {
 		}
 		var page struct {
 			Entries []struct {
-				ID     int64  `json:"id"`
+				ID     string `json:"id"`
 				Action string `json:"action"`
 				Result string `json:"result"`
 				TS     string `json:"ts"`
@@ -417,7 +417,7 @@ func (c *apiClient) auditIDs(ctx context.Context) map[string]string {
 			c.t.Fatalf("audit: %v", err)
 		}
 		for _, e := range page.Entries {
-			out[fmt.Sprintf("%d %s %s", e.ID, e.Action, e.TS)] = e.Result
+			out[fmt.Sprintf("%s %s %s", e.ID, e.Action, e.TS)] = e.Result
 		}
 		if page.NextCursor == "" || len(page.Entries) == 0 {
 			return out
