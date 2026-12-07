@@ -81,7 +81,8 @@ test('the wizard returns to the link’s page, else where the user came from, el
 
 test('the return hash carries the new channel', () => {
   assert.equal(withChannel('#/automations/new', 'phone'), '#/automations/new?channel=phone');
-  assert.equal(withChannel('#/automations/new?x=1', 'a b'), '#/automations/new?x=1&channel=a%20b');
+  assert.equal(withChannel('#/automations/new?x=1', 'a b'), '#/automations/new?x=1&channel=a+b');
+  assert.equal(withChannel('#/automations/new?channel=old&x=1', 'new'), '#/automations/new?channel=new&x=1');
 });
 
 test('a channel name follows the hub’s rule and is not one already taken', () => {

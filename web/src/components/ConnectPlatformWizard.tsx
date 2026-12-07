@@ -4,7 +4,7 @@
 // the password is asked by the first of them (the session then holds it for the rest): install
 // (plugin.install), instance save (plugin.instance.create), channel save (notify.channel.save).
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifyConfig, useSaveNotifyChannel } from '../api/admin.ts';
 import { ApiError } from '../api/client.ts';
@@ -71,9 +71,6 @@ function go(hash: string) {
   window.location.hash = hash;
 }
 
-/** Where the name of the channel the wizard made is left for the page it returns to. */
-export const connectedChannelKey = 'hearth.connect.channel';
-
 const idRE = /^[A-Za-z0-9._-]{1,64}$/;
 
 /** What the wizard has done already, so that a retry after a failure does not repeat it. */
@@ -101,6 +98,8 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const progress = useRef<Progress>({ plugin: '', installed: false });
   // Plugins this wizard installed: what the render reads of the ref's progress.
   const [installedHere, setInstalledHere] = useState<string[]>([]);
+  // Instances this wizard saved, by plugin: what was saved is not saved again, so its step is locked.
+  const [savedHere, setSavedHere] = useState<Record<string, string>>({});
 
   const install = useInstallRegistryPlugin();
   const saveChannel = useSaveNotifyChannel();
@@ -134,7 +133,8 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const errors = hasSettings && !useExisting ? validate(schema, form) : {};
   const idError = !single && !useExisting && !idRE.test(id) ? 'A name is 1-64 letters, digits, ".", "_" and "-".' : undefined;
   const idTaken = !useExisting && existing.some((i) => i.instance === id);
-  const settingsReason = useExisting
+  const savedInstance = savedHere[selected];
+  const settingsReason = useExisting || savedInstance !== undefined
     ? undefined
     : idError ?? (idTaken ? `${id} is taken: name this connection another way.` : undefined) ?? firstProblem(errors, schema);
 
@@ -194,15 +194,11 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         const saved = await saver.mutateAsync({ body: instanceBody(id, schema, form) });
         instance = saved.instance;
         progress.current.instance = instance;
+        setSavedHere((m) => ({ ...m, [selected]: saved.instance }));
       }
       if (notify) {
         setBusy('Creating the channel…');
         await saveChannel.mutateAsync({ name: channel, edit: { plugin: selected, instance: instance ?? '' } });
-        try {
-          window.sessionStorage.setItem(connectedChannelKey, channel);
-        } catch {
-          // Storage blocked: the page it returns to simply does not pick the channel for the user.
-        }
         toast(`${choice.label} is connected. Channel ${channel} is ready.`);
         void qc.invalidateQueries({ queryKey: ['notify'] });
         go(withChannel(returnTarget(query, previousHash, platformsHash), channel));
@@ -280,6 +276,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
           setIds({ ...ids, [selected]: v });
         }}
         existing={notify ? existing : []}
+        saved={savedInstance}
         reuse={reuse}
         onReuse={setReuse}
       />
@@ -534,6 +531,7 @@ function Settings({
   existing,
   reuse,
   onReuse,
+  saved,
 }: {
   plugin: string;
   label: string;
@@ -550,7 +548,16 @@ function Settings({
   existing: PluginInstance[];
   reuse?: string;
   onReuse: (instance: string | undefined) => void;
+  saved?: string;
 }) {
+  if (saved !== undefined) {
+    return (
+      <Alert type="info" header="Already saved">
+        {label} <span className="mono">{saved}</span> is saved with the settings you entered. They are not changed here: edit it from Platforms once
+        you are done.
+      </Alert>
+    );
+  }
   const fields = formFields(schema);
   const reusing = reuse !== undefined && reuse !== '';
   return (
@@ -654,14 +661,6 @@ function PasteConfig({
   const [open, setOpen] = useState(false);
   const [filled, setFilled] = useState<string>();
   const result: ConfigResult | undefined = kind && text.trim() !== '' ? kind.parse(text, context) : undefined;
-
-  // Forget the paste when the page goes away, as a secret in a dead state is still one.
-  useEffect(
-    () => () => {
-      setText('');
-    },
-    [],
-  );
 
   if (!kind) {
     return null;

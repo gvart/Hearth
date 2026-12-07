@@ -189,7 +189,10 @@ export function returnTarget(query: ConnectQuery | undefined, previous: string |
 
 /** The return hash with the new channel's name added (channel=<name>), for the page it returns to to pick up. */
 export function withChannel(hash: string, channel: string): string {
-  return `${hash}${hash.includes('?') ? '&' : '?'}channel=${encodeURIComponent(channel)}`;
+  const [path = '', query = ''] = hash.split('?', 2);
+  const p = new URLSearchParams(query);
+  p.set('channel', channel);
+  return `${path}?${p.toString()}`;
 }
 
 /** The hash of a URL (#/devices), for hashchange's oldURL. */
