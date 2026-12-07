@@ -33,6 +33,7 @@ func allCommands() []Command {
 		SetBootTime{ID: "pi", BootTime: &boot},
 		MarkOffline{Cutoff: 5},
 		MarkDevicesOffline{IDs: []string{"nas", "pi"}},
+		CloseOwnedRows{Master: "hub-a", Now: 23, By: "hub-a", Tokens: [][]byte{{1, 2, 3}}, JoinTokens: [][]byte{{7, 8}}, Approvals: []string{"ap1"}},
 		SetHubURL{NodeID: "hub-a", AgentURL: "https://hub-a:7443", TailnetURL: "https://hub-a.tail-scale.ts.net:7443"},
 		RecordHubCert{Serial: "0b", NodeID: "hub-a", Fingerprint: "f0", CAFP: "c0"},
 		RevokeHubCerts{NodeID: "hub-a", Now: 16},
@@ -587,6 +588,14 @@ func runScenario(t *testing.T, s *Store) {
 	// An audit key stored, and stored again: the first copy stays.
 	must(s.AuditKeys().Put(ctx, "k0", []byte{1, 2}, at(15*time.Hour)))
 	must(s.AuditKeys().Put(ctx, "k0", []byte{3, 4}, at(15*time.Hour)))
+	// A master's open token closed when it stops being one.
+	_, err = s.apply(ctx, CreateToken{Hash: []byte{9}, Labels: `{}`, ExpiresAt: toMillis(at(20 * time.Hour)), Owner: "hub-a"})
+	must(err)
+	closed, err := s.CloseOwned(ctx, "hub-a", "hub-b", at(16*time.Hour))
+	must(err)
+	if closed.Tokens != 1 {
+		t.Fatalf("closed = %+v, want one token", closed)
+	}
 }
 
 // dumpTables returns every row of every table (sqlite_sequence included,

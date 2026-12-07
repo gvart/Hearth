@@ -5,9 +5,12 @@ package cluster
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -235,6 +238,145 @@ func (r *Replicator) applyOwned(ctx context.Context, key string, cmd store.Comma
 		return store.Result{}, fmt.Errorf("apply %s: %w: %w", cmd.Op(), store.ErrNotFound, errNotCreatedHere)
 	}
 	return store.OwnedResult(created, cmd, res)
+}
+
+// closeOwned applies c, which closes rows this master owns as it stops being
+// one (store.CloseOwned): one part per member that coordinates some of its
+// rows (store.SplitCommand), all at once, so it takes one write per member
+// and one copy to each other replica, however many rows there are (#454).
+// Each part is critical, as each row's single command is. Only a member
+// that holds the hub CA key sends it, for its own rows; a member takes a
+// part only from one that proved the key (opApply). As applyOwned does for
+// one row, it holds the record of uses meanwhile, and records a use of each
+// row of a part that took effect, or may have; a part never sent records
+// none. An approval it expires is also this master's decision, recorded
+// before the part is sent, as applyOwned records one, unless this master
+// decided it already: once its expiry may have reached a replica, this
+// master approves or denies it no more, even if the demotion fails.
+func (r *Replicator) closeOwned(ctx context.Context, c store.CloseOwnedRows) (store.Result, error) {
+	if !r.holdsKey() {
+		return store.Result{}, fmt.Errorf("apply %s: this member does not hold the hub CA key: %w", c.Op(), errNotMaster)
+	}
+	if c.Master != r.cfg.NodeID {
+		return store.Result{}, fmt.Errorf("apply %s: the rows of master %s: %w", c.Op(), c.Master, store.ErrNotOwner)
+	}
+	if _, err := store.RouteOf(c); err != nil {
+		return store.Result{}, err
+	}
+	u := r.uses
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	// A token this master has no record of creating is closed all the
+	// same, but not counted (applyOwned).
+	notHere := map[string]bool{}
+	for table, hashes := range map[string][][]byte{"tokens": c.Tokens, "join_tokens": c.JoinTokens} {
+		for _, h := range hashes {
+			key := table + "/" + hex.EncodeToString(h)
+			created, err := u.created(ctx, key)
+			if err != nil {
+				return store.Result{}, err
+			}
+			if created == nil {
+				notHere[key] = true
+				r.log.WarnContext(ctx, "closing a master-owned row this master did not create: a replica wrote it", "row", table)
+			}
+		}
+	}
+	// This master's decision on each approval it expires, before any is
+	// sent; decided are those it set.
+	decided := map[string]bool{}
+	undecide := func(id string) {
+		if !decided[id] {
+			return
+		}
+		if err := u.setDecision(context.WithoutCancel(ctx), "approvals/"+id, ""); err != nil {
+			r.log.ErrorContext(ctx, "clear a refused approval decision", "err", err)
+		}
+	}
+	for _, id := range c.Approvals {
+		key := "approvals/" + id
+		created, err := u.created(ctx, key)
+		if err != nil {
+			return store.Result{}, err
+		}
+		if created == nil {
+			continue
+		}
+		d, err := r.OwnerDecision(ctx, id)
+		if err != nil {
+			return store.Result{}, err
+		}
+		if d != "" {
+			continue
+		}
+		if err := u.setDecision(ctx, key, store.ApprovalExpired); err != nil {
+			for id := range decided {
+				undecide(id)
+			}
+			return store.Result{}, err
+		}
+		decided[id] = true
+	}
+	v := r.view()
+	parts, err := store.SplitCommand(c, func(key string) string {
+		return v.coordinator(store.BucketOf(store.Token(key)))
+	})
+	if _, ok := parts[""]; ok || err != nil {
+		for id := range decided {
+			undecide(id)
+		}
+		if err != nil {
+			return store.Result{}, err
+		}
+		return store.Result{}, fmt.Errorf("apply %s: no live replica: %w", c.Op(), store.ErrUnavailable)
+	}
+	members := slices.Sorted(maps.Keys(parts))
+	results := make([]store.Result, len(members))
+	errs := make([]error, len(members))
+	var wg sync.WaitGroup
+	for i, m := range members {
+		wg.Go(func() { results[i], errs[i] = r.applyOn(ctx, m, parts[m]) })
+	}
+	wg.Wait()
+	var firstErr error
+	for i, m := range members {
+		err := errs[i]
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("apply %s on %s: %w", c.Op(), m, err)
+		}
+		p, _ := parts[m].(store.CloseOwnedRows)
+		if err != nil && !mayHaveApplied(err) {
+			// Refused: no decision of this master's.
+			for _, id := range p.Approvals {
+				undecide(id)
+			}
+			continue
+		}
+		var keys []string
+		for table, hashes := range map[string][][]byte{"tokens": p.Tokens, "join_tokens": p.JoinTokens} {
+			for _, h := range hashes {
+				keys = append(keys, table+"/"+hex.EncodeToString(h))
+			}
+		}
+		for _, id := range p.Approvals {
+			keys = append(keys, "approvals/"+id)
+			if err == nil && !slices.Contains(results[i].Closed, "approvals/"+id) {
+				undecide(id) // closed already, not by this expiry
+			}
+		}
+		for _, key := range keys {
+			if merr := u.mark(context.WithoutCancel(ctx), key); merr != nil {
+				r.log.ErrorContext(ctx, "record a use of a master-owned row", "op", c.Op(), "err", merr)
+			}
+		}
+	}
+	if firstErr != nil {
+		r.log.WarnContext(ctx, "close this master's rows: refused", "err", firstErr)
+		return store.Result{}, firstErr
+	}
+	res := store.MergeResults(c, results)
+	res.Closed = slices.DeleteFunc(res.Closed, func(k string) bool { return notHere[k] })
+	return res, nil
 }
 
 // mayHaveApplied reports whether a failed use may still have taken effect on

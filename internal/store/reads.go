@@ -62,6 +62,19 @@ func ReadsOf(cmd Command) []Read {
 		return []Read{key("tokens", c.Hash)}
 	case ConsumeJoinToken:
 		return []Read{key("join_tokens", c.Hash)}
+	case CloseOwnedRows:
+		// Each row, as its single-row command reads it.
+		var reads []Read
+		for _, h := range c.Tokens {
+			reads = append(reads, key("tokens", h))
+		}
+		for _, h := range c.JoinTokens {
+			reads = append(reads, key("join_tokens", h))
+		}
+		for _, id := range c.Approvals {
+			reads = append(reads, key("approvals", id))
+		}
+		return reads
 	case UseApprovalLink:
 		return []Read{key("approval_links", c.Hash)}
 	case DecideApproval:

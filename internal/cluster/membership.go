@@ -44,6 +44,9 @@ const (
 	// flush together, so that a stop stays within a few seconds whatever the
 	// peers do (#342).
 	gossipLeaveBudget = 4 * time.Second
+	// deadNodeReclaim is how long after a member is taken for dead its name
+	// may come back on another address; zero would mean never.
+	deadNodeReclaim = time.Nanosecond
 )
 
 // MembershipConfig configures a Membership.
@@ -151,6 +154,9 @@ type Membership struct {
 	updateMu sync.Mutex
 	// announce asks Run to say the metadata on the gossip now (SetLocal).
 	announce chan struct{}
+	// rejoin asks Run to join the seeds again soon: a peer still holds this
+	// member at another address (checkSelf).
+	rejoin chan struct{}
 
 	// mu guards live and gone, the members memberlist reported alive and
 	// those it reported dead or left. They are copies made in memberlist's
@@ -207,7 +213,7 @@ func NewMembership(cfg MembershipConfig) (*Membership, error) {
 	m := &Membership{
 		cfg: cfg, log: cfg.Log.With("component", "gossip"),
 		live: map[string]liveMember{}, gone: map[string]MemberInfo{}, removed: map[string]bool{},
-		announce: make(chan struct{}, 1),
+		announce: make(chan struct{}, 1), rejoin: make(chan struct{}, 1),
 	}
 	m.local.Store(&LocalState{Roles: cfg.Roles})
 	m.broadcasts = &memberlist.TransmitLimitedQueue{
@@ -402,11 +408,27 @@ func (m *Membership) Run(ctx context.Context) error {
 	join()
 	t := time.NewTicker(m.cfg.RefreshEvery)
 	defer t.Stop()
+	// rejoinAt fires a probe interval after a peer was found holding this
+	// member at another address: back on a new one, it is readmitted once
+	// the peers take the old one for dead, and a join tells them it is
+	// here (#485). Each join that finds it so again asks for the next.
+	var rejoinAt <-chan time.Time
+	probe := m.cfg.ProbeInterval
+	if probe <= 0 {
+		probe = memberlist.DefaultLANConfig().ProbeInterval
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			m.leave()
 			return nil
+		case <-m.rejoin:
+			if rejoinAt == nil {
+				rejoinAt = time.After(probe)
+			}
+		case <-rejoinAt:
+			rejoinAt = nil
+			join()
 		case <-m.announce:
 			if err := m.updateNode(ml, m.cfg.RefreshEvery); err != nil {
 				m.log.DebugContext(ctx, "announce member metadata", "err", err)
@@ -464,6 +486,11 @@ func (m *Membership) memberlistConfig(trans *gossipTransport) *memberlist.Config
 	c.BindPort, c.AdvertisePort = trans.port, trans.port
 	c.Delegate, c.Events, c.Alive, c.Merge = m, m, m, m
 	c.Logger = log.New(memberlistLog{m.log}, "", 0)
+	// A member taken for dead that comes back on another address (DHCP) is
+	// readmitted at once, not once its dead entry is reaped, 30 s later
+	// (#485). memberlist asks NotifyAlive first, which takes the name at
+	// the new address only from the hub whose certificate names it there.
+	c.DeadNodeReclaimTime = deadNodeReclaim
 	setIfNonZero(&c.ProbeInterval, m.cfg.ProbeInterval)
 	setIfNonZero(&c.ProbeTimeout, m.cfg.ProbeTimeout)
 	setIfNonZero(&c.GossipInterval, m.cfg.GossipInterval)
@@ -1037,11 +1064,18 @@ func (m *Membership) checkOwner(peer *memberlist.Node, dial bool) error {
 	return nil
 }
 
-// checkSelf refuses a claim of this member's name at another address.
+// checkSelf refuses a claim of this member's name at another address. Such
+// a claim is most often a peer's entry from before this member came back
+// on a new address: Run joins the seeds again soon, so the peers learn
+// where it is once they take the old address for dead.
 func (m *Membership) checkSelf(peer *memberlist.Node) error {
 	t := m.trans.Load()
 	if t == nil || (peer.Addr.Equal(t.ip) && int(peer.Port) == t.port) {
 		return nil
+	}
+	select {
+	case m.rejoin <- struct{}{}:
+	default:
 	}
 	return fmt.Errorf("member %s claimed at %s: %w", peer.Name, peer.Address(), errNameNotOwned)
 }

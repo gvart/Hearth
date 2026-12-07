@@ -110,6 +110,9 @@ func OwnedBy(cmd Command, id string) Command {
 	case UseApprovalLink:
 		c.Master = cmpOr(c.Master, id)
 		return c
+	case CloseOwnedRows:
+		c.Master = cmpOr(c.Master, id)
+		return c
 	}
 	return cmd
 }

@@ -565,6 +565,9 @@ var errUnreachable = errors.New("member unreachable")
 // member owns it (store.OwnedBy, owned.go).
 func (r *Replicator) Apply(ctx context.Context, cmd store.Command) (store.Result, error) {
 	cmd = store.OwnedBy(cmd, r.cfg.NodeID)
+	if c, ok := cmd.(store.CloseOwnedRows); ok {
+		return r.closeOwned(ctx, c)
+	}
 	if key, owner, ok := store.OwnedCreate(cmd); ok && owner == r.cfg.NodeID {
 		// Kept before the row exists: a use of it needs the record.
 		if err := r.uses.recordCreated(ctx, key, cmd); err != nil {
@@ -774,15 +777,23 @@ func (r *Replicator) applyHere(ctx context.Context, cmd store.Command, route sto
 			return store.Result{}, fmt.Errorf("apply %s: this member has not found the cluster it joins yet: %w",
 				cmd.Op(), store.ErrUnavailable)
 		}
-		live, _ := v.globals()
-		n := len(v.everyone)
-		if route.Kind == store.RouteKey {
-			live, _ = v.targets(store.BucketOf(store.Token(route.Key)))
-			n = v.n
+		// Each row's replicas on their own: a RouteKey command's one row, a
+		// RouteSplit command's every row; a global row's are every member.
+		keys := []string{route.Key}
+		if route.Kind == store.RouteSplit {
+			keys = store.SplitKeys(cmd)
 		}
-		if w := writeQuorum(true, n); len(live) < w {
-			return store.Result{}, fmt.Errorf("apply %s: %d of %d replicas reachable, %d needed: %w",
-				cmd.Op(), len(live), n, w, store.ErrUnavailable)
+		for _, k := range keys {
+			live, _ := v.globals()
+			n := len(v.everyone)
+			if route.Kind == store.RouteKey || route.Kind == store.RouteSplit {
+				live, _ = v.targets(store.BucketOf(store.Token(k)))
+				n = v.n
+			}
+			if w := writeQuorum(true, n); len(live) < w {
+				return store.Result{}, fmt.Errorf("apply %s: %d of %d replicas reachable, %d needed: %w",
+					cmd.Op(), len(live), n, w, store.ErrUnavailable)
+			}
 		}
 		// A global row also needs another master's ack when one is live
 		// (writeGroup.needMaster): such a master is then among live, and
@@ -832,6 +843,15 @@ func (r *Replicator) refresh(ctx context.Context, st *store.Store, cmd store.Com
 	switch {
 	case route.Kind == store.RouteKey:
 		peers = v.readOrder(store.BucketOf(store.Token(route.Key)))
+	case route.Kind == store.RouteSplit:
+		// One fetch per member holding some of the rows, for all it holds.
+		for _, k := range store.SplitKeys(cmd) {
+			for _, m := range v.readOrder(store.BucketOf(store.Token(k))) {
+				if !slices.Contains(peers, m) {
+					peers = append(peers, m)
+				}
+			}
+		}
 	case route.Master:
 		// The master tables' rows are read on masters only (replauth.go):
 		// one that answered without a proof is not asked.

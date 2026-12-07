@@ -63,6 +63,9 @@ certificates and revocation checks as every hub-to-hub call: an enrolled device'
 certificate of another CA or a revoked hub certificate is refused. A member's name is bound to its
 certificate: a hub adds a member only after a TLS handshake it made itself to that member's address
 showed a hub certificate for that name, so no hub can join, or be added, under another hub's name.
+A hub that comes back on another address (a new DHCP lease) is taken back under its name at that
+address once the others take its old one for dead: within about a probe interval of that, rather
+than the half minute memberlist otherwise waits before it forgets a dead member's address.
 What other members relay about a member (its metadata, or that it is suspect or dead) is trusted as
 coming from a cluster member. There is no shared gossip key.
 
@@ -522,8 +525,9 @@ hearth cluster remove hub-c          # a member gone for good
   role (`draining`, with its progress) until each row has its copies there; a future owner that is down
   holds it up until it is back. The last storage member is not demoted.
 - **Demote from master.** The member spends its unused enrollment and join tokens, expires its pending
-  approvals (`expired: master demoted`), deletes its CA key and stops serving the API, the UI and
-  agents; its agents move to the other masters and its share of the masters' work moves with the ring.
+  approvals (`expired: master demoted`) in one write per member that holds them, of up to 256 rows,
+  deletes its CA key and stops serving the API, the UI and agents; its agents move to the other
+  masters and its share of the masters' work moves with the ring.
   The last master is not demoted, and every member keeps at least one of the two roles.
 - **Remove.** `cluster remove` revokes the member's hub certificates (announced on the gossip at once),
   every member drops it from its listing, and the others re-replicate the rows it held. A hub does not

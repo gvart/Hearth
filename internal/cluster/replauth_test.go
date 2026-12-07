@@ -115,6 +115,8 @@ func TestStorageMemberCommandRefused(t *testing.T) {
 		store.SetDeviceCeiling{DeviceID: "pi", Ceiling: evilCeiling, UpdatedAt: time.Now().UnixMilli(), UpdatedBy: "user/admin"},
 		store.SetPasswordHash{Hash: "evil"},
 		store.MarkSeen{ID: "pi", Now: time.Now().UnixMilli()},
+		// A batch closing a master's tokens (#454), sent as that master.
+		store.CloseOwnedRows{Master: "m", Now: time.Now().UnixMilli(), Tokens: [][]byte{{1}}},
 	} {
 		b, err := store.EncodeCommand(cmd)
 		if err != nil {
@@ -133,6 +135,13 @@ func TestStorageMemberCommandRefused(t *testing.T) {
 	err := an.m("s").st.DeviceCeilings().Set(ctx, "pi", []byte(evilCeiling), "user/admin", time.Now())
 	if !errors.Is(err, errNotMaster) {
 		t.Fatalf("storage member set a ceiling: %v, want errNotMaster", err)
+	}
+	// Nor send a batch closing master-owned rows, its own or another's.
+	for _, master := range []string{"s", "m"} {
+		_, err := an.m("s").rep.Apply(ctx, store.CloseOwnedRows{Master: master, Now: time.Now().UnixMilli(), Tokens: [][]byte{{1}}})
+		if !errors.Is(err, errNotMaster) {
+			t.Fatalf("storage member closed the rows of %s: %v, want errNotMaster", master, err)
+		}
 	}
 }
 

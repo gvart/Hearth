@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -16,56 +17,180 @@ type OwnedClosed struct {
 	Approvals  int `json:"approvals"`
 }
 
+// The bounds of one CloseOwnedRows: CloseOwned sends more rows in several,
+// and a member refuses a larger one. Each row it writes is a token or an
+// approval without its plan, a few KB at most, so the rows it sends to a
+// replica stay far below a frame of the cluster's transport.
+const (
+	MaxCloseRows     = 256
+	MaxCloseKeyBytes = 64 << 10
+)
+
 // CloseOwned closes the open rows master owner owns, as when it stops being
 // a master of an AP cluster: its unused enrollment and join tokens are
 // spent, and its pending approvals expire, decided by by. Run it on owner
 // itself, which alone may spend its tokens. A row closed meanwhile is
 // skipped.
+//
+// The rows go in CloseOwnedRows commands of at most MaxCloseRows rows and
+// MaxCloseKeyBytes of keys: in a cluster each is one write per member that
+// coordinates some of its rows, and one copy to each other replica, not one
+// per row (#454).
 func (s *Store) CloseOwned(ctx context.Context, owner, by string, now time.Time) (OwnedClosed, error) {
 	var out OwnedClosed
 	if ok, err := atSchema(ctx, s.db, mastersSchema); err != nil || !ok {
 		return out, err
 	}
 	at := toMillis(now)
-	spent := func(err error) bool {
-		return err == nil || errors.Is(err, ErrTokenUsed) || errors.Is(err, ErrTokenExpired) || errors.Is(err, ErrNotFound)
-	}
-	for _, t := range []struct {
-		table string
-		n     *int
-		use   func(hash []byte) Command
-	}{
-		{"tokens", &out.Tokens, func(h []byte) Command { return ConsumeToken{Hash: h, Now: at, Master: owner} }},
-		{"join_tokens", &out.JoinTokens, func(h []byte) Command { return ConsumeJoinToken{Hash: h, Now: at, Master: owner} }},
-	} {
-		hashes, err := listCol[[]byte](ctx, s, t.table, `SELECT hash`,
-			` FROM `+t.table+` WHERE owner = ? AND used_at IS NULL AND expires_at > ? AND _deleted = 0`, owner, at)
+	open := func(table string) ([][]byte, error) {
+		hashes, err := listCol[[]byte](ctx, s, table, `SELECT hash`,
+			` FROM `+table+` WHERE owner = ? AND used_at IS NULL AND expires_at > ? AND _deleted = 0`, owner, at)
 		if err != nil {
-			return out, fmt.Errorf("close %s of %s: %w", t.table, owner, err)
+			return nil, fmt.Errorf("close %s of %s: %w", table, owner, err)
 		}
-		for _, h := range hashes {
-			_, err := s.apply(ctx, t.use(h))
-			if !spent(err) {
-				return out, fmt.Errorf("close one of the %s of %s: %w", t.table, owner, err)
-			}
-			if err == nil {
-				*t.n++
-			}
-		}
+		return hashes, nil
 	}
-	ids, err := listCol[string](ctx, s, "approvals", `SELECT id`,
+	tokens, err := open("tokens")
+	if err != nil {
+		return out, err
+	}
+	joinTokens, err := open("join_tokens")
+	if err != nil {
+		return out, err
+	}
+	approvals, err := listCol[string](ctx, s, "approvals", `SELECT id`,
 		` FROM approvals WHERE owner = ? AND status = ? AND _deleted = 0`, owner, ApprovalPending)
 	if err != nil {
 		return out, fmt.Errorf("close approvals of %s: %w", owner, err)
 	}
-	for _, id := range ids {
-		_, err := s.apply(ctx, DecideApproval{ID: id, Status: ApprovalExpired, By: by, At: at})
+	cur := CloseOwnedRows{Master: owner, Now: at, By: by}
+	flush := func() error {
+		if cur.rows() == 0 {
+			return nil
+		}
+		res, err := s.apply(ctx, cur)
+		if err != nil {
+			return fmt.Errorf("close the rows of %s: %w", owner, err)
+		}
+		for _, k := range res.Closed {
+			switch {
+			case strings.HasPrefix(k, "tokens/"):
+				out.Tokens++
+			case strings.HasPrefix(k, "join_tokens/"):
+				out.JoinTokens++
+			case strings.HasPrefix(k, "approvals/"):
+				out.Approvals++
+			}
+		}
+		cur = CloseOwnedRows{Master: owner, Now: at, By: by}
+		return nil
+	}
+	add := func(size int, put func()) error {
+		if cur.rows()+1 > MaxCloseRows || cur.keyBytes()+size > MaxCloseKeyBytes {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		put()
+		return nil
+	}
+	for _, h := range tokens {
+		if err := add(len(h), func() { cur.Tokens = append(cur.Tokens, h) }); err != nil {
+			return out, err
+		}
+	}
+	for _, h := range joinTokens {
+		if err := add(len(h), func() { cur.JoinTokens = append(cur.JoinTokens, h) }); err != nil {
+			return out, err
+		}
+	}
+	for _, id := range approvals {
+		if err := add(len(id), func() { cur.Approvals = append(cur.Approvals, id) }); err != nil {
+			return out, err
+		}
+	}
+	return out, flush()
+}
+
+// CloseOwnedRows closes rows master Master owns at Now (CloseOwned): it
+// spends the unused enrollment and join tokens listed, and expires the
+// pending approvals listed, decided by By. A row used, expired, closed or
+// gone already is skipped; any other refusal of a row (another master's
+// token) refuses the command, and nothing is written. Result: Closed, the
+// rows it closed, as "table/key" (OwnedUse's keys).
+type CloseOwnedRows struct {
+	Stamp
+	Master     string   `json:"master"`
+	Now        int64    `json:"now"`
+	By         string   `json:"by"`
+	Tokens     [][]byte `json:"tokens,omitempty"`
+	JoinTokens [][]byte `json:"join_tokens,omitempty"`
+	Approvals  []string `json:"approvals,omitempty"`
+}
+
+// Op implements Command.
+func (CloseOwnedRows) Op() string { return "close_owned_rows" }
+
+func (c CloseOwnedRows) minSchema() int64 { return ownedSchema(c.Master, joinTokenRolesSchema) }
+
+func (c CloseOwnedRows) rows() int { return len(c.Tokens) + len(c.JoinTokens) + len(c.Approvals) }
+
+func (c CloseOwnedRows) keyBytes() int {
+	n := 0
+	for _, h := range c.Tokens {
+		n += len(h)
+	}
+	for _, h := range c.JoinTokens {
+		n += len(h)
+	}
+	for _, id := range c.Approvals {
+		n += len(id)
+	}
+	return n
+}
+
+// checkSize refuses a command over the bounds.
+func (c CloseOwnedRows) checkSize() error {
+	if c.rows() > MaxCloseRows || c.keyBytes() > MaxCloseKeyBytes {
+		return fmt.Errorf("%w: %s of %d rows and %d bytes of keys, at most %d and %d", ErrNoRoute, c.Op(),
+			c.rows(), c.keyBytes(), MaxCloseRows, MaxCloseKeyBytes)
+	}
+	return nil
+}
+
+func (c CloseOwnedRows) apply(ctx context.Context, w *writer) (Result, error) {
+	if err := c.checkSize(); err != nil {
+		return Result{}, err
+	}
+	var out Result
+	spent := func(err error) bool {
+		return errors.Is(err, ErrTokenUsed) || errors.Is(err, ErrTokenExpired) || errors.Is(err, ErrNotFound)
+	}
+	for _, h := range c.Tokens {
+		_, err := ConsumeToken{Hash: h, Now: c.Now, Master: c.Master}.apply(ctx, w)
 		switch {
 		case err == nil:
-			out.Approvals++
-		case errors.Is(err, ErrApprovalClosed), errors.Is(err, ErrNotFound):
-		default:
-			return out, fmt.Errorf("close approval %s of %s: %w", id, owner, err)
+			out.Closed = append(out.Closed, "tokens/"+keyString(h))
+		case !spent(err):
+			return Result{}, fmt.Errorf("close a token: %w", err)
+		}
+	}
+	for _, h := range c.JoinTokens {
+		_, err := ConsumeJoinToken{Hash: h, Now: c.Now, Master: c.Master}.apply(ctx, w)
+		switch {
+		case err == nil:
+			out.Closed = append(out.Closed, "join_tokens/"+keyString(h))
+		case !spent(err):
+			return Result{}, fmt.Errorf("close a join token: %w", err)
+		}
+	}
+	for _, id := range c.Approvals {
+		_, err := DecideApproval{ID: id, Status: ApprovalExpired, By: c.By, At: c.Now}.apply(ctx, w)
+		switch {
+		case err == nil:
+			out.Closed = append(out.Closed, "approvals/"+id)
+		case !errors.Is(err, ErrApprovalClosed) && !errors.Is(err, ErrNotFound):
+			return Result{}, fmt.Errorf("close approval %s: %w", id, err)
 		}
 	}
 	return out, nil
