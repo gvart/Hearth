@@ -1,0 +1,23 @@
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_3fa1449739b8b3 18,90
+web/src/pluginsettingsform.ts
+  s_18b57982fdff93::t_895adc34a14b3e 244-255
+web/test/pluginsettingsform.test.mjs
+  s_18b57982fdff93::t_3928c516385524 6,150-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6568a86e8b190fe0236f9965cef8f306ad65f118",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
