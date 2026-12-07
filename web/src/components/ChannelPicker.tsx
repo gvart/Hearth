@@ -2,14 +2,18 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNotifyChannels } from '../api/hooks.ts';
 import { ChannelDialog } from './ChannelDialog.tsx';
+import './ChannelPicker.css';
 
 /** The option that opens the new-channel dialog: never a value of the file. */
 const addNew = '\u0000new';
 
+/** The platform wizard, opened on the notification channels: plugin, instance and channel in one flow. */
+export const setUpChannelHref = '#/platforms/connect?category=notify';
+
 /**
- * Picks one of the hub's notification channels, or adds one in place: "+ New channel" opens the
- * channel dialog, and the channel saved there is picked. A value the hub has no channel for is
- * kept, and said.
+ * Picks one of the hub's notification channels. With none yet, it links to the wizard that sets one
+ * up (an unsaved editor keeps its draft); with some, "+ New channel" opens the channel dialog in
+ * place, and the channel saved there is picked. A value the hub has no channel for is kept, and said.
  */
 export function ChannelPicker({
   id,
@@ -32,6 +36,17 @@ export function ChannelPicker({
   const [adding, setAdding] = useState(false);
   const names = [...new Set([...(channels.data ?? []).map((c) => c.name), ...added])].sort();
   const unknown = value !== '' && !names.includes(value) && channels.isSuccess;
+  // Nothing to pick from and nothing picked: the way to get a channel is the one control.
+  if (channels.isSuccess && names.length === 0 && value === '') {
+    return (
+      <span className="channel-none" aria-describedby={describedBy}>
+        <span className="muted small">No channel yet.</span>
+        <a id={id} className="btn btn-small" href={setUpChannelHref}>
+          Set up a channel
+        </a>
+      </span>
+    );
+  }
   return (
     <>
       <select

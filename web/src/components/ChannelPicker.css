@@ -1,0 +1,7 @@
+/* The channel picker with no channel yet: a line and the link that sets one up. */
+.channel-none {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

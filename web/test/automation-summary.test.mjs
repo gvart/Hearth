@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readAutomation, stepSpecs } from '../src/automations/model.ts';
-import { listWords, missingFields, stepSummary } from '../src/automations/summary.ts';
+import { firstMissing, listWords, missingFields, stepSummary } from '../src/automations/summary.ts';
 
 const file = `id: summaries
 triggers:
@@ -80,6 +80,16 @@ test('missing required fields are named', () => {
   assert.deepEqual(missingFields(model.model.blocks.triggers[0]), []);
   assert.equal(listWords(['A']), 'A');
   assert.equal(listWords(['A', 'B', 'C']), 'A, B and C');
+});
+
+test('the first incomplete step is named, for a Save that is off', () => {
+  assert.equal(firstMissing(model.model), 'Fill in Goes for trigger 5');
+  const noChannel = readAutomation(
+    'id: x\ntriggers:\n  - type: manual\nactions:\n  - type: log\n    message: hi\n  - type: notify\n    message: down\n',
+  );
+  assert.equal(firstMissing(noChannel.model), 'Pick a channel for action 2');
+  const done = readAutomation('id: x\ntriggers:\n  - type: manual\nactions:\n  - type: log\n    message: hi\n');
+  assert.equal(firstMissing(done.model), undefined);
 });
 
 test('a plugin command reads in the words of its pickers, and as written when the plugin is not known', () => {

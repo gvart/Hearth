@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAutomation, useDryRunAutomation, useSaveAutomation, type AutomationSummary } from '../api/automations.ts';
 import { readAutomation, setKey } from '../automations/model.ts';
 import { copyId } from '../automations/lastrun.ts';
@@ -67,7 +67,6 @@ export function DuplicateAutomation({
   const save = useSaveAutomation();
   const started = useRef(false);
   const { data } = source;
-  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!data || started.current) {
       return;
@@ -81,7 +80,7 @@ export function DuplicateAutomation({
       yaml = setKey(setKey(data.yaml, null, 'id', newId), null, 'description', `${name || automation.id} (copy)`);
     } catch (err) {
       flash({ type: 'error', header: `Could not duplicate ${automation.id}`, content: err instanceof Error ? err.message : String(err) });
-      setFailed(true);
+      onDone();
       return;
     }
     save.mutate(
@@ -102,9 +101,7 @@ export function DuplicateAutomation({
     if (source.isError) {
       flash({ type: 'error', header: `Could not duplicate ${automation.id}`, content: source.error.message });
       onDone();
-    } else if (failed) {
-      onDone();
     }
-  }, [source.isError, source.error, failed, automation.id, onDone]);
+  }, [source.isError, source.error, automation.id, onDone]);
   return null;
 }

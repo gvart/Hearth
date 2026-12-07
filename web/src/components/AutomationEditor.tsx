@@ -50,13 +50,14 @@ import {
 import { readableParts, templatedFields, triggerFields, type TriggerField } from '../automations/placeholders.ts';
 import { placeProblems, stepKey, type Placement, type PlacedProblem } from '../automations/problems.ts';
 import { idFromName, mayEdit, savedNotice, savedQuietly } from '../automations/session.ts';
-import { listWords, missingFields, stepSummary } from '../automations/summary.ts';
+import { firstMissing, listWords, missingFields, stepSummary } from '../automations/summary.ts';
+import { saveBlockedReason } from '../automations/lastrun.ts';
 import { draftKey, dropDraft, keepDraft, readDraft } from '../editordraft.ts';
 import { AutomationDraftCard } from './AutomationDraft.tsx';
 import { AutomationRuns, DeleteAutomationButton } from './AutomationRuns.tsx';
 import { ChannelPicker } from './ChannelPicker.tsx';
 import { TemplateText, type TemplateTextHandle } from './TemplateText.tsx';
-import { Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx';
+import { Alert, Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx';
 import { toast } from './ui/toasts.ts';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { leaveTo } from './ui/leave.ts';
@@ -98,10 +99,21 @@ function ExistingAutomation({ id }: { id: string }) {
   if (automation.isError) {
     return (
       <main className="content">
-        <div className="error-box" role="alert">
-          Could not load {id}: {automation.error.message}
-          <a href={listRoute}>Back to automations</a>
-        </div>
+        <Alert
+          type="error"
+          header={`Could not load ${id}`}
+          action={
+            <Button
+              onClick={() => {
+                void automation.refetch();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {automation.error.message}
+        </Alert>
       </main>
     );
   }
@@ -255,6 +267,13 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
   const placement = read.ok && shownView === 'visual' ? placeProblems(read.model, hubProblems) : null;
   const invalidSave = save.error instanceof ApiError && save.error.code === 'invalid';
 
+  // Why Save is off, said on hover, on focus and to a screen reader; a new file is ready as it stands.
+  const saveReason = saveBlockedReason({
+    busy,
+    isNew: id === undefined,
+    changed: dirty || typing,
+    missing: read.ok ? firstMissing(read.model) : undefined,
+  });
   // Called by its name; its id is the small print.
   const name = read.ok ? read.model.description : '';
   const shownId = read.ok ? read.model.id : id;
@@ -265,11 +284,9 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
         setTyping(true);
       }}
     >
-      <a className="back-link" href={listRoute}>
-        ← Automations
-      </a>
       <PageHeader
         title={name || (id === undefined ? 'New automation' : shownId) || 'Automation'}
+        info="automations"
         description={
           <span aria-live="polite">
             {shownId ? <span className="mono">{shownId}</span> : null}
@@ -278,39 +295,22 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
           </span>
         }
         actions={
-          <>
-            <div className="range-picker auto-view" role="group" aria-label="Editor view">
-              {(['visual', 'yaml'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="range-option"
-                  aria-pressed={shownView === v}
-                  disabled={v === 'visual' && yamlOnly !== undefined}
-                  onClick={() => {
-                    setView(v);
-                  }}
-                >
-                  {v === 'visual' ? 'Visual' : 'YAML'}
-                </button>
-              ))}
-            </div>
-            <Button
-              disabled={busy}
-              onClick={runTest}
-              title="Asks the hub whether it accepts this automation and what policy decides. Nothing is saved or run."
-            >
-              {dryRun.isPending ? 'Testing…' : 'Test'}
-            </Button>
-            <Button
-              variant="primary"
-              disabled={busy || !(dirty || typing)}
-              title={dirty || typing ? undefined : 'Nothing to save: no changes yet.'}
-              onClick={runSave}
-            >
-              {save.isPending ? 'Saving…' : 'Save'}
-            </Button>
-          </>
+          <div className="range-picker auto-view" role="group" aria-label="Editor view">
+            {(['visual', 'yaml'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className="range-option"
+                aria-pressed={shownView === v}
+                disabled={v === 'visual' && yamlOnly !== undefined}
+                onClick={() => {
+                  setView(v);
+                }}
+              >
+                {v === 'visual' ? 'Visual' : 'YAML'}
+              </button>
+            ))}
+          </div>
         }
       />
 
@@ -393,6 +393,21 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
           </DangerRow>
         </DangerZone>
       ) : null}
+      <div className="auto-formbar" role="group" aria-label="Save, test or leave this automation">
+        <a className="btn btn-ghost" href={listRoute}>
+          Cancel
+        </a>
+        <Button
+          disabledReason={busy ? 'Wait for the save or the test to finish.' : undefined}
+          title="Asks the hub whether it accepts this automation and what policy decides. Nothing is saved or run."
+          onClick={runTest}
+        >
+          {dryRun.isPending ? 'Testing…' : 'Test'}
+        </Button>
+        <Button variant="primary" disabledReason={saveReason} onClick={runSave}>
+          {save.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
       {leaveGuard}
     </main>
   );

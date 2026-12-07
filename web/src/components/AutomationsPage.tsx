@@ -79,9 +79,9 @@ function AutomationList() {
   const automations = useAutomations();
   // One read of the newest runs of every automation, not one per row (the hub keeps the last 100).
   const runs = useAllAutomationRuns();
-  const list = automations.data ?? [];
+  const list = useMemo(() => automations.data ?? [], [automations.data]);
   const last = useMemo(() => newestRuns(runs.data ?? [], (r) => r.automation_id), [runs.data]);
-  const now = Date.now();
+  const [now] = useState(Date.now);
   // The hub's own new-device alerts do not count: with only them, the templates are still offered.
   const own = list.filter((a) => !builtInAutomations.has(a.id)).length;
   const [testing, setTesting] = useState<string | null>(null);
