@@ -1,0 +1,46 @@
+web/src/components/AddHubDialog.tsx
+  s_18b57982fdff93::t_8a0a5a1b0c01b2 7,16-18,22-23,31,34,50-53,59,61,65-102,104,106-112,114-154
+web/src/components/ClusterPage.tsx
+  s_18b57982fdff93::t_0d66d8c9d31dd1 20,24,88-95,196-202,207,211,213-270,273,276-306,310-313,331-350
+  s_18b57982fdff93::t_b74041f984e123 118-120
+web/test/pluginsettingsform.test.mjs
+  s_18b57982fdff93::t_57633f92992203 6,157-176
+web/src/components/PluginBrowse.tsx
+  s_18b57982fdff93::t_421fbd042ab3ac 11,178
+web/src/components/ClusterPage.css
+  s_18b57982fdff93::t_82d560e89e9730 275-288
+web/test/connect.test.mjs
+  s_18b57982fdff93::t_54a06fbc84664e 65-67
+web/src/connect.ts
+  s_18b57982fdff93::t_b1c38c2c484d1c 184,187
+  s_18b57982fdff93::t_415eff44badbc7 147-151
+  s_18b57982fdff93::t_a914a6b0a65c24 162
+web/src/components/PluginPage.tsx
+  s_18b57982fdff93::t_804826c3916bd2 396
+  s_18b57982fdff93::t_89624578fea0ed 8,19,265-267,299-315,319-337,340-348,351-355
+web/src/components/PluginInstalled.tsx
+  s_18b57982fdff93::t_804826c3916bd2 397
+  s_18b57982fdff93::t_b07d1a18efd479 2,33,37,69-78,83-184
+  s_18b57982fdff93::t_7cf0e3b187c32c 14
+  s_18b57982fdff93::t_9f2989223f2ea1 185-186
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_1a8127ef78aac6 146
+web/src/components/PluginDevices.tsx
+  s_18b57982fdff93::t_d94e0164f9e3ec 22,24,34-39,101-102,118-129,132-220,226-227,230-235,238,240,242-251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8e8cb201315125b48acd3e70c791bcfff259a8d9",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
