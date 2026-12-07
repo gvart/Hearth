@@ -189,7 +189,7 @@ func (a *api) skipRunbookStep(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", `body must be {"version": <the run's version>, "step": <the step skipped>}`)
 		return
 	}
-	run, err := a.runbooks.Skip(r.Context(), policy.ActorWeb, remoteHost(r), r.PathValue("id"), body.Step, body.Version, a.recentAuth(r))
+	run, err := a.runbooks.Skip(r.Context(), policy.ActorWeb, remoteHost(r), r.PathValue("id"), body.Step, body.Version)
 	if err != nil {
 		a.writeRunbookError(w, r, "skip runbook step", err)
 		return
@@ -204,9 +204,9 @@ func (a *api) stopRunbookRun(w http.ResponseWriter, r *http.Request) {
 // writeRunbookError answers a failed runbook request.
 func (a *api) writeRunbookError(w http.ResponseWriter, r *http.Request, what string, err error) {
 	switch {
-	// errReauthRequired wraps policy.ErrDenied: it goes first, so the web UI
-	// asks for the password.
-	case errors.Is(err, errReauthRequired):
+	// A refusal for want of the password is a denial: it goes first, so
+	// the web UI asks for the password.
+	case reauthRefused(err):
 		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "no such runbook or run")

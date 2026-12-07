@@ -66,7 +66,9 @@ these limits, use SSH.
 ## Policy and audit
 
 Opening a terminal is the policy action `device.shell`, class `dangerous`, open only to the web UI
-behind an admin session: never to an automation or an MCP client. The policy file decides on it as
+behind an admin session: never to an automation or an MCP client. Like every dangerous web action it
+asks for the admin password again, unless you entered it in the last 5 minutes: **Connect** (or the
+**Open terminal** button) asks before the terminal opens, on a phone too. The policy file decides on it as
 on any dangerous web action, so
 
 ```yaml

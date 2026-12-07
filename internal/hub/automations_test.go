@@ -82,6 +82,9 @@ func newAutomationFixture(t *testing.T, cfg policy.Config) *automationFixture {
 	if err := st.Admin().CreateSession(t.Context(), "auto-session", time.Now(), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	// The session entered the password again, as the web UI asks before a
+	// save (automation.apply).
+	a.reauths.mark("auto-session", a.now())
 	return &automationFixture{
 		apiFixture: &apiFixture{api: a, srv: srv, st: st}, dir: dir, cookie: testCookie("auto-session"),
 		agents: agents, notifier: notifier, hooks: hooks, hookURL: hook.URL,

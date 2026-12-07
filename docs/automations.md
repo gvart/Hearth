@@ -302,7 +302,8 @@ actors:
 ```
 
 With `confirm`, the save finishes once someone approves it on the **Approvals** page. That setting
-covers every dangerous action from the web UI.
+covers every dangerous action from the web UI. Saving asks for the admin password again first, unless you
+entered it in the last 5 minutes, before the save is held: a session alone cannot even ask.
 
 A save of a file with a dangerous action that policy would let the automation run without asking
 anyone, through [`dangerous_automations`](guardrails.md) or an `allow` mode for automations, always
@@ -312,7 +313,7 @@ still denies it. The person who made the save may approve it, with the admin pas
 always asks for it again, so a session alone cannot approve its own save.
 
 An automation's id cannot be changed in the editor: create a new one and delete the old one with
-**Delete** at the end of its editor (`config.import` by `web`, like `hearth config delete automation`). Files
+**Delete** at the end of its editor (`config.import` by `web`, with the password again, like `hearth config delete automation`). Files
 that are symbolic links are not opened or saved here, and nothing of what they point to is shown. The
 built-in [new-device alerts](discovery.md#new-device-alerts) automation has no file, so it is not
 listed. In a cluster, a save is in the store, so every hub has it within seconds; the master that owns it runs it.

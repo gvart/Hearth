@@ -69,9 +69,6 @@ type configWrite struct {
 	// depends on them (a merge into notify.yaml); it may fail with
 	// errConfigChanged, store.ErrNotFound or a configInvalid.
 	build func(current []hubconfig.Doc) ([]hubconfig.Doc, error)
-	// sensitive writes need the password entered again: policy asks
-	// (config.import's sensitive form, policy.Request.Sensitive).
-	sensitive bool
 	// target and detail go into the audit entry: names, never content.
 	target string
 	detail map[string]any
@@ -123,7 +120,7 @@ func (a *api) writeConfig(r *http.Request, w configWrite) error {
 	}
 	req := policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.ConfigImport,
-		Target: w.target, Detail: w.detail, Sensitive: w.sensitive,
+		Target: w.target, Detail: w.detail,
 	}
 	return a.policy.Do(ctx, req, func(ctx context.Context) error {
 		a.configMu.Lock()
@@ -342,7 +339,7 @@ func (a *api) putPolicyDoc(w http.ResponseWriter, r *http.Request) {
 			}
 			return []hubconfig.Doc{doc}, nil
 		},
-		sensitive: true, target: doc.ID(),
+		target: doc.ID(),
 		detail: map[string]any{"documents": []string{doc.ID()}, "sha256": automation.Revision(doc.Content)},
 	})
 	if err != nil {
@@ -499,7 +496,7 @@ func (a *api) putNotifyChannel(w http.ResponseWriter, r *http.Request) {
 			f.Channels[name] = notify.FileChannel{Type: "plugin", Plugin: body.Plugin, Instance: body.Instance}
 			return notifyDocs(f)
 		},
-		sensitive: true, target: id,
+		target: id,
 		detail: map[string]any{"documents": []string{id}, "channel": name, "plugin": body.Plugin, "instance": body.Instance},
 	})
 	if err != nil {
@@ -536,7 +533,7 @@ func (a *api) deleteNotifyChannel(w http.ResponseWriter, r *http.Request) {
 			delete(f.Channels, name)
 			return notifyDocs(f)
 		},
-		sensitive: true, target: id,
+		target: id,
 		detail: map[string]any{"documents": []string{id}, "channel": name, "delete": true},
 	})
 	if err != nil {

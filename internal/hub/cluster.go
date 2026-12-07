@@ -105,12 +105,7 @@ func ClusterChangeRequest(c ClusterChange, actorKind, actorID string) policy.Req
 	action := map[string]policy.Action{
 		ClusterOpPromote: policy.ClusterPromote, ClusterOpDemote: policy.ClusterDemote, ClusterOpRemove: policy.ClusterRemove,
 	}[c.Op]
-	// A promotion to master hands the member the CA key: the web UI asks
-	// for the password again, as for a join token that grants master.
-	req := policy.Request{
-		ActorKind: actorKind, ActorID: actorID, Action: action, Target: c.Member,
-		Sensitive: c.Op == ClusterOpPromote && c.Role == "master",
-	}
+	req := policy.Request{ActorKind: actorKind, ActorID: actorID, Action: action, Target: c.Member}
 	if c.Role != "" {
 		req.Detail = map[string]any{"role": c.Role}
 	}

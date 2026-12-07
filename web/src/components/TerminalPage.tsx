@@ -56,7 +56,7 @@ function statusOf(ev: Exclude<TerminalEvent, { type: 'recording_full' }>): Statu
         error: true,
         message:
           ev.code === 'reauth_required'
-            ? 'Recording a session needs your password again: connect again to enter it.'
+            ? 'A terminal needs your password again: connect again to enter it.'
             : ev.code === 'ai_off'
               ? 'Recording for a runbook needs AI: turn it on in Settings, AI.'
               : ev.code === 'forbidden'
@@ -78,8 +78,9 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>({ kind: 'connecting' });
   const [launch] = useState(() => consumeTerminalLaunch(deviceId));
-  // Only a click starts a shell: the Terminal button's, or Connect here.
-  const [session, setSession] = useState<Session | null>(() => (launch && !launch.record ? { record: false, n: 0 } : null));
+  // Only a click starts a shell: the Terminal button's, or Connect here, and
+  // only once the password is in.
+  const [session, setSession] = useState<Session | null>(null);
   // Whether the next connection is recorded: only ever the user's explicit choice.
   const [record, setRecord] = useState(launch?.record ?? false);
   // The hub's own word that this session is recorded, and whether the recording is full.
@@ -95,26 +96,23 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
 
   const connect = (withRecording: boolean) => {
     setNotice('');
-    if (!withRecording) {
-      setSession({ record: false, n: Date.now() });
-      return;
-    }
-    // A recorded session asks for the password before it opens.
+    // Every session asks for the password before the WebSocket opens, unless
+    // the session entered it lately: the hub refuses a terminal without it.
     withReauth(() => Promise.resolve())
       .then(() => {
-        setSession({ record: true, n: Date.now() });
+        setSession({ record: withRecording, n: Date.now() });
       })
       .catch((err: unknown) => {
         setNotice(err instanceof Error ? err.message : String(err));
       });
   };
 
-  // A launch that asked for a recording connects once the password is in.
+  // A launch connects once the password is in.
   const launched = useRef(false);
   useEffect(() => {
-    if (launch?.record && allowed && !launched.current) {
+    if (launch && allowed && !launched.current) {
       launched.current = true;
-      connect(true);
+      connect(launch.record);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the launch
   }, []);

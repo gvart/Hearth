@@ -304,18 +304,20 @@ export function useValidateRunbook() {
 }
 
 export function useSaveRunbook() {
+  const withReauth = useWithReauth();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ file, yaml, revision }: { file: string; yaml: string; revision: string }) =>
-      adminApi.saveRunbook(file, yaml, revision),
+      withReauth(() => adminApi.saveRunbook(file, yaml, revision)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['runbooks'] }),
   });
 }
 
 export function useDeleteRunbook() {
+  const withReauth = useWithReauth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: adminApi.deleteRunbook,
+    mutationFn: (file: string) => withReauth(() => adminApi.deleteRunbook(file)),
     // Not the deleted file's own query: the editor showing it would fetch it
     // again, and it goes once the editor closes (gcTime 0).
     onSuccess: () => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'runbooks' && q.queryKey[1] !== 'file' }),
@@ -342,9 +344,10 @@ export function useAllAutomationRuns(enabled = true) {
 }
 
 export function useDeleteAutomation() {
+  const withReauth = useWithReauth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: adminApi.deleteAutomation,
+    mutationFn: (id: string) => withReauth(() => adminApi.deleteAutomation(id)),
     // Not the deleted automation's own query: the editor showing it would
     // fetch it again, and it goes once the editor closes (gcTime 0).
     onSuccess: () => qc.invalidateQueries({ queryKey: ['automations', 'list'] }),

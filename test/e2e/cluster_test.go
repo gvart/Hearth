@@ -216,6 +216,10 @@ func TestCluster(t *testing.T) {
 		return !slices.Contains(m.Roles, "storage") && !m.Draining, fmt.Sprintf("%+v", m)
 	})
 	t.Logf("TIMING demote hub-d from storage → drained in %v", since(demoteAt))
+	// A role change from the web API asks for the password again.
+	if err := apis["hub-b"].post(ctx, "/api/v1/session/reauth", map[string]string{"password": adminPassword}, nil); err != nil {
+		t.Fatal(err)
+	}
 	promoteAt := time.Now()
 	if status, code, err := apis["hub-b"].postStatus(ctx, "/api/v1/cluster/members/hub-d/promote",
 		map[string]string{"role": "storage"}); err != nil || status != http.StatusOK {
@@ -274,6 +278,9 @@ func TestCluster(t *testing.T) {
 	other := "hub-a"
 	if streamHub == other {
 		other = "hub-b"
+	}
+	if err := apis[other].post(ctx, "/api/v1/session/reauth", map[string]string{"password": adminPassword}, nil); err != nil {
+		t.Fatal(err)
 	}
 	demoteAt = time.Now()
 	if status, code, err := apis[other].postStatus(ctx, "/api/v1/cluster/members/"+streamHub+"/demote",

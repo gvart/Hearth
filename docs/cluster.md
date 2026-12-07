@@ -178,8 +178,7 @@ hub --join`, Add hub) shows no device. `GET /api/v1/devices/{id}/hub` answers th
 counts against the caps, and `hearth device hub <device-id>` prints it on a master's host.
 
 - **Promote and demote** the device's hub there as on the Cluster page (`cluster.promote`,
-  `cluster.demote`). A promotion to master asks for the admin password again, on both pages: it hands
-  the member the CA key.
+  `cluster.demote`). Each asks for the admin password again, on both pages.
 - **Make this device a hub** is how a Mac, or any enrolled agent, becomes a hub later: auto hubs are
   Linux only. It asks for the password again and mints a join token for the device
   (`POST /api/v1/devices/{id}/hub`, the policy action `cluster.token.create` by `web`, target the
@@ -500,8 +499,8 @@ let every runbook run finish, or stop it.
 
 A member's roles change at runtime, within its own `--allow-roles`. Each change is a `dangerous`
 policy action (`cluster.promote`, `cluster.demote`, `cluster.remove`), decided and audited with its
-outcome on the master asked, and refused by a master that is cut off. A promotion to master from the
-UI asks for the admin password again. Ask a master: on the **Cluster** page of its UI (members, roles,
+outcome on the master asked, and refused by a master that is cut off. From the UI each asks for the
+admin password again. Ask a master: on the **Cluster** page of its UI (members, roles,
 allowed roles, state and progress) or a device's page (its hub's roles), its API
 (`POST /api/v1/cluster/members/{id}/promote|demote` with `{"role": "storage"}` or `"master"`,
 `DELETE /api/v1/cluster/members/{id}`), or its host's CLI:
