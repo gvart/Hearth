@@ -1,6 +1,6 @@
 // Typed client and hooks for the automation editor (/api/v1/automations).
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request } from './client.ts';
 import { useWithReauth } from './reauth.ts';
 
@@ -93,6 +93,18 @@ const keys = {
 
 export function useAutomations(enabled = true) {
   return useQuery({ queryKey: keys.list, queryFn: automationsApi.list, enabled });
+}
+
+/** Several files at once, read-only and cached briefly, for a page that searches them (a device's related automations). */
+export function useAutomationSources(ids: string[]) {
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['automations', 'source', id],
+      queryFn: () => automationsApi.get(id),
+      enabled: id !== '',
+      staleTime: 60_000,
+    })),
+  });
 }
 
 /** The file as it is on the hub. An open editor keeps its own copy. */

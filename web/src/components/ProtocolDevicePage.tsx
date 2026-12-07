@@ -23,9 +23,9 @@ import {
 import { plotPosition } from '../metrics.ts';
 import { displayName, formatDateTime, relativeTime, statusLabel } from '../format.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { StatusDot } from './StatusDot.tsx';
-import { PageHeader } from './ui/index.tsx';
 import { devicesHash } from '../nav.ts';
+import { PageHeader, StatusIndicator } from './ui/index.tsx';
+import { deviceStatusType } from '../devicelist.ts';
 import './ProtocolDevicePage.css';
 
 /**
@@ -45,11 +45,10 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
   return (
     <main className="content device-page">
       <PageHeader
-        back={{ href: devicesHash, label: 'Devices' }}
         title={displayName(device)}
         description={
           <span className="status-line">
-            <StatusDot status={device.status} /> {statusLabel(device.status)}
+            <StatusIndicator type={deviceStatusType(device.status)}>{statusLabel(device.status)}</StatusIndicator>
             <span> · Device Protocol</span>
             {about ? <span> · {about}</span> : null}
           </span>
@@ -412,6 +411,7 @@ function RemoveProtocolDevice({ device, facts }: { device: Device; facts: Protoc
             ) : undefined
           }
           asksPassword
+          typeToConfirm
           onConfirm={() => {
             remove.mutate(device.id);
           }}

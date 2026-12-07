@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { diskUse, latest, notAllowed } from '../devices.ts';
 import { mainDisks, mainInterfaces } from '../devicepage.ts';
 import { Meter } from './Meter.tsx';
+import { deviceStatusType } from '../devicelist.ts';
 import './DevicesPage.css';
 import './PanelsPage.css';
 import './DevicePage.css';
@@ -28,14 +29,16 @@ import { DevicePlugins } from './DevicePlugins.tsx';
 import { DeviceHubSection } from './DeviceHub.tsx';
 import { DeviceLogSources } from './DeviceLogSources.tsx';
 import { DeviceNetEdges } from './DeviceNetEdges.tsx';
-import { DeviceUpgrade } from './DeviceUpgrade.tsx';
+import { DeviceUpgrade, UpgradeDialog } from './DeviceUpgrade.tsx';
+import { DeviceRelated } from './DeviceRelated.tsx';
+import { AddToPanelDialog } from './DevicesBulk.tsx';
+import { Menu } from './ui/Menu.tsx';
 import { DeviceExplain } from './DeviceExplain.tsx';
 import { DeviceRecordings, RecordTerminalButton } from './RecordingRunbook.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { Banner, Button, DangerRow, DangerZone, PageHeader, Tabs } from './ui/index.tsx';
+import { Alert, Banner, Button, DangerRow, DangerZone, KeyValuePairs, PageHeader, StatusIndicator, Tabs } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
-import { deviceFocusOfHash, deviceHash, devicesHash, type DeviceTab } from '../nav.ts';
-import { StatusDot } from './StatusDot.tsx';
+import { deviceFocusOfHash, deviceHash, type DeviceTab } from '../nav.ts';
 import { protocolFacts } from '../deviceprotocol.ts';
 import { ProtocolDevicePage } from './ProtocolDevicePage.tsx';
 
@@ -59,14 +62,14 @@ const tabLabels: Record<DeviceTab, string> = {
   containers: 'Containers',
   logs: 'Logs',
   plugins: 'Plugins',
-  settings: 'Settings',
+  settings: 'Configuration',
 };
 
 /**
  * One device on a page of its own (#/devices/<id>[/<tab>]): a header with what matters at a
  * glance and the terminal, then tabs. Overview is what it is doing now and what it is; the long
  * lists stay behind Show all. What the hub may do there, and the actions that cannot be undone,
- * are under Settings. Only the open tab is drawn, so only its data is fetched.
+ * are under Configuration. Only the open tab is drawn, so only its data is fetched.
  */
 export function DevicePage({ id, tab = 'overview' }: { id: string; tab?: DeviceTab }) {
   const devices = useDevices();
@@ -76,11 +79,11 @@ export function DevicePage({ id, tab = 'overview' }: { id: string; tab?: DeviceT
   if (!device) {
     return (
       <main className="content">
-        <PageHeader title="Device" back={{ href: devicesHash, label: 'Devices' }} />
+        <PageHeader title="Device" />
         {devices.isError ? (
-          <div className="error-box" role="alert">
-            Could not load devices: {devices.error.message}
-          </div>
+          <Alert type="error" header="Could not load devices">
+            {devices.error.message}
+          </Alert>
         ) : devices.isPending ? (
           <p className="muted">Loading the device…</p>
         ) : (
@@ -115,13 +118,17 @@ function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab;
   return (
     <main className="content device-page">
       <PageHeader
-        back={{ href: devicesHash, label: 'Devices' }}
         title={displayName(device)}
         description={
           <span className="device-facts">
             <span className="device-fact">
-              <StatusDot status={device.status} /> {statusLabel(device.status)}
+              <StatusIndicator type={deviceStatusType(device.status)}>{statusLabel(device.status)}</StatusIndicator>
             </span>
+            {device.agent_version?.upgrade_available ? (
+              <span className="device-fact">
+                <StatusIndicator type="warning">Out of date</StatusIndicator>
+              </span>
+            ) : null}
             {ip ? <span className="device-fact mono">{ip}</span> : null}
             {osArch(device) ? <span className="device-fact">{osArch(device)}</span> : null}
             {on && device.boot_time ? <span className="device-fact">Up {formatUptime(device, now)}</span> : null}
@@ -133,6 +140,7 @@ function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab;
         actions={
           <>
             <RecordTerminalButton device={device} />
+            <DeviceActions device={device} />
             <TerminalButton device={device} />
           </>
         }
@@ -204,21 +212,32 @@ function Overview({ device, now }: { device: Device; now: number }) {
           <Meter label="CPU" percent={on ? latest(charts, 'cpu') : undefined} plain />
           <Meter label="Memory" percent={on ? latest(charts, 'memory') : undefined} />
           <Meter label="Disk" percent={on ? latest(charts, 'disk') : undefined} />
-          <Row k="Uptime" v={on ? formatUptime(device, now) : undefined} />
-          <Row k="Last seen" v={on ? 'Now' : device.status === 'unknown' ? undefined : relativeTime(device.last_seen, now)} />
+          <KeyValuePairs
+            columns={1}
+            items={[
+              { label: 'Uptime', value: on ? formatUptime(device, now) : undefined },
+              { label: 'Last seen', value: on ? 'Now' : device.status === 'unknown' ? undefined : relativeTime(device.last_seen, now) },
+            ]}
+          />
         </Section>
 
         <Section title="About">
-          <Row k="Address" v={primaryIP(device) ? <span className="mono">{primaryIP(device)}</span> : undefined} />
-          <Row k="Hostname" v={f.hostname || device.hostname} />
-          <Row k="System" v={osArch(device)} />
-          <Row
-            k="Hardware"
-            v={[f.cpu_model, f.cpu_cores ? `${String(f.cpu_cores)} cores` : '', f.mem_total_bytes ? `${formatBytes(f.mem_total_bytes)} memory` : '']
-              .filter(Boolean)
-              .join(' · ') || undefined}
+          <KeyValuePairs
+            columns={1}
+            items={[
+              { label: 'Address', value: primaryIP(device) ? <span className="mono">{primaryIP(device)}</span> : undefined },
+              { label: 'Hostname', value: f.hostname || device.hostname },
+              { label: 'System', value: osArch(device) },
+              {
+                label: 'Hardware',
+                value:
+                  [f.cpu_model, f.cpu_cores ? `${String(f.cpu_cores)} cores` : '', f.mem_total_bytes ? `${formatBytes(f.mem_total_bytes)} memory` : '']
+                    .filter(Boolean)
+                    .join(' · ') || undefined,
+              },
+              { label: 'Agent', value: f.agent_version },
+            ]}
           />
-          <Row k="Agent" v={f.agent_version} />
         </Section>
 
         <Disks disks={f.disks ?? []} />
@@ -230,6 +249,7 @@ function Overview({ device, now }: { device: Device; now: number }) {
           </Section>
         )}
         {ai.data?.enabled ? <DeviceExplain device={device} /> : null}
+        <DeviceRelated device={device} now={now} />
         <DeviceRecordings device={device.id} />
       </div>
     </>
@@ -439,37 +459,38 @@ function DeviceSettings({ device }: { device: Device }) {
       <DeviceUpgrade device={device} />
       <details className="panel-card device-details">
         <summary>Device details</summary>
-        <Row k="Device ID" v={<span className="mono">{device.id}</span>} />
-        <Row k="Kernel" v={f.kernel} />
-        <Row k="Added" v={formatDateTime(device.first_seen)} />
-        <Row k="Started" v={formatDateTime(device.boot_time)} />
-        <Row
-          k="Labels"
-          v={
-            labels.length ? (
-              <span className="chips">
-                {labels.map(([k, v]) => (
-                  <span className="chip" key={k}>
-                    {k}={v}
-                  </span>
-                ))}
-              </span>
-            ) : undefined
-          }
-        />
-        <Row
-          k="Reports"
-          v={
-            caps.length ? (
-              <span className="chips">
-                {caps.map((c) => (
-                  <span className="chip" key={c}>
-                    {c}
-                  </span>
-                ))}
-              </span>
-            ) : undefined
-          }
+        <KeyValuePairs
+          columns={2}
+          items={[
+            { label: 'Device ID', value: <span className="mono">{device.id}</span> },
+            { label: 'Kernel', value: f.kernel },
+            { label: 'Added', value: formatDateTime(device.first_seen) },
+            { label: 'Started', value: formatDateTime(device.boot_time) },
+            {
+              label: 'Labels',
+              value: labels.length ? (
+                <span className="chips">
+                  {labels.map(([k, v]) => (
+                    <span className="chip" key={k}>
+                      {k}={v}
+                    </span>
+                  ))}
+                </span>
+              ) : undefined,
+            },
+            {
+              label: 'Reports',
+              value: caps.length ? (
+                <span className="chips">
+                  {caps.map((c) => (
+                    <span className="chip" key={c}>
+                      {c}
+                    </span>
+                  ))}
+                </span>
+              ) : undefined,
+            },
+          ]}
         />
       </details>
       <DeviceHubSection device={device} />
@@ -520,6 +541,7 @@ function RevokeDevice({ device }: { device: Device }) {
             ) : undefined
           }
           asksPassword
+          typeToConfirm
           onConfirm={() => {
             revoke.mutate(device.id);
           }}
@@ -533,6 +555,75 @@ function RevokeDevice({ device }: { device: Device }) {
             again.
           </p>
         </ConfirmDialog>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The device's other actions, each an existing one: upgrading its agent (the dialog of the
+ * Configuration tab), adding it to a panel, and its containers' actions when Containers is on. Each
+ * keeps its own confirmation and password prompt. There is no generic restart: services are restarted
+ * by runbooks and panels.
+ */
+function DeviceActions({ device }: { device: Device }) {
+  const [dialog, setDialog] = useState<'upgrade' | 'panel' | undefined>();
+  const v = device.agent_version;
+  const containers = Boolean(device.facts.ceiling?.docker || device.facts.ceiling?.docker_read);
+  const canUpgrade = v?.upgrade_available === true;
+  return (
+    <>
+      <Menu
+        label={`Actions for ${displayName(device)}`}
+        items={[
+          {
+            label: 'Upgrade agent…',
+            hint: canUpgrade ? `To ${v.hub}` : 'The agent is up to date',
+            disabled: !canUpgrade,
+            onSelect: () => {
+              if (v?.remote_upgrade && device.status === 'online') {
+                setDialog('upgrade');
+              } else {
+                window.location.hash = deviceHash(device.id, 'settings');
+              }
+            },
+          },
+          {
+            label: 'Add to panel…',
+            hint: 'Show it on a guest or kiosk panel',
+            onSelect: () => {
+              setDialog('panel');
+            },
+          },
+          ...(containers
+            ? [
+                {
+                  label: 'Container actions…',
+                  hint: 'Start, stop or restart a container',
+                  onSelect: () => {
+                    window.location.hash = deviceHash(device.id, 'containers');
+                  },
+                },
+              ]
+            : []),
+        ]}
+      />
+      {dialog === 'upgrade' && v ? (
+        <UpgradeDialog
+          device={device}
+          version={v}
+          onClose={() => {
+            setDialog(undefined);
+          }}
+        />
+      ) : null}
+      {dialog === 'panel' ? (
+        <AddToPanelDialog
+          devices={[device]}
+          onClose={() => {
+            setDialog(undefined);
+          }}
+        />
       ) : null}
     </>
   );
@@ -587,14 +678,5 @@ function Section({ title, wide = false, children }: { title: string; wide?: bool
       <h2 className="card-label">{title}</h2>
       {children}
     </section>
-  );
-}
-
-function Row({ k, v }: { k: string; v: ReactNode }) {
-  return (
-    <div className="kv">
-      <span className="muted">{k}</span>
-      <span>{v ?? '—'}</span>
-    </div>
   );
 }

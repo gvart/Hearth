@@ -48,12 +48,12 @@ export type DevicesView = 'blocks' | 'table';
 
 const viewKey = 'hearth.devices.view';
 
-/** The view of the device list this browser chose, or blocks. */
+/** The view of the device list this browser chose, or the table. */
 export function storedView(): DevicesView {
   try {
-    return localStorage.getItem(viewKey) === 'table' ? 'table' : 'blocks';
+    return localStorage.getItem(viewKey) === 'blocks' ? 'blocks' : 'table';
   } catch {
-    return 'blocks';
+    return 'table';
   }
 }
 

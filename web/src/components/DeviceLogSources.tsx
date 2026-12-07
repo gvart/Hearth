@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Device } from '../api/client.ts';
-import { CapabilitiesLink } from './DeviceCapabilities.tsx';
+import { CapabilityLink } from './DeviceCapabilities.tsx';
+import { EmptyState } from './ui/index.tsx';
 import { DeviceLogsDialog } from './DeviceLogsDialog.tsx';
 
 const managerLabel: Record<string, string> = {
@@ -17,10 +18,14 @@ export function DeviceLogSources({ device }: { device: Device }) {
 
   if (entries.length === 0) {
     return (
-      <p className="muted small">
-        The hub may not read this device&apos;s logs. Turn Logs on in <CapabilitiesLink>Settings</CapabilitiesLink> to
-        stream them here.
-      </p>
+      <EmptyState title="Logs are off on this device">
+        The hub may not read its logs. Turn Logs on to stream systemd and container logs here. You will be asked for
+        your password.
+        <br />
+        <CapabilityLink device={device.id} capability="logs">
+          Turn on Logs
+        </CapabilityLink>
+      </EmptyState>
     );
   }
   return (

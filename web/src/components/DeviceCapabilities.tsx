@@ -29,15 +29,29 @@ import { classHint, classLabel } from '../actionclass.ts';
 import { actorLabel } from '../audit.ts';
 import { AgentVersionLink } from './DeviceUpgrade.tsx';
 import { Tip } from './Tip.tsx';
+import { buttonClass } from './ui/classes.ts';
 import './DeviceCapabilities.css';
 
 /** The card's anchor: the hints elsewhere on the page link here. */
 export const capabilitiesAnchor = 'capabilities';
 
-/** Opens the Settings tab of the device page, where the capabilities are, for a hint that something is off. */
+/** Opens the Configuration tab of the device page, where the capabilities are, for a hint that something is off. */
 export function CapabilitiesLink({ children }: { children: string }) {
   const id = deviceOfHash(window.location.hash);
   return <a href={id === undefined ? '#' : deviceHash(id, 'settings')}>{children}</a>;
+}
+
+/**
+ * The way to turn a capability on: the Configuration tab, scrolled to its row with its switch
+ * focused, where the change asks for the password as every capability change does. A secondary
+ * button, for an empty state.
+ */
+export function CapabilityLink({ device, capability, children }: { device: string; capability: string; children: string }) {
+  return (
+    <a className={buttonClass('secondary')} href={deviceHash(device, 'settings', capability)}>
+      {children}
+    </a>
+  );
 }
 
 /**

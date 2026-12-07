@@ -11,7 +11,7 @@ const backWithin = 90_000;
 /** The id of the Agent version card, for links from elsewhere on the device page. */
 const agentVersionAnchor = 'agent-version';
 
-/** Scrolls to the Agent version card, where an out-of-date agent is upgraded. Both sit on the Settings tab. */
+/** Scrolls to the Agent version card, where an out-of-date agent is upgraded. Both sit on the Configuration tab. */
 export function AgentVersionLink({ children }: { children: string }) {
   return (
     <button
@@ -116,7 +116,7 @@ export function DeviceUpgrade({ device }: { device: Device }) {
 }
 
 /** Confirms the upgrade, then follows it: the download and check, the restart, the agent back on the new version. */
-function UpgradeDialog({ device, version, onClose }: { device: Device; version: AgentVersion; onClose: () => void }) {
+export function UpgradeDialog({ device, version, onClose }: { device: Device; version: AgentVersion; onClose: () => void }) {
   const upgrade = useUpgradeDevice(device.id);
   const name = device.name || device.hostname;
   const target = upgrade.data?.version;

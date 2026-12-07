@@ -206,3 +206,28 @@
 .devices-summary a {
   white-space: nowrap;
 }
+
+/* The status of a device, and under it that its agent is out of date */
+.device-status {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-05);
+}
+
+.devices-filter select {
+  height: var(--control-md);
+  max-width: 100%;
+}
+
+.devices-blocks-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.ui-table .nowrap {
+  white-space: nowrap;
+}
