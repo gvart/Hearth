@@ -242,6 +242,18 @@ export function formBody(
 }
 
 /**
+ * The body of an instance's save and of its review: always named, since the review of an update
+ * plans that instance (the PUT itself takes the id from its path).
+ */
+export function instanceBody(
+  id: string,
+  schema: SettingsSchema | undefined,
+  state: FormState,
+): { instance: string; settings: Record<string, unknown>; clear_secrets: string[] } {
+  return { instance: id, ...formBody(schema, state) };
+}
+
+/**
  * The field a hub's refusal names, and what it says: the hub answers "plugin p instance i: invalid
  * plugin instance: <field>: <why>" or "<field> is required".
  */
