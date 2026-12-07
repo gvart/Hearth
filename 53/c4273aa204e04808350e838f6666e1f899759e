@@ -1,0 +1,79 @@
+web/src/components/ui/HelpPanel.tsx
+  s_18b57982fdff93::t_b84fe567352d2b 1-69
+web/src/components/ui/index.tsx
+  s_18b57982fdff93::t_d3cda039e587eb 5-28,31-35,43-44,51-53,55-57,67-71,155,159,165-166,181
+web/src/components/ui/forms.tsx
+  s_18b57982fdff93::t_f2c76c340e8775 1-3,5-34,36-132,134-247
+  s_18b57982fdff93::t_da1ed81be9d21e 4,35,133
+web/src/styles/tokens.css
+  s_18b57982fdff93::t_088fca5b97d0e9 132-133
+web/src/components/Shell.css
+  s_18b57982fdff93::t_088fca5b97d0e9 76-128,153-154,536-593
+web/src/components/ui/Table.tsx
+  s_18b57982fdff93::t_cfdddec5b5cb48 1-508
+web/src/styles/README.md
+  s_18b57982fdff93::t_18af93ebaab360 3-7,13,35-58,69-92
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_da1ed81be9d21e 338-341,348,353
+  s_18b57982fdff93::t_ba7badc5229f0e 1,3,7,23,46-49,51,70-94,332,342-347,349-352,354-366,372,374-385,422-434,437-438,443-461,463-469,475,482,503-504,554,586,589
+  s_18b57982fdff93::t_3dc617a7745a55 333,439
+  s_18b57982fdff93::t_1cf922ac0dce32 334-337,440,462
+web/src/components/ConfirmDialog.tsx
+  s_18b57982fdff93::t_19f5eb999a4759 2,4-5,28-33,51,55-57,98-115,133-134,137,140
+web/src/components/ui/feedback.css
+  s_18b57982fdff93::t_7ba54be4637bf6 1-111
+web/src/components/ui/Button.tsx
+  s_18b57982fdff93::t_eb40c99aba3057 1-2,4-46
+  s_18b57982fdff93::t_3b50f99911d0b6 3
+web/src/components/ui/feedback.tsx
+  s_18b57982fdff93::t_4ca4931c6dcf71 1-102
+web/src/components/ui/flashes.ts
+  s_18b57982fdff93::t_e39fe3a29eb43c 1-49
+web/src/components/ui/helppanel.css
+  s_18b57982fdff93::t_8dd4b15133c2e1 1-44
+web/test/ui.test.mjs
+  s_18b57982fdff93::t_b2ccb5a197cf70 1-95
+web/src/components/ui/helpcontext.ts
+  s_18b57982fdff93::t_91a3d87cb7f7e0 1-19
+web/src/components/ui/Breadcrumbs.tsx
+  s_18b57982fdff93::t_51750e133b98ca 1-31
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_121507638f9ef8 7,355-381,384-400
+  s_18b57982fdff93::t_61639357fb8ae1 382-383
+web/src/components/ui/logic.ts
+  s_18b57982fdff93::t_878252c0d04624 1-115,117-134
+  s_18b57982fdff93::t_da1ed81be9d21e 116
+web/src/components/Tip.tsx
+  s_18b57982fdff93::t_c74d1b9fdb04c0 4,7-11,18,55-56,58-67,70
+web/src/components/ui/Icon.tsx
+  s_18b57982fdff93::t_2b0fec7b2cda4b 21-35,59-72
+web/src/App.tsx
+  s_18b57982fdff93::t_a7b58a8f40bc1d 1,3-4,56,58-94,97-100,107
+  s_18b57982fdff93::t_638ad25a373b0b 57
+web/src/components/ui/forms.css
+  s_18b57982fdff93::t_56b3683b00c263 1-193
+web/src/components/ui/table.css
+  s_18b57982fdff93::t_1ed235851895bf 1-221
+web/src/tips.ts
+  s_18b57982fdff93::t_42169311ad5aa3 26-28,31,209-224
+web/src/index.css
+  s_18b57982fdff93::t_c74d1b9fdb04c0 428-430,433-435,442-453
+web/src/nav.ts
+  s_18b57982fdff93::t_fc6ab936a5bc1b 56-57,60,76-77,81,288-377,430,440-446,522-523
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "53c4273aa204e04808350e838f6666e1f899759e",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
