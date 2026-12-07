@@ -25,7 +25,7 @@ you type. Both views change the same text and leave the rest of it, comments inc
 **Check and plan** validates it and shows its plan (each step, and the policy decision for those that
 act: allowed, needs approval or denied) without running anything; **Save** checks it again and asks
 before saving. A new runbook is saved as `<id>.yaml`. Saving and deleting (**Delete**, at the end of
-the page) are `config.import` by `web`, decided by policy and audited, like an import.
+the page) are `config.import` by `web`, with the admin password again, decided by policy and audited, like an import.
 
 A new runbook can also start from a terminal session: do the procedure once in a device's terminal
 opened with **Record for a runbook**, then **Make a runbook**, and the configured model drafts it into

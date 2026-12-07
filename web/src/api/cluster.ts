@@ -66,17 +66,15 @@ export function useClusterMembers() {
 }
 
 /**
- * Promotes, demotes or removes a member once policy allows it. A promotion
- * to master hands the member the CA key: it asks for the password again.
+ * Promotes, demotes or removes a member once policy allows it: each asks
+ * for the password again.
  */
 export function useClusterChange() {
   const qc = useQueryClient();
   const withReauth = useWithReauth();
   return useMutation({
     mutationFn: (req: { member: string; action: ClusterAction }) =>
-      req.action.op === 'promote' && req.action.role === 'master'
-        ? withReauth(() => clusterApi.change(req.member, req.action))
-        : clusterApi.change(req.member, req.action),
+      withReauth(() => clusterApi.change(req.member, req.action)),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.members });
       void qc.invalidateQueries({ queryKey: keys.deviceHubs });

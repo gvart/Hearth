@@ -15,10 +15,11 @@ import (
 	"github.com/gvart/hearth/internal/store"
 )
 
-// reauthActions are the actions of the web actor that asked for the admin
-// password again before the engine checked it: the 20 places in
-// internal/hub that passed the session's re-authentication as a Precheck.
-// The engine must ask exactly where they did.
+// reauthActions are the actions of the web actor that ask for the admin
+// password again: the 20 places in internal/hub that passed the session's
+// re-authentication as a Precheck before the engine checked it, and every
+// other dangerous action the web actor may take (decision 8 of
+// docs/design/iam-policies.md).
 var reauthActions = map[Action]Reauth{
 	HubBackup:                    ReauthAlways,    // hub/backup.go
 	PluginCommandDangerous:       ReauthAlways,    // hub/plugins.go, a dangerous plugin command (#511)
@@ -41,14 +42,26 @@ var reauthActions = map[Action]Reauth{
 	ClusterCARotate:              ReauthAlways,    // hub/clusterca.go
 	ClusterCAFinish:              ReauthAlways,    // hub/clusterca.go
 	ClusterCAAbort:               ReauthAlways,    // hub/clusterca.go
-	ClusterPromote:               ReauthSensitive, // hub/cluster.go: a promotion to master only
-	ConfigImport:                 ReauthSensitive, // hub/configedit.go, hub/ai.go: sensitive writes only
+	ClusterPromote:               ReauthAlways,    // hub/cluster.go: to either role
+	ClusterDemote:                ReauthAlways,    // hub/cluster.go
+	ClusterRemove:                ReauthAlways,    // hub/cluster.go
+	ConfigImport:                 ReauthAlways,    // hub/configedit.go, hub/ai.go: every write
+	DeviceShell:                  ReauthAlways,    // hub/shell.go: opening a terminal
+	AutomationApply:              ReauthAlways,    // hub/automations.go: before a save is held
+	RunbookSkipDangerous:         ReauthAlways,    // hub/runbooks.go: skipping a dangerous step
 	DeviceCapabilitiesRaise:      ReauthAlways,    // hub/capabilities.go
 	PluginBinaryUpload:           ReauthAlways,    // hub/deviceplugins.go
 	DevicePluginCommandDangerous: ReauthAlways,    // hub/deviceplugins.go
 }
 
-// The table asks for re-authentication exactly where the handlers did, and
+// noReauthDangerous are the dangerous actions of the web actor that ask for
+// no password again, by design: each checks a password of its own.
+var noReauthDangerous = map[Action]string{
+	AdminSetPassword: "it checks the current password itself",
+	ApprovalApprove:  "it checks the approver's password itself (Engine.Decide)",
+}
+
+// The table asks for re-authentication exactly where reauthActions says, and
 // only of actions the web actor may take at all.
 func TestReauthTable(t *testing.T) {
 	for _, a := range Actions() {
@@ -62,6 +75,32 @@ func TestReauthTable(t *testing.T) {
 	for a := range reauthActions {
 		if _, ok := ClassOf(a); !ok {
 			t.Errorf("%s is not an action", a)
+		}
+	}
+}
+
+// Every dangerous action the web actor may take asks for the password again,
+// in every form but where a password of its own decides, or a plugin update
+// that grows nothing (decision 8 of docs/design/iam-policies.md).
+func TestReauthEveryDangerousWebAction(t *testing.T) {
+	for _, a := range Actions() {
+		if class, _ := ClassOf(a); class != Dangerous || !Admits(a, ActorWeb) {
+			continue
+		}
+		_, exempt := noReauthDangerous[a]
+		switch got := ReauthOf(a); {
+		case exempt && got != ReauthNever:
+			t.Errorf("%s asks for the password, but is exempt: %s", a, noReauthDangerous[a])
+		case exempt:
+		case a == PluginRegistryUpdate && got == ReauthSensitive:
+			// Only an update that grows what the plugin may do.
+		case got != ReauthAlways:
+			t.Errorf("%s is dangerous for the web actor and asks for the password %q, want %q", a, got, ReauthAlways)
+		}
+	}
+	for a := range noReauthDangerous {
+		if class, _ := ClassOf(a); class != Dangerous || !Admits(a, ActorWeb) {
+			t.Errorf("%s is exempt but is not a dangerous web action", a)
 		}
 	}
 }

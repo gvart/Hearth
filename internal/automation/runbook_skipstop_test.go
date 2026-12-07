@@ -17,7 +17,7 @@ import (
 
 func (h *rbHarness) skip(id, step string) (RunbookRunJSON, error) {
 	h.t.Helper()
-	return h.rb.Skip(context.Background(), policy.ActorWeb, "10.0.0.9", id, step, runVersion(h.t, h, id), nil)
+	return h.rb.Skip(context.Background(), policy.ActorWeb, "10.0.0.9", id, step, runVersion(h.t, h, id))
 }
 
 func (h *rbHarness) stop(id string) (RunbookRunJSON, error) {
@@ -96,7 +96,7 @@ func TestRunbookSkipRefused(t *testing.T) {
 		id := h.start("rb")
 		h.await(id, RunbookFailed)
 		v := runVersion(t, h, id)
-		if _, err := h.rb.Skip(context.Background(), policy.ActorWeb, "x", id, "two", v-1, nil); !errors.Is(err, ErrRunbookState) {
+		if _, err := h.rb.Skip(context.Background(), policy.ActorWeb, "x", id, "two", v-1); !errors.Is(err, ErrRunbookState) {
 			t.Errorf("skip at an old version: %v", err)
 		}
 	})
@@ -166,7 +166,7 @@ steps:
 		id := h.start("rb")
 		h.await(id, RunbookFailed)
 		e := h.engineWith(webDenies)
-		if _, err := e.Skip(context.Background(), policy.ActorWeb, "10.0.0.9", id, "two", runVersion(t, h, id), nil); !errors.Is(err, policy.ErrDenied) {
+		if _, err := e.Skip(context.Background(), policy.ActorWeb, "10.0.0.9", id, "two", runVersion(t, h, id)); !errors.Is(err, policy.ErrDenied) {
 			t.Fatalf("skip under a denying policy: %v", err)
 		}
 		if run := h.get(id); run.Status != RunbookFailed || run.Steps[1].Status != stepFailed || h.script.count("three") != 0 {
@@ -201,15 +201,15 @@ steps:
 		t.Fatalf("can skip %v, dangerous %v", run.CanSkip, run.SkipDangerous)
 	}
 	noPassword := fmt.Errorf("no password again: %w", policy.ErrDenied)
-	if _, err := h.rb.Skip(context.Background(), policy.ActorWeb, "10.0.0.9", id, "wipe", runVersion(t, h, id),
-		func(context.Context) error { return noPassword }); !errors.Is(err, noPassword) {
+	if _, err := h.rb.Skip(policy.WithReauth(context.Background(), func(context.Context) error { return noPassword }),
+		policy.ActorWeb, "10.0.0.9", id, "wipe", runVersion(t, h, id)); !errors.Is(err, noPassword) {
 		t.Fatalf("skip without the password: %v", err)
 	}
 	if h.get(id).Status != RunbookFailed {
 		t.Fatal("a refused skip moved the run")
 	}
-	if _, err := h.rb.Skip(context.Background(), policy.ActorWeb, "10.0.0.9", id, "wipe", runVersion(t, h, id),
-		func(context.Context) error { return nil }); err != nil {
+	if _, err := h.rb.Skip(policy.WithReauth(context.Background(), func(context.Context) error { return nil }),
+		policy.ActorWeb, "10.0.0.9", id, "wipe", runVersion(t, h, id)); err != nil {
 		t.Fatal(err)
 	}
 	h.await(id, RunbookSucceeded)
@@ -262,15 +262,16 @@ steps:
 		t.Fatal(err)
 	}
 	noPassword := fmt.Errorf("no password again: %w", policy.ErrDenied)
-	if _, err := h.rb.Skip(ctx, policy.ActorWeb, "x", id, "one", runVersion(t, h, id),
-		func(context.Context) error { return noPassword }); !errors.Is(err, noPassword) {
+	if _, err := h.rb.Skip(policy.WithReauth(ctx, func(context.Context) error { return noPassword }),
+		policy.ActorWeb, "x", id, "one", runVersion(t, h, id)); !errors.Is(err, noPassword) {
 		t.Fatalf("skip of a step recorded dangerous, without the password: %v", err)
 	}
 	if es := h.audited(policy.RunbookSkipDangerous); len(es) != 1 || len(h.audited(policy.RunbookSkip)) != 0 {
 		t.Errorf("skip audit = %+v, want one dangerous", es)
 	}
 
-	if _, err := h.rb.Skip(ctx, policy.ActorWeb, "x", "no-such-run", "one", 1, nil); err == nil {
+	if _, err := h.rb.Skip(policy.WithReauth(ctx, func(context.Context) error { return nil }),
+		policy.ActorWeb, "x", "no-such-run", "one", 1); err == nil {
 		t.Fatal("skipped a step of no run")
 	}
 	if missing := h.auditedOn(policy.RunbookSkipDangerous, "no-such-run"); len(missing) != 1 {
@@ -287,7 +288,8 @@ func operatorRefusals(t *testing.T, h *rbHarness, id string, steps ...string) {
 	_, checks["rollback"] = h.rb.Rollback(ctx, policy.ActorWeb, "x", id, v)
 	_, checks["stop"] = h.rb.Stop(ctx, policy.ActorWeb, "x", id, v)
 	for _, s := range steps {
-		_, checks["skip "+s] = h.rb.Skip(ctx, policy.ActorWeb, "x", id, s, v, nil)
+		// The password entered again: a dangerous step's skip asks for it.
+		_, checks["skip "+s] = h.rb.Skip(policy.WithReauth(ctx, func(context.Context) error { return nil }), policy.ActorWeb, "x", id, s, v)
 		_, checks["pass over "+s] = h.rb.PassOver(ctx, policy.ActorWeb, "x", id, s, v)
 		_, checks["answer "+s] = h.rb.Answer(ctx, policy.ActorWeb, "x", id, s, "yes")
 	}

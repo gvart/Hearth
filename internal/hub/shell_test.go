@@ -65,7 +65,8 @@ func fakeShellAgent(stream *connect.BidiStreamForClient[agentv1.AgentMessage, ag
 func grantShell(ctx context.Context, t *testing.T, st *store.Store) context.Context {
 	t.Helper()
 	var granted context.Context
-	err := policy.New(st.Audit()).Do(ctx, policy.Request{
+	// The session entered the password again: device.shell asks for it.
+	err := policy.New(st.Audit()).Do(policy.WithReauth(ctx, func(context.Context) error { return nil }), policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: "test", Action: policy.DeviceShell, Target: "dev-1",
 	}, func(c context.Context) error {
 		granted = c //nolint:fatcontext // the grant is what the test needs

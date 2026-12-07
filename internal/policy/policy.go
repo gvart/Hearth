@@ -427,8 +427,7 @@ const (
 	ReauthAlways Reauth = "always"
 	// ReauthSensitive is an action that needs it only in its sensitive form,
 	// which the request marks (Request.Sensitive): revoking a hub-eligible
-	// token, promoting to master, a sensitive configuration write, a plugin
-	// update that grows what the plugin may do.
+	// token, a plugin update that grows what the plugin may do.
 	ReauthSensitive Reauth = "sensitive"
 )
 
@@ -460,19 +459,22 @@ var rules = map[Action]rule{
 	ClusterTokenCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorToken}, fixedFor: []string{ActorToken}, reauth: ReauthAlways},
 	ClusterJoin:        {class: Dangerous, actors: []string{ActorJoinToken}, fixed: true},
 	// A promotion moves the CA key or the rows: dangerous, and held or
-	// denied as the policy says. A master promotes a live storage member to
+	// denied as the policy says, and the web UI asks for the password again,
+	// to either role. A master promotes a live storage member to
 	// master as the hub to keep --keep-masters masters (#331), only one that
 	// joined as a hub-eligible device: the admin consented to it becoming a
 	// master when they made its enrollment token hub-eligible. It follows
 	// the modes all the same: a policy may hold it for approval or deny it.
-	ClusterPromote: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorHub}, reauth: ReauthSensitive},
+	ClusterPromote: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorHub}, reauth: ReauthAlways},
 	// A demotion takes a master's CA key and tokens away, or moves a
-	// storage member's rows; the last master or storage member stays.
-	ClusterDemote: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}},
+	// storage member's rows; the last master or storage member stays. The
+	// web UI asks for the password again.
+	ClusterDemote: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// Removal changes the quorum and locks a hub out for good. A master
 	// removes a member down for --member-dead-after as the hub, following
-	// the modes: a policy may hold it for approval or deny it.
-	ClusterRemove: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorHub}},
+	// the modes: a policy may hold it for approval or deny it. The web UI
+	// asks for the password again.
+	ClusterRemove: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb, ActorHub}, reauth: ReauthAlways},
 	// A rotation hands out a new CA key and, once finished, cuts off whatever
 	// still holds an old-CA certificate. The web UI asks behind an admin
 	// session and the password again.
@@ -557,8 +559,9 @@ var rules = map[Action]rule{
 	// A plan only parses the file.
 	AutomationPlan: {class: Read, actors: []string{ActorMCP}},
 	// An applied automation runs on its own, again and again, long after the
-	// request: as dangerous as anything it may do.
-	AutomationApply: {class: Dangerous, actors: []string{ActorMCP, ActorWeb}},
+	// request: as dangerous as anything it may do. The web UI asks for the
+	// password again, before a save that would be held for approval is.
+	AutomationApply: {class: Dangerous, actors: []string{ActorMCP, ActorWeb}, reauth: ReauthAlways},
 	// A token may carry the dangerous scope; revoking one only takes access
 	// away.
 	MCPTokenCreate: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
@@ -593,7 +596,7 @@ var rules = map[Action]rule{
 	// for an unknown outcome): as dangerous as the step, and the web UI asks
 	// for the password again.
 	RunbookSkip:          {class: Safe, actors: []string{ActorWeb}},
-	RunbookSkipDangerous: {class: Dangerous, actors: []string{ActorWeb}},
+	RunbookSkipDangerous: {class: Dangerous, actors: []string{ActorWeb}, reauth: ReauthAlways},
 	// Stopping a run only takes work away: nothing runs after it, and the
 	// step in flight is cancelled as a hub shutdown cancels it.
 	RunbookStop: {class: Safe, actors: []string{ActorWeb}},
@@ -612,9 +615,9 @@ var rules = map[Action]rule{
 	// A config import replaces the policy itself, notification credentials
 	// and what automations and runbooks do, on every hub: only the operator
 	// on a hub host, or a signed-in admin in the web UI's editors (policy,
-	// notification channels, runbooks, deleting an automation), and never
-	// fixed, so a policy may hold it for approval.
-	ConfigImport: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthSensitive},
+	// notification channels, runbooks, deleting an automation), with the
+	// password again, and never fixed, so a policy may hold it for approval.
+	ConfigImport: {class: Dangerous, actors: []string{ActorAdmin, ActorWeb}, reauth: ReauthAlways},
 	// The first import records the files a hub already runs with: nothing
 	// changes, and the hub is starting, with no one to approve it.
 	ConfigImportFirst: {class: Dangerous, actors: []string{ActorHub}, fixed: true},
@@ -627,8 +630,9 @@ var rules = map[Action]rule{
 	TelemetrySet: {class: Safe, actors: []string{ActorWeb}},
 	// A shell can do anything the agent's user can. Only a person at the
 	// web UI, behind an admin session, may open one: never an automation
-	// or an MCP client.
-	DeviceShell: {class: Dangerous, actors: []string{ActorWeb}},
+	// or an MCP client. The web UI asks for the password again before the
+	// terminal opens.
+	DeviceShell: {class: Dangerous, actors: []string{ActorWeb}, reauth: ReauthAlways},
 	// A device's agent adds the ceiling the hub sets to its own flags, unless
 	// it runs with --local-ceiling, and enforces it itself. Lowering takes
 	// access away; logs, network edges, probes, scans and Docker reads only

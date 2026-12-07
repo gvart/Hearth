@@ -525,6 +525,8 @@ func (a *api) dryRunAutomation(w http.ResponseWriter, r *http.Request) {
 func (a *api) writeAutomationError(w http.ResponseWriter, r *http.Request, op string, err error) {
 	status, code, message := automationRefusal(err)
 	switch {
+	case reauthRefused(err):
+		writeReauthRequired(w, err)
 	case status != http.StatusInternalServerError:
 		if errors.Is(err, automation.ErrDirInvalid) {
 			a.log.WarnContext(r.Context(), op, "err", err)

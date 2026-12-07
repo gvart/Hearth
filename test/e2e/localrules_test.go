@@ -54,6 +54,10 @@ func (s *stack) localRuleWithHubDown(ctx context.Context, c *apiClient, id strin
 	}}); err != nil {
 		s.t.Fatalf("allow probes and the restart: %v", err)
 	}
+	// Saving an automation asks for the password again.
+	if err := c.post(ctx, "/api/v1/session/reauth", map[string]string{"password": adminPassword}, nil); err != nil {
+		s.t.Fatalf("enter the password again: %v", err)
+	}
 	if err := c.post(ctx, "/api/v1/automations", map[string]string{"yaml": localWatchdog}, nil); err != nil {
 		s.t.Fatalf("save the local rule: %v", err)
 	}

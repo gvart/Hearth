@@ -181,16 +181,22 @@ proxy every login comes from the proxy's address and shares one limit.
 
 ### Sensitive actions ask for the password again
 
-A signed-in session is not enough for the most sensitive actions of the web UI: revoking a device,
-creating or revoking a hub-eligible enrollment token, creating or revoking an MCP token, saving the policy, changing a notification channel, downloading
-a backup, creating a cluster join token (**Add hub**), upgrading a device's agent, running a dangerous plugin command (on the hub or on a device, see
-[guardrails](guardrails.md#dangerous-plugin-commands-ask-for-the-password-again)), skipping a runbook step whose own action is dangerous ([runbooks](runbooks.md#when-a-step-fails)), opening a terminal recorded for a runbook, and starting, finishing or
-aborting a hub CA rotation. Each asks for the admin password again, then goes through policy like any other action.
+A signed-in session is not enough for any dangerous action of the web UI: revoking a device,
+creating a hub-eligible enrollment token, creating an MCP token, every write of the configuration editors (the policy, a notification
+channel, `ai.yaml`, a runbook file, deleting a runbook or an automation), saving an automation, downloading a backup, creating a cluster
+join token (**Add hub**), promoting, demoting or removing a cluster member, upgrading a device's agent, opening a terminal (recorded for a
+runbook or not), raising a device's capabilities, installing a plugin or changing its settings or instances, running a dangerous plugin command
+(on the hub or on a device, see [guardrails](guardrails.md#dangerous-plugin-commands-ask-for-the-password-again)), skipping a runbook step
+whose own action is dangerous ([runbooks](runbooks.md#when-a-step-fails)), and starting, finishing or aborting a hub CA rotation. A few
+actions that only take access away ask too: revoking a hub-eligible enrollment token or an MCP token, forgetting a plugin index. Each asks
+for the admin password again, then goes through policy like any other action, and the password is asked before policy may hold the action
+for approval. Two dangerous actions check a password of their own instead: changing the admin password (the current one) and approving
+(the approver's, below). A plugin update asks only when it grows what the plugin may do.
 Which actions ask is part of the hub's action table, not of each page: policy checks it for every web request, and
 no policy file can turn it off. **Settings → Policy → Test a request** lists them for the Web UI.
 
 - An answer is good for **5 minutes**, for that session only, and is held in the hub's memory: a hub
-  restart, a sign-out or a password change forgets it. Signing in counts as entering it. A recorded
+  restart, a sign-out or a password change forgets it. Signing in counts as entering it. A
   terminal that another master serves (the device streams there) takes the answer given to the hub you
   use. The proxied request carries only until when that answer holds (a time: never the password or a
   token, and the request still authenticates by its own session), and the serving master believes it
