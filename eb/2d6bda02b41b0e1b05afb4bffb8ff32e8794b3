@@ -1,0 +1,22 @@
+plugins/kubernetes/kubernetes_test.go
+  s_18b57982fdff93::t_dcfb35228ce1a5 280-283,286
+plugins/kubernetes/kubemock/kubemock.go
+  s_18b57982fdff93::t_f8bd1f6a05947f 704-714,720,725
+  s_18b57982fdff93::t_bb6308bf287d27 319,323,336,471,474,477,479,656-662
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "eb2d6bda02b41b0e1b05afb4bffb8ff32e8794b3",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
