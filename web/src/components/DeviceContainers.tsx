@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { Device } from '../api/client.ts';
 import { useDocker, type DockerActionName, type DockerContainer } from '../api/docker.ts';
 import { formatBytes } from '../format.ts';
-import { CapabilitiesLink } from './DeviceCapabilities.tsx';
+import { CapabilityLink } from './DeviceCapabilities.tsx';
+import { EmptyState } from './ui/index.tsx';
 import { DockerActionDialog } from './DockerActionDialog.tsx';
 import { DockerLogsDialog } from './DockerLogsDialog.tsx';
 import { dockerProblem } from '../devicepage.ts';
@@ -13,11 +14,14 @@ import './DeviceContainers.css';
 export function DeviceContainers({ device }: { device: Device }) {
   if (!device.facts.ceiling?.docker && !device.facts.ceiling?.docker_read) {
     return (
-      <p className="muted small">
-        The hub may not see this device&apos;s containers. Turn Containers on in{' '}
-        <CapabilitiesLink>Settings</CapabilitiesLink> to list, start, stop and restart its Docker or Podman containers
-        here.
-      </p>
+      <EmptyState title="Containers are off on this device">
+        The hub may not see its containers. Turn Containers on to list, start, stop and restart its Docker or Podman
+        containers here. You will be asked for your password.
+        <br />
+        <CapabilityLink device={device.id} capability="docker">
+          Turn on Containers
+        </CapabilityLink>
+      </EmptyState>
     );
   }
   if (device.status !== 'online') {

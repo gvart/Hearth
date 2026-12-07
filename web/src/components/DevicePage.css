@@ -101,3 +101,24 @@
     box-shadow: 0 0 0 var(--space-2) var(--accent-soft);
   }
 }
+
+/* Related: the automations that name the device and what the audit log says about it */
+.related-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Tabs that do not fit a phone fade at the edge, as a cue that they scroll */
+@media (max-width: 640px) {
+  .device-page .ui-tabs {
+    mask-image: linear-gradient(to right, var(--text) calc(100% - var(--space-8)), transparent);
+  }
+}
+
+.device-facts .status {
+  vertical-align: middle;
+}

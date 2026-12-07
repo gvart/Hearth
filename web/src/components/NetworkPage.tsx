@@ -22,14 +22,13 @@ import {
   type TierRow,
 } from "../topology.ts";
 import "./NetworkPage.css";
-import { Tip } from "./Tip.tsx";
 import type { NetworkHost } from "../api/client.ts";
 import { useNetworkHosts, useNetworkScan } from "../api/hooks.ts";
 import { AddDeviceDialog } from "./AddDeviceDialog.tsx";
 import { NetworkScanButton, NetworkScanResult } from "./NetworkScan.tsx";
 import { scanFailed, scanNote } from "../networkscan.ts";
 import { UnmanagedHosts } from "./UnmanagedHosts.tsx";
-import { Button, EmptyState, PageHeader, Section } from "./ui/index.tsx";
+import { Alert, Button, EmptyState, PageHeader, Section } from "./ui/index.tsx";
 
 const width = 1000;
 const height = 640;
@@ -65,20 +64,18 @@ export function NetworkPage() {
     <>
       <main className="content network-page">
         <PageHeader
-          title={
-            <>
-              Network <Tip id="network" />
-            </>
-          }
+          title="Network"
+          counter={found > 0 ? `(${String(found)})` : undefined}
+          info="network"
           description="What is on your network, and who your devices talk to"
           actions={
             found > 0 ? <NetworkScanButton scan={scan} primary /> : undefined
           }
         />
         {hosts.isError ? (
-          <div className="error-box" role="alert">
-            Could not load the hosts on your network: {hosts.error.message}
-          </div>
+          <Alert type="error" header="Could not load the hosts on your network">
+            {hosts.error.message}
+          </Alert>
         ) : hosts.isPending ? (
           <p className="muted">Loading…</p>
         ) : found > 0 ? (
@@ -97,7 +94,7 @@ export function NetworkPage() {
             title="See what is on your network"
             action={
               <>
-                <NetworkScanButton scan={scan} primary />
+                <NetworkScanButton scan={scan} />
                 <NetworkScanResult scan={scan} />
               </>
             }

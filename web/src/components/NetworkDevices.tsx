@@ -5,6 +5,7 @@ import { adoptedHosts } from '../adopt.ts';
 import { relativeTime } from '../format.ts';
 import { hostKinds, hostKindTitle } from '../hostkinds.ts';
 import { Menu } from './ui/Menu.tsx';
+import { StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
 import { TrackDialog } from './UnmanagedHosts.tsx';
 
 /**
@@ -20,83 +21,87 @@ export function NetworkDevices({ now }: { now: number }) {
   if (list.length === 0) {
     return null;
   }
+  const columns: TableColumn<NetworkHost>[] = [
+    {
+      id: 'name',
+      header: 'Name',
+      alwaysVisible: true,
+      sortingField: (h) => h.name.toLowerCase(),
+      cell: (h) => (
+        <>
+          <span className="name-cell">
+            <span className="name">{h.name}</span>
+          </span>
+          <span className="host-kind muted" title={hostKindTitle(h)}>
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+              <path d={hostKinds[h.kind].path} />
+            </svg>
+            {hostKinds[h.kind].label}
+          </span>
+        </>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      sortingField: (h) => (h.online ? 0 : 1),
+      cell: (h) => (
+        <span title={h.online ? 'Online: a recent scan found it' : 'Offline: no recent scan found it'}>
+          <StatusIndicator type={h.online ? 'success' : 'stopped'}>{h.online ? 'Online' : 'Offline'}</StatusIndicator>
+        </span>
+      ),
+    },
+    { id: 'vendor', header: 'Vendor', sortingField: (h) => h.vendor, cell: (h) => <span className="muted">{h.vendor || '—'}</span> },
+    { id: 'ip', header: 'IP', sortingField: (h) => h.ip, cell: (h) => <span className="mono">{h.ip}</span> },
+    {
+      id: 'last_seen',
+      header: 'Last seen',
+      sortingField: (h) => h.last_seen,
+      cell: (h) => <span className="muted">{relativeTime(h.last_seen, now)}</span>,
+    },
+    {
+      id: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      label: 'Actions',
+      alwaysVisible: true,
+      cell: (h) => (
+        <Menu
+          label={`More actions for ${h.name}`}
+          items={[
+            {
+              label: 'Rename',
+              hint: 'How it shows in your device list',
+              onSelect: () => {
+                setRenaming(h);
+              },
+            },
+            {
+              label: 'Stop tracking',
+              hint: 'Back to the hosts on your network, without its name',
+              disabled: adopt.isPending,
+              onSelect: () => {
+                adopt.mutate({ mac: h.mac, name: null });
+              },
+            },
+          ]}
+        />
+      ),
+    },
+  ];
   return (
-    <section className="network-devices" aria-labelledby="network-devices-title">
-      <div className="section-head">
-        <h2 id="network-devices-title">Tracked devices</h2>
-        <p className="muted">
-          {list.length === 1 ? '1 device' : `${String(list.length)} devices`} without an agent, online while network
-          scans find them
-        </p>
-      </div>
-      <div className="table-wrap">
-        <table className="devices network">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Vendor</th>
-              <th>IP</th>
-              <th>Last seen</th>
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((h) => {
-              const status = h.online ? 'Online' : 'Offline';
-              return (
-                <tr key={h.mac} aria-label={`${h.name}, ${status.toLowerCase()}`}>
-                  <td>
-                    <span className="name-cell">
-                      <span
-                        className={`dot ${h.online ? 'dot-online' : 'dot-offline'}`}
-                        role="img"
-                        aria-label={status}
-                        title={h.online ? 'Online: a recent scan found it' : 'Offline: no recent scan found it'}
-                      />
-                      <span className="name">{h.name}</span>
-                    </span>
-                    <span className="host-kind muted" title={hostKindTitle(h)}>
-                      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-                        <path d={hostKinds[h.kind].path} />
-                      </svg>
-                      {hostKinds[h.kind].label}
-                    </span>
-                  </td>
-                  <td className="muted" title={h.vendor}>
-                    {h.vendor || '—'}
-                  </td>
-                  <td className="mono">{h.ip}</td>
-                  <td className="muted">{relativeTime(h.last_seen, now)}</td>
-                  <td className="row-end">
-                    <Menu
-                      label={`More actions for ${h.name}`}
-                      items={[
-                        {
-                          label: 'Rename',
-                          hint: 'How it shows in your device list',
-                          onSelect: () => {
-                            setRenaming(h);
-                          },
-                        },
-                        {
-                          label: 'Stop tracking',
-                          hint: 'Back to the hosts on your network, without its name',
-                          disabled: adopt.isPending,
-                          onSelect: () => {
-                            adopt.mutate({ mac: h.mac, name: null });
-                          },
-                        },
-                      ]}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+    <section className="network-devices" aria-label="Tracked devices">
+      <Table
+        label="Tracked devices"
+        items={list}
+        columns={columns}
+        rowKey={(h) => h.mac}
+        filterText={(h) => `${h.name} ${h.vendor} ${h.ip} ${hostKinds[h.kind].label}`}
+        filterPlaceholder="Find a tracked device"
+        preferencesKey="network-tracked"
+        pageSizes={[10, 20, 50]}
+        defaultPageSize={20}
+        actions={<span className="muted small">Without an agent, online while network scans find them</span>}
+      />
       {renaming ? (
         <TrackDialog
           host={renaming}
