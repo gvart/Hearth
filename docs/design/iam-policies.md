@@ -40,7 +40,7 @@ Action, Target, Detail, Precheck, DryRun}`:
    enrollments.
 5. **`Precheck`**, which each handler passes. Two different things live there:
    - **re-authentication**: `api.recentAuth(r)` (`internal/hub/reauth.go`), passed by hand at 20 call
-     sites in `internal/hub` (§3, "Re-auth today");
+     sites in `internal/hub` (§3, "Re-auth before phase 1");
    - **the device ceiling**: `ErrBeyondCeiling`, from the checks in `internal/policy/ceiling.go`.
 6. **Audit and hold**, written before anything runs. `confirm` becomes a pending approval; approving it
    is `approval.approve`, which takes the password again.
@@ -274,10 +274,11 @@ already saves an automation whose dangerous step would be allowed through `Engin
 same with the old and new effective permissions of every unattended principal. A change that only
 narrows is a plain save.
 
-### Re-auth today
+### Re-auth before phase 1
 
-Re-auth is decision 2's floor and decision 8's subject. Today it is a `Precheck` (`recentAuth`) passed
-at 20 call sites in `internal/hub`:
+Re-auth is decision 2's floor and decision 8's subject. Before phase 1 it was a `Precheck` (`recentAuth`)
+passed at 20 call sites in `internal/hub` (a snapshot: the list in force now is the action table, shown
+by **Test a request**, and the gaps below are closed):
 
 | Action (web) | Where | When |
 | --- | --- | --- |
@@ -301,7 +302,9 @@ Phase 1 moves exactly this into the action table as a per-action flag, `reauth: 
 `reauth: sensitive`. The four sensitive-only actions (`token.revoke`, `cluster.promote`,
 `config.import`, `plugin.registry.update`) are re-authenticated when the request marks its sensitive
 form. `admin.set_password` from the web checks the current password itself, and `approval.approve` its
-approver's password: both stay as they are.
+approver's password: both stay as they are. Since decision 8's PR (gaps below), `cluster.promote` and
+`config.import` ask in every form, and only `token.revoke` and `plugin.registry.update` remain
+sensitive-only.
 
 ### Re-auth gaps (decision 8, closed)
 
