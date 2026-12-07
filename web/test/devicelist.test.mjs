@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   automationMentions,
+  remainingIds,
+  stopsBulkRun,
   deviceFilterActive,
   deviceFilterText,
   deviceStatusType,
@@ -88,4 +90,12 @@ test('an automation names a device by its ID or its whole name', () => {
   assert.ok(!automationMentions('device: nas-backup', nas));
   assert.ok(!automationMentions('device: pi-hole', { id: 'x', name: 'pi', hostname: '' }));
   assert.ok(!automationMentions('device: anything', { id: '', name: '', hostname: '' }));
+});
+
+test("a bulk run stops when the password is cancelled or refused, and a retry skips what went through", () => {
+  assert.ok(stopsBulkRun("reauth_cancelled"));
+  assert.ok(stopsBulkRun("reauth_failed"));
+  assert.ok(!stopsBulkRun("denied"));
+  assert.ok(!stopsBulkRun(undefined));
+  assert.deepEqual(remainingIds(["a", "b", "c"], new Set(["b"])), ["a", "c"]);
 });

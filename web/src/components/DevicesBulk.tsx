@@ -2,12 +2,12 @@
 // one per device (upgrade) or one save (panel), so every upgrade is decided by policy and audited
 // on its own, and the password is asked for as it is there.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError, type Device } from '../api/client.ts';
 import { usePanels, useSavePanel } from '../api/hooks.ts';
 import { useWithReauth } from '../api/reauth.ts';
 import { upgradeApi } from '../api/upgrade.ts';
-import { upgradeTargets, widgetsToAdd } from '../devicelist.ts';
+import { remainingIds, stopsBulkRun, upgradeTargets, widgetsToAdd } from '../devicelist.ts';
 import { displayName } from '../format.ts';
 import { toInput } from '../panels.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
@@ -19,43 +19,68 @@ export function BulkUpgradeDialog({ devices, onClose }: { devices: Device[]; onC
   const withReauth = useWithReauth();
   const { upgradable, skipped } = upgradeTargets(devices);
   const [running, setRunning] = useState(false);
-  const [outcomes, setOutcomes] = useState<Outcome[] | undefined>();
+  const busy = useRef(false);
+  // The devices whose upgrade went through, kept across retries so a retry never repeats them.
+  const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  const [failures, setFailures] = useState<Outcome[]>([]);
+  const [stopped, setStopped] = useState(false);
+  const todo = remainingIds(
+    upgradable.map((d) => d.id),
+    done,
+  );
 
   const run = async () => {
+    if (busy.current) {
+      return;
+    }
+    busy.current = true;
     setRunning(true);
-    const done: Outcome[] = [];
-    for (const d of upgradable) {
+    const ok = new Set(done);
+    const failed: Outcome[] = [];
+    let halted = false;
+    for (const id of todo) {
       try {
-        const r = await withReauth(() => upgradeApi.upgrade(d.id));
-        done.push({ id: d.id, ok: true, text: `upgrading to ${r.version}` });
+        await withReauth(() => upgradeApi.upgrade(id));
+        ok.add(id);
       } catch (e) {
-        done.push({ id: d.id, ok: false, text: e instanceof ApiError || e instanceof Error ? e.message : 'failed' });
+        failed.push({ id, ok: false, text: e instanceof Error ? e.message : 'failed' });
+        if (e instanceof ApiError && stopsBulkRun(e.code)) {
+          halted = true;
+          break;
+        }
       }
     }
-    setOutcomes(done);
+    setDone(ok);
+    setFailures(failed);
+    setStopped(halted);
     setRunning(false);
+    busy.current = false;
   };
 
   const name = (id: string) => {
     const d = devices.find((x) => x.id === id);
     return d ? displayName(d) : id;
   };
-  const failed = outcomes?.filter((o) => !o.ok) ?? [];
+  const finished = done.size > 0 && todo.length === 0;
   return (
     <ConfirmDialog
       title={`Upgrade ${String(upgradable.length)} ${upgradable.length === 1 ? 'agent' : 'agents'}`}
       actionClass="dangerous"
-      confirmLabel="Upgrade"
+      confirmLabel={done.size > 0 ? `Retry ${String(todo.length)}` : 'Upgrade'}
       pendingLabel="Upgrading…"
       pending={running}
-      confirmDisabled={upgradable.length === 0}
+      confirmDisabled={todo.length === 0}
       asksPassword
-      error={failed.length > 0 ? `${String(failed.length)} failed: ${failed.map((o) => `${name(o.id)} (${o.text})`).join('; ')}` : undefined}
+      error={
+        failures.length > 0
+          ? `${stopped ? 'Stopped: the password was not accepted. ' : ''}${String(failures.length)} failed: ${failures.map((o) => `${name(o.id)} (${o.text})`).join('; ')}${done.size > 0 ? `. ${String(done.size)} already started and will not be upgraded again.` : ''}`
+          : undefined
+      }
       done={
-        outcomes && failed.length === 0 ? (
+        finished ? (
           <>
-            Started the upgrade of {String(outcomes.length)} {outcomes.length === 1 ? 'agent' : 'agents'}; each restarts
-            on the hub&apos;s version and comes back within a minute or two.
+            Started the upgrade of {String(done.size)} {done.size === 1 ? 'agent' : 'agents'}; each restarts on the
+            hub&apos;s version and comes back within a minute or two.
           </>
         ) : undefined
       }

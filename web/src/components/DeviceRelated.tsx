@@ -2,10 +2,9 @@
 // entries about it. Both are existing reads (the automation files, and the audit log filtered by
 // device); nothing here changes anything.
 
-import { useQueries } from '@tanstack/react-query';
-import { request, type AuditEntry, type Device } from '../api/client.ts';
+import type { AuditEntry, Device } from '../api/client.ts';
 import { useAudit } from '../api/hooks.ts';
-import { useAutomations, type AutomationSource } from '../api/automations.ts';
+import { useAutomations, useAutomationSources } from '../api/automations.ts';
 import { automationMentions } from '../devicelist.ts';
 import { relativeTime } from '../format.ts';
 import { StatusIndicator } from './ui/index.tsx';
@@ -27,14 +26,7 @@ function outcome(e: AuditEntry): { type: 'success' | 'error' | 'pending'; text: 
 export function DeviceRelated({ device, now }: { device: Device; now: number }) {
   const list = useAutomations();
   const files = (list.data ?? []).slice(0, maxRead);
-  const sources = useQueries({
-    queries: files.map((a) => ({
-      queryKey: ['automations', 'related', a.id],
-      queryFn: () => request<AutomationSource>('GET', `/automations/${encodeURIComponent(a.id)}`),
-      enabled: a.id !== '',
-      staleTime: 60_000,
-    })),
-  });
+  const sources = useAutomationSources(files.map((a) => a.id));
   const mine = files.filter((_, i) => {
     const y = sources[i]?.data?.yaml;
     return y !== undefined && automationMentions(y, device);

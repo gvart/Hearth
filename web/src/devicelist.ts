@@ -97,6 +97,16 @@ export function widgetsToAdd(existing: { entity: string }[], ids: string[]): { k
   return ids.filter((id) => !have.has(id)).map((id) => ({ kind: 'device', entity: id, actions: [] }));
 }
 
+/** An error that ends a bulk run at once: the password was refused or not given, so the rest would only ask again. */
+export function stopsBulkRun(code: string | undefined): boolean {
+  return code === 'reauth_cancelled' || code === 'reauth_failed';
+}
+
+/** What a retry after a partial failure covers: the devices not done yet, never those that went through. */
+export function remainingIds(ids: string[], done: ReadonlySet<string>): string[] {
+  return ids.filter((id) => !done.has(id));
+}
+
 /**
  * Whether an automation's file names a device: by its ID, or by its name as a whole word (not inside
  * a longer name, so "pi" does not match "pi-hole").
