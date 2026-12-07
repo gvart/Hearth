@@ -404,6 +404,7 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
         >
           {dryRun.isPending ? 'Testing…' : 'Test'}
         </Button>
+        {saveReason && !busy ? <span className="muted small formbar-why">{saveReason}</span> : null}
         <Button variant="primary" disabledReason={saveReason} onClick={runSave}>
           {save.isPending ? 'Saving…' : 'Save'}
         </Button>
@@ -1794,7 +1795,7 @@ function ChannelField({
         describedBy={hintId}
         onChange={onChange}
       />
-      <Hint id={hintId} help="Where the notification goes. + New channel adds one here." missing={missing} error={error} />
+      <Hint id={hintId} help="Where the notification goes." missing={missing} error={error} />
     </div>
   );
 }

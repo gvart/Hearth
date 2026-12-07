@@ -444,6 +444,7 @@ function Editor({
         >
           {validate.isPending && !save.isPending ? 'Testing…' : 'Test'}
         </Button>
+        {saveReason && !busy ? <span className="muted small formbar-why">{saveReason}</span> : null}
         <Button variant="primary" disabledReason={saveReason} onClick={runSave}>
           {save.isPending ? 'Saving…' : 'Save'}
         </Button>

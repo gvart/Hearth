@@ -148,7 +148,7 @@ function ListPage() {
   const files = useRunbookFiles();
   const fileOf = (id: string) => files.data?.find((f) => f.id === id)?.file;
   const nameOf = (id: string) => list.find((r) => r.id === id)?.description || id;
-  // The hub lists its newest runs: a runbook that last ran longer ago than those reads "Not recently".
+  // The hub lists its newest runs: a runbook that last ran longer ago than those reads "No recent run".
   const last = useMemo(() => newestRuns(runs.data ?? [], (r) => r.runbook_id), [runs.data]);
   const runList = runs.data ?? [];
   const statusChoices = [...new Set(runList.map((r) => runStatus(r.status).label))].sort();
@@ -258,7 +258,7 @@ function ListPage() {
                   </span>
                 </span>
               ) : (
-                <span className="muted small">Not recently</span>
+                <span className="muted small">No recent run</span>
               );
             },
           },
@@ -336,7 +336,9 @@ function ListPage() {
             sortingField: (r) => nameOf(r.runbook_id).toLowerCase(),
             cell: (r) => (
               <span className="runbook-name">
-                <a href={runHash + encodeURIComponent(r.id)}>{nameOf(r.runbook_id)}</a>
+                <a className="name" href={runHash + encodeURIComponent(r.id)}>
+                  {nameOf(r.runbook_id)}
+                </a>
                 <span className="muted small mono">{r.runbook_id}</span>
               </span>
             ),

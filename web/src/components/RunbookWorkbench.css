@@ -661,3 +661,14 @@
   background: var(--surface);
   border-top: var(--line-1) solid var(--border);
 }
+
+.rb-formbar .formbar-why {
+  margin-right: auto;
+}
+
+/* Above the phone's tab bar */
+@media (max-width: 760px) {
+  .rb-formbar {
+    bottom: calc(var(--bar) + env(safe-area-inset-bottom));
+  }
+}
