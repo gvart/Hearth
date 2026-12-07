@@ -338,9 +338,11 @@ func TestDialRefusedClientCertSaysWhy(t *testing.T) {
 		table := newConnTable(t.Context(), p, events)
 		ctx, cancel := context.WithCancel(t.Context())
 		// The HTTP/2 preface, queued before the dial ends, as the SDK does.
-		hc := &hostConn{id: 1, function: hostTLSDial, host: api.Endpoint(), t: table, armed: true,
+		hc := &hostConn{
+			id: 1, function: hostTLSDial, host: api.Endpoint(), t: table, armed: true,
 			room: make(chan struct{}, 1), queued: make(chan struct{}, 1), cancel: cancel,
-			out: []byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")}
+			out: []byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"),
+		}
 		poke(hc.queued)
 		table.conns[1] = hc
 		// The plugin goes on writing until the connection fails.
