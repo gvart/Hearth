@@ -224,7 +224,7 @@ function QuestionField({
       ) : null}
       {noChannel ? (
         // The picker's Set up notifications comes back here, with the channel it made picked.
-        <span className="muted small">Keep the draft as you leave: your answers are here when you come back with the channel.</span>
+        <span className="muted small">Your answers come back with the channel: keep the draft if asked as you leave.</span>
       ) : null}
     </div>
   );
