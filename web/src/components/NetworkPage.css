@@ -216,3 +216,8 @@
 .network-page > p[role="status"]:not(:empty) {
   margin: calc(var(--space-2) * -1) 0 var(--space-4);
 }
+
+/* The count line sits above the legend, not over it. */
+.network-page .unmanaged .host-legend {
+  margin-top: 0;
+}

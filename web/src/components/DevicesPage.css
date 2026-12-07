@@ -227,3 +227,7 @@
   gap: var(--space-3);
   margin-bottom: var(--space-3);
 }
+
+.ui-table .nowrap {
+  white-space: nowrap;
+}

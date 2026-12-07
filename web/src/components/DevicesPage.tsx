@@ -158,13 +158,13 @@ export function DevicesPage() {
       alwaysVisible: true,
       sortingField: (d) => displayName(d).toLowerCase(),
       cell: (d) => (
-        <a className="name" href={deviceHash(d.id)}>
+        <a className="name nowrap" href={deviceHash(d.id)}>
           {displayName(d)}
         </a>
       ),
     },
     { id: 'status', header: 'Status', sortingField: (d) => statusRank(d.status), cell: (d) => <DeviceStatus device={d} /> },
-    { id: 'os', header: 'OS / arch', sortingField: (d) => osArch(d), cell: (d) => osArch(d) },
+    { id: 'os', header: 'OS / arch', sortingField: (d) => osArch(d), cell: (d) => <span className="nowrap">{osArch(d)}</span> },
     { id: 'ip', header: 'IP', sortingField: (d) => primaryIP(d), cell: (d) => <span className="mono">{primaryIP(d) ?? '—'}</span> },
     {
       id: 'last_seen',
@@ -208,6 +208,7 @@ export function DevicesPage() {
     },
     {
       id: 'spark',
+      defaultVisible: false,
       header: 'Last hour',
       label: 'Last hour (sparklines)',
       cell: (d) => (
