@@ -302,3 +302,23 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+/* The devices of a new panel, in the order a guest sees them */
+.panel-new-devices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel-new-devices li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.panel-new-devices .row-actions {
+  margin-left: auto;
+}

@@ -153,3 +153,31 @@
 .runbook-explained-details .runbook-step-error {
   margin-top: var(--space-1);
 }
+
+/* A runbook's row: its last run, and Edit, Test and Start run */
+.runbook-row-actions,
+.runbook-last {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.runbook-last {
+  flex-wrap: wrap;
+}
+
+/* Its name reads as a title, not a link in a sentence */
+.ui-table a.name {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.ui-table a.name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.ui-table + .ui-table {
+  margin-top: var(--space-6);
+}

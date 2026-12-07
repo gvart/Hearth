@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import type { CreatedDashboardToken } from '../api/client.ts';
+import type { CreatedDashboardToken, DashboardToken } from '../api/client.ts';
 import { useCreateDashboardToken, useDashboardTokens, useRevokeDashboardToken, useShareOrigin } from '../api/hooks.ts';
 import { homepageSnippet } from '../dashboard.ts';
 import { formatDateTime } from '../format.ts';
 import { linkExpiries } from '../panels.ts';
 import { Command } from './AddDeviceDialog.tsx';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
+import { Alert, Button, EmptyState, StatusIndicator, Table } from './ui/index.tsx';
 
 /**
  * Read-only tokens for dashboards such as Homepage: each reads device counts
@@ -15,66 +17,104 @@ export function DashboardTokens() {
   const tokens = useDashboardTokens();
   const revoke = useRevokeDashboardToken();
   const [creating, setCreating] = useState(false);
+  const [revoking, setRevoking] = useState<DashboardToken | null>(null);
   const list = tokens.data ?? [];
 
   return (
-    <section className="panel-card" aria-labelledby="dashboard-tokens-title">
-      <div className="panel-card-head">
-        <h2 id="dashboard-tokens-title">Dashboard tokens</h2>
-        <div className="row-actions">
-          <button
-            className="btn btn-small btn-primary"
-            type="button"
+    <section aria-label="Dashboard tokens">
+      <p className="muted">
+        For Homepage and other dashboards: a token reads device counts and states, and nothing else. Each read is
+        decided by the hub&apos;s policy (the <code>dashboard</code> actor) and audited.
+      </p>
+      <Table<DashboardToken>
+        label="Dashboard tokens"
+        items={list}
+        rowKey={(t) => t.id}
+        loading={tokens.isPending}
+        error={
+          tokens.isError ? (
+            <Alert
+              type="error"
+              header="Could not load tokens"
+              action={<Button onClick={() => void tokens.refetch()}>Retry</Button>}
+            >
+              {tokens.error.message}
+            </Alert>
+          ) : undefined
+        }
+        filterText={(t) => t.name}
+        filterPlaceholder="Find a token"
+        preferencesKey="dashboard-tokens"
+        actions={
+          <Button
+            variant="primary"
             onClick={() => {
               setCreating(true);
             }}
           >
             New token
-          </button>
-        </div>
-      </div>
-      <p className="muted small">
-        For Homepage and other dashboards: a token reads device counts and states, and nothing else. Each read is
-        decided by the hub&apos;s policy (the <code>dashboard</code> actor) and audited.
-      </p>
-      {tokens.isError ? (
-        <p className="error" role="alert">
-          Could not load tokens: {tokens.error.message}
-        </p>
-      ) : list.length === 0 ? (
-        <p className="muted small">{tokens.isPending ? 'Loading…' : 'No tokens yet.'}</p>
-      ) : (
-        <ul className="panel-links">
-          {list.map((t) => (
-            <li key={t.id}>
-              <span className={`pill ${t.status === 'active' ? 'pill-ok' : 'pill-muted'}`}>{t.status}</span>
-              <strong>{t.name}</strong>
-              <span className="small muted">
-                created {formatDateTime(t.created_at)}
-                {t.expires_at ? `, expires ${formatDateTime(t.expires_at)}` : ', never expires'}
-              </span>
-              {t.status === 'active' ? (
-                <button
-                  className="btn btn-small btn-ghost"
-                  type="button"
-                  disabled={revoke.isPending}
+          </Button>
+        }
+        empty={
+          <EmptyState title="No tokens yet" action={
+              <Button
+                onClick={() => {
+                  setCreating(true);
+                }}
+              >
+                New token
+              </Button>
+            }>
+            Create one when a dashboard such as Homepage should read the state of your devices.
+          </EmptyState>
+        }
+        columns={[
+          { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'name', cell: (t) => <strong>{t.name}</strong> },
+          {
+            id: 'status',
+            header: 'Status',
+            sortingField: 'status',
+            cell: (t) => (
+              <StatusIndicator type={t.status === 'active' ? 'success' : 'stopped'}>
+                {t.status === 'active' ? 'Active' : t.status}
+              </StatusIndicator>
+            ),
+          },
+          {
+            id: 'created',
+            header: 'Created',
+            sortingField: (t) => Date.parse(t.created_at),
+            cell: (t) => <span className="small">{formatDateTime(t.created_at)}</span>,
+          },
+          {
+            id: 'expires',
+            header: 'Expires',
+            sortingField: (t) => (t.expires_at ? Date.parse(t.expires_at) : Infinity),
+            cell: (t) => <span className="small">{t.expires_at ? formatDateTime(t.expires_at) : 'Never'}</span>,
+          },
+          {
+            id: 'actions',
+            header: <span className="sr-only">Actions</span>,
+            label: 'Actions',
+            alwaysVisible: true,
+            align: 'end',
+            cell: (t) =>
+              t.status === 'active' ? (
+                <Button
+                  small
+                  aria-label={`Revoke ${t.name}`}
                   onClick={() => {
-                    revoke.mutate(t.id);
+                    revoke.reset();
+                    setRevoking(t);
                   }}
                 >
                   Revoke
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {revoke.isError ? (
-        <p className="error" role="alert">
-          {revoke.error.message}
-        </p>
-      ) : null}
-      {revoke.data ? (
+                </Button>
+              ) : null,
+          },
+        ]}
+      />
+      {revoke.data && !revoking ? (
         <p className="notice small" role="status">
           Revoked: {revoke.data.message}.
         </p>
@@ -85,6 +125,32 @@ export function DashboardTokens() {
             setCreating(false);
           }}
         />
+      ) : null}
+      {revoking ? (
+        <ConfirmDialog
+          title={`Revoke ${revoking.name}`}
+          actionClass="safe"
+          confirmLabel="Revoke token"
+          pendingLabel="Revoking…"
+          pending={revoke.isPending}
+          error={revoke.isError ? revoke.error.message : undefined}
+          typeToConfirm
+          onConfirm={() => {
+            revoke.mutate(revoking.id, {
+              onSuccess: () => {
+                setRevoking(null);
+              },
+            });
+          }}
+          onClose={() => {
+            setRevoking(null);
+          }}
+        >
+          <p>
+            The dashboard that uses this token stops reading your devices at once. A revoked token cannot be
+            brought back: create a new one and give it to the dashboard.
+          </p>
+        </ConfirmDialog>
       ) : null}
     </section>
   );

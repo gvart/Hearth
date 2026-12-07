@@ -12,7 +12,8 @@ import { draftKey, dropDraft, keepDraft, readDraft } from '../editordraft.ts';
 import { clearRunbookDraft, readRunbookDraft, runbookDraftNotice, type StashedRunbookDraft } from '../runbookdraft.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import type { RunbookView } from './RunbookWorkbench.tsx';
-import { Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx';
+import { Alert, Button, DangerRow, DangerZone, PageHeader, StatusIndicator } from './ui/index.tsx';
+import { saveBlockedReason } from '../automations/lastrun.ts';
 import { ProblemList } from './SettingsPage.tsx';
 import { toast } from './ui/toasts.ts';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
@@ -77,10 +78,21 @@ export function RunbookEditor({
   if (doc.isError) {
     return (
       <main className="content">
-        <div className="error-box" role="alert">
-          Could not load {file}: {doc.error.message}
-          <a href={listRoute}>← Runbooks</a>
-        </div>
+        <Alert
+          type="error"
+          header={`Could not load ${file}`}
+          action={
+            <Button
+              onClick={() => {
+                void doc.refetch();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {doc.error.message}
+        </Alert>
       </main>
     );
   }
@@ -215,14 +227,14 @@ function Editor({
   };
 
   const busy = save.isPending || validate.isPending;
+  // A new runbook is ready to save as it stands (its template is the change); a saved one needs a change.
+  const saveReason = saveBlockedReason({ busy, isNew: file === undefined, changed: dirty, noId: target === '' });
 
   return (
     <main className="content rb-editor">
-      <a className="back-link" href={listRoute}>
-        ← Runbooks
-      </a>
       <PageHeader
         title={nameOf(yaml) || (file === undefined ? 'New runbook' : idOf(yaml)) || 'Runbook'}
+        info="runbooks"
         description={
           <span aria-live="polite">
             {idOf(yaml) ? <span className="mono">{idOf(yaml)}</span> : null}
@@ -247,17 +259,15 @@ function Editor({
                 </button>
               ))}
             </div>
-            <Button
-              disabled={busy || target === ''}
-              onClick={test}
-              title="Asks the hub whether it accepts this runbook, and what a run would do. Nothing is saved or run."
-            >
-              {validate.isPending && !save.isPending ? 'Testing…' : 'Test'}
-            </Button>
             {file !== undefined ? (
               <Button
-                disabled={busy || dirty || start.isPending || idOf(saved) === ''}
-                title={dirty ? 'Save first: a run uses the saved runbook.' : 'Runs the saved runbook now.'}
+                disabledReason={
+                  dirty
+                    ? 'Save first: a run uses the saved runbook.'
+                    : busy || start.isPending || idOf(saved) === ''
+                      ? 'Wait for the save or the test to finish.'
+                      : undefined
+                }
                 onClick={() => {
                   start.mutate(idOf(saved), {
                     onSuccess: (run) => {
@@ -269,14 +279,6 @@ function Editor({
                 {start.isPending ? 'Starting…' : 'Start run'}
               </Button>
             ) : null}
-            <Button
-              variant="primary"
-              disabled={busy || target === '' || !dirty}
-              title={dirty ? undefined : 'Nothing to save: no changes yet.'}
-              onClick={runSave}
-            >
-              {save.isPending ? 'Saving…' : 'Save'}
-            </Button>
           </>
         }
       />
@@ -411,6 +413,7 @@ function Editor({
           pending={del.isPending}
           error={del.isError ? del.error.message : undefined}
           asksPassword
+          typeToConfirm
           onConfirm={() => {
             del.mutate(file, {
               onSuccess: () => {
@@ -430,15 +433,31 @@ function Editor({
           </p>
         </ConfirmDialog>
       ) : null}
+      <div className="rb-formbar" role="group" aria-label="Save, test or leave this runbook">
+        <a className="btn btn-ghost" href={listRoute}>
+          Cancel
+        </a>
+        <Button
+          disabledReason={target === '' ? 'Give it an id first: lowercase letters, digits, - and _.' : busy ? 'Wait for the save or the test to finish.' : undefined}
+          title="Asks the hub whether it accepts this runbook, and what a run would do. Nothing is saved or run."
+          onClick={test}
+        >
+          {validate.isPending && !save.isPending ? 'Testing…' : 'Test'}
+        </Button>
+        {saveReason && !busy ? <span className="muted small formbar-why">{saveReason}</span> : null}
+        <Button variant="primary" disabledReason={saveReason} onClick={runSave}>
+          {save.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
       {leaveGuard}
     </main>
   );
 }
 
 const decision = {
-  allow: { tone: 'ok', label: 'Allowed' },
-  confirm: { tone: 'warn', label: 'Needs approval' },
-  deny: { tone: 'danger', label: 'Denied' },
+  allow: { type: 'success', label: 'Allowed' },
+  confirm: { type: 'warning', label: 'Needs approval' },
+  deny: { type: 'error', label: 'Denied' },
 } as const;
 
 function PlanLine({ step }: { step: RunbookPlanStep }) {
@@ -448,7 +467,9 @@ function PlanLine({ step }: { step: RunbookPlanStep }) {
         <span className="rb-plan-name">
           <strong>{stepTitle(step)}</strong> <span className="muted small">{sentence(stepDetail(step))}</span>
         </span>
-        {step.decision ? <Badge tone={decision[step.decision].tone}>{decision[step.decision].label}</Badge> : null}
+        {step.decision ? (
+          <StatusIndicator type={decision[step.decision].type}>{decision[step.decision].label}</StatusIndicator>
+        ) : null}
       </div>
       {step.reason ? <span className="error small">{step.reason}</span> : null}
     </>

@@ -2,7 +2,7 @@
 // card, and the required fields it still lacks. No React here: test/ runs this
 // under Node (web/test/automation-summary.test.mjs).
 
-import type { FieldValue, StepBlock } from './model.ts';
+import { sections, type AutomationModel, type FieldValue, type Section, type StepBlock } from './model.ts';
 import { commandStepSummary, type PluginSummaryInfo } from './plugincommand.ts';
 
 const text = (v: FieldValue | undefined): string =>
@@ -76,6 +76,27 @@ export function stepSummary(b: StepBlock, plugins?: PluginSummaryInfo[]): string
 /** The labels of the required fields this step leaves empty. */
 export function missingFields(b: StepBlock): string[] {
   return b.spec.fields.filter((f) => f.required && text(b.values[f.key]) === '').map((f) => f.label);
+}
+
+const nouns: Record<Section, string> = { triggers: 'trigger', conditions: 'condition', actions: 'action' };
+
+/**
+ * What the first step that lacks a required field needs, as a reason a Save is off: "Pick a channel
+ * for action 1", or "Fill in Message and Goes for trigger 2". Undefined when every step is complete.
+ */
+export function firstMissing(model: AutomationModel): string | undefined {
+  for (const section of sections) {
+    for (const [i, b] of model.blocks[section].entries()) {
+      const missing = b.kind === 'step' ? missingFields(b) : [];
+      if (missing.length > 0) {
+        const where = `${nouns[section]} ${String(i + 1)}`;
+        return missing.length === 1 && missing[0] === 'Channel'
+          ? `Pick a channel for ${where}`
+          : `Fill in ${listWords(missing)} for ${where}`;
+      }
+    }
+  }
+  return undefined;
 }
 
 /** "Message" / "Device and Goes" / "Url, Method and Body", for a sentence. */

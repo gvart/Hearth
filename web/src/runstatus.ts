@@ -36,6 +36,29 @@ export function runStatus(status: string): RunStatus {
   return statuses[status] ?? { label: status.replace(/_/g, ' '), tone: 'neutral' };
 }
 
+/** The status indicator's icon family: the word is always shown with it. */
+export type IndicatorType = 'success' | 'error' | 'warning' | 'info' | 'stopped' | 'pending' | 'in-progress';
+
+/**
+ * The icon of a status. Running and rolling back are in progress; waiting for you is a warning; a
+ * stopped or skipped run is stopped; a step that has not run is pending.
+ */
+export function indicatorOf(status: string): IndicatorType {
+  switch (status) {
+    case 'running':
+    case 'rolling_back':
+      return 'in-progress';
+    case 'pending':
+      return 'pending';
+    case 'fired':
+      return 'info';
+    default: {
+      const tone = runStatus(status).tone;
+      return tone === 'ok' ? 'success' : tone === 'danger' ? 'error' : tone === 'warn' ? 'warning' : 'stopped';
+    }
+  }
+}
+
 /** The pill class of a tone. */
 export function pillOfTone(tone: RunStatus['tone']): string {
   return { ok: 'pill-ok', warn: 'pill-warn', danger: 'pill-bad', neutral: 'pill-muted' }[tone];
