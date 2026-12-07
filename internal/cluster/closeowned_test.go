@@ -3,6 +3,7 @@
 package cluster
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -201,8 +202,9 @@ func TestDemoteMasterOwnedRowsAgainstASlowPeer(t *testing.T) {
 	if t.Failed() {
 		return
 	}
-	// One row each way to c was 2 delays at least: 60 rows, 36 s.
-	if took[20] > took[2]+2*delay+time.Second {
+	// One row each way to c was 2 delays at least: 54 rows more, 32 s more
+	// (38 s measured). The slack is for a loaded machine, a tenth of that.
+	if took[20] > took[2]+3*time.Second {
 		t.Errorf("20 rows took %v, 2 rows %v: the demotion grows with the rows", took[20], took[2])
 	}
 }
@@ -288,6 +290,90 @@ func TestCloseOwnedPartFails(t *testing.T) {
 	}
 	if n < 2 {
 		t.Errorf("c's part closed on %d members after the retry, want 2", n)
+	}
+}
+
+// TestCloseOwnedHalfFailedApprovals: a demotion whose batch is refused half
+// way (c, which coordinates one approval, does not answer) leaves b, still a
+// master, unable to approve either approval: the one its expiry reached and
+// the one it may have. The expiry holds after anti-entropy, and a retry
+// expires the other.
+func TestCloseOwnedHalfFailedApprovals(t *testing.T) {
+	ctx := t.Context()
+	var link faultyLink
+	var blog syncBuffer
+	c := newFaultyCluster(t, 2, &link, &blog)
+	b := c["b"]
+	v := b.node.rep.view()
+	var onB, onC string
+	for i := 0; onB == "" || onC == ""; i++ {
+		id := fmt.Sprint("ap-", i)
+		switch v.coordinator(store.BucketOf(store.Token(id))) {
+		case "b":
+			onB = cmp.Or(onB, id)
+		case "c":
+			onC = cmp.Or(onC, id)
+		}
+	}
+	for _, id := range []string{onB, onC} {
+		if err := settled(t, "approval "+id+" created", func() error {
+			return b.st.Approvals().Create(ctx, store.Approval{
+				ID: id, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
+				ActorKind: "user", ActorID: "admin", Action: "device.reboot", Class: "dangerous",
+			})
+		}, store.ErrUnavailable); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link.silent.Store(true)
+	// As CloseOwned sends it, once the rows are listed.
+	half := store.CloseOwnedRows{Master: "b", Now: time.Now().UnixMilli(), By: "b", Approvals: []string{onB, onC}}
+	if _, err := b.node.rep.Apply(ctx, half); err == nil {
+		t.Fatal("the batch was taken with c not answering")
+	}
+	for _, id := range []string{onB, onC} {
+		if err := b.st.Approvals().Decide(ctx, id, store.ApprovalApproved, "user/admin", time.Now()); !errors.Is(err, store.ErrApprovalClosed) {
+			t.Errorf("b approved %s after its expiry was sent: %v, want ErrApprovalClosed", id, err)
+		}
+		if d, err := b.node.rep.OwnerDecision(ctx, id); err != nil || d != store.ApprovalExpired {
+			t.Errorf("b's decision on %s = %q, %v; want expired", id, d, err)
+		}
+	}
+	status := func(tn *apTestNode, id string) string {
+		rows, err := tn.st.ReadLocal(ctx, `SELECT status FROM approvals WHERE id = ?`, store.Values{id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows.Vals) == 0 {
+			return ""
+		}
+		s, _ := rows.Vals[0][0].(string)
+		return s
+	}
+	link.silent.Store(false)
+	if err := settled(t, "b's rows closed", func() error {
+		_, err := b.st.CloseOwned(ctx, "b", "b", time.Now())
+		return err
+	}, store.ErrUnavailable, errUnreachable); err != nil {
+		t.Fatal(err)
+	}
+	for _, tn := range c {
+		tn.node.rep.antiEntropy(ctx)
+	}
+	for _, id := range []string{onB, onC} {
+		n := 0
+		for _, tn := range c {
+			switch st := status(tn, id); st {
+			case store.ApprovalExpired:
+				n++
+			case "":
+			default:
+				t.Errorf("%s holds %s %s", tn.id, id, st)
+			}
+		}
+		if n < 2 {
+			t.Errorf("%s expired on %d members, want 2", id, n)
+		}
 	}
 }
 

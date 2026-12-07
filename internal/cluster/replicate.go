@@ -777,25 +777,23 @@ func (r *Replicator) applyHere(ctx context.Context, cmd store.Command, route sto
 			return store.Result{}, fmt.Errorf("apply %s: this member has not found the cluster it joins yet: %w",
 				cmd.Op(), store.ErrUnavailable)
 		}
-		live, _ := v.globals()
-		n := len(v.everyone)
-		if route.Kind == store.RouteKey {
-			live, _ = v.targets(store.BucketOf(store.Token(route.Key)))
-			n = v.n
-		}
+		// Each row's replicas on their own: a RouteKey command's one row, a
+		// RouteSplit command's every row; a global row's are every member.
+		keys := []string{route.Key}
 		if route.Kind == store.RouteSplit {
-			// Every row's replicas, as for a RouteKey command's one row.
-			live, n = nil, v.n
-			for _, k := range store.SplitKeys(cmd) {
-				l, _ := v.targets(store.BucketOf(store.Token(k)))
-				if live == nil || len(l) < len(live) {
-					live = l
-				}
-			}
+			keys = store.SplitKeys(cmd)
 		}
-		if w := writeQuorum(true, n); len(live) < w {
-			return store.Result{}, fmt.Errorf("apply %s: %d of %d replicas reachable, %d needed: %w",
-				cmd.Op(), len(live), n, w, store.ErrUnavailable)
+		for _, k := range keys {
+			live, _ := v.globals()
+			n := len(v.everyone)
+			if route.Kind == store.RouteKey || route.Kind == store.RouteSplit {
+				live, _ = v.targets(store.BucketOf(store.Token(k)))
+				n = v.n
+			}
+			if w := writeQuorum(true, n); len(live) < w {
+				return store.Result{}, fmt.Errorf("apply %s: %d of %d replicas reachable, %d needed: %w",
+					cmd.Op(), len(live), n, w, store.ErrUnavailable)
+			}
 		}
 		// A global row also needs another master's ack when one is live
 		// (writeGroup.needMaster): such a master is then among live, and
