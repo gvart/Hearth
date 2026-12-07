@@ -222,8 +222,20 @@ func TestOfficialESPHomeIdleClose(t *testing.T) {
 	opts.ConnIdle = 400 * time.Millisecond
 	r := runESPHome(t, policy.Config{}, opts)
 	r.kitchen.Stall(true)
+	// What the device showed instead, should it never say idle (#533).
+	var seen []string
+	defer func() {
+		if t.Failed() {
+			s := status(r.m, "esphome")
+			t.Logf("kitchen's errors meanwhile: %q; the plugin %s, %d restarts (%s)", seen, s.State, s.Restarts, s.Error)
+		}
+	}()
 	waitFor(t, "the idle connection closed", func() bool {
-		return strings.Contains(entityState(r.m, "esphome", "kitchen", "error"), "idle")
+		e := entityState(r.m, "esphome", "kitchen", "error")
+		if len(seen) == 0 || seen[len(seen)-1] != e {
+			seen = append(seen, e)
+		}
+		return strings.Contains(e, "idle")
 	})
 	r.kitchen.Stall(false)
 	waitFor(t, "kitchen online again", func() bool { return entityState(r.m, "esphome", "kitchen", "status") == `"online"` })
