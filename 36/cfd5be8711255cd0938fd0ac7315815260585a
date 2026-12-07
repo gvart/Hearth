@@ -1,0 +1,20 @@
+docs/design/iam-policies.md
+  s_18b57982fdff93::t_9c5488431e4a8c 43
+  s_18b57982fdff93::t_e75e4bd626a237 277,279-281,305-307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "36cfd5be8711255cd0938fd0ac7315815260585a",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
