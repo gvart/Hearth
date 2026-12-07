@@ -15,7 +15,7 @@ import {
   type PluginView,
 } from "../api/pluginviews.ts";
 import {
-  formBody,
+  instanceBody,
   formFields,
   initialForm,
   pinLines,
@@ -87,14 +87,7 @@ export function PluginInstanceForm({
     setDirty(true);
     setServer(undefined);
   };
-  const body = () => {
-    const b = formBody(schema, state);
-    return {
-      instance: instance ? undefined : id,
-      settings: b.settings,
-      clear_secrets: b.clear_secrets,
-    };
-  };
+  const body = () => instanceBody(id, schema, state);
   const fail = (err: Error) => {
     if (err instanceof ApiError && err.code === "reauth_cancelled") {
       return;
