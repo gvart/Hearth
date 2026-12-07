@@ -191,3 +191,31 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+
+/* The filters inside the table's tool row, and the button that opens an entry. */
+.ui-table-tools .chip-filters {
+  margin-bottom: 0;
+}
+
+.audit-open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: var(--space-1);
+}
+
+.audit-open:focus-visible {
+  outline: var(--line-2) solid var(--accent);
+  outline-offset: var(--line-2);
+}
+
+.audit-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}

@@ -1,0 +1,4 @@
+/* Approvals: the history table sits apart from the waiting one. */
+.approvals-history {
+  margin-top: var(--space-8);
+}

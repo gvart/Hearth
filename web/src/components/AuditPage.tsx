@@ -1,4 +1,4 @@
-import { Fragment, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AuditEntry, AuditFilter, AuditReport, AuditVerification, Decision } from '../api/client.ts';
 import { useApprovals, useAudit, useAuditVerify, useDevices } from '../api/hooks.ts';
 import { usePlugins } from '../api/plugins.ts';
@@ -15,16 +15,14 @@ import {
   entryRun,
   isIdLike,
   outcomeOf,
+  outcomeStatus,
   pluginEntryWords,
   runLabel,
   signInSource,
   targetLabel,
-  type OutcomeTone,
-  type PluginNames,
 } from '../audit.ts';
 import { displayName, relativeTime } from '../format.ts';
-import { Tip } from './Tip.tsx';
-import { Button, PageHeader } from './ui/index.tsx';
+import { Alert, Button, PageHeader, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
 import { Sheet } from './ui/Sheet.tsx';
 import './AuditPage.css';
 
@@ -35,8 +33,6 @@ const ranges: { id: string; label: string; ms?: number }[] = [
   { id: '30d', label: 'Last 30 days', ms: 30 * 86_400_000 },
   { id: 'all', label: 'All time' },
 ];
-
-const outcomeTone: Record<OutcomeTone, string> = { ok: 'pill-ok', warn: 'pill-warn', danger: 'pill-bad', neutral: 'pill-muted' };
 
 /** An entry's seal, for its detail. Only an altered seal shows on its row. */
 const verification: Record<AuditVerification, { label: string; title: string }> = {
@@ -133,7 +129,7 @@ function Chip(props: {
 /** The audit log: every policy decision, newest first, with filters. */
 export function AuditPage() {
   const [filters, setFilters] = useState<Filters>(() => ({ ...initial, since: sinceFor(initial.range) }));
-  const [open, setOpen] = useState<number>();
+  const [open, setOpen] = useState<AuditEntry>();
   const [sheet, setSheet] = useState(false);
   const actor = useDeferredValue(filters.actor.trim());
   const devices = useDevices();
@@ -155,8 +151,10 @@ export function AuditPage() {
   };
   const audit = useAudit(query);
   const verify = useAuditVerify();
-  const entries = audit.data?.pages.flatMap((p) => p.entries) ?? [];
+  const entries = useMemo(() => audit.data?.pages.flatMap((p) => p.entries) ?? [], [audit.data]);
   const actions = audit.data?.pages[0]?.actions ?? [];
+  // Ids are 64-bit and reach the browser as numbers: two close ones can read the same, so the row's key adds its place.
+  const rowKeys = useMemo(() => new Map(entries.map((e, i) => [e, `${String(e.id)}:${String(i)}`])), [entries]);
   const now = useNow(30_000);
 
   const set = (patch: Partial<Filters>) => {
@@ -246,14 +244,128 @@ export function AuditPage() {
     </>
   );
 
+  const filterControls = (
+    <div className="chip-filters" role="search" aria-label="Audit log filters">
+      <div className="chip-filters-wide">{chips}</div>
+      <label className="chip-search">
+        <span className="sr-only">Search who</span>
+        <input
+          type="search"
+          placeholder="Search who: name or address"
+          value={filters.actor}
+          onChange={(e) => {
+            set({ actor: e.target.value });
+          }}
+        />
+      </label>
+      <button
+        type="button"
+        className={`chip-filter chip-filters-open${narrowing > 0 || filters.views ? ' is-active' : ''}`}
+        aria-haspopup="dialog"
+        onClick={() => {
+          setSheet(true);
+        }}
+      >
+        Filters{narrowing + (filters.views ? 1 : 0) > 0 ? ` · ${String(narrowing + (filters.views ? 1 : 0))}` : ''}
+      </button>
+      {filtered ? (
+        <Button variant="ghost" small className="chip-filters-clear" onClick={clear}>
+          Clear filters
+        </Button>
+      ) : null}
+    </div>
+  );
+
+  const columns: TableColumn<AuditEntry>[] = [
+    {
+      id: 'when',
+      header: 'When',
+      sortingField: 'ts',
+      alwaysVisible: true,
+      cell: (e) => (
+        <button
+          type="button"
+          className="audit-open"
+          title={new Date(e.ts).toLocaleString()}
+          aria-label={`Details of the entry from ${new Date(e.ts).toLocaleString()}`}
+          onClick={() => {
+            setOpen(e);
+          }}
+        >
+          {relativeTime(e.ts, now)}
+        </button>
+      ),
+    },
+    {
+      id: 'who',
+      header: 'Who',
+      cell: (e) => (
+        <span title={actorSource(e.actor_kind, e.actor_id) || `${e.actor_kind}/${e.actor_id}`}>
+          {entryActorLabel(e.actor_kind, e.actor_id, e.action, e)}
+        </span>
+      ),
+    },
+    {
+      id: 'what',
+      header: 'What',
+      cell: (e) => {
+        const words = pluginEntryWords(e, plugins);
+        return <span title={e.action}>{words?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id)}</span>;
+      },
+    },
+    {
+      id: 'outcome',
+      header: 'Outcome',
+      alwaysVisible: true,
+      cell: (e) => {
+        const outcome = outcomeOf(e, pending);
+        return (
+          <span className="audit-outcome">
+            <span className="decision-cell" title={outcome.title}>
+              <StatusIndicator type={outcomeStatus(outcome.tone)}>{outcome.label}</StatusIndicator>
+              {e.verification === 'unverified' ? (
+                <span className="pill pill-bad" title={verification.unverified.title}>
+                  Seal altered
+                </span>
+              ) : null}
+            </span>
+            <Result result={e.result} />
+          </span>
+        );
+      },
+    },
+    {
+      id: 'on',
+      header: 'On',
+      cell: (e) => {
+        const words = pluginEntryWords(e, plugins);
+        const label = words?.on ?? (e.target ? targetLabel(e.target, names) : '');
+        return (
+          <span title={e.target || undefined}>
+            <Target entry={e} label={label} />
+          </span>
+        );
+      },
+    },
+    {
+      id: 'risk',
+      header: 'Risk',
+      cell: (e) =>
+        e.class ? (
+          <span className={`pill ${classTone(e.class)}`} title={classHint(e.class)}>
+            {classLabel(e.class)}
+          </span>
+        ) : (
+          <span className="muted">—</span>
+        ),
+    },
+  ];
+
   return (
     <main className="content">
       <PageHeader
-        title={
-          <>
-            Audit log <Tip id="audit" />
-          </>
-        }
+        title="Audit log"
+        info="audit"
         description="Everything anyone asked Hearth to do, and how it went."
       />
 
@@ -266,35 +378,6 @@ export function AuditPage() {
         </p>
       ) : null}
 
-      <div className="chip-filters" role="search" aria-label="Audit log filters">
-        <div className="chip-filters-wide">{chips}</div>
-        <label className="chip-search">
-          <span className="sr-only">Search who</span>
-          <input
-            type="search"
-            placeholder="Search who: name or address"
-            value={filters.actor}
-            onChange={(e) => {
-              set({ actor: e.target.value });
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className={`chip-filter chip-filters-open${narrowing > 0 || filters.views ? ' is-active' : ''}`}
-          aria-haspopup="dialog"
-          onClick={() => {
-            setSheet(true);
-          }}
-        >
-          Filters{narrowing + (filters.views ? 1 : 0) > 0 ? ` · ${String(narrowing + (filters.views ? 1 : 0))}` : ''}
-        </button>
-        {filtered ? (
-          <button className="btn btn-ghost btn-small chip-filters-clear" type="button" onClick={clear}>
-            Clear filters
-          </button>
-        ) : null}
-      </div>
       {sheet ? (
         <Sheet
           title="Filters"
@@ -324,152 +407,80 @@ export function AuditPage() {
         </Sheet>
       ) : null}
 
-      {audit.isError ? (
-        <div className="error-box" role="alert">
-          Could not load the audit log: {audit.error.message}
+      <Table
+        label="Audit entries"
+        title="Entries"
+        items={entries}
+        columns={columns}
+        rowKey={(e) => rowKeys.get(e) ?? String(e.id)}
+        defaultSort={{ id: 'when', desc: true }}
+        defaultPageSize={25}
+        preferencesKey="audit"
+        loading={audit.isPending}
+        error={
+          audit.isError ? (
+            <Alert
+              type="error"
+              header="Could not load the audit log"
+              action={
+                <Button
+                  onClick={() => {
+                    void audit.refetch();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              {audit.error.message}
+            </Alert>
+          ) : undefined
+        }
+        empty={
+          <>
+            <p>
+              <strong>Nothing here</strong>
+            </p>
+            <p className="muted">
+              No entries match these filters.
+              {!filters.views && !filters.class && !filters.action ? ' Views are hidden: turn on Show views to list them.' : ''}
+            </p>
+            {filtered ? (
+              <Button onClick={clear}>Clear filters</Button>
+            ) : null}
+          </>
+        }
+        propertyFilter={{ controls: filterControls, match: () => true, active: filtered, clear }}
+        onRowOpen={setOpen}
+      />
+      {audit.hasNextPage ? (
+        <div className="audit-more">
+          <Button
+            disabled={audit.isFetchingNextPage}
+            onClick={() => {
+              void audit.fetchNextPage();
+            }}
+          >
+            {audit.isFetchingNextPage ? 'Loading…' : 'Load older entries'}
+          </Button>
+          <span className="muted small">{`${String(entries.length)} entries loaded; the table pages through them.`}</span>
         </div>
-      ) : audit.isPending ? (
-        <p className="muted">Loading the audit log…</p>
-      ) : entries.length === 0 ? (
-        <div className="empty">
-          <h2>Nothing here</h2>
-          <p className="muted">
-            No entries match these filters.
-            {!filters.views && !filters.class && !filters.action ? ' Views are hidden: turn on Show views to list them.' : ''}
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="table-wrap">
-            <table className="devices audit">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Who</th>
-                  <th>What</th>
-                  <th>On</th>
-                  <th>Risk</th>
-                  <th>Outcome</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((e) => (
-                  <Fragment key={e.id}>
-                    <Row
-                      entry={e}
-                      now={now}
-                      names={names}
-                      plugins={plugins}
-                      pending={pending}
-                      open={open === e.id}
-                      onToggle={() => {
-                        setOpen(open === e.id ? undefined : e.id);
-                      }}
-                    />
-                    {open === e.id ? (
-                      <tr className="audit-detail">
-                        <td colSpan={6}>
-                          <Detail entry={e} />
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {audit.hasNextPage ? (
-            <div className="load-more">
-              <button
-                className="btn btn-ghost"
-                type="button"
-                disabled={audit.isFetchingNextPage}
-                onClick={() => {
-                  void audit.fetchNextPage();
-                }}
-              >
-                {audit.isFetchingNextPage ? 'Loading…' : 'Load older entries'}
-              </button>
-            </div>
-          ) : null}
-        </>
-      )}
+      ) : null}
+      {open ? (
+        <Sheet
+          title="Audit entry"
+          description={new Date(open.ts).toLocaleString()}
+          onClose={() => {
+            setOpen(undefined);
+          }}
+        >
+          <Detail entry={open} />
+        </Sheet>
+      ) : null}
     </main>
   );
 }
 
-function Row({
-  entry: e,
-  now,
-  names,
-  plugins,
-  pending,
-  open,
-  onToggle,
-}: {
-  entry: AuditEntry;
-  now: number;
-  names: Map<string, string>;
-  plugins: PluginNames;
-  pending: ReadonlySet<string>;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const words = pluginEntryWords(e, plugins);
-  const target = words?.on ?? (e.target ? targetLabel(e.target, names) : '');
-  const outcome = outcomeOf(e, pending);
-  return (
-    <tr
-      tabIndex={0}
-      aria-expanded={open}
-      onClick={onToggle}
-      onKeyDown={(ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault();
-          onToggle();
-        }
-      }}
-    >
-      <td className="muted" title={new Date(e.ts).toLocaleString()}>
-        {relativeTime(e.ts, now)}
-      </td>
-      <td className="wrap" title={actorSource(e.actor_kind, e.actor_id) || `${e.actor_kind}/${e.actor_id}`}>
-        {entryActorLabel(e.actor_kind, e.actor_id, e.action, e)}
-      </td>
-      <td className="wrap" title={e.action}>
-        {words?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id)}
-        {target ? <span className="audit-what-on muted">{target}</span> : null}
-      </td>
-      <td className="wrap" title={e.target || undefined}>
-        <Target entry={e} label={target} />
-      </td>
-      <td>
-        {e.class ? (
-          <span className={`pill ${classTone(e.class)}`} title={classHint(e.class)}>
-            {classLabel(e.class)}
-          </span>
-        ) : (
-          <span className="muted">—</span>
-        )}
-      </td>
-      <td className="wrap audit-result">
-        <span className="audit-outcome">
-          <span className="decision-cell">
-            <span className={`pill ${outcomeTone[outcome.tone]}`} title={outcome.title}>
-              {outcome.label}
-            </span>
-            {e.verification === 'unverified' ? (
-              <span className="pill pill-bad" title={verification.unverified.title}>
-                Seal altered
-              </span>
-            ) : null}
-          </span>
-          <Result result={e.result} />
-        </span>
-      </td>
-    </tr>
-  );
-}
 
 /**
  * What an entry acted on: a device's name, the target itself, or a link to the runbook run it

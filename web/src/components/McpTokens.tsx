@@ -11,12 +11,14 @@ import { useShareOrigin } from '../api/hooks.ts';
 import { formatDateTime } from '../format.ts';
 import { Command } from './AddDeviceDialog.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { classHint, classLabel, classTone } from '../actionclass.ts';
 import { Modal } from './Modal.tsx';
+import { Alert, Button, Form, FormField, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
 
 const scopes: { value: McpScope; label: string }[] = [
-  { value: 'read', label: 'read: list and read devices, metrics, plugins' },
-  { value: 'safe', label: 'safe: also restart services and run safe plugin commands' },
-  { value: 'dangerous', label: 'dangerous: also run commands and apply automations' },
+  { value: 'read', label: 'View only: list and read devices, metrics, plugins' },
+  { value: 'safe', label: 'Safe: also restart services and run safe plugin commands' },
+  { value: 'dangerous', label: 'Risky: also run commands and apply automations' },
 ];
 
 /** The tokens of MCP clients, as `hearth mcp token` manages them (docs/mcp.md). */
@@ -26,60 +28,92 @@ export function McpTokens() {
   const [revoking, setRevoking] = useState<McpToken | null>(null);
   const list = tokens.data ?? [];
 
+  const columns: TableColumn<McpToken>[] = [
+    {
+      id: 'status',
+      header: 'Status',
+      sortingField: (t) => (t.revoked_at ? 1 : 0),
+      cell: (t) =>
+        t.revoked_at ? <StatusIndicator type="stopped">Revoked</StatusIndicator> : <StatusIndicator type="success">Active</StatusIndicator>,
+    },
+    { id: 'name', header: 'Name', sortingField: 'name', alwaysVisible: true, cell: (t) => <strong className="mono">{t.name}</strong> },
+    {
+      id: 'scope',
+      header: 'Scope',
+      sortingField: 'scope',
+      cell: (t) => (
+        <span className={`pill ${classTone(t.scope)}`} title={classHint(t.scope)}>
+          {classLabel(t.scope)}
+        </span>
+      ),
+    },
+    { id: 'created', header: 'Created', sortingField: 'created_at', cell: (t) => formatDateTime(t.created_at) },
+    { id: 'revoked', header: 'Revoked', sortingField: (t) => t.revoked_at ?? '', defaultVisible: false, cell: (t) => (t.revoked_at ? formatDateTime(t.revoked_at) : '—') },
+    {
+      id: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      label: 'Actions',
+      alwaysVisible: true,
+      align: 'end',
+      cell: (t) =>
+        t.revoked_at ? null : (
+          <Button
+            small
+            aria-label={`Revoke ${t.name}`}
+            onClick={() => {
+              setRevoking(t);
+            }}
+          >
+            Revoke
+          </Button>
+        ),
+    },
+  ];
+
   return (
-    <section className="panel-card" aria-labelledby="mcp-tokens-title">
-      <div className="panel-card-head">
-        <h2 id="mcp-tokens-title">MCP tokens</h2>
-        <div className="row-actions">
-          <button
-            className="btn btn-small btn-primary"
-            type="button"
+    <section className="settings-table" aria-label="MCP tokens">
+      <p className="muted small">
+        Each AI assistant gets its own token: it is the actor <code>mcp/&lt;name&gt;</code> in policy and the audit log,
+        and its scope is the highest class of action it may request. Creating and revoking ask for your password.
+      </p>
+      <Table
+        label="MCP tokens"
+        items={list}
+        columns={columns}
+        rowKey={(t) => t.name}
+        defaultSort={{ id: 'created', desc: true }}
+        preferencesKey="mcp-tokens"
+        loading={tokens.isPending}
+        error={
+          tokens.isError ? (
+            <Alert
+              type="error"
+              header="Could not load tokens"
+              action={
+                <Button
+                  onClick={() => {
+                    void tokens.refetch();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              {tokens.error.message}
+            </Alert>
+          ) : undefined
+        }
+        empty={<p className="muted">No tokens yet. Create one for each AI assistant.</p>}
+        actions={
+          <Button
             onClick={() => {
               setCreating(true);
             }}
           >
             New token
-          </button>
-        </div>
-      </div>
-      <p className="muted small">
-        Each AI assistant gets its own token: it is the actor <code>mcp/&lt;name&gt;</code> in policy and the audit log,
-        and its scope is the highest class of action it may request. Creating and revoking ask for your password.
-      </p>
-      {tokens.isError ? (
-        <p className="error" role="alert">
-          Could not load tokens: {tokens.error.message}
-        </p>
-      ) : list.length === 0 ? (
-        <p className="muted small">{tokens.isPending ? 'Loading…' : 'No tokens yet.'}</p>
-      ) : (
-        <ul className="panel-links">
-          {list.map((t) => (
-            <li key={t.name}>
-              <span className={`pill ${t.revoked_at ? 'pill-muted' : 'pill-ok'}`}>{t.revoked_at ? 'revoked' : 'active'}</span>
-              <strong className="mono">{t.name}</strong>
-              <span className={`pill ${t.scope === 'dangerous' ? 'pill-bad' : t.scope === 'safe' ? 'pill-warn' : 'pill-muted'}`}>
-                {t.scope}
-              </span>
-              <span className="small muted">
-                created {formatDateTime(t.created_at)}
-                {t.revoked_at ? `, revoked ${formatDateTime(t.revoked_at)}` : ''}
-              </span>
-              {t.revoked_at ? null : (
-                <button
-                  className="btn btn-small btn-ghost"
-                  type="button"
-                  onClick={() => {
-                    setRevoking(t);
-                  }}
-                >
-                  Revoke
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+          </Button>
+        }
+      />
       {creating ? (
         <CreateDialog
           onClose={() => {
@@ -119,6 +153,7 @@ function RevokeDialog({ token, onClose }: { token: McpToken; onClose: () => void
         ) : undefined
       }
       asksPassword
+      typeToConfirm
       onConfirm={() => {
         revoke.mutate(token.name);
       }}
@@ -152,7 +187,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
           <div className="notice" role="status">
             <strong>Copy the token now: it is shown only this once.</strong>
             <span>
-              The hub keeps only its hash. Scope <code>{created.scope}</code>; revoke it here when the client no longer
+              The hub keeps only its hash. Scope <code>{classLabel(created.scope)}</code>; revoke it here when the client no longer
               needs it.
             </span>
           </div>
@@ -170,38 +205,43 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
           </div>
         </>
       ) : (
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault();
+        <Form
+          label="New MCP token"
+          error={create.isError ? create.error.message : undefined}
+          onSubmit={() => {
             create.mutate({ name, scope }, { onSuccess: setCreated });
           }}
+          secondaryActions={<Button onClick={onClose}>Cancel</Button>}
+          actions={
+            <Button variant="danger" type="submit" disabled={create.isPending} disabledReason={name === '' ? 'Give the token a name.' : undefined}>
+              {create.isPending ? 'Creating…' : 'Create token'}
+            </Button>
+          }
         >
           <section className="plan" aria-label="What this does">
             <div className="plan-head">
               <span className="muted small">What this does</span>
-              <span className="pill pill-bad">dangerous</span>
+              <span className={`pill ${classTone('dangerous')}`}>{classLabel('dangerous')}</span>
             </div>
             <p>
-              Creates a credential an MCP client uses to act on the homelab, up to its scope, through policy. Dangerous
+              Creates a credential an MCP client uses to act on the homelab, up to its scope, through policy. Risky
               actions of MCP clients are still held for approval by default.
             </p>
           </section>
-          <label className="field">
-            Name
+          <FormField label="Name" constraintText="Lowercase letters, digits, . - or _, starting with a letter or digit. Up to 64 characters.">
             <input
               value={name}
               maxLength={64}
               required
               pattern="[a-z0-9][a-z0-9_.\-]*"
-              title="lowercase letters, digits, ., - or _, starting with a letter or digit"
+              autoComplete="off"
+              spellCheck={false}
               onChange={(e) => {
                 setName(e.target.value);
               }}
             />
-          </label>
-          <label className="field">
-            Scope
+          </FormField>
+          <FormField label="Scope" hint="The highest class of action this client may request.">
             <select
               value={scope}
               onChange={(e) => {
@@ -214,22 +254,9 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
                 </option>
               ))}
             </select>
-          </label>
+          </FormField>
           <p className="muted small">You will be asked for the admin password, unless you entered it in the last few minutes.</p>
-          {create.isError ? (
-            <p className="error" role="alert">
-              {create.error.message}
-            </p>
-          ) : null}
-          <div className="form-actions">
-            <button className="btn btn-ghost" type="button" onClick={onClose}>
-              Cancel
-            </button>
-            <button className="btn btn-danger" type="submit" disabled={create.isPending}>
-              {create.isPending ? 'Creating…' : 'Create token'}
-            </button>
-          </div>
-        </form>
+        </Form>
       )}
     </Modal>
   );

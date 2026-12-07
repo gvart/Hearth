@@ -3,7 +3,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: var(--content-narrow);
 }
 
 .settings-kv {
@@ -194,4 +193,21 @@
 .runbooks-new,
 .runbook-actions a.btn {
   text-decoration: none;
+}
+
+/* A Form of the primitives in a settings card keeps a readable line length. */
+.settings .panel-card > .ui-form {
+  max-width: var(--measure);
+}
+
+/* A table of the settings pages, under the line that says what it lists. */
+.settings-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.settings-table > p {
+  margin: 0;
 }

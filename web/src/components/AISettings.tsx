@@ -6,7 +6,7 @@ import { problemsOf } from "../api/admin.ts";
 import { connectPlatformHash } from "../nav.ts";
 import { pluginPageHash } from "../pluginui.ts";
 import { ProblemList } from "./SettingsPage.tsx";
-import { Banner } from "./ui/index.tsx";
+import { Alert, Banner, Button, EmptyState, Form, FormField, StatusIndicator } from "./ui/index.tsx";
 
 /** The llm plugin instance the hub asks, as `hearth ai set` sets it: saving asks for the password again. */
 export function AISettingsCard() {
@@ -16,9 +16,9 @@ export function AISettingsCard() {
   }
   if (config.isError) {
     return (
-      <p className="error" role="alert">
-        Could not load the AI settings: {config.error.message}
-      </p>
+      <Alert type="error" header="Could not load the AI settings">
+        {config.error.message}
+      </Alert>
     );
   }
   if (config.data === null) {
@@ -75,31 +75,44 @@ function AIForm({ stored }: { stored: AIConfig }) {
         its plugin page.
       </p>
       {stored.missing ? (
-        <p className="error" role="alert">
+        <Alert type="error" header="The chosen instance is not set up">
           <span className="mono">
             {stored.plugin}/{stored.instance}
           </span>{" "}
-          is not set up: AI answers nothing until it is again, or another
+          is gone: AI answers nothing until it is set up again, or another
           instance is picked.
-        </p>
+        </Alert>
       ) : null}
       {stored.choices.length === 0 ? (
-        <p className="muted small">
-          No llm plugin instance is set up.{" "}
-          <a href={connectPlatformHash}>Connect a platform</a>:
-          OpenAI-compatible (a local Ollama keeps everything in your lab) or
-          Anthropic.
-        </p>
+        <EmptyState title="No model is set up">
+          AI needs an instance of a model plugin. Set up{" "}
+          <a href={pluginPageHash("openai")}>OpenAI-compatible</a> (a local
+          Ollama keeps everything in your lab) or{" "}
+          <a href={pluginPageHash("anthropic")}>Anthropic</a>, then pick it
+          here.
+        </EmptyState>
       ) : null}
-      <form
-        className="form"
-        onSubmit={(e) => {
-          e.preventDefault();
+      <Form
+        label="AI model"
+        error={problems.length > 0 ? <ProblemList problems={problems} /> : save.isError ? save.error.message : undefined}
+        onSubmit={() => {
           save.mutate(aiEditBody(pick, stored, stored.revision));
         }}
+        actions={
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={save.isPending}
+            disabledReason={missing ? "That instance is not set up: pick another, or Off." : undefined}
+          >
+            {save.isPending ? "Saving…" : "Save"}
+          </Button>
+        }
       >
-        <label className="field">
-          Instance
+        <FormField
+          label="Instance"
+          constraintText="Off by default. Saving asks for your password again."
+        >
           <select
             value={pick}
             onChange={(e) => {
@@ -119,7 +132,7 @@ function AIForm({ stored }: { stored: AIConfig }) {
               </option>
             ) : null}
           </select>
-        </label>
+        </FormField>
         {chosen ? (
           <p className="muted small">
             What a question sends, redacted, goes to{" "}
@@ -129,28 +142,10 @@ function AIForm({ stored }: { stored: AIConfig }) {
             </a>
           </p>
         ) : null}
-        {problems.length > 0 ? (
-          <ProblemList problems={problems} />
-        ) : save.isError ? (
-          <p className="error" role="alert">
-            {save.error.message}
-          </p>
-        ) : null}
         {save.isSuccess ? (
-          <p className="pill pill-ok" role="status">
-            Saved
-          </p>
+          <StatusIndicator type="success">Saved</StatusIndicator>
         ) : null}
-        <div className="settings-actions">
-          <button
-            className="btn btn-primary"
-            type="submit"
-            disabled={save.isPending || missing}
-          >
-            {save.isPending ? "Saving…" : "Save"}
-          </button>
-        </div>
-      </form>
+      </Form>
     </section>
   );
 }

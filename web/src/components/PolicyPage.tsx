@@ -32,7 +32,7 @@ import {
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { ProblemList } from './SettingsPage.tsx';
 import { Tip } from './Tip.tsx';
-import { Badge, Button, PageHeader, Section, type Tone } from './ui/index.tsx';
+import { Badge, Button, FormField, PageHeader, Section, type Tone } from './ui/index.tsx';
 import { Sheet } from './ui/Sheet.tsx';
 import './PolicyPage.css';
 import './SettingsPage.css';
@@ -153,15 +153,8 @@ function PolicyEditor({
           >
             {shown === 'yaml' ? 'Edit as rules' : 'Edit as YAML'}
           </Button>
-          <Button variant="primary" disabled={!dirty || validate.isPending || save.isPending} onClick={startSave}>
-            {validate.isPending ? 'Checking…' : 'Save'}
-          </Button>
         </>,
       )}
-
-      <p className="muted small policy-state" aria-live="polite">
-        {dirty ? 'Unsaved changes. Save checks them first and asks for your password.' : 'policy.yaml, as saved.'}
-      </p>
 
       {yamlOnly && view === 'form' ? (
         <div className="notice" role="status">
@@ -203,7 +196,6 @@ function PolicyEditor({
             autoCorrect="off"
             wrap="off"
             aria-invalid={saveProblems.length > 0}
-            placeholder="# Empty: the built-in defaults."
             onChange={(e) => {
               change(e.target.value);
             }}
@@ -211,7 +203,7 @@ function PolicyEditor({
           <span className="muted small">
             {yamlOnly
               ? `The rules cannot show this yet: ${yamlOnly}`
-              : 'The same file as the rules. Unknown keys, classes, modes or actor kinds are refused on save.'}
+              : 'The same file as the rules. An empty file means the built-in defaults. Unknown keys, classes, modes or actor kinds are refused on save.'}
           </span>
         </label>
       ) : read.ok ? (
@@ -243,6 +235,20 @@ function PolicyEditor({
           }}
         />
       ) : null}
+
+      <div className="policy-savebar" role="region" aria-label="Save the policy">
+        <span className="small muted" aria-live="polite">
+          {dirty ? 'Unsaved changes. Save checks them first and asks for your password.' : 'policy.yaml, as saved.'}
+        </span>
+        <Button
+          variant="primary"
+          disabled={validate.isPending || save.isPending}
+          disabledReason={dirty ? undefined : 'Nothing to save: no rule has changed.'}
+          onClick={startSave}
+        >
+          {validate.isPending ? 'Checking…' : 'Save'}
+        </Button>
+      </div>
 
       {confirming ? (
         <ConfirmDialog
@@ -601,15 +607,15 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
 function SettingField({
   label,
   hint,
+  constraintText,
   value,
-  placeholder,
   mono = false,
   onCommit,
 }: {
   label: string;
   hint: string;
+  constraintText: string;
   value: string;
-  placeholder?: string;
   mono?: boolean;
   onCommit: (v: string) => void;
 }) {
@@ -624,13 +630,11 @@ function SettingField({
     }
   }
   return (
-    <label className="field">
-      <span className="field-label">{label}</span>
+    <FormField label={label} hint={hint} constraintText={constraintText}>
       <input
         type="text"
         className={mono ? 'mono' : undefined}
         value={draft}
-        placeholder={placeholder}
         spellCheck={false}
         autoCapitalize="off"
         onChange={(e) => {
@@ -640,8 +644,7 @@ function SettingField({
           }
         }}
       />
-      <span className="muted small">{hint}</span>
-    </label>
+    </FormField>
   );
 }
 
@@ -671,7 +674,7 @@ function ChannelField({ value, onCommit }: { value: string; onCommit: (v: string
       <span className="muted small">
         {channels.isSuccess && names.length === 0 ? (
           <>
-            No channel yet: add one under <a href="#/notifications">Settings, Notifications</a>.
+            No channel yet: add one under <a href="#/notifications">Notifications</a>.
           </>
         ) : (
           'Held actions are sent there, with a link that approves or denies.'
@@ -687,8 +690,8 @@ function ApprovalSettings({ model, source, onChange }: { model: PolicyModel; sou
       <div className="policy-settings">
         <SettingField
           label="Wait for an answer"
-          hint="Then it is denied. Empty: 10m."
-          placeholder="10m"
+          hint="After this long without an answer, the action is denied."
+          constraintText="A duration such as 10m or 1h. Default: 10 minutes."
           value={model.approvalTimeout}
           mono
           onCommit={(v) => {
@@ -703,8 +706,8 @@ function ApprovalSettings({ model, source, onChange }: { model: PolicyModel; sou
         />
         <SettingField
           label="Link address"
-          hint="This UI as your phone reaches it. Empty: the hub’s own address."
-          placeholder="https://hearth.lan:8443"
+          hint="This UI as your phone reaches it."
+          constraintText="A web address, for example https://hearth.lan:8443. Default: the hub’s own address."
           value={model.notifyUrl}
           mono
           onCommit={(v) => {
@@ -754,11 +757,10 @@ function TestRequest({ model, reauth }: { model: PolicyModel; reauth: ReauthActi
         </label>
         {who === 'automation' ? (
           <label className="field">
-            <span className="field-label">Automation id</span>
+            <span className="field-label">Automation id (optional)</span>
             <input
               type="text"
               className="mono"
-              placeholder="optional"
               value={id}
               spellCheck={false}
               autoCapitalize="off"

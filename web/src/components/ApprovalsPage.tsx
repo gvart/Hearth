@@ -1,11 +1,22 @@
-import { classHint, classLabel } from '../actionclass.ts';
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { classHint, classLabel, classTone } from '../actionclass.ts';
+import { useEffect, useState } from 'react';
 import { ApiError, type Approval, type ApprovalStatus } from '../api/client.ts';
 import { useApprovals, useDecideApproval } from '../api/hooks.ts';
 import { approvalDetail } from '../automations/session.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
-import { Tip } from './Tip.tsx';
-import { PageHeader } from './ui/index.tsx';
+import { Modal } from './Modal.tsx';
+import './ApprovalsPage.css';
+import {
+  Alert,
+  Button,
+  Form,
+  FormField,
+  PageHeader,
+  StatusIndicator,
+  Table,
+  type StatusType,
+  type TableColumn,
+} from './ui/index.tsx';
 
 /** The current time, ticking every second while mounted. */
 function useNow(): number {
@@ -21,15 +32,23 @@ function useNow(): number {
   return now;
 }
 
-const statusPill: Record<ApprovalStatus, string> = {
-  pending: 'pill-warn',
-  approved: 'pill-ok',
-  denied: 'pill-bad',
-  expired: 'pill-bad',
+const statusType: Record<ApprovalStatus, StatusType> = {
+  pending: 'pending',
+  approved: 'success',
+  denied: 'error',
+  expired: 'stopped',
 };
 
+const statusWord: Record<ApprovalStatus, string> = {
+  pending: 'Waiting',
+  approved: 'Approved',
+  denied: 'Denied',
+  expired: 'Expired',
+};
+
+/** An approval's state, as an icon and a word. */
 export function StatusPill({ status }: { status: ApprovalStatus }) {
-  return <span className={`pill ${statusPill[status]}`}>{status}</span>;
+  return <StatusIndicator type={statusType[status]}>{statusWord[status]}</StatusIndicator>;
 }
 
 /** What a held action is: the action, who asked, its target and detail. */
@@ -41,7 +60,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
       <dt>Action</dt>
       <dd>
         <span className="mono">{approval.action}</span>{' '}
-        <span className={`pill ${approval.class === 'dangerous' ? 'pill-bad' : 'pill-warn'}`} title={classHint(approval.class)}>
+        <span className={`pill ${classTone(approval.class)}`} title={classHint(approval.class)}>
           {classLabel(approval.class)}
         </span>
       </dd>
@@ -81,98 +100,6 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
   );
 }
 
-/** Pending approvals to decide, and the history of decided ones. */
-export function ApprovalsPage() {
-  const pending = useApprovals('pending');
-  const all = useApprovals('all');
-  const now = useNow();
-  const list = pending.data ?? [];
-  const history = (all.data ?? []).filter((a) => a.status !== 'pending');
-
-  return (
-    <main className="content">
-      <PageHeader
-        title={
-          <>
-            Approvals <Tip id="approvals" />
-          </>
-        }
-        description={
-          pending.data
-            ? list.length === 0
-              ? 'Nothing waiting'
-              : `${String(list.length)} waiting for a decision`
-            : undefined
-        }
-      />
-
-      {pending.isError ? (
-        <div className="error-box" role="alert">
-          Could not load approvals: {pending.error.message}
-        </div>
-      ) : pending.isPending ? (
-        <p className="muted">Loading approvals…</p>
-      ) : list.length === 0 ? (
-        <div className="empty">
-          <h2>No action is waiting</h2>
-          <p className="muted">
-            Actions that policy holds for approval wait here until someone approves them. Unanswered, they are
-            denied when they expire.
-          </p>
-        </div>
-      ) : (
-        <div className="approval-list">
-          {list.map((a) => (
-            <PendingCard key={a.id} approval={a} now={now} />
-          ))}
-        </div>
-      )}
-
-      <h2 className="section-title">History</h2>
-      {all.isError ? (
-        <div className="error-box" role="alert">
-          Could not load the history: {all.error.message}
-        </div>
-      ) : history.length === 0 ? (
-        <p className="muted">{all.isPending ? 'Loading…' : 'No decided approvals yet.'}</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="devices kube">
-            <thead>
-              <tr>
-                <th>Status</th>
-                <th>Action</th>
-                <th>Target</th>
-                <th>Requested by</th>
-                <th>Decided by</th>
-                <th>When</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((a) => (
-                <tr key={a.id} className="static">
-                  <td>
-                    <StatusPill status={a.status} />
-                  </td>
-                  <td className="mono">{a.action}</td>
-                  <td className="mono">{a.target || '—'}</td>
-                  <td className="mono muted">
-                    {a.actor_kind}/{a.actor_id}
-                  </td>
-                  <td className="mono muted">{a.decided_by ?? '—'}</td>
-                  <td className="muted" title={formatDateTime(a.decided_at ?? a.created_at)}>
-                    {relativeTime(a.decided_at ?? a.created_at, now)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </main>
-  );
-}
-
 /** What went wrong deciding, in words for the approver. */
 function decideError(err: Error): string {
   if (err instanceof ApiError && err.code === 'reauth_failed') {
@@ -184,99 +111,263 @@ function decideError(err: Error): string {
   return err.message;
 }
 
-function PendingCard({ approval, now }: { approval: Approval; now: number }) {
-  const decide = useDecideApproval();
+const byOf = (a: Approval) => `${a.actor_kind}/${a.actor_id}`;
+
+/** Pending approvals to decide, and the history of decided ones. */
+export function ApprovalsPage() {
+  const pending = useApprovals('pending');
+  const all = useApprovals('all');
+  const deny = useDecideApproval();
+  const now = useNow();
+  const list = pending.data ?? [];
+  const history = (all.data ?? []).filter((a) => a.status !== 'pending');
   // Approving asks for the admin password again, below the plan it approves.
-  const [confirming, setConfirming] = useState(false);
-  const [password, setPassword] = useState('');
-  const wrongPassword = decide.error instanceof ApiError && decide.error.code === 'reauth_failed';
+  const [approving, setApproving] = useState<Approval | null>(null);
 
-  const approve = (e: SubmitEvent) => {
-    e.preventDefault();
-    decide.mutate(
-      { id: approval.id, approve: true, password },
-      {
-        onError: () => {
-          setPassword('');
-        },
-      },
-    );
-  };
-
-  return (
-    <section className="approval-card" aria-label={`Approval for ${approval.action}`}>
-      <div className="approval-card-head">
-        <span className="muted small">Requested {relativeTime(approval.created_at, now)}</span>
-        <span className="pill pill-warn" title={formatDateTime(approval.expires_at)}>
-          Expires in {timeLeft(approval.expires_at, now)}
+  const pendingColumns: TableColumn<Approval>[] = [
+    {
+      id: 'action',
+      header: 'Action',
+      sortingField: 'action',
+      alwaysVisible: true,
+      cell: (a) => (
+        <span className="name-cell">
+          <span className="mono">{a.action}</span>
+          <span className={`pill ${classTone(a.class)}`} title={classHint(a.class)}>
+            {classLabel(a.class)}
+          </span>
         </span>
-      </div>
-      <ApprovalDetails approval={approval} />
-      {decide.isError ? (
-        <p className="error" role="alert">
-          {decideError(decide.error)}
-        </p>
-      ) : null}
-      {confirming ? (
-        <form className="approval-reauth" aria-label="Confirm approval" onSubmit={approve}>
-          <label className="field">
-            <span>Admin password</span>
-            <input
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              required
-              value={password}
-              aria-invalid={wrongPassword}
-              onChange={(e) => {
-                setPassword(e.target.value);
-              }}
-            />
-          </label>
-          <p className="muted small">Approving runs the action at once. Enter your password to confirm it is you.</p>
-          <div className="approval-actions">
-            <button
-              className="btn"
-              type="button"
-              disabled={decide.isPending}
-              onClick={() => {
-                setConfirming(false);
-                setPassword('');
-                decide.reset();
-              }}
-            >
-              Cancel
-            </button>
-            <button className="btn btn-primary" type="submit" disabled={decide.isPending || password === ''}>
-              {decide.isPending ? 'Approving…' : 'Approve'}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div className="approval-actions">
-          <button
-            className="btn"
-            type="button"
-            disabled={decide.isPending}
+      ),
+    },
+    {
+      id: 'decide',
+      header: <span className="sr-only">Decide</span>,
+      label: 'Decide',
+      alwaysVisible: true,
+      cell: (a) => (
+        <span className="row-actions">
+          <Button
+            small
+            disabled={deny.isPending}
+            aria-label={`Deny ${a.action}`}
             onClick={() => {
-              decide.mutate({ id: approval.id, approve: false });
+              deny.mutate({ id: a.id, approve: false });
             }}
           >
             Deny
-          </button>
-          <button
-            className="btn btn-primary"
-            type="button"
-            disabled={decide.isPending}
+          </Button>
+          <Button
+            small
+            aria-label={`Review and approve ${a.action}`}
             onClick={() => {
-              decide.reset();
-              setConfirming(true);
+              setApproving(a);
             }}
           >
             Approve…
-          </button>
-        </div>
-      )}
-    </section>
+          </Button>
+        </span>
+      ),
+    },
+    { id: 'target', header: 'Target', sortingField: 'target', cell: (a) => <span className="mono">{a.target || '—'}</span> },
+    {
+      id: 'by',
+      header: 'Requested by',
+      sortingField: byOf,
+      cell: (a) => <span className="mono muted">{byOf(a)}</span>,
+    },
+    {
+      id: 'requested',
+      header: 'Requested',
+      sortingField: 'created_at',
+      cell: (a) => <span title={formatDateTime(a.created_at)}>{relativeTime(a.created_at, now)}</span>,
+    },
+    {
+      id: 'expires',
+      header: 'Expires',
+      sortingField: 'expires_at',
+      cell: (a) => (
+        <span title={formatDateTime(a.expires_at)}>
+          <StatusIndicator type="pending">in {timeLeft(a.expires_at, now)}</StatusIndicator>
+        </span>
+      ),
+    },
+  ];
+
+  const historyColumns: TableColumn<Approval>[] = [
+    { id: 'status', header: 'Status', sortingField: 'status', alwaysVisible: true, cell: (a) => <StatusPill status={a.status} /> },
+    { id: 'action', header: 'Action', sortingField: 'action', cell: (a) => <span className="mono">{a.action}</span> },
+    { id: 'target', header: 'Target', sortingField: 'target', cell: (a) => <span className="mono">{a.target || '—'}</span> },
+    { id: 'by', header: 'Requested by', sortingField: byOf, cell: (a) => <span className="mono muted">{byOf(a)}</span> },
+    {
+      id: 'decided',
+      header: 'Decided by',
+      sortingField: (a) => a.decided_by ?? '',
+      cell: (a) => <span className="mono muted">{a.decided_by ?? '—'}</span>,
+    },
+    {
+      id: 'when',
+      header: 'When',
+      sortingField: (a) => a.decided_at ?? a.created_at,
+      cell: (a) => (
+        <span title={formatDateTime(a.decided_at ?? a.created_at)}>{relativeTime(a.decided_at ?? a.created_at, now)}</span>
+      ),
+    },
+  ];
+
+  return (
+    <main className="content">
+      <PageHeader
+        title="Approvals"
+        info="approvals"
+        counter={pending.data ? `(${String(list.length)} waiting)` : undefined}
+        description="Actions that policy holds until someone approves them. Unanswered, they are denied when they expire."
+      />
+
+      {deny.isError ? (
+        <Alert type="error" header="Could not record the denial" onDismiss={deny.reset}>
+          {decideError(deny.error)}
+        </Alert>
+      ) : null}
+
+      <Table
+        label="Waiting for approval"
+        items={list}
+        columns={pendingColumns}
+        rowKey={(a) => a.id}
+        defaultSort={{ id: 'requested', desc: false }}
+        loading={pending.isPending}
+        error={
+          pending.isError ? (
+            <Alert
+              type="error"
+              header="Could not load approvals"
+              action={
+                <Button
+                  onClick={() => {
+                    void pending.refetch();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              {pending.error.message}
+            </Alert>
+          ) : undefined
+        }
+        empty={
+          <>
+            <p>
+              <strong>No action is waiting</strong>
+            </p>
+            <p className="muted">
+              Actions that policy holds for approval wait here until someone approves them. Unanswered, they are denied
+              when they expire.
+            </p>
+          </>
+        }
+      />
+
+      <div className="approvals-history">
+        <Table
+          label="History"
+          items={history}
+          columns={historyColumns}
+          rowKey={(a) => a.id}
+          filterText={(a) => `${statusWord[a.status]} ${a.action} ${a.target} ${byOf(a)} ${a.decided_by ?? ''}`}
+          filterPlaceholder="Find a decision"
+          defaultSort={{ id: 'when', desc: true }}
+          preferencesKey="approvals-history"
+          loading={all.isPending}
+          error={
+            all.isError ? (
+              <Alert type="error" header="Could not load the history">
+                {all.error.message}
+              </Alert>
+            ) : undefined
+          }
+          empty={<p className="muted">No decided approvals yet.</p>}
+        />
+      </div>
+
+      {approving ? (
+        <ApproveDialog
+          approval={approving}
+          onClose={() => {
+            setApproving(null);
+          }}
+        />
+      ) : null}
+    </main>
+  );
+}
+
+/** The plan of a held action and the admin password again: approving runs it at once. */
+function ApproveDialog({ approval, onClose }: { approval: Approval; onClose: () => void }) {
+  const decide = useDecideApproval();
+  const [password, setPassword] = useState('');
+  const wrongPassword = decide.error instanceof ApiError && decide.error.code === 'reauth_failed';
+
+  return (
+    <Modal className="dialog dialog-wide" labelledBy="approve-title" onClose={onClose}>
+      <header className="dialog-head">
+        <h2 id="approve-title">Approve {approval.action}</h2>
+        <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
+          ✕
+        </button>
+      </header>
+      <ApprovalDetails approval={approval} />
+      <Form
+        label="Confirm approval"
+        error={decide.isError && !wrongPassword ? decideError(decide.error) : undefined}
+        onSubmit={() => {
+          if (password === '') {
+            return;
+          }
+          decide.mutate(
+            { id: approval.id, approve: true, password },
+            {
+              onSuccess: onClose,
+              onError: () => {
+                setPassword('');
+              },
+            },
+          );
+        }}
+        secondaryActions={
+          <Button disabled={decide.isPending} onClick={onClose}>
+            Cancel
+          </Button>
+        }
+        actions={
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={decide.isPending}
+            disabledReason={password === '' ? 'Enter your admin password to approve.' : undefined}
+          >
+            {decide.isPending ? 'Approving…' : 'Approve'}
+          </Button>
+        }
+      >
+        <FormField
+          label="Admin password"
+          hint="Approving runs the action at once. Enter your password to confirm it is you."
+          error={wrongPassword ? 'Wrong password. Nothing was approved: the action is still waiting.' : undefined}
+        >
+          <input
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            required
+            value={password}
+            aria-invalid={wrongPassword}
+            onChange={(e) => {
+              setPassword(e.target.value);
+            }}
+          />
+        </FormField>
+      </Form>
+    </Modal>
   );
 }

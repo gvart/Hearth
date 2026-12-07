@@ -372,6 +372,11 @@ export function runLabel(id: string): string {
 
 export type OutcomeTone = 'ok' | 'warn' | 'danger' | 'neutral';
 
+/** The status a tone is shown as: an icon and the outcome's word. */
+export function outcomeStatus(tone: OutcomeTone): 'success' | 'warning' | 'error' | 'stopped' {
+  return tone === 'ok' ? 'success' : tone === 'warn' ? 'warning' : tone === 'danger' ? 'error' : 'stopped';
+}
+
 /** What became of an entry's action, as one chip. */
 export interface Outcome {
   label: string;
