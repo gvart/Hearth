@@ -277,8 +277,13 @@ func TestWatchDropAndGone(t *testing.T) {
 	if l.api.Watches(kubemock.Pods) <= watches || l.api.Lists(kubemock.Pods) != 2 { // 4 pods at 2 a page: a dropped watch lists nothing again
 		t.Errorf("watches %d (was %d), lists %d", l.api.Watches(kubemock.Pods), watches, l.api.Lists(kubemock.Pods))
 	}
+	// The pod comes before the plugin lists again: a list between the two
+	// would be of a version compacted already, its watch Gone, and the
+	// plugin would list once more after a back-off.
+	l.api.SetStalled(true)
 	l.api.Compact(kubemock.Pods)
 	l.api.Put(kubemock.Pods, kubemock.Pod("apps", "after-gone", "pi-1", true))
+	l.api.SetStalled(false)
 	waitFor(t, "the pod after the relist", func() bool { return len(tableRows(t, x, "pods", nil)) == 6 })
 	if st := kstatus(t, x, "lab"); st["relists"] != 1 {
 		t.Errorf("relists = %v", st["relists"])

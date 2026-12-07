@@ -316,10 +316,11 @@ func (s *Server) SetNoAnswer(v bool) {
 func (s *Server) DropWatches() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, ws := range s.watchers {
+	for path, ws := range s.watchers {
 		for _, w := range ws {
 			w.drop()
 		}
+		delete(s.watchers, path)
 	}
 }
 
@@ -332,6 +333,7 @@ func (s *Server) Compact(path string) {
 	for _, w := range s.watchers[path] {
 		w.drop()
 	}
+	delete(s.watchers, path)
 }
 
 // Refuse makes the next n evictions of pod namespace/name answer 429, as a
@@ -466,13 +468,15 @@ func (s *Server) notify(path, typ string, obj []byte) {
 	line = append(line, obj...)
 	line = append(line, "}\n"...)
 	s.history[path] = append(s.history[path], event{rv: s.rv, line: line})
-	for _, w := range s.watchers[path] {
+	s.watchers[path] = slices.DeleteFunc(s.watchers[path], func(w *watcher) bool {
 		select {
 		case w.ch <- line:
+			return false
 		default:
 			w.drop() // a watcher that fell behind loses its watch, as on the API server
+			return true
 		}
-	}
+	})
 }
 
 // Bookmark sends a BOOKMARK at the current resource version to the
@@ -649,6 +653,13 @@ func (s *Server) serveWatch(w http.ResponseWriter, r *http.Request) {
 		case <-wt.done:
 			return
 		case line := <-wt.ch:
+			// A dropped watch sends nothing more, as a restarted API
+			// server's: select may pick a line though done is closed.
+			select {
+			case <-wt.done:
+				return
+			default:
+			}
 			if _, err := w.Write(line); err != nil {
 				return
 			}
@@ -690,18 +701,28 @@ func (s *Server) serveList(w http.ResponseWriter, r *http.Request) {
 	if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 && l < limit {
 		limit = l
 	}
-	from, _ := strconv.Atoi(r.URL.Query().Get("continue"))
+	// A continue token is the offset of the next page and the resource
+	// version of the list's first page: every page of a list reports the
+	// first page's, as the API server's do (it serves them all from that
+	// version's snapshot). A change between two pages may shift what this
+	// fake's next page holds; a watch from the list's version replays it.
+	offset, rv, _ := strings.Cut(r.URL.Query().Get("continue"), ":")
+	from, _ := strconv.Atoi(offset)
+	listRV, err := strconv.Atoi(rv)
+	if err != nil {
+		listRV = s.rv
+	}
 	from = min(from, len(keys))
 	to := min(from+limit, len(keys))
 	var buf strings.Builder
 	cont := ""
 	if to < len(keys) {
-		cont = strconv.Itoa(to)
+		cont = strconv.Itoa(to) + ":" + strconv.Itoa(listRV)
 	}
 	if s.endless {
 		from, to, cont = 0, 0, strconv.Itoa(s.lists[path])
 	}
-	fmt.Fprintf(&buf, `{"kind":"List","apiVersion":"v1","metadata":{"resourceVersion":"%d","continue":%q},"items":[`, s.rv, cont)
+	fmt.Fprintf(&buf, `{"kind":"List","apiVersion":"v1","metadata":{"resourceVersion":"%d","continue":%q},"items":[`, listRV, cont)
 	for i, k := range keys[from:to] {
 		if i > 0 {
 			buf.WriteByte(',')
