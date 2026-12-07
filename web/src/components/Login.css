@@ -1,0 +1,29 @@
+/* The sign-in page: what index.css does not say about the primitives inside the card. */
+
+/* The full-width rule of the card's own button is not the alert's. */
+.login-card .alert .btn {
+  width: auto;
+  height: auto;
+}
+
+.login-card .btn-reason-wrap {
+  display: block;
+}
+
+.login-card .alert pre {
+  margin: var(--space-2) 0;
+}
+
+/* A narrow screen: the card shrinks to the page, and the command wraps inside it. */
+.login {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.login-card .alert pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.login-card .alert .btn {
+  margin-top: var(--space-2);
+}

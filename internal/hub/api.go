@@ -157,6 +157,7 @@ func (a *api) routes() http.Handler {
 	mux.Handle("/", ui)
 	mux.HandleFunc("POST /api/v1/login", a.login)
 	mux.HandleFunc("GET /api/v1/tls", a.tlsInfo)
+	mux.HandleFunc("GET /api/v1/setup", a.setup)
 	mux.Handle("GET /api/v1/tailscale", a.auth(a.tailnetInfo))
 	mux.Handle("GET /api/v1/hub/addresses", a.auth(a.hubAddresses))
 	mux.Handle("POST /api/v1/logout", a.auth(a.logout))

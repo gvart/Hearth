@@ -5,7 +5,7 @@ import type { AutomationRun } from './api/admin.ts';
 import type { AutomationSummary } from './api/automations.ts';
 import type { Approval, DashboardToken, Device, RunbookRun } from './api/client.ts';
 import type { InstalledPlugin } from './api/pluginregistry.ts';
-import { deviceHash } from './nav.ts';
+import { connectPlatformHash, deviceHash } from './nav.ts';
 
 /** attention: something went wrong or waits for you; update: something newer is ready. */
 export type ItemKind = 'attention' | 'update';
@@ -319,7 +319,7 @@ export function connectedPlatforms(plugins: { setUp: boolean }[] | undefined): n
   return plugins?.filter((p) => p.setUp).length;
 }
 
-export type StepId = 'device' | 'integration' | 'automation';
+export type StepId = 'device' | 'notify' | 'integration' | 'automation';
 
 export interface FirstStep {
   id: StepId;
@@ -330,17 +330,26 @@ export interface FirstStep {
   action: string;
 }
 
+/** Where a step sends the viewer back to when it is done: Home, as the hash `#/`. */
+const backHome = encodeURIComponent('#/');
+
+/** A link that returns to Home once its page has done its work (`return=` is read by slice E's Connect platform wizard, which may not be on main yet; until then it is ignored). */
+export function returningHome(href: string): string {
+  return `${href}${href.includes('?') ? '&' : '?'}return=${backHome}`;
+}
+
 /**
  * The first steps of a new install, in order, or none once all are done. Undefined while any of
  * what decides them is still loading, so an install that is past them never sees them flash.
  */
 export function firstSteps(state: {
   devices?: number;
+  channels?: number;
   platforms?: number;
   automations?: AutomationSummary[];
 }): FirstStep[] | undefined {
-  const { devices, platforms, automations } = state;
-  if (devices === undefined || platforms === undefined || automations === undefined) {
+  const { devices, channels, platforms, automations } = state;
+  if (devices === undefined || channels === undefined || platforms === undefined || automations === undefined) {
     return undefined;
   }
   const own = automations.filter((a) => !builtInAutomations.has(a.id)).length;
@@ -354,11 +363,19 @@ export function firstSteps(state: {
       action: 'Add device',
     },
     {
+      id: 'notify',
+      title: 'Get notified',
+      detail: 'Set up ntfy or Telegram, so an offline device or a failed run reaches your phone.',
+      done: channels > 0,
+      href: returningHome(`${connectPlatformHash}?category=notify`),
+      action: 'Set up a channel',
+    },
+    {
       id: 'integration',
       title: 'Connect what you already run',
       detail: 'Kubernetes, Talos, Proxmox, Pi-hole, Beszel, ESPHome, OpenWrt, OPNsense or UniFi: Hearth reads it, installs nothing there.',
       done: platforms > 0,
-      href: '#/integrations/connect',
+      href: returningHome(connectPlatformHash),
       action: 'Connect',
     },
     {

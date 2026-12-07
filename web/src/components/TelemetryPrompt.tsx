@@ -69,7 +69,7 @@ export function TelemetryPrompt() {
         you say yes.
       </p>
       {details ? <TelemetryDetails id="telemetry-details" onHome /> : null}
-      <div className="telemetry-actions">
+      <div className="telemetry-actions telemetry-actions-split">
         <Button
           variant="ghost"
           small
@@ -79,20 +79,23 @@ export function TelemetryPrompt() {
             setDetails(!details);
           }}
         >
-          {details ? 'Hide details' : 'Details'}
+          {details ? 'Hide details' : 'What is sent'}
         </Button>
-        <Button small onClick={snooze}>
-          Not now
-        </Button>
-        <Button
-          small
-          disabled={set.isPending}
-          onClick={() => {
-            set.mutate(true);
-          }}
-        >
-          Yes, share
-        </Button>
+        <span className="telemetry-answer">
+          <Button variant="ghost" small onClick={snooze}>
+            Not now
+          </Button>
+          {/* No primary: the page's one action is the next getting-started step, and sharing is never urged. */}
+          <Button
+            small
+            disabled={set.isPending}
+            onClick={() => {
+              set.mutate(true);
+            }}
+          >
+            Yes, share
+          </Button>
+        </span>
       </div>
       {set.isError ? (
         <p className="error" role="alert">
