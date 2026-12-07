@@ -6,7 +6,7 @@ import './helppanel.css';
 
 /**
  * The help drawer an Info link opens, on the right: the tip's text and a link to the docs. Focus
- * moves into it and stays while it is open (Tab wraps), Escape or its close button closes it, and
+ * moves into it when it opens (it is non-modal: the page stays usable), Escape or its close button closes it, and
  * the focus goes back to the link that opened it.
  */
 export function HelpPanel({ id, opener, onClose }: { id: TipId; opener: HTMLElement | null; onClose: () => void }) {
@@ -20,7 +20,6 @@ export function HelpPanel({ id, opener, onClose }: { id: TipId; opener: HTMLElem
       }
     };
   }, [opener]);
-  const focusables = () => [...(panel.current?.querySelectorAll<HTMLElement>('a[href], button') ?? [])];
   return (
     <aside
       ref={panel}
@@ -32,17 +31,6 @@ export function HelpPanel({ id, opener, onClose }: { id: TipId; opener: HTMLElem
         if (e.key === 'Escape') {
           e.stopPropagation();
           onClose();
-        } else if (e.key === 'Tab') {
-          const f = focusables();
-          const first = f[0];
-          const last = f[f.length - 1];
-          if (e.shiftKey && document.activeElement === first) {
-            e.preventDefault();
-            last?.focus();
-          } else if (!e.shiftKey && document.activeElement === last) {
-            e.preventDefault();
-            first?.focus();
-          }
         }
       }}
     >

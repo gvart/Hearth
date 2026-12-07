@@ -85,9 +85,17 @@ export interface TableProps<T> {
 const storagePrefix = 'hearth.table.';
 
 function usePrefs(key: string | undefined, sizes: readonly number[], fallback: TablePrefs) {
-  const [prefs, setPrefs] = useState<TablePrefs>(() =>
-    key ? parsePrefs(window.localStorage.getItem(storagePrefix + key), sizes, fallback) : fallback,
-  );
+  const [prefs, setPrefs] = useState<TablePrefs>(() => {
+    if (!key) {
+      return fallback;
+    }
+    try {
+      return parsePrefs(window.localStorage.getItem(storagePrefix + key), sizes, fallback);
+    } catch {
+      // Storage blocked: the defaults hold for this page.
+      return fallback;
+    }
+  });
   const set = (p: TablePrefs) => {
     setPrefs(p);
     if (key) {
@@ -308,7 +316,6 @@ export function Table<T>({
               return (
                 <tr
                   key={k}
-                  aria-selected={selection ? on : undefined}
                   data-selected={on || undefined}
                   className={onRowOpen ? 'ui-table-open' : undefined}
                   onClick={

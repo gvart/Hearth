@@ -79,6 +79,9 @@ export function ConfirmDialog({
           className="form"
           onSubmit={(e) => {
             e.preventDefault();
+            if (unconfirmed) {
+              return;
+            }
             onConfirm();
           }}
         >
