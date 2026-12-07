@@ -333,7 +333,7 @@ export interface FirstStep {
 /** Where a step sends the viewer back to when it is done: Home, as the hash `#/`. */
 const backHome = encodeURIComponent('#/');
 
-/** A link that returns to Home once its page has done its work (`return=` is read by the page). */
+/** A link that returns to Home once its page has done its work (`return=` is read by slice E's Connect platform wizard, which may not be on main yet; until then it is ignored). */
 export function returningHome(href: string): string {
   return `${href}${href.includes('?') ? '&' : '?'}return=${backHome}`;
 }

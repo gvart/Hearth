@@ -225,7 +225,7 @@ function QuestionField({
       ) : null}
       {noChannel ? (
         <span className="small">
-          {/* One flow: install a notifier, sign in once, set up the channel, and come back to these answers. */}
+          {/* Slice E's Connect platform wizard reads category=notify and return= (until it merges they are ignored and the link opens the connect page). */}
           <a href={`${connectPlatformHash}?category=notify&return=${encodeURIComponent(window.location.hash)}`}>
             Set up ntfy or Telegram
           </a>
