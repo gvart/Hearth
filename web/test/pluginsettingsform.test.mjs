@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formBody, formFields, initialForm, pinLines, plainHTTPFields, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
+import { formBody, formFields, instanceBody, initialForm, pinLines, plainHTTPFields, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
 
 const schema = {
   type: 'object',
@@ -146,4 +146,11 @@ test('pinLines says which certificate a save trusts, and when that changes', () 
   assert.deepEqual(pinLines({ pins: {}, pins_changed: ['192.168.1.1:443'] }), [
     "Certificate pin removed for 192.168.1.1:443: it is checked against the system's CAs again",
   ]);
+});
+
+test('an edit names its instance, so its review plans that instance', () => {
+  const s = initialForm(schema, { url: 'https://10.0.0.6:8006' }, { token: 'set' });
+  const b = instanceBody('homelab', schema, s);
+  assert.equal(b.instance, 'homelab');
+  assert.deepEqual({ settings: b.settings, clear_secrets: b.clear_secrets }, formBody(schema, s));
 });
