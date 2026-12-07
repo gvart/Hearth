@@ -1,6 +1,8 @@
 import { classHint, classLabel } from '../actionclass.ts';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal } from './Modal.tsx';
+import { Button } from './ui/Button.tsx';
+import { confirmMatches, confirmWord } from './ui/logic.ts';
 
 interface Props {
   title: string;
@@ -23,6 +25,12 @@ interface Props {
    * risk): one label, never two. null shows none.
    */
   badge?: ReactNode;
+  /**
+   * For an action that cannot be undone: the primary stays disabled, saying why, until the viewer
+   * types the word (true asks for "confirm", in any case). This is asked on top of the admin
+   * password, never instead of it.
+   */
+  typeToConfirm?: boolean | string;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -40,9 +48,13 @@ export function ConfirmDialog({
   asksPassword,
   confirmDisabled,
   badge,
+  typeToConfirm,
   onConfirm,
   onClose,
 }: Props) {
+  const word = typeToConfirm === undefined || typeToConfirm === false ? undefined : typeToConfirm === true ? confirmWord : typeToConfirm;
+  const [typed, setTyped] = useState('');
+  const unconfirmed = word !== undefined && !confirmMatches(typed, word);
   return (
     <Modal className="dialog" labelledBy="confirm-title" onClose={onClose}>
       <header className="dialog-head">
@@ -67,6 +79,9 @@ export function ConfirmDialog({
           className="form"
           onSubmit={(e) => {
             e.preventDefault();
+            if (unconfirmed) {
+              return;
+            }
             onConfirm();
           }}
         >
@@ -83,6 +98,24 @@ export function ConfirmDialog({
             </div>
             {children}
           </section>
+          {word !== undefined ? (
+            <label className="field">
+              <span className="field-label">
+                Type <strong>{word}</strong> to confirm
+              </span>
+              <input
+                type="text"
+                value={typed}
+                autoFocus
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                }}
+              />
+            </label>
+          ) : null}
           {asksPassword ? (
             <p className="muted small">You will be asked for the admin password, unless you entered it in the last few minutes.</p>
           ) : null}
@@ -100,13 +133,14 @@ export function ConfirmDialog({
             <button className="btn btn-ghost" type="button" onClick={onClose}>
               Cancel
             </button>
-            <button
-              className={`btn ${actionClass === 'dangerous' ? 'btn-danger' : 'btn-primary'}`}
+            <Button
+              variant={actionClass === 'dangerous' ? 'danger' : 'primary'}
               type="submit"
               disabled={pending || confirmDisabled}
+              disabledReason={unconfirmed && !pending ? `Type "${word}" to confirm.` : undefined}
             >
               {pending ? pendingLabel : confirmLabel}
-            </button>
+            </Button>
           </div>
         </form>
       )}

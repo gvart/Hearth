@@ -23,10 +23,12 @@ export type TipId =
   | "tailscale"
   | "ai"
   | "aidraft"
-  | "airecord";
+  | "airecord"
+  | "notifications"
+  | "connect";
 
 export interface TipText {
-  /** What the "?" is about, for a screen reader: "About runbooks". */
+  /** What the Info link is about, for a screen reader: "About runbooks". */
   about: string;
   /** Two or three sentences. */
   lines: string[];
@@ -203,5 +205,21 @@ export const tips: Record<TipId, TipText> = {
       "Make a runbook sends it, redacted, to the model set up in Settings, AI, and deletes it. The draft opens unsaved in the runbook editor; saving is as for any edit.",
     ],
     docs: "ai.md",
+  },
+  notifications: {
+    about: "notifications",
+    lines: [
+      "A channel is where Hearth tells you something: a phone through ntfy, a chat through Telegram. An automation names the channel it sends to.",
+      "Each channel goes through a notifier plugin, so a plugin must be set up before a channel can be added.",
+    ],
+    docs: "notifications.md",
+  },
+  connect: {
+    about: "connecting a platform",
+    lines: [
+      "Connecting a platform installs its plugin, after you review what it may do, and then asks for the address and credentials of what it reads.",
+      "Hearth reads the platform through its own API and changes something only when you ask it to. Nothing is installed on the platform.",
+    ],
+    docs: "plugins.md",
   },
 };

@@ -425,24 +425,32 @@ a.btn {
 .tip-mark {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: var(--space-6);
-  height: var(--space-6);
-  padding: 0;
-  border: var(--line-1) solid var(--border);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-1);
+  border: 0;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--muted);
-  font-size: var(--type-12);
-  font-weight: var(--weight-regular);
+  color: var(--accent);
+  font-size: var(--type-13);
+  font-weight: var(--weight-medium);
   letter-spacing: 0;
   cursor: pointer;
 }
 
 .tip-mark:hover,
 .tip-mark[aria-expanded='true'] {
-  border-color: var(--line);
-  color: var(--text);
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
+h1 .tip,
+.page-counter {
+  margin-left: var(--space-2);
+}
+
+.page-counter {
+  color: var(--muted);
+  font-weight: var(--weight-regular);
 }
 
 .tip-box {

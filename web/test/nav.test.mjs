@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   addDeviceHash,
+  breadcrumbs,
   canonicalHash,
   isUnknownHash,
   connectPlatformHash,
@@ -350,4 +351,50 @@ test('findCommands finds hub plugins’ pages and devices by name', () => {
     findCommands('desk', src).map((c) => c.hash),
     ['#/devices/plugin/go-wasm-lamp/desk'],
   );
+});
+
+const trail = (hash, names) => breadcrumbs(hash, names).map((c) => c.label).join(' > ');
+
+test('the side navigation has no section of two links', () => {
+  for (const s of sections) {
+    const n = pagesOf(s, { cluster: true, current: 'home' }).length;
+    assert.notEqual(n, 2, `${s.id} lists ${n} links`);
+  }
+});
+
+test('breadcrumbs mirror the navigation, with the app as root and the open page last', () => {
+  assert.equal(trail('#/'), '');
+  assert.equal(trail('#/nowhere'), '');
+  assert.equal(trail('#/devices'), 'Hearth > Devices');
+  assert.equal(trail('#/settings/policy'), 'Hearth > Settings > Policy');
+  assert.equal(trail('#/settings'), 'Hearth > Settings > General');
+  assert.equal(trail('#/audit'), 'Hearth > Activity > Audit log');
+  assert.equal(trail('#/notifications'), 'Hearth > Activity > Notifications');
+  assert.equal(trail('#/settings/device-plugins'), 'Hearth > Settings > Plugins > Device plugins');
+  assert.equal(trail('#/integrations/all'), 'Hearth > Platforms > All integrations');
+  assert.equal(trail('#/settings/plugins/browse'), 'Hearth > Settings > Plugins');
+});
+
+test('breadcrumbs name what is open inside a page, and only the last has no link', () => {
+  assert.equal(trail('#/devices/abc%2F1/logs', { 'abc/1': 'nas' }), 'Hearth > Devices > nas');
+  assert.equal(trail('#/devices/abc'), 'Hearth > Devices > abc');
+  assert.equal(trail('#/devices/plugin/lamps/lamp-1', { 'lamp-1': 'Desk lamp' }), 'Hearth > Devices > Desk lamp');
+  assert.equal(trail('#/automations/new'), 'Hearth > Automations > New');
+  assert.equal(trail('#/automations/edit/offline'), 'Hearth > Automations > offline');
+  assert.equal(trail('#/runbooks/plan/restart'), 'Hearth > Automations > Runbooks > restart');
+  assert.equal(trail('#/integrations/plugins/kubernetes', { kubernetes: 'Kubernetes' }), 'Hearth > Platforms > Kubernetes');
+  const crumbs = breadcrumbs('#/devices/abc');
+  assert.deepEqual(crumbs.map((c) => c.hash), ['#/', '#/devices', undefined]);
+  assert.equal(breadcrumbs('#/settings/policy').at(-1).hash, undefined);
+  assert.equal(breadcrumbs('#/old/../x').length, 0);
+});
+
+test('the command bar finds every New, Add and Connect action', () => {
+  const src = { devices: [], cluster: true, editable: true };
+  const labels = (q) => findCommands(q, src).filter((c) => c.kind === 'Run').map((c) => c.label);
+  assert.ok(labels('connect').includes('Connect a platform'));
+  assert.ok(labels('channel').includes('New channel'));
+  assert.ok(labels('new').includes('New automation'));
+  assert.ok(labels('hub').includes('Add a hub'));
+  assert.ok(!findCommands('hub', { devices: [], cluster: false }).some((c) => c.label === 'Add a hub'));
 });

@@ -1,0 +1,221 @@
+/* The collection table (components/ui/Table.tsx). Compact where it holds data; tokens only. */
+
+.ui-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ui-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.ui-table-head h2 {
+  font-size: var(--type-16);
+}
+
+.ui-table-counter {
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+}
+
+.ui-table-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ui-table-selbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--selected);
+  font-size: var(--type-14);
+  font-weight: var(--weight-medium);
+}
+
+.ui-table-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ui-table-find {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 14rem;
+  max-width: var(--measure);
+}
+
+.ui-table-find .icon {
+  position: absolute;
+  left: var(--space-3);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.ui-table-find input {
+  width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-3) 0 calc(var(--space-3) * 2 + var(--icon-sm));
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-14);
+}
+
+.ui-table-found {
+  color: var(--muted);
+  font-size: var(--type-13);
+}
+
+.ui-table-tools-end {
+  margin-left: auto;
+}
+
+.ui-table-prefs {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.ui-table-prefs fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ui-table-prefs legend {
+  margin-bottom: var(--space-1);
+  font-size: var(--type-12);
+  font-weight: var(--weight-bold);
+  color: var(--muted);
+}
+
+.ui-table-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-14);
+}
+
+.ui-table table {
+  font-size: var(--type-14);
+}
+
+.ui-table th,
+.ui-table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ui-table[data-density='compact'] th,
+.ui-table[data-density='compact'] td {
+  padding: var(--space-1) var(--space-3);
+}
+
+.ui-table th {
+  border-bottom: var(--line-1) solid var(--border);
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.ui-table tbody tr + tr td {
+  border-top: var(--line-1) solid var(--border);
+}
+
+.ui-table tbody tr[data-selected] {
+  background: var(--selected);
+}
+
+.ui-table-open {
+  cursor: pointer;
+}
+
+.ui-table-open:hover {
+  background: var(--surface-2);
+}
+
+.ui-table .ui-table-end {
+  text-align: right;
+}
+
+.ui-table .ui-table-check {
+  width: var(--control-md);
+  padding-right: 0;
+}
+
+.ui-table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ui-table-sort:hover {
+  color: var(--text);
+}
+
+.ui-table th[aria-sort='ascending'],
+.ui-table th[aria-sort='descending'] {
+  color: var(--text);
+}
+
+.ui-table .ui-table-state {
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.ui-table .ui-table-state > * + * {
+  margin-top: var(--space-2);
+}
+
+.ui-table-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.ui-table-pager > span:first-child {
+  margin-right: auto;
+}
+
+.ui-table-page {
+  min-width: var(--space-10);
+  text-align: center;
+  font-size: var(--type-14);
+  font-variant-numeric: tabular-nums;
+}

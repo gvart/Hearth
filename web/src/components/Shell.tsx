@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotAPCluster, useClusterMembers } from '../api/cluster.ts';
-import { useApprovals, useDeviceEvents, useLogout, useSession } from '../api/hooks.ts';
+import { useApprovals, useDeviceEvents, useDevices, useLogout, useSession } from '../api/hooks.ts';
 import { ApprovalsPage } from './ApprovalsPage.tsx';
 import { AuditPage } from './AuditPage.tsx';
 import {
+  breadcrumbs,
   deviceOfHash,
   deviceTabOfHash,
   isUnknownHash,
@@ -19,7 +20,7 @@ import {
   type SectionId,
 } from '../nav.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
-import { pluginDeviceOfHash, pluginNavItems, pluginPageOfHash, pluginPageQuery, type PluginNavItem } from '../pluginui.ts';
+import { pluginDeviceOfHash, pluginLabel, pluginNavItems, pluginPageOfHash, pluginPageQuery, type PluginNavItem } from '../pluginui.ts';
 import { chooseTheme, themeChoices, useTheme, useThemeChoice } from '../theme.ts';
 import { ClusterPage } from './ClusterPage.tsx';
 import { CommandBar } from './CommandBar.tsx';
@@ -42,7 +43,12 @@ import { ReauthHost } from './ReauthDialog.tsx';
 import { RunbooksPage } from './RunbooksPage.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
 import { TelemetryStatus } from './TelemetryPrompt.tsx';
+import { Breadcrumbs } from './ui/Breadcrumbs.tsx';
+import { Flashbar } from './ui/feedback.tsx';
+import { HelpPanel } from './ui/HelpPanel.tsx';
+import { HelpContext, type HelpApi } from './ui/helpcontext.ts';
 import { Icon, PluginIcon, type IconName } from './ui/Icon.tsx';
+import type { TipId } from '../tips.ts';
 import './Shell.css';
 
 // Loaded when opened: the editor brings a YAML parser no other page needs.
@@ -60,6 +66,31 @@ const icons: Record<SectionId, IconName> = {
 
 /** What the tab bar at the bottom of a phone holds; the other sections are under More. */
 const tabbed: SectionId[] = ['home', 'devices', 'automations', 'activity'];
+
+const navKey = 'hearth.nav';
+
+/** What a browser remembered of the side navigation: whether it is a rail of icons. */
+function loadCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(`${navKey}.collapsed`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** The side navigation's collapsed state, remembered in this browser. */
+function useCollapsed(): [boolean, (v: boolean) => void] {
+  const [collapsed, set] = useState(loadCollapsed);
+  const choose = (v: boolean) => {
+    set(v);
+    try {
+      window.localStorage.setItem(`${navKey}.collapsed`, v ? '1' : '0');
+    } catch {
+      // Not remembered; it still holds for this page.
+    }
+  };
+  return [collapsed, choose];
+}
 
 /** The URL hash, which chooses the page, so reloads and links keep it. */
 function useHash(): string {
@@ -298,12 +329,60 @@ export function Shell() {
   const openPlugin = pluginPage?.name;
   const [searching, setSearching] = useState(false);
   const [more, setMore] = useState(false);
+  const [collapsed, setCollapsed] = useCollapsed();
+  // Groups the viewer flipped from their default (open section expanded, the rest not); reset when another section opens.
+  const [flippedAt, setFlippedAt] = useState<{ at: SectionId; ids: SectionId[] }>({ at: section.id, ids: [] });
+  const flipped = flippedAt.at === section.id ? flippedAt.ids : [];
+  const setFlipped = (ids: SectionId[]) => {
+    setFlippedAt({ at: section.id, ids });
+  };
+  const [helpState, setHelpOn] = useState<{ id: TipId; opener: HTMLElement | null; hash: string } | null>(null);
+  // A page has its own help: the panel is for the page it was opened on.
+  const helpOn = helpState?.hash === hash ? helpState : null;
+  const closeHelp = useCallback(() => {
+    setHelpOn(null);
+  }, []);
+  const help = useMemo<HelpApi>(
+    () => ({
+      open: (id, opener) => {
+        setHelpOn({ id, opener, hash });
+      },
+      close: closeHelp,
+      current: helpOn?.id,
+    }),
+    [closeHelp, helpOn?.id, hash],
+  );
+  const deviceList = useDevices().data;
+  const crumbs = useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const d of deviceList ?? []) {
+      names[d.id] = d.name || d.hostname || d.id;
+    }
+    const plugins = views.data?.plugins ?? [];
+    for (const v of plugins) {
+      names[v.name] = pluginLabel(plugins, v.name);
+    }
+    return breadcrumbs(hash, names);
+  }, [hash, deviceList, views.data]);
   const signOut = () => {
     logout.mutate();
   };
 
   return (
+    <HelpContext.Provider value={help}>
     <div className="app">
+      <a
+        className="skip-link"
+        href={hash || '#/'}
+        onClick={(e) => {
+          e.preventDefault();
+          const main = document.querySelector<HTMLElement>('.shell-main main');
+          main?.setAttribute('tabindex', '-1');
+          main?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <header className="topbar">
         <a className="brand" href="#/">
           <Logo size={24} />
@@ -340,32 +419,67 @@ export function Shell() {
         </div>
       ) : null}
       <div className="shell-body">
-        <nav className="shell-rail" aria-label="Sections">
+        <nav className="shell-rail" aria-label="Side navigation" data-collapsed={collapsed || undefined}>
+          <button
+            type="button"
+            className="btn btn-ghost icon-btn rail-toggle"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+            title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+            onClick={() => {
+              setCollapsed(!collapsed);
+            }}
+          >
+            <Icon name={collapsed ? 'chevron-right' : 'menu'} />
+          </button>
           {sections.map((s) => {
             const open = s.id === section.id;
-            const pages = open ? shown : [];
+            const own = open ? shown : pagesOf(s, { cluster: apCluster, current: page });
+            const pages = own.length > 1 ? own : [];
+            // The open section is expanded and the others are not, until the viewer flips one.
+            const expanded = pages.length > 0 && !collapsed && open !== flipped.includes(s.id);
             return (
               <div key={s.id} className="rail-group">
-                <a className="rail-link" href={sectionHash(s)} aria-current={open ? 'true' : undefined}>
-                  <Icon name={icons[s.id]} />
-                  <span>{s.label}</span>
-                  {/* Open, the section counts the waiting approvals on their page's entry instead. */}
-                  {s.id === 'activity' && !(open && pages.length > 1) ? <Waiting count={waiting} /> : null}
-                </a>
-                {pages.length > 1
+                <div className="rail-head">
+                  <a
+                    className="rail-link"
+                    href={sectionHash(s)}
+                    title={collapsed ? s.label : undefined}
+                    aria-current={open ? 'true' : undefined}
+                  >
+                    <Icon name={icons[s.id]} />
+                    <span className="rail-label">{s.label}</span>
+                    {/* Open, the section counts the waiting approvals on their page's entry instead. */}
+                    {s.id === 'activity' && !(open && expanded) ? <Waiting count={waiting} /> : null}
+                  </a>
+                  {pages.length > 0 && !collapsed ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost icon-btn rail-expand"
+                      aria-expanded={expanded}
+                      aria-label={`${expanded ? 'Collapse' : 'Expand'} ${s.label}`}
+                      onClick={() => {
+                        setFlipped(flipped.includes(s.id) ? flipped.filter((id) => id !== s.id) : [...flipped, s.id]);
+                      }}
+                    >
+                      <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={14} />
+                    </button>
+                  ) : null}
+                </div>
+                {expanded
                   ? pages.map((p) => (
                       <a
                         key={p.id}
                         className="rail-sub"
                         href={p.hash}
-                        aria-current={marked === p.id && openPlugin === undefined ? 'page' : undefined}
+                        aria-current={open && marked === p.id && openPlugin === undefined ? 'page' : undefined}
                       >
                         {p.label}
                         {p.id === 'approvals' ? <Waiting count={waiting} /> : null}
                       </a>
                     ))
                   : null}
-                {open
+                {open && !collapsed
                   ? pluginNav.map((p) => (
                       <a
                         key={p.name}
@@ -386,6 +500,8 @@ export function Shell() {
         <div className="shell-main">
           <ConfigDriftBanner />
           <UncomparedBanner />
+          <Flashbar />
+          <Breadcrumbs crumbs={crumbs} />
           <div className="shell-pages">
             <SectionPages section={section} shown={shown} current={marked} waiting={waiting} plugins={pluginNav} plugin={openPlugin} />
           </div>
@@ -435,7 +551,7 @@ export function Shell() {
           <TelemetryStatus />
         </div>
       </div>
-      <nav className="tabbar" aria-label="Sections">
+      <nav className="tabbar" aria-label="Tab bar">
         {sections
           .filter((s) => tabbed.includes(s.id))
           .map((s) => (
@@ -467,7 +583,9 @@ export function Shell() {
           onSignOut={signOut}
         />
       ) : null}
+      {helpOn ? <HelpPanel key={helpOn.id} id={helpOn.id} opener={helpOn.opener} onClose={closeHelp} /> : null}
       <ReauthHost />
     </div>
+    </HelpContext.Provider>
   );
 }
