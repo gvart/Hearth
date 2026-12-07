@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNotifyChannels } from '../api/hooks.ts';
+import { channelFromHash, setUpChannelHref } from '../automations/channelreturn.ts';
 import { ChannelDialog } from './ChannelDialog.tsx';
 import './ChannelPicker.css';
 
 /** The option that opens the new-channel dialog: never a value of the file. */
 const addNew = '\u0000new';
-
-/** The platform wizard, opened on the notification channels: plugin, instance and channel in one flow. */
-export const setUpChannelHref = '#/platforms/connect?category=notify';
 
 /**
  * Picks one of the hub's notification channels. With none yet, it links to the wizard that sets one
@@ -35,14 +33,23 @@ export function ChannelPicker({
   const [added, setAdded] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   const names = [...new Set([...(channels.data ?? []).map((c) => c.name), ...added])].sort();
+  // Back from the wizard with the channel it made: pick it once.
+  const back = useRef(channelFromHash(window.location.hash));
+  useEffect(() => {
+    if (back.current && value === '' && channels.isSuccess) {
+      const name = back.current;
+      back.current = '';
+      onChange(name);
+    }
+  }, [channels.isSuccess, value, onChange]);
   const unknown = value !== '' && !names.includes(value) && channels.isSuccess;
   // Nothing to pick from and nothing picked: the way to get a channel is the one control.
   if (channels.isSuccess && names.length === 0 && value === '') {
     return (
       <span className="channel-none" aria-describedby={describedBy}>
         <span className="muted small">No channel yet.</span>
-        <a id={id} className="btn btn-small" href={setUpChannelHref}>
-          Set up a channel
+        <a id={id} className="btn btn-small" href={setUpChannelHref(window.location.hash)}>
+          Set up notifications
         </a>
       </span>
     );

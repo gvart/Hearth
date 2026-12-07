@@ -33,10 +33,11 @@ const draftHref = (name: string) =>
 
 /** The automations list, or the editor the URL hash opens. */
 export default function AutomationsPage() {
-  const [hash, setHash] = useState(() => window.location.hash);
+  // Without a query: the notification wizard returns here with ?channel=<id>, which the picker reads.
+  const [hash, setHash] = useState(() => window.location.hash.split('?')[0] ?? '');
   useEffect(() => {
     const onHash = () => {
-      setHash(window.location.hash);
+      setHash(window.location.hash.split('?')[0] ?? '');
     };
     window.addEventListener('hashchange', onHash);
     return () => {

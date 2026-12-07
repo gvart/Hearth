@@ -17,8 +17,18 @@ import { DashboardTokens } from './DashboardTokens.tsx';
 import { Modal } from './Modal.tsx';
 import { StatusDot } from './StatusDot.tsx';
 import './PanelsPage.css';
-import { Tip } from './Tip.tsx';
-import { Button, PageHeader } from './ui/index.tsx';
+import {
+  Alert,
+  Button,
+  EmptyState,
+  FormField,
+  KeyValuePairs,
+  PageHeader,
+  SegmentedControl,
+  StatusIndicator,
+  Wizard,
+} from './ui/index.tsx';
+import { toast } from './ui/toasts.ts';
 
 /**
  * Guest and kiosk panels: a few devices and the restarts a guest may take on
@@ -29,6 +39,7 @@ export function PanelsPage() {
   const devices = useDevices();
   const [editing, setEditing] = useState<Panel | 'new' | null>(null);
   const [sharing, setSharing] = useState<Panel | null>(null);
+  const [tab, setTab] = useState<'panels' | 'tokens'>('panels');
   // The delete lives here, not on the card, so its reach is still shown
   // once the deleted panel's card is gone.
   const del = useDeletePanel();
@@ -36,75 +47,113 @@ export function PanelsPage() {
   const list = panels.data ?? [];
   const byId = new Map((devices.data ?? []).map((d) => [d.id, d]));
 
+  // A new panel is built in steps, on a page of its own.
+  if (editing === 'new') {
+    return (
+      <NewPanel
+        devices={devices.data ?? []}
+        onClose={() => {
+          setEditing(null);
+        }}
+      />
+    );
+  }
+
   return (
     <main className="content">
       <PageHeader
-        title={
-          <>
-            Panels <Tip id="panels" />
-          </>
-        }
-        description="Pages for a wall screen or a guest, opened by a link."
+        title="Panels"
+        info="panels"
+        description="Pages for a wall screen or a guest, opened by a link, and read-only tokens for dashboards."
         actions={
-          <Button
-            variant="primary"
-            onClick={() => {
-              setEditing('new');
-            }}
-          >
-            New panel
-          </Button>
+          tab === 'panels' ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setEditing('new');
+              }}
+            >
+              New panel
+            </Button>
+          ) : undefined
         }
       />
+      <SegmentedControl
+        label="Panels or dashboard tokens"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'panels', label: `Panels${panels.data ? ` (${String(list.length)})` : ''}` },
+          { id: 'tokens', label: 'Dashboard tokens' },
+        ]}
+      />
 
-      {del.isSuccess && del.data ? (
-        <p className="notice small" role="status">
-          Deleted {deletedName}: {del.data.message}.
-        </p>
-      ) : null}
-
-      {panels.isError ? (
-        <div className="error-box" role="alert">
-          Could not load panels: {panels.error.message}
-        </div>
-      ) : panels.isPending ? (
-        <p className="muted">Loading panels…</p>
-      ) : list.length === 0 ? (
-        <div className="empty">
-          <h2>No panels yet</h2>
-          <p className="muted">
-            Build one with the devices a guest or a wall screen should see, then share it. Guests can only take the
-            restarts you allow, and the hub&apos;s policy decides each one again.
-          </p>
-        </div>
+      {tab === 'tokens' ? (
+        <DashboardTokens />
       ) : (
-        <div className="panel-list">
-          {list.map((p) => (
-            <PanelCard
-              key={p.id}
-              panel={p}
-              devices={byId}
-              onEdit={() => {
-                setEditing(p);
-              }}
-              onShare={() => {
-                setSharing(p);
-              }}
-              del={del}
-              onDelete={() => {
-                setDeletedName(p.name);
-                del.mutate(p.id);
-              }}
-            />
-          ))}
-        </div>
-      )}
+        <>
+          {del.isSuccess && del.data ? (
+            <p className="notice small" role="status">
+              Deleted {deletedName}: {del.data.message}.
+            </p>
+          ) : null}
 
-      <DashboardTokens />
+          {panels.isError ? (
+            <Alert
+              type="error"
+              header="Could not load panels"
+              action={<Button onClick={() => void panels.refetch()}>Retry</Button>}
+            >
+              {panels.error.message}
+            </Alert>
+          ) : panels.isPending ? (
+            <p className="muted" role="status">
+              Loading panels…
+            </p>
+          ) : list.length === 0 ? (
+            <EmptyState
+              title="No panels yet"
+              action={
+                <Button
+                  onClick={() => {
+                    setEditing('new');
+                  }}
+                >
+                  New panel
+                </Button>
+              }
+            >
+              Build one with the devices a guest or a wall screen should see, then share it. Guests can only take the
+              restarts you allow, and the hub&apos;s policy decides each one again.
+            </EmptyState>
+          ) : (
+            <div className="panel-list">
+              {list.map((p) => (
+                <PanelCard
+                  key={p.id}
+                  panel={p}
+                  devices={byId}
+                  onEdit={() => {
+                    setEditing(p);
+                  }}
+                  onShare={() => {
+                    setSharing(p);
+                  }}
+                  del={del}
+                  onDelete={() => {
+                    setDeletedName(p.name);
+                    del.mutate(p.id);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
 
       {editing ? (
         <PanelEditor
-          panel={editing === 'new' ? undefined : editing}
+          panel={editing}
           devices={devices.data ?? []}
           onClose={() => {
             setEditing(null);
@@ -144,6 +193,7 @@ function PanelCard({
   const delError = del.isError && del.variables === panel.id ? del.error : null;
   const active = panel.links.filter((l) => l.status === 'active');
   const [deleting, setDeleting] = useState(false);
+  const [revoking, setRevoking] = useState<string | null>(null);
   const buttons = panel.widgets.reduce((n, w) => n + w.actions.length, 0);
 
   return (
@@ -208,36 +258,66 @@ function PanelCard({
         <ul className="panel-links">
           {panel.links.map((l) => (
             <li key={l.id}>
-              <span className={`pill ${l.status === 'active' ? 'pill-ok' : 'pill-muted'}`}>{l.status}</span>
+              <StatusIndicator type={l.status === 'active' ? 'success' : 'stopped'}>
+                {l.status === 'active' ? 'Active' : l.status}
+              </StatusIndicator>
               <span className="small muted">
                 created {formatDateTime(l.created_at)}
                 {l.expires_at ? `, expires ${formatDateTime(l.expires_at)}` : ', never expires'}
               </span>
               {l.status === 'active' ? (
-                <button
-                  className="btn btn-small btn-ghost"
-                  type="button"
-                  disabled={revoke.isPending}
+                <Button
+                  small
+                  aria-label={`Revoke the link created ${formatDateTime(l.created_at)}`}
+                  disabledReason={revoke.isPending ? 'Revoking it now.' : undefined}
                   onClick={() => {
-                    revoke.mutate({ id: panel.id, link: l.id });
+                    revoke.reset();
+                    setRevoking(l.id);
                   }}
                 >
                   Revoke
-                </button>
+                </Button>
               ) : null}
             </li>
           ))}
         </ul>
       )}
-      {delError || revoke.isError ? (
+      {delError ? (
         <p className="error" role="alert">
-          {(delError ?? revoke.error)?.message}
+          {delError.message}
         </p>
       ) : null}
-      {revoke.data ? (
+      {revoke.data && !revoking ? (
         <p className="notice small" role="status">
           Revoked: {revoke.data.message}.
         </p>
+      ) : null}
+      {revoking ? (
+        <ConfirmDialog
+          title="Revoke a share link"
+          actionClass="safe"
+          confirmLabel="Revoke link"
+          pendingLabel="Revoking…"
+          pending={revoke.isPending}
+          error={revoke.isError ? revoke.error.message : undefined}
+          typeToConfirm
+          onConfirm={() => {
+            revoke.mutate(
+              { id: panel.id, link: revoking },
+              {
+                onSuccess: () => {
+                  setRevoking(null);
+                },
+              },
+            );
+          }}
+          onClose={() => {
+            setRevoking(null);
+          }}
+        >
+          Anyone using this link, a wall screen included, loses the panel at once. A revoked link cannot be
+          brought back: make a new one.
+        </ConfirmDialog>
       ) : null}
       {deleting ? (
         <ConfirmDialog
@@ -262,21 +342,21 @@ function PanelCard({
   );
 }
 
-function PanelEditor({ panel, devices, onClose }: { panel?: Panel; devices: Device[]; onClose: () => void }) {
+function PanelEditor({ panel, devices, onClose }: { panel: Panel; devices: Device[]; onClose: () => void }) {
   const save = useSavePanel();
-  const [draft, setDraft] = useState<PanelInput>(() => (panel ? toInput(panel) : { name: '', widgets: [] }));
+  const [draft, setDraft] = useState<PanelInput>(() => toInput(panel));
   const [pick, setPick] = useState('');
   const byId = new Map(devices.map((d) => [d.id, d]));
   const available = devices.filter((d) => !draft.widgets.some((w) => w.entity === d.id));
 
   return (
     <Modal className="dialog dialog-wide" labelledBy="panel-editor-title" onClose={onClose}>
-      <h2 id="panel-editor-title">{panel ? `Edit ${panel.name}` : 'New panel'}</h2>
+      <h2 id="panel-editor-title">{`Edit ${panel.name}`}</h2>
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ id: panel?.id, panel: draft }, { onSuccess: onClose });
+          save.mutate({ id: panel.id, panel: draft }, { onSuccess: onClose });
         }}
       >
         <label className="field">
@@ -394,7 +474,7 @@ function PanelEditor({ panel, devices, onClose }: { panel?: Panel; devices: Devi
         </div>
 
         <p className="muted small">
-          Only restarts can be offered, never anything dangerous. Each one a guest takes is decided by the hub&apos;s
+          Only restarts can be offered, never anything risky. Each one a guest takes is decided by the hub&apos;s
           policy (the <code>guest</code> actor) and audited.
         </p>
         {save.isError ? (
@@ -412,6 +492,228 @@ function PanelEditor({ panel, devices, onClose }: { panel?: Panel; devices: Devi
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** The restarts a guest may take on one device of a panel, as checkboxes, or why it has none. */
+function RestartChoices({
+  draft,
+  index,
+  device,
+  onChange,
+}: {
+  draft: PanelInput;
+  index: number;
+  device: Device | undefined;
+  onChange: (next: PanelInput) => void;
+}) {
+  const services = restartServices(device);
+  const w = draft.widgets[index];
+  if (!w) {
+    return null;
+  }
+  return services.length === 0 ? (
+    <p className="muted small">
+      Shown read-only: this device allows no restart by name (list services under Restart services, Restrict to…, in
+      its Capabilities).
+    </p>
+  ) : (
+    <fieldset className="panel-editor-actions">
+      <legend className="small muted">Guests may restart</legend>
+      {services.map((svc) => (
+        <label key={svc} className="check">
+          <input
+            type="checkbox"
+            checked={w.actions.some((a) => a.action === 'device.restart' && a.service === svc)}
+            onChange={(e) => {
+              onChange(toggleRestart(draft, index, svc, e.target.checked));
+            }}
+          />
+          <span className="mono">{svc}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/**
+ * A new panel in three steps on a page of its own: its name and devices, the restarts a guest may
+ * take, and a review. It saves with the same call as the edit dialog.
+ */
+function NewPanel({ devices, onClose }: { devices: Device[]; onClose: () => void }) {
+  const save = useSavePanel();
+  const [draft, setDraft] = useState<PanelInput>({ name: '', widgets: [] });
+  const [pick, setPick] = useState('');
+  const byId = new Map(devices.map((d) => [d.id, d]));
+  const available = devices.filter((d) => !draft.widgets.some((w) => w.entity === d.id));
+  const nameOf = (entity: string) => {
+    const d = byId.get(entity);
+    return d ? displayName(d) : entity;
+  };
+  const buttons = draft.widgets.reduce((n, w) => n + w.actions.length, 0);
+
+  return (
+    <main className="content">
+      <PageHeader
+        title="New panel"
+        info="panels"
+        description="Choose what a guest or a wall screen sees. Nothing is shared until you make a link."
+      />
+      <Wizard
+        label="New panel"
+        submitLabel="Create panel"
+        submitting={save.isPending}
+        error={save.isError ? save.error.message : undefined}
+        onCancel={onClose}
+        onSubmit={() => {
+          save.mutate(
+            { panel: draft },
+            {
+              onSuccess: () => {
+                toast(`Created ${draft.name}`);
+                onClose();
+              },
+            },
+          );
+        }}
+        steps={[
+          {
+            title: 'Name and devices',
+            description: 'The devices this panel shows, in this order.',
+            invalidReason: draft.name.trim() === '' ? 'Give the panel a name.' : undefined,
+            content: (
+              <>
+                <FormField label="Name" constraintText="Up to 100 characters, such as Living room.">
+                  <input
+                    value={draft.name}
+                    maxLength={100}
+                    required
+                    onChange={(e) => {
+                      setDraft({ ...draft, name: e.target.value });
+                    }}
+                  />
+                </FormField>
+                <div className="panel-editor-add">
+                  <FormField label="Add a device">
+                    <select
+                      value={pick}
+                      onChange={(e) => {
+                        setPick(e.target.value);
+                      }}
+                    >
+                      <option value="">Choose a device…</option>
+                      {available.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {displayName(d)}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <Button
+                    disabledReason={pick === '' ? 'Choose a device first.' : undefined}
+                    onClick={() => {
+                      setDraft(addDevice(draft, pick));
+                      setPick('');
+                    }}
+                  >
+                    Add
+                  </Button>
+                </div>
+                {draft.widgets.length === 0 ? <p className="muted small">No device yet: a panel may stay empty.</p> : null}
+                <ul className="panel-new-devices">
+                  {draft.widgets.map((w, i) => (
+                    <li key={w.entity}>
+                      <StatusDot status={byId.get(w.entity)?.status ?? 'unknown'} />
+                      <strong>{nameOf(w.entity)}</strong>
+                      <span className="row-actions">
+                        <Button
+                          small
+                          variant="ghost"
+                          aria-label={`Move ${nameOf(w.entity)} up`}
+                          disabledReason={i === 0 ? 'It is first already.' : undefined}
+                          onClick={() => {
+                            setDraft(moveWidget(draft, i, -1));
+                          }}
+                        >
+                          ↑
+                        </Button>
+                        <Button
+                          small
+                          variant="ghost"
+                          aria-label={`Move ${nameOf(w.entity)} down`}
+                          disabledReason={i === draft.widgets.length - 1 ? 'It is last already.' : undefined}
+                          onClick={() => {
+                            setDraft(moveWidget(draft, i, 1));
+                          }}
+                        >
+                          ↓
+                        </Button>
+                        <Button
+                          small
+                          variant="ghost"
+                          onClick={() => {
+                            setDraft(moveWidget(draft, i, 0));
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ),
+          },
+          {
+            title: 'Allowed restarts',
+            optional: true,
+            description: (
+              <>
+                Only restarts can be offered, never anything risky. Each one a guest takes is decided by the
+                hub&apos;s policy (the <code>guest</code> actor) and audited.
+              </>
+            ),
+            content:
+              draft.widgets.length === 0 ? (
+                <p className="muted">Add a device in the first step to offer a restart on it.</p>
+              ) : (
+                <>
+                  {draft.widgets.map((w, i) => (
+                    <div key={w.entity} className="panel-editor-widget">
+                      <div className="panel-editor-widget-head">
+                        <StatusDot status={byId.get(w.entity)?.status ?? 'unknown'} />
+                        <strong>{nameOf(w.entity)}</strong>
+                      </div>
+                      <RestartChoices draft={draft} index={i} device={byId.get(w.entity)} onChange={setDraft} />
+                    </div>
+                  ))}
+                </>
+              ),
+          },
+        ]}
+        review={
+          <KeyValuePairs
+            columns={1}
+            items={[
+              { label: 'Name', value: draft.name },
+              {
+                label: 'Devices',
+                value: draft.widgets.length === 0 ? undefined : draft.widgets.map((w) => nameOf(w.entity)).join(', '),
+              },
+              {
+                label: 'A guest can',
+                value:
+                  buttons === 0
+                    ? 'See their status only'
+                    : `Take ${String(buttons)} restart${buttons === 1 ? '' : 's'}: ${draft.widgets
+                        .flatMap((w) => w.actions.map((a) => `${a.service ?? ''} on ${nameOf(w.entity)}`))
+                        .join(', ')}`,
+              },
+            ]}
+          />
+        }
+      />
+    </main>
   );
 }
 

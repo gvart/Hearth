@@ -39,10 +39,10 @@ const templateHref = (t: Template) => templateHash + encodeURIComponent(t.id);
 
 /** The URL hash, kept current. */
 function useHash(): string {
-  const [hash, setHash] = useState(() => window.location.hash);
+  const [hash, setHash] = useState(() => window.location.hash.split('?')[0] ?? '');
   useEffect(() => {
     const onHash = () => {
-      setHash(window.location.hash);
+      setHash(window.location.hash.split('?')[0] ?? '');
     };
     window.addEventListener('hashchange', onHash);
     return () => {
