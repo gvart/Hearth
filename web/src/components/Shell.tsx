@@ -19,7 +19,7 @@ import {
   type SectionId,
 } from '../nav.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
-import { pluginDeviceOfHash, pluginNavItems, pluginPageOfHash, type PluginNavItem } from '../pluginui.ts';
+import { pluginDeviceOfHash, pluginNavItems, pluginPageOfHash, pluginPageQuery, type PluginNavItem } from '../pluginui.ts';
 import { chooseTheme, themeChoices, useTheme, useThemeChoice } from '../theme.ts';
 import { ClusterPage } from './ClusterPage.tsx';
 import { CommandBar } from './CommandBar.tsx';
@@ -395,7 +395,7 @@ export function Shell() {
             <NetworkPage />
           ) : page === 'platforms' ? (
             pluginPage ? (
-              <PluginPage key={pluginPage.name} name={pluginPage.name} instance={pluginPage.instance} page={pluginPage.page} />
+              <PluginPage key={pluginPage.name} name={pluginPage.name} instance={pluginPage.instance} page={pluginPage.page} query={pluginPageQuery(hash)} />
             ) : (
               <PlatformsPage />
             )

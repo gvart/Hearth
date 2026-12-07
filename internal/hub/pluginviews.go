@@ -46,6 +46,15 @@ type PluginViewJSON struct {
 	Commands []plugins.CommandSpec `json:"commands"`
 	// Revoked is why an index withdrew it: it does not run.
 	Revoked string `json:"revoked,omitempty"`
+	// Permissions are its permission atoms, SettingsSchema the settings of
+	// an instance, Suggest the discovered hosts its manifest suggests it
+	// for, and InstanceHosts the host:port each instance reaches: what the
+	// Network page's Add to <plugin> needs (a field that takes a host, and
+	// whether an instance reaches it already). Never a secret.
+	Permissions    []string                `json:"permissions"`
+	SettingsSchema *plugins.SettingsSchema `json:"settings_schema,omitempty"`
+	Suggest        *plugins.Suggest        `json:"suggest,omitempty"`
+	InstanceHosts  map[string][]string     `json:"instance_hosts"`
 }
 
 // PluginViewsJSON answers GET /api/v1/plugin-views.
@@ -88,11 +97,16 @@ func (a *api) listPluginViews(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
+			hosts := map[string][]string{}
+			for _, i := range insts {
+				hosts[i.Instance] = nonNilArgs(i.Hosts)
+			}
 			out.Plugins = append(out.Plugins, PluginViewJSON{
 				Name: e.Name, Version: e.Version, Description: e.Description, Tier: in.Tier,
 				Kinds: nonNilArgs(e.Kinds), Protocol: max(e.Protocol, 1), Instances: e.InstanceMode(),
 				Settings: e.Schema != nil && len(e.Schema.Properties) > 0, UI: e.UI, Commands: commands,
 				Configured: len(insts), Revoked: in.Revoked,
+				Permissions: plugins.AtomTexts(e.Atoms()), SettingsSchema: e.Schema, Suggest: e.Suggest, InstanceHosts: hosts,
 			})
 		}
 		return nil

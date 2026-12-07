@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NetworkHost, NetworkHostSource } from '../api/client.ts';
 import { useAdoptNetworkHost, useDevices, useMarkNetworkHost, useNetworkHosts } from '../api/hooks.ts';
+import { usePluginViews } from '../api/pluginviews.ts';
+import { addToPluginHash, hostPlugins, type HostPlugin } from '../hostplugins.ts';
+import { pluginLabel as pluginViewLabel, pluginPageHash } from '../pluginui.ts';
+import { buttonClass } from './ui/classes.ts';
 import {
   adoptPrefill,
+  type HostAction,
   hostActionLabels,
   hostActions,
   hostActionsLegend,
@@ -115,15 +120,44 @@ export function TrackDialog({
   );
 }
 
+/** The installed plugins a host can be added to (Add to <plugin>), each by the label its ui gives it. */
+function useHostPlugins(host: NetworkHost): HostPlugin[] {
+  const views = usePluginViews();
+  return useMemo(() => {
+    const list = views.data?.plugins ?? [];
+    return hostPlugins(
+      host,
+      list.map((v) => ({ ...v, label: pluginViewLabel(list, v.name) })),
+    );
+  }, [views.data, host]);
+}
+
+/** Add to <plugin>, or Open in <plugin> once an instance of it reaches the host. */
+function pluginAction(p: HostPlugin, host: NetworkHost): { label: string; hint: string; hash: string } {
+  return p.instance
+    ? { label: `Open in ${p.label}`, hint: `Its connection ${p.instance} reaches ${host.ip}`, hash: pluginPageHash(p.name, p.instance) }
+    : {
+        label: `Add to ${p.label}`,
+        hint: `Set it up as a connection of ${p.label}, its address filled in`,
+        hash: addToPluginHash(p.name, host),
+      };
+}
+
 /**
  * A discovered host's actions: the one that fits it best as a button, the rest in a menu. Track
- * opens its own dialog; Install agent calls onInstall.
+ * opens its own dialog; Install agent calls onInstall; Add to <plugin> opens the plugin's form for a
+ * new connection, the host's address filled in: the row's action when the plugin's manifest suggests
+ * it for the host, in the menu for every other installed plugin that takes a host.
  */
 export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall: (h: NetworkHost) => void }) {
   const mark = useMarkNetworkHost();
   const [dialog, setDialog] = useState<'track' | null>(null);
-  const { primary, more } = hostActions(host);
+  const plugins = useHostPlugins(host);
+  const suggested = plugins.find((p) => p.suggested);
+  const { primary, more } = hostActions(host, suggested !== undefined);
   const name = hostName(host);
+  const primaryPlugin = suggested ? pluginAction(suggested, host) : undefined;
+  const others = plugins.filter((p) => p !== suggested).map((p) => pluginAction(p, host));
 
   const run = (a: (typeof more)[number]) => {
     switch (a) {
@@ -143,31 +177,53 @@ export function HostActions({ host, onInstall }: { host: NetworkHost; onInstall:
       case 'unmark':
         mark.mutate({ mac: host.mac, state: '' });
         break;
+      case 'plugin':
+        // A link of its own (primaryPlugin): never run here.
+        break;
     }
   };
+  const item = (a: HostAction) => ({
+    label: hostActionLabels[a].label,
+    hint: hostActionLabels[a].hint,
+    disabled: (a === 'known' || a === 'ignore' || a === 'unmark') && mark.isPending,
+    onSelect: () => {
+      run(a);
+    },
+  });
+  // Install agent and Track first, then the plugins it can be added to, then the alerts.
+  const marks: HostAction[] = ['known', 'ignore', 'unmark'];
 
   return (
     <span className="host-actions">
-      <Button
-        small
-        title={hostActionLabels[primary].hint}
-        aria-label={`${hostActionLabels[primary].label}: ${name}`}
-        onClick={() => {
-          run(primary);
-        }}
-      >
-        {hostActionLabels[primary].label}
-      </Button>
+      {primaryPlugin ? (
+        <a className={buttonClass('secondary', true)} href={primaryPlugin.hash} title={primaryPlugin.hint} aria-label={`${primaryPlugin.label}: ${name}`}>
+          {primaryPlugin.label}
+        </a>
+      ) : (
+        <Button
+          small
+          title={hostActionLabels[primary].hint}
+          aria-label={`${hostActionLabels[primary].label}: ${name}`}
+          onClick={() => {
+            run(primary);
+          }}
+        >
+          {hostActionLabels[primary].label}
+        </Button>
+      )}
       <Menu
         label={`More actions for ${name}`}
-        items={more.map((a) => ({
-          label: hostActionLabels[a].label,
-          hint: hostActionLabels[a].hint,
-          disabled: (a === 'known' || a === 'ignore' || a === 'unmark') && mark.isPending,
-          onSelect: () => {
-            run(a);
-          },
-        }))}
+        items={[
+          ...more.filter((a) => !marks.includes(a)).map(item),
+          ...others.map((o) => ({
+            label: o.label,
+            hint: o.hint,
+            onSelect: () => {
+              window.location.hash = o.hash;
+            },
+          })),
+          ...more.filter((a) => marks.includes(a)).map(item),
+        ]}
       />
       {/* In document.body: a row's nowrap and right alignment are not the dialog's. */}
       {dialog === 'track'

@@ -48,6 +48,7 @@ export const tips: Record<TipId, TipText> = {
     about: "the network page",
     lines: [
       "Scan my network lists every host on the hub's LAN that runs no agent: Install agent puts Hearth on one, Track lists it with your devices.",
+      "Add to ESPHome, or another installed plugin, opens its form with the host's address filled in: add the key and save.",
       "The map draws who your devices see (neighbours) and hold TCP connections with, as devices with Neighbors turned on in their Capabilities report it (Linux).",
     ],
     docs: "net-edges.md",

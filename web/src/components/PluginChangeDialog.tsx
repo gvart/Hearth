@@ -108,7 +108,7 @@ export function PluginChangeDialog({
   const indexHosts = rv?.index_http_allow ?? firstIndexHosts;
   const indexArgs =
     overrideArgs || (!rv && installed?.settings.args !== undefined) ? undefined : (rv?.entry.args ?? installed?.args);
-  const diff = mode === 'update' && installed && entry ? permissionDiff(installed, entry) : undefined;
+  const diff = mode === 'update' && installed && entry ? permissionDiff(installed, entry, rv.permissions_added) : undefined;
   const custom = (entry?.tier ?? installed?.tier) === 'custom';
 
   const addHost = () => {

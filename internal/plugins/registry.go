@@ -176,6 +176,9 @@ type IndexEntry struct {
 	// Protocol is the plugin protocol the module speaks: 2 for manifest
 	// v2; empty is 1.
 	Protocol int `json:"protocol,omitempty"`
+	// Suggest are the discovered hosts the web UI offers the plugin for:
+	// a hint, never a grant.
+	Suggest *Suggest `json:"suggest,omitempty"`
 }
 
 // protocol is the plugin protocol e's module speaks.

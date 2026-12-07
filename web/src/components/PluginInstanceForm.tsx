@@ -27,6 +27,7 @@ import {
   type FormState,
   type SettingsSchema,
 } from "../pluginsettingsform.ts";
+import type { HostPrefill } from "../hostplugins.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { RiskPill } from "./PluginBits.tsx";
 import { Badge, Button } from "./ui/index.tsx";
@@ -40,6 +41,7 @@ export function PluginInstanceForm({
   label,
   data,
   instance,
+  prefill,
   onSaved,
   onCancel,
 }: {
@@ -49,6 +51,8 @@ export function PluginInstanceForm({
   data: PluginInstances;
   /** The instance edited; none for a new one. */
   instance?: PluginInstance;
+  /** For a new one: the host Add to <plugin> brought, its name and address filled in. Never a secret. */
+  prefill?: HostPrefill;
   onSaved: (id: string) => void;
   onCancel?: () => void;
 }) {
@@ -59,10 +63,10 @@ export function PluginInstanceForm({
     (p) => p.name === view.name,
   );
   const [state, setState] = useState<FormState>(() =>
-    initialForm(schema, instance?.settings, instance?.secrets),
+    initialForm(schema, instance?.settings ?? prefill?.settings, instance?.secrets),
   );
   const [id, setId] = useState(
-    instance?.instance ?? (data.instances === "one" ? "default" : ""),
+    instance?.instance ?? (data.instances === "one" ? "default" : (prefill?.instance ?? "")),
   );
   const [touched, setTouched] = useState(false);
   const [server, setServer] = useState<{ field?: string; message: string }>();

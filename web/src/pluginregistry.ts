@@ -77,12 +77,101 @@ export function reachesNetwork(e: ReachEntry): boolean {
   return isExec(e) || e.http_allow.length > 0 || settingReach(e).length > 0;
 }
 
-/** What installing an entry grants, line by line, as the install dialog lists it. */
+/** A size atom's size in words: 256KiB is "256 KiB". */
+function sizeWords(s: string): string {
+  return s.replace(/(\d)([KM]iB|B)$/, '$1 $2');
+}
+
+/** Atoms whose words accessLines writes itself, grouped: network, memory, answers, inventory, commands (listed apart). */
+const groupedAtoms = ['runtime:exec', 'net:', 'memory:', 'http_response:', 'inventory:write', 'command:'];
+
+/**
+ * One permission atom in words, as the install and update reviews say it: kv:256KiB is "Keep up to
+ * 256 KiB of data on the hub, for each connection". An atom this UI has no words for is shown as it
+ * is, so no grant is ever left out.
+ */
+export function grantLine(atom: string, e?: Pick<RegistryEntry, 'settings_schema'>): string {
+  const after = (prefix: string) => atom.slice(prefix.length);
+  const title = (field: string) => e?.settings_schema?.properties[field]?.title || field;
+  if (atom === 'runtime:exec') {
+    return 'Run as a program on this hub, as the hub’s user, with no sandbox';
+  }
+  if (atom.startsWith('net:setting:')) {
+    const f = after('net:setting:');
+    return e?.settings_schema?.properties[f]?.format === 'hostport'
+      ? `Open TCP or TLS connections to ${settingWords([title(f)])}`
+      : `Make HTTP requests to ${settingWords([title(f)])}`;
+  }
+  if (atom.startsWith('net:pin:')) {
+    return `Trust the certificate whose SHA-256 you set as ${title(after('net:pin:'))}, instead of a CA`;
+  }
+  if (atom.startsWith('net:')) {
+    return `Make HTTP requests to ${after('net:')}`;
+  }
+  if (atom.startsWith('memory:')) {
+    return `Use up to ${sizeWords(after('memory:'))} of memory`;
+  }
+  if (atom.startsWith('http_response:')) {
+    return `Read HTTP answers of up to ${sizeWords(after('http_response:'))}, instead of 1 MiB`;
+  }
+  if (atom.startsWith('kv:')) {
+    return `Keep up to ${sizeWords(after('kv:'))} of data on the hub, for each connection`;
+  }
+  if (atom.startsWith('events:')) {
+    return `Be told of hub events: ${after('events:')}`;
+  }
+  if (atom.startsWith('kind:')) {
+    const k = after('kind:');
+    return k === 'llm'
+      ? 'Answer the AI features as a model (kind llm), with HTTP requests of up to 1 MiB'
+      : `Be asked by the hub as ${/^[aeiou]/.test(k) ? 'an' : 'a'} ${k} plugin`;
+  }
+  const actors = /^command:(.+):actors:(.+)$/.exec(atom);
+  if (actors) {
+    return `Let ${(actors[2] ?? '').split(',').join(', ')} run its command ${actors[1] ?? ''}`;
+  }
+  const command = /^command:(.+):(read|safe|dangerous)$/.exec(atom);
+  if (command) {
+    return `Offer the command ${command[1] ?? ''}, decided by policy as ${command[2] ?? ''}`;
+  }
+  switch (atom) {
+    case 'inventory:write':
+      return 'Report devices and their entities to the hub';
+    case 'metrics:write':
+      return 'Push metric samples to the hub, charted on its devices’ pages';
+    case 'devices:read':
+      return 'Read your Hearth devices: names, kinds, addresses, facts and whether each is online';
+    case 'notify:send':
+      return 'Send notifications through your channels';
+  }
+  return atom;
+}
+
+/** The lines of the atoms accessLines does not group: metrics, devices, notify, events, kv, kinds, and any atom it has no words for. */
+function otherGrantLines(e: RegistryEntry): string[] {
+  const atoms = (e.permissions ?? []).filter((a) => !groupedAtoms.some((g) => a === g || (g.endsWith(':') && a.startsWith(g))));
+  const lines: string[] = [];
+  const events = atoms.filter((a) => a.startsWith('events:')).map((a) => a.slice('events:'.length));
+  for (const a of atoms) {
+    if (a.startsWith('events:')) {
+      if (a === `events:${events[0] ?? ''}`) {
+        lines.push(`Be told of hub events: ${events.join(', ')}`);
+      }
+      continue;
+    }
+    lines.push(grantLine(a, e));
+  }
+  return lines;
+}
+
+/** What installing an entry grants, line by line, as the install dialog lists it: every permission atom it has. */
 export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
   if (isExec(e)) {
     return [
       'Run as a program on this hub, as the hub’s user, with everything that user can reach',
       'Not limited to any host or file: a program cannot be fenced in like a WASM module',
+      ...((e.permissions ?? []).includes('inventory:write') ? [grantLine('inventory:write')] : []),
+      ...otherGrantLines(e),
     ];
   }
   const lines = e.http_allow.map((h) =>
@@ -108,11 +197,12 @@ export function accessLines(e: RegistryEntry, added: string[] = []): string[] {
   lines.push(`Use up to ${String(e.memory)} MiB of memory`);
   const answer = (e.permissions ?? []).find((a) => a.startsWith('http_response:'));
   if (answer) {
-    lines.push(`Read HTTP answers of up to ${answer.slice('http_response:'.length).replace(/(\d)([KM]iB)$/, '$1 $2')}, instead of 1 MiB`);
+    lines.push(grantLine(answer));
   }
   if (e.capabilities.includes('discover') || (e.permissions ?? []).includes('inventory:write')) {
     lines.push('Report devices and their entities to the hub');
   }
+  lines.push(...otherGrantLines(e));
   return lines;
 }
 
@@ -426,11 +516,37 @@ export interface PermissionDiff {
   longerTimeouts: LongerTimeout[];
   memoryFrom?: number;
   memoryTo?: number;
+  /**
+   * The other grants the update adds, in words: of the atoms the hub says grew (its review's
+   * permissions_added), those the fields above do not say already, such as metrics:write, a larger
+   * kv, or a command whose class went up.
+   */
+  addedGrants: string[];
 }
 
+/** Whether a grown atom is one a field of the diff says already. */
+function saidBy(d: PermissionDiff, atom: string): boolean {
+  if (atom.startsWith('net:') && !atom.startsWith('net:setting:') && !atom.startsWith('net:pin:')) {
+    return true; // a static host: addedHosts
+  }
+  if (atom.startsWith('memory:')) {
+    return true;
+  }
+  if (atom === 'inventory:write' && (d.addedCapabilities.includes('discover') || d.addedCapabilities.includes('state'))) {
+    return true;
+  }
+  const command = /^command:(.+):(read|safe|dangerous)$/.exec(atom);
+  return command !== null && d.addedCommands.includes(command[1] ?? '');
+}
+
+/**
+ * What a newer version asks for that the installed one did not. grown are the atoms the hub's review
+ * says grew (permissions_added): every grant is said, whatever the fields compared here.
+ */
 export function permissionDiff(
   from: Pick<RegistryEntry, 'http_allow' | 'capabilities' | 'commands' | 'memory'>,
-  to: Pick<RegistryEntry, 'http_allow' | 'capabilities' | 'commands' | 'memory'>,
+  to: Pick<RegistryEntry, 'http_allow' | 'capabilities' | 'commands' | 'memory' | 'settings_schema'>,
+  grown: string[] = [],
 ): PermissionDiff {
   const norm = (h: string) => normalHost(h);
   const had = new Set(from.http_allow.map(norm));
@@ -441,7 +557,9 @@ export function permissionDiff(
     addedCapabilities: to.capabilities.filter((c) => !from.capabilities.includes(c)),
     addedCommands: to.commands.map((c) => c.name).filter((n) => !from.commands.some((c) => c.name === n)),
     longerTimeouts: [],
+    addedGrants: [],
   };
+  d.addedGrants = grown.filter((a) => !saidBy(d, a)).map((a) => grantLine(a, to));
   const seconds = (t?: string) => (t ? (durationSeconds(t) ?? defaultCommandSeconds) : defaultCommandSeconds);
   for (const c of to.commands) {
     const was = from.commands.find((o) => o.name === c.name);
@@ -457,12 +575,12 @@ export function permissionDiff(
 }
 
 /**
- * Whether the update asks for more than the installed version had: more hosts, capabilities, commands or
- * memory, or a command the hub waits for longer.
+ * Whether the update asks for more than the installed version had: more hosts, capabilities, commands,
+ * memory or other grants, or a command the hub waits for longer.
  */
 export function permissionsGrew(d: PermissionDiff): boolean {
   return (
-    d.addedHosts.length + d.addedCapabilities.length + d.addedCommands.length + d.longerTimeouts.length > 0 ||
+    d.addedHosts.length + d.addedCapabilities.length + d.addedCommands.length + d.longerTimeouts.length + d.addedGrants.length > 0 ||
     d.memoryTo !== undefined
   );
 }
@@ -473,6 +591,7 @@ export function diffLines(d: PermissionDiff): string[] {
     ...d.addedHosts.map((h) => `New: may make HTTP requests to ${h}`),
     ...d.addedCapabilities.map((c) => `New capability: ${c}`),
     ...d.addedCommands.map((c) => `New command: ${c}`),
+    ...d.addedGrants.map((g) => `New: ${g.charAt(0).toLowerCase()}${g.slice(1)}`),
     ...d.longerTimeouts.map(
       (t) =>
         `Longer timeout: ${t.command} may run up to ${durationWords(t.to)}, was ${t.from ? durationWords(t.from) : '30 s'}`,

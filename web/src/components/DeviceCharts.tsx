@@ -1,6 +1,6 @@
 import { useState, type PointerEvent } from 'react';
 import { useDeviceMetrics } from '../api/hooks.ts';
-import { usePluginViews } from '../api/pluginviews.ts';
+import { usePluginDeviceMetrics, usePluginViews } from '../api/pluginviews.ts';
 import type { DeviceMetrics, MetricChart, MetricsRange, MetricsStatus } from '../api/client.ts';
 import { formatMetric, formatMetricShort, plotPosition, plotShapes, yDomain, type MetricPoint } from '../metrics.ts';
 import { pluginDeviceHash, pluginLabel } from '../pluginui.ts';
@@ -9,6 +9,12 @@ const emptyText: Record<Exclude<MetricsStatus, 'ok'>, string> = {
   not_configured: 'This hub keeps no metrics, and no metrics source such as the Prometheus plugin has this device.',
   unreachable: 'Its metrics source is unreachable right now.',
   no_data: 'No metrics from this device in this range yet.',
+};
+
+const ownEmptyText: Record<Exclude<MetricsStatus, 'ok'>, string> = {
+  not_configured: 'This hub keeps no metrics.',
+  unreachable: 'Its samples cannot be read right now.',
+  no_data: 'The plugin sent no samples of this device in this range. A hub keeps the samples of the plugins it runs: in a cluster, open it on the master running it.',
 };
 
 const ranges: { value: MetricsRange; label: string }[] = [
@@ -20,7 +26,35 @@ const ranges: { value: MetricsRange; label: string }[] = [
 /** Charts of a device's metrics, built-in or from a metrics-source plugin such as Prometheus, or why there are none. */
 export function DeviceCharts({ deviceId }: { deviceId: string }) {
   const [range, setRange] = useState<MetricsRange>('1h');
-  const { data, isPending, isError, isPlaceholderData } = useDeviceMetrics(deviceId, range);
+  return <Charts query={useDeviceMetrics(deviceId, range)} range={range} setRange={setRange} />;
+}
+
+/** Charts of the samples a hub plugin pushed for one of its devices (metrics.put), or why there are none. */
+export function PluginDeviceCharts({ plugin, device }: { plugin: string; device: string }) {
+  const [range, setRange] = useState<MetricsRange>('1h');
+  return <Charts query={usePluginDeviceMetrics(plugin, device, range)} range={range} setRange={setRange} own />;
+}
+
+interface MetricsQuery {
+  data?: DeviceMetrics;
+  isPending: boolean;
+  isError: boolean;
+  isPlaceholderData: boolean;
+}
+
+/** The range picker and the charts of a metrics answer. own: a plugin's own device's samples, not a source linked to a device. */
+function Charts({
+  query,
+  range,
+  setRange,
+  own = false,
+}: {
+  query: MetricsQuery;
+  range: MetricsRange;
+  setRange: (r: MetricsRange) => void;
+  own?: boolean;
+}) {
+  const { data, isPending, isError, isPlaceholderData } = query;
   return (
     <>
       <div className="range-picker" role="group" aria-label="Chart range">
@@ -40,18 +74,18 @@ export function DeviceCharts({ deviceId }: { deviceId: string }) {
       </div>
       {isPending ? (
         <p className="muted small">Loading…</p>
-      ) : isError ? (
+      ) : isError || !data ? (
         <p className="muted small">Metrics are unavailable.</p>
       ) : data.status !== 'ok' ? (
         <p className="muted small" title={data.message}>
-          {data.source === 'plugin' && data.status === 'unreachable' ? <PluginSource data={data} prefix="Cannot read " /> : emptyText[data.status]}
+          {own ? ownEmptyText[data.status] : data.source === 'plugin' && data.status === 'unreachable' ? <PluginSource data={data} prefix="Cannot read " /> : emptyText[data.status]}
         </p>
       ) : (
         <div className={isPlaceholderData ? 'metric-charts metric-charts-stale' : 'metric-charts'}>
           {data.charts.map((c) => (
             <Chart key={c.key} chart={c} start={data.start ?? 0} end={data.end ?? 0} />
           ))}
-          {data.source === 'plugin' ? (
+          {data.source === 'plugin' && !own ? (
             <p className="muted small">
               <PluginSource data={data} prefix="From " />
             </p>

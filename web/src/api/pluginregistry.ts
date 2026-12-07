@@ -191,6 +191,8 @@ export interface RegistryReview {
   source: string;
   previous_version?: string;
   downgrade: boolean;
+  /** The atoms the change grants that the release installed does not (every atom of an install). */
+  permissions_added?: string[];
 }
 
 export interface RegistrySettingsChange {

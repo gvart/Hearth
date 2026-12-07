@@ -169,6 +169,11 @@ func TestParseManifestV2Refuses(t *testing.T) {
 			"n: {type: integer, max_length: 64}\n    fingerprint: {type: string, title: Certificate SHA-256", "max_length",
 		},
 		{"format v3", "manifest: 2", "manifest: 3", "format 3"},
+		{"empty suggest", "settings:", "suggest: {}\nsettings:", "name an mDNS service or a vendor"},
+		{"suggest a bad service", "settings:", "suggest: {mdns: [esphomelib]}\nsettings:", "suggest.mdns"},
+		{"suggest a blank vendor", "settings:", "suggest: {vendors: [' ']}\nsettings:", "suggest.vendors"},
+		{"suggest twice", "settings:", "suggest: {mdns: [_pve._tcp, _pve._tcp]}\nsettings:", "at most once"},
+		{"suggest unknown field", "settings:", "suggest: {ports: [8006]}\nsettings:", "unknown field"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if !strings.Contains(base, tt.from) {
@@ -411,6 +416,78 @@ func TestCommandTimeout(t *testing.T) {
 		want := map[string]time.Duration{"": 0, "1s": time.Second, "15m": 15 * time.Minute, "16m": 0}[c.Timeout]
 		if d := c.timeout(); d != want {
 			t.Errorf("%q: timeout %s, want %s", c.Timeout, d, want)
+		}
+	}
+}
+
+// A suggest block is a hint for the web UI: it reaches the entry, grants
+// nothing (no atom), and needs a settings field a host's address goes into.
+func TestManifestSuggest(t *testing.T) {
+	m, err := ParseManifestV2([]byte(strings.Replace(proxmoxManifest, "settings:", "suggest: {mdns: [_pve._tcp], vendors: [Proxmox]}\nsettings:", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := m.Entry()
+	if e.Suggest == nil || !slices.Equal(e.Suggest.MDNS, []string{"_pve._tcp"}) || !slices.Equal(e.Suggest.Vendors, []string{"Proxmox"}) {
+		t.Fatalf("suggest = %+v", e.Suggest)
+	}
+	plain, err := ParseManifestV2([]byte(proxmoxManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(AtomTexts(e.Atoms()), AtomTexts(plain.Entry().Atoms())) {
+		t.Fatalf("suggest changed the atoms: %v", AtomTexts(e.Atoms()))
+	}
+	if g := Grown(plain.Entry(), e); len(g) != 0 {
+		t.Fatalf("suggest grew the permissions: %v", AtomTexts(g))
+	}
+	if err := e.validateV2(); len(err) != 0 {
+		t.Fatalf("entry refused: %v", err)
+	}
+
+	// No settings field grants a host: nothing to prefill, refused.
+	noHost := `
+manifest: 2
+name: hello
+version: 1.0.0
+module: hello.wasm
+suggest: {mdns: [_hello._tcp]}
+settings:
+  type: object
+  properties:
+    greeting: {type: string}
+`
+	if _, err := ParseManifestV2([]byte(noHost)); err == nil || !strings.Contains(err.Error(), "needs a net: setting: grant") {
+		t.Fatalf("err = %v, want a refusal for no host field", err)
+	}
+	// An index entry carrying one is checked the same way.
+	bad := e
+	bad.Suggest = &Suggest{MDNS: []string{"not a service"}}
+	if errs := bad.validateV2(); len(errs) == 0 {
+		t.Fatal("index entry with a bad suggest accepted")
+	}
+}
+
+func TestSuggestNeedsProtocol2(t *testing.T) {
+	m, err := ParseManifestV2([]byte(strings.Replace(proxmoxManifest, "settings:", "suggest: {mdns: [_pve._tcp]}\nsettings:", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := m.Entry()
+	if errs := e.validateV2(); len(errs) != 0 {
+		t.Fatalf("protocol %d entry refused: %v", e.Protocol, errs)
+	}
+	// A protocol 1 entry (protocol unset means 1) never carries suggest, even
+	// with a host grant to prefill.
+	for _, p := range []int{0, 1} {
+		v1 := e
+		v1.Protocol = p
+		if !slices.ContainsFunc(v1.validateV2(), func(err error) bool { return strings.Contains(err.Error(), "suggest: needs protocol 2") }) {
+			t.Errorf("protocol %d entry with suggest accepted", p)
+		}
+		v1.Suggest = nil
+		if slices.ContainsFunc(v1.validateV2(), func(err error) bool { return strings.Contains(err.Error(), "suggest") }) {
+			t.Errorf("protocol %d entry without suggest refused for it", p)
 		}
 	}
 }

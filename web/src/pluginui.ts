@@ -975,7 +975,9 @@ export function pluginPageOfHash(hash: string): { name: string; instance?: strin
   if (!hash.startsWith(pluginPagePrefix)) {
     return undefined;
   }
-  const parts = hash.slice(pluginPagePrefix.length).split('/');
+  // A link's ?query (Add to <plugin>'s host) is not part of the page.
+  const q = hash.indexOf('?');
+  const parts = hash.slice(pluginPagePrefix.length, q < 0 ? undefined : q).split('/');
   if (parts.length > 3 || !parts[0]) {
     return undefined;
   }
@@ -985,6 +987,12 @@ export function pluginPageOfHash(hash: string): { name: string; instance?: strin
   } catch {
     return undefined;
   }
+}
+
+/** The ?query of a plugin page link, without the ?: empty when it has none. */
+export function pluginPageQuery(hash: string): string {
+  const q = hash.indexOf('?');
+  return hash.startsWith(pluginPagePrefix) && q >= 0 ? hash.slice(q + 1) : '';
 }
 
 /** A device a hub plugin reports, on a page of its own: #/devices/plugin/<name>/<device>. */

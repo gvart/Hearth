@@ -184,6 +184,7 @@ func (a *api) routes() http.Handler {
 	a.pluginRoutes(mux)
 	a.pluginRegistryRoutes(mux)
 	a.pluginInstanceRoutes(mux)
+	a.pluginMetricsRoutes(mux)
 	a.pluginViewRoutes(mux)
 	a.pluginReadmeRoutes(mux)
 	a.notifyRoutes(mux)

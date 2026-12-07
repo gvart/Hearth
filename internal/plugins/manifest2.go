@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 
@@ -216,6 +217,66 @@ type ManifestV2 struct {
 	// Example marks a plugin that only shows how plugins work: listed and
 	// installable, never suggested.
 	Example bool `json:"example,omitempty"`
+	// Suggest are the discovered hosts the web UI offers the plugin for.
+	Suggest *Suggest `json:"suggest,omitempty"`
+}
+
+// Suggest says which hosts network discovery found the plugin suggests
+// itself for, by what discovery records of a host: an mDNS service it
+// answers for, or its vendor (from the MAC's OUI). It is a hint for the web
+// UI's Add to <plugin> action, not a grant: no atom, no permission, and the
+// instance it prefills is created as any other (plugin.instance.create).
+// It needs a net: setting: grant: the field the host's address goes into.
+type Suggest struct {
+	// MDNS are mDNS service types, such as _esphomelib._tcp, matched
+	// exactly.
+	MDNS []string `json:"mdns,omitempty"`
+	// Vendors are vendor names, matched case-insensitively as a part of the
+	// host's vendor: Espressif matches "Espressif Inc.".
+	Vendors []string `json:"vendors,omitempty"`
+}
+
+// Limits of a suggest block.
+const (
+	maxSuggest       = 8
+	maxSuggestVendor = 64
+)
+
+// mdnsServiceRE is what an mDNS service type looks like: _name._tcp or
+// _name._udp.
+var mdnsServiceRE = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^_[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\._(tcp|udp)$`)
+})
+
+// validate checks s, of an entry whose permissions are p.
+func (s *Suggest) validate(p *Permissions) []error {
+	if s == nil {
+		return nil
+	}
+	var errs []error
+	if len(s.MDNS)+len(s.Vendors) == 0 {
+		errs = append(errs, errors.New("suggest: name an mDNS service or a vendor"))
+	}
+	if len(s.MDNS) > maxSuggest || len(s.Vendors) > maxSuggest {
+		errs = append(errs, fmt.Errorf("suggest: at most %d mDNS services and %d vendors", maxSuggest, maxSuggest))
+	}
+	for _, m := range s.MDNS {
+		if !mdnsServiceRE().MatchString(m) {
+			errs = append(errs, fmt.Errorf("suggest.mdns: %q: want a service type, such as _esphomelib._tcp", m))
+		}
+	}
+	for _, v := range s.Vendors {
+		if strings.TrimSpace(v) == "" || len(v) > maxSuggestVendor || strings.ContainsFunc(v, unicode.IsControl) {
+			errs = append(errs, fmt.Errorf("suggest.vendors: %q: want 1-%d printable bytes", v, maxSuggestVendor))
+		}
+	}
+	if hasDuplicate(s.MDNS) || hasDuplicate(s.Vendors) {
+		errs = append(errs, errors.New("suggest: each service and vendor at most once"))
+	}
+	if p == nil || !slices.ContainsFunc(p.Net, func(g NetGrant) bool { return g.Setting != "" }) {
+		errs = append(errs, errors.New("suggest: needs a net: setting: grant, the field a host's address goes into"))
+	}
+	return errs
 }
 
 // IsManifestV2 reports whether the YAML manifest b says it is format 2.
@@ -335,7 +396,7 @@ func (m ManifestV2) Entry() IndexEntry {
 		Name: m.Name, Version: m.Version, Runtime: m.Runtime, Memory: m.Memory, Args: m.Args,
 		Description: m.Description, Author: m.Author, Homepage: m.Homepage, License: m.License,
 		Commands: m.Commands, Kinds: m.Kinds, Instances: m.Instances, Schema: m.Settings, UI: m.UI,
-		Protocol: 2, Example: m.Example,
+		Protocol: 2, Example: m.Example, Suggest: m.Suggest,
 	}
 	perms := m.Permissions
 	perms.Net = nil
@@ -388,6 +449,12 @@ func (e IndexEntry) validateV2() []error {
 	}
 	errs = append(errs, e.Schema.validate()...)
 	errs = append(errs, e.Permissions.validate(e.Schema)...)
+	errs = append(errs, e.Suggest.validate(e.Permissions)...)
+	// suggest is a manifest 2 field: a protocol 1 entry, which has no host
+	// grants to prefill, never carries one.
+	if e.Suggest != nil && e.protocol() < 2 {
+		errs = append(errs, errors.New("suggest: needs protocol 2"))
+	}
 	if e.Permissions != nil && e.Permissions.Inventory == "write" && !slices.Contains(e.Capabilities, CapDiscover) {
 		errs = append(errs, errors.New("permissions.inventory: write needs the discover capability"))
 	}

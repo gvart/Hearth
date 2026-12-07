@@ -15,7 +15,11 @@ and the rest in its **⋯** menu:
   under **Name, expiry and labels** before you click **Create install command**.
 - **Track**, on any other host, lists it with your devices without an agent: see
   [Tracking a host](#adopting-a-host).
-- In the menu: the other of Install agent and Track, and **Mark as known** and **Ignore** (see
+- **Add to <plugin>**, on a host an installed plugin suggests itself for (an ESPHome device shows
+  **Add to ESPHome**), opens that plugin's form for a new connection with the host's address filled
+  in: see [Adding a host to a plugin](#adding-a-host-to-a-plugin).
+- In the menu: Install agent and Track when they are not the button, **Add to <plugin>** for every
+  other installed plugin that can take a host, and **Mark as known** and **Ignore** (see
   [New-device alerts](#new-device-alerts)).
 
 The hub scans only when you ask it to, with **Scan my network** (see [Scan now](#scan-now)), or on a
@@ -132,9 +136,9 @@ The first rule that matches decides:
    (`_apple-mobdev2._tcp`, `_remotepairing._tcp`) a `phone`.
 6. Anything else is `unknown`.
 
-A host announcing ESPHome's native API (`_esphomelib._tcp`) is classified `iot`. Its IP is the
-address to give the official ESPHome plugin, which reads its sensors and switches with its encryption
-key: see [ESPHome](esphome.md).
+A host announcing ESPHome's native API (`_esphomelib._tcp`) is classified `iot`. Once the official
+ESPHome plugin is installed, its row shows **Add to ESPHome**: see
+[Adding a host to a plugin](#adding-a-host-to-a-plugin) and [ESPHome](esphome.md).
 
 Each host also gets `agent_capable`: true for a `computer`, and for anything offering a shell or
 announcing itself as a workstation (a NAS or router with SSH on, say). It is a hint for where an
@@ -190,6 +194,38 @@ sweep shows as offline.
 
 An adopted host fires no new-device alerts, as a known one does (see
 [New-device alerts](#new-device-alerts)). Marking it known or ignored ends the adoption.
+
+## Adding a host to a plugin
+
+A host that a hub plugin reads, such as an ESPHome device, a Pi-hole or a Proxmox server, becomes a
+connection (an instance) of that plugin. **Add to <plugin>** on its row opens the plugin's
+**Settings** tab with a new connection for the host:
+
+- **Its name** is the host's name as a connection name takes it (`kitchen` for `kitchen.local`,
+  letters, digits, `.`, `_` and `-`), else its IP.
+- **Its address** goes into the one settings field that takes a host (the field the plugin's
+  `net: setting:` grant names; of several, the required one): the bare IP for a `host:port` field,
+  so the plugin's default port applies (ESPHome's 6053), or `https://<IP>` for a URL field, to
+  change if the server answers on another scheme or port.
+- **Nothing else.** A key, a token or a password is never filled in: you type it.
+
+Saving is unchanged: the form shows what the connection will reach, and creating it is
+`plugin.instance.create`, dangerous, with the password again, and audited. Cancel leaves nothing
+behind.
+
+Which plugins a row offers:
+
+- **The button**: the installed plugin whose manifest suggests itself for the host, by an mDNS
+  service it answers for or by its vendor (`suggest` in [the manifest](plugins.md#manifest-v2-permissions-and-risk)).
+  The official ESPHome plugin suggests itself for `_esphomelib._tcp`.
+- **The ⋯ menu**: every other installed plugin that can take a host (a `host:port` or URL settings
+  field that grants its address) and runs many connections. A plugin with no such field, or of
+  one connection, is never offered.
+- **Open in <plugin>** replaces Add once a connection of that plugin reaches the host's IP.
+
+A plugin must be installed first (**Settings → Plugins → Browse**); a row does not offer plugins
+that are not. Instances have no CLI yet: add one in the web UI, or with
+`POST /api/v1/plugins/{name}/instances` (see [Instances and secrets](plugins.md#instances-and-secrets)).
 
 ## Scan from a device
 

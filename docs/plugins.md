@@ -446,7 +446,11 @@ plugins and other masters, not from each other.
   the plugin, removes its keys in the same write: a new instance or install of the name starts
   with none.
 - **Samples** go to the hub's metrics store as of the device `plugin/<plugin>/<device>`, never as a
-  Hearth device's.
+  Hearth device's. The plugin device's page charts them under **Metrics** (1 h, 24 h or 7 d), up to
+  16 series: a metric Hearth knows (`cpu`, `memory`, `disk`, `temperature`, `net_rx`, `net_tx`) with
+  its name and unit, any other by the name the plugin gave it. `GET
+  /api/v1/plugins/{name}/devices/{device}/metrics?range=1h` answers them as a device's metrics are
+  answered. Like an agent's metrics, the samples stay on the master that ran the plugin.
 - **Devices** are given as the table says: never their labels, facts beyond their addresses, logs,
   ceilings, tokens or audit.
 - **Notifications** have the plugin's secrets scrubbed from their title and body (whatever their
@@ -780,6 +784,9 @@ permissions:
   devices: read
   notify: send
   http_response: 8MiB         # optional: the largest answer an http call reads; default 1MiB, at most 8MiB
+suggest:                      # optional: the discovered hosts the Network page offers it for
+  mdns: [_pve._tcp]           # an mDNS service a host answers for
+  vendors: [Proxmox]          # or a part of its vendor (the MAC's OUI), any case
 settings:                     # an instance's settings: a JSON Schema subset
   type: object
   required: [url, token]
@@ -809,12 +816,26 @@ hub grants an IP address in one form (`[::ffff:192.168.1.50]` is `192.168.1.50`,
 other actor is denied, and audited. `permissions`, `actors`, `dry_run` and `audit` are for hub plugins: a device plugin's manifest with
 one is refused.
 
+`suggest` names the hosts [network discovery](discovery.md#adding-a-host-to-a-plugin) finds that the
+plugin suits: up to 8 mDNS service types (`_name._tcp` or `_name._udp`, matched exactly) and 8 vendor
+names (a case-insensitive part of the host's vendor). Such a host's row on the Network page offers
+**Add to <plugin>** as its button, the host's address filled into the settings field a
+`net: setting:` grant names; a manifest with `suggest` and no such grant is refused. It is a hint,
+not a grant: no atom, no risk, and a change to it never asks for review.
+
 The hub turns the manifest into **permission atoms**, shown in the review, the registry API
 (`permissions`) and every audit entry: `runtime:exec`, `net:<host>:<port>`, `net:setting:<field>`,
 `net:pin:<field>`, `inventory:write`, `metrics:write`, `devices:read`, `notify:send`, `events:<name>`, `kv:<size>`,
 `http_response:<size>`, `memory:<n>MiB`, `command:<name>:<class>` and `kind:<kind>` (a kind changes what core asks the plugin and, for `llm`, its http limits). A permission **grew** when an atom is new, `kv`,
 `http_response` or `memory` is larger, a command's class went up, or more actors may run a command. One dropped or
 lowered never asks.
+
+The web UI's install review lists every atom in words (**Push metric samples to the hub**, **Read
+your Hearth devices**, **Send notifications**, **Be told of hub events**, **Keep up to 256 KiB of
+data on the hub**, the kinds), and shows an atom it has no words for as it is, so no grant is left
+out. An update's **Permissions changed** box lists every atom the hub says grew, `metrics:write` or
+a larger `kv` too; `hearth plugin install|update` print the atoms (**Permissions**, **New
+permissions**).
 
 From the atoms the hub rates the plugin's **risk**, with its reasons (`risk` in the API, **Risk** in
 the CLI):
@@ -968,7 +989,9 @@ next to the field before anything is sent, and the hub's own refusal shows there
 
 `GET /api/v1/plugin-views` answers what the UI draws from: each installed hub plugin's name, version,
 tier, kinds, protocol, instances (`one` or `many`) and how many are set up, its commands and its `ui`
-as declared. It is `plugin.view` (read, web only) and audited; it never fetches an index.
+as declared, its permission atoms, settings schema and `suggest`, and the hosts each instance reaches
+(`instance_hosts`: what **Add to <plugin>** on the Network page reads, never a secret). It is
+`plugin.view` (read, web only) and audited; it never fetches an index.
 
 The lamp example has a manifest 2 next to its manifest 1: build the module, copy `lamp.wasm` and
 `hearth-plugin.yaml` to `<data-dir>/plugins.d/go-wasm-lamp/`, and enable it. It gets a page under

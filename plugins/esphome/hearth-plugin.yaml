@@ -20,6 +20,10 @@ permissions:
   net:
     - setting: address
   inventory: write
+# A host discovery finds answering for the ESPHome native API offers Add to ESPHome on the Network
+# page, its address prefilled. A hint for the web UI, not a grant.
+suggest:
+  mdns: [_esphomelib._tcp]
 settings:
   type: object
   required: [address]

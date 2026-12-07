@@ -89,6 +89,9 @@ type RegistryEntryJSON struct {
 	SecretFields   []string                `json:"secret_fields"`
 	// Example marks a plugin that only shows how plugins work.
 	Example bool `json:"example,omitempty"`
+	// Suggest are the discovered hosts the web UI offers the plugin for
+	// (Network: Add to <plugin>): a hint, never a grant.
+	Suggest *plugins.Suggest `json:"suggest,omitempty"`
 	// Unavailable is why an official plugin of this release cannot be
 	// turned on: it is in the plugins archive, which this hub does not have
 	// or refused. On an entry of Available only.
@@ -110,7 +113,7 @@ func registryEntryJSON(e plugins.IndexEntry) RegistryEntryJSON {
 		Capabilities: caps, Commands: commands, HTTPAllow: plugins.HTTPAllow(e.Host), Args: nonNilArgs(e.Args),
 		Repo: e.Repo, RepoID: e.RepoID, Permissions: plugins.AtomTexts(e.Atoms()), Risk: e.Risk(),
 		Kinds: nonNilArgs(e.Kinds), Instances: e.InstanceMode(), SettingsSchema: e.Schema,
-		SecretFields: nonNilArgs(e.Schema.SecretFields()), Example: e.Example,
+		SecretFields: nonNilArgs(e.Schema.SecretFields()), Example: e.Example, Suggest: e.Suggest,
 	}
 }
 
