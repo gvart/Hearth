@@ -1,0 +1,50 @@
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_48ba1ac386d866 124,142,154,211,324,350
+  s_18b57982fdff93::t_e4daa9e9469318 101-102,106-107,115,188,193,333
+  s_18b57982fdff93::t_4f8744a51a7540 68-72
+  s_18b57982fdff93::t_34e0f7be31bff0 1-67,73-100,103-105,108-114,116-123,125-141,143-153,155-187,189-192,194-210,212-323,325-332,334-349,351-845
+web/src/kubeconfig.ts
+  s_18b57982fdff93::t_4610baa2a9a6a7 1-191
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_fa8b0103afbcd9 18-19,23,36,321-322,335,338,340,352-353,372-378,386,388,404,406-409,426,436,445-446,453-454,472,475-504,562-569
+web/src/connect.ts
+  s_18b57982fdff93::t_78be3f94ff4bb6 1-214
+web/test/connect.test.mjs
+  s_18b57982fdff93::t_70398a8bd59cee 1-85
+web/src/components/ConnectPlatformWizard.css
+  s_18b57982fdff93::t_e4daa9e9469318 1-108
+web/test/kubeconfig.test.mjs
+  s_18b57982fdff93::t_06e60c6c4198b8 1-128
+web/src/pluginsettingsform.ts
+  s_18b57982fdff93::t_bd01957d9f64b9 16-17,138-162
+  s_18b57982fdff93::t_cea8ba1148f17d 107-137
+  s_18b57982fdff93::t_16341f194409bd 163
+web/src/components/PluginPage.css
+  s_18b57982fdff93::t_32aea2ca0af516 176-177,181-190
+  s_18b57982fdff93::t_d7f2ac1b5c1f9a 191
+web/test/platforms.test.mjs
+  s_18b57982fdff93::t_813f886e4a3162 5
+  s_18b57982fdff93::t_a1fc9a72c06d07 36-58
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_2e01d2727c5778 3-8,13-14,16-20,25-26,29-51,54-56,58-115,125-133,135,141,143-176,178-192,198-201,203-228
+web/src/platforms.ts
+  s_18b57982fdff93::t_94423fadff54f1 78-141
+web/src/components/PlatformsPage.css
+  s_18b57982fdff93::t_abea94297525fc 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "573e8e72f321e236ae5bc0cb31775402adb0ba1f",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
