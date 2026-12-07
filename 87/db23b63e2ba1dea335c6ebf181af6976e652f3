@@ -1,0 +1,91 @@
+docs/automations.md
+  s_18b57982fdff93::t_5eab643a6a2fc6 305-306,316
+docs/cluster.md
+  s_18b57982fdff93::t_43a57f060ad464 181,502-503
+docs/design/iam-policies.md
+  s_18b57982fdff93::t_fa5672f8aac8fe 43,277,279-281,305-307,309,311-312,324-333,419,445-446,459-460
+docs/guardrails.md
+  s_18b57982fdff93::t_73532d540e654f 55-56
+docs/runbooks.md
+  s_18b57982fdff93::t_c7e9139ebcf723 28
+docs/security.md
+  s_18b57982fdff93::t_c9c165bd77be57 184-194,199
+docs/terminal.md
+  s_18b57982fdff93::t_e78332e5728546 69-71
+docs/threat-model.md
+  s_18b57982fdff93::t_84cca994262415 95
+internal/agent/shell_stream_test.go
+  s_18b57982fdff93::t_9d23243255360c 33-35
+internal/automation/runbook_engine.go
+  s_18b57982fdff93::t_a1c8bd132b77c6 393,579-582,585,587
+internal/automation/runbook_skipstop_test.go
+  s_18b57982fdff93::t_1b120a151e5667 20,99,169,204-205,211-212,265-266,273-274,291-292
+internal/hub/ai.go
+  s_18b57982fdff93::t_02e14edc1d39fe 223
+internal/hub/automations.go
+  s_18b57982fdff93::t_a4ab2822c4a611 528-529
+internal/hub/automations_security_test.go
+  s_18b57982fdff93::t_904d68e3c8b51a 442-444
+internal/hub/automations_test.go
+  s_18b57982fdff93::t_2417f7da092d7c 85-87
+internal/hub/cluster.go
+  s_18b57982fdff93::t_ddf4267b9623c7 108
+internal/hub/cluster_test.go
+  s_18b57982fdff93::t_0f3604ed00f542 190-191
+internal/hub/configedit.go
+  s_18b57982fdff93::t_37b0a05d13107b 123,342,499,536
+internal/hub/devicehub_test.go
+  s_18b57982fdff93::t_280352605d31b6 185-219
+internal/hub/reauthfloor_test.go
+  s_18b57982fdff93::t_ae19eb3873ea36 61-62,65-66
+internal/hub/reauthgaps_test.go
+  s_18b57982fdff93::t_00f0a039475d34 1-234
+internal/hub/runbooks.go
+  s_18b57982fdff93::t_bf1acee5e9d1f8 192,207-209
+internal/hub/shell.go
+  s_18b57982fdff93::t_d7e74fc64b2dcb 152
+internal/hub/shell_test.go
+  s_18b57982fdff93::t_9215dfa9b2903c 68-69
+internal/policy/hold_test.go
+  s_18b57982fdff93::t_05856e3e15a054 68-71
+internal/policy/policy.go
+  s_18b57982fdff93::t_78b7cc0adbacb2 430,462-463,468,470-472,475-477,562-564,599,618-620,633-635
+internal/policy/reauthfloor_test.go
+  s_18b57982fdff93::t_05127f848ecfd0 18-22,45-51,57-64,82-107
+test/e2e/cluster_test.go
+  s_18b57982fdff93::t_357b0fafa6739d 219-222,282-284
+test/e2e/localrules_test.go
+  s_18b57982fdff93::t_b4e63835a5e105 57-60
+web/src/api/admin.ts
+  s_18b57982fdff93::t_dbc135b0f34286 307,311,317,320,347,350
+web/src/api/automations.ts
+  s_18b57982fdff93::t_b2330c1749e4c0 5,110-113,115,118
+web/src/api/cluster.ts
+  s_18b57982fdff93::t_5a75bbf0c5462d 69-70,77
+web/src/components/AutomationRuns.tsx
+  s_18b57982fdff93::t_d09fe3b84e34e2 106
+web/src/components/RunbookEditor.tsx
+  s_18b57982fdff93::t_28b615a1fbef43 413
+web/src/components/TerminalPage.css
+  s_18b57982fdff93::t_29186842a14dfd 54-69
+web/src/components/TerminalPage.tsx
+  s_18b57982fdff93::t_4e30c7c4052a0d 59,81-83,99-100,103,110,113,115
+web/test/reauthgaps.test.mjs
+  s_18b57982fdff93::t_bce753aaeea922 1-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "87db23b63e2ba1dea335c6ebf181af6976e652f3",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
