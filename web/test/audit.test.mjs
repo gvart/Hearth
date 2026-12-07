@@ -14,6 +14,7 @@ import {
   entryRun,
   isIdLike,
   outcomeOf,
+  outcomeStatus,
   pluginEntryWords,
   runLabel,
   runLogText,
@@ -240,4 +241,11 @@ test('a plugin entry reads as its page does: Turned on, on Desk (Lamps)', () => 
   // A plugin the hub no longer has, and any other entry, keep the generic words.
   assert.equal(pluginEntryWords({ action: 'plugin.registry.remove', target: 'old-plugin' }, names), undefined);
   assert.equal(pluginEntryWords({ action: 'device.restart', target: 'nas' }, names), undefined);
+});
+
+test('an outcome tone is shown as a status with a word', () => {
+  assert.equal(outcomeStatus('ok'), 'success');
+  assert.equal(outcomeStatus('warn'), 'warning');
+  assert.equal(outcomeStatus('danger'), 'error');
+  assert.equal(outcomeStatus('neutral'), 'stopped');
 });

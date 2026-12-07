@@ -10,9 +10,6 @@
   margin-bottom: 0;
 }
 
-.policy-state {
-  margin-top: calc(var(--space-2) * -1);
-}
 
 .policy-page .ui-section + .ui-section {
   margin-top: var(--space-6);
@@ -206,4 +203,21 @@
   border: var(--line-1) solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+}
+
+/* The save bar stays at the foot of the window while the rules scroll. */
+.policy-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }

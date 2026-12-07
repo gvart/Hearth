@@ -6,8 +6,11 @@ import { usePluginViews } from '../api/pluginviews.ts';
 import { channelTarget } from '../nav.ts';
 import { pluginLabel } from '../pluginui.ts';
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog.tsx';
-import { Banner, Button, PageHeader } from './ui/index.tsx';
+import { Alert, Banner, Button, PageHeader, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
+import { buttonClass } from './ui/classes.ts';
 
+/** The Connect platform wizard, opened on its notifier flow: plugin, instance and channel in one go. */
+const addChannelHash = '#/platforms/connect?category=notify';
 
 /** The hub's notification channels, each with a test-send button, and their editor. */
 export function NotificationsPage() {
@@ -15,92 +18,128 @@ export function NotificationsPage() {
   // What the editor knows of each channel: which fields are set. Absent on a
   // hub that keeps its configuration in files.
   const config = useNotifyConfig();
+  const views = usePluginViews().data?.plugins ?? [];
   const editable = config.isSuccess;
+  const hasInstance = (config.data?.notifiers ?? []).some((n) => n.instances.length > 0);
   const [editing, setEditing] = useState<NotifyChannelConfig | 'new' | null>(null);
   const [deleting, setDeleting] = useState('');
   const list = channels.data ?? [];
+
+  const columns: TableColumn<NotifyChannel>[] = [
+    {
+      id: 'name',
+      header: 'Channel',
+      sortingField: 'name',
+      alwaysVisible: true,
+      cell: (c) => <span className="name mono">{c.name}</span>,
+    },
+    {
+      id: 'through',
+      header: 'Sends through',
+      sortingField: (c) => (c.plugin ? channelTarget(pluginLabel(views, c.plugin), c.instance) : c.type),
+      cell: (c) => <span className="muted">{c.plugin ? channelTarget(pluginLabel(views, c.plugin), c.instance) : c.type}</span>,
+    },
+    {
+      id: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      label: 'Actions',
+      alwaysVisible: true,
+      align: 'end',
+      cell: (c) => {
+        const cfg = config.data?.channels.find((x) => x.name === c.name);
+        return (
+          <ChannelActions
+            channel={c}
+            onEdit={
+              cfg
+                ? () => {
+                    setEditing(cfg);
+                  }
+                : undefined
+            }
+            onDelete={
+              cfg
+                ? () => {
+                    setDeleting(c.name);
+                  }
+                : undefined
+            }
+          />
+        );
+      },
+    },
+  ];
 
   return (
     <main className="content">
       <PageHeader
         title="Notifications"
-        description={
-          channels.data
-            ? list.length === 0
-              ? 'Where Hearth tells you what happened: no channels yet'
-              : `${String(list.length)} channel${list.length === 1 ? '' : 's'}`
-            : undefined
-        }
+        info="notifications"
+        description="Where Hearth tells you what happened. Automations send to a channel by name."
         actions={
-          editable ? (
-            <Button
-              variant="primary"
-              onClick={() => {
-                setEditing('new');
-              }}
-            >
-              New channel
-            </Button>
-          ) : undefined
+          <a className={buttonClass('primary')} href={addChannelHash}>
+            Add channel
+          </a>
         }
       />
 
       {config.data && config.data.moved.length > 0 ? <MovedBanner moved={config.data.moved} /> : null}
 
-      {channels.isError ? (
-        <div className="error-box" role="alert">
-          Could not load channels: {channels.error.message}
-        </div>
-      ) : channels.isPending ? (
-        <p className="muted">Loading channels…</p>
-      ) : list.length === 0 ? (
-        <div className="empty">
-          <h2>Set up a channel</h2>
-          <p className="muted">
-            A channel sends through a notifier plugin&apos;s instance: an ntfy topic or a Telegram chat, set up on
-            the plugin&apos;s page with its server and tokens. Add one here, or import <code>notify.yaml</code> with{' '}
-            <code>hearth config import</code>. Automations send to channels by name with a <code>notify</code>{' '}
-            action.
-          </p>
-        </div>
-      ) : (
-        <div className="table-wrap">
-          <table className="devices kube">
-            <thead>
-              <tr>
-                <th>Channel</th>
-                <th>Sends through</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((c) => {
-                const cfg = config.data?.channels.find((x) => x.name === c.name);
-                return (
-                  <ChannelRow
-                    key={c.name}
-                    channel={c}
-                    onEdit={
-                      cfg
-                        ? () => {
-                            setEditing(cfg);
-                          }
-                        : undefined
-                    }
-                    onDelete={
-                      cfg
-                        ? () => {
-                            setDeleting(c.name);
-                          }
-                        : undefined
-                    }
-                  />
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <Table
+        label="Channels"
+        items={list}
+        columns={columns}
+        rowKey={(c) => c.name}
+        filterText={(c) => `${c.name} ${c.plugin ?? c.type} ${c.instance ?? ''}`}
+        filterPlaceholder="Find a channel"
+        defaultSort={{ id: 'name', desc: false }}
+        preferencesKey="notify-channels"
+        loading={channels.isPending}
+        error={
+          channels.isError ? (
+            <Alert
+              type="error"
+              header="Could not load channels"
+              action={
+                <Button
+                  onClick={() => {
+                    void channels.refetch();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              {channels.error.message}
+            </Alert>
+          ) : undefined
+        }
+        empty={
+          <>
+            <p>
+              <strong>No channel yet</strong>
+            </p>
+            <p className="muted">
+              A channel sends to your phone or a chat, through ntfy, Telegram or another notifier plugin. Until you add
+              one, automations and approvals cannot reach you.
+            </p>
+            <a className={buttonClass('secondary')} href={addChannelHash}>
+              Set up notifications
+            </a>
+          </>
+        }
+        actions={
+          editable && hasInstance ? (
+            <Button
+              onClick={() => {
+                setEditing('new');
+              }}
+            >
+              New channel on an instance
+            </Button>
+          ) : undefined
+        }
+      />
       {editing ? (
         <ChannelDialog
           channel={editing === 'new' ? undefined : editing}
@@ -121,7 +160,7 @@ export function NotificationsPage() {
   );
 }
 
-function ChannelRow({
+function ChannelActions({
   channel,
   onEdit,
   onDelete,
@@ -131,50 +170,31 @@ function ChannelRow({
   onDelete?: () => void;
 }) {
   const test = useTestNotifyChannel();
-  const views = usePluginViews().data?.plugins ?? [];
-  const target = channel.plugin ? channelTarget(pluginLabel(views, channel.plugin), channel.instance) : channel.type;
-
   return (
-    <tr className="static">
-      <td>
-        <span className="name mono">{channel.name}</span>
-      </td>
-      <td className="muted">{target}</td>
-      <td>
-        <div className="notify-test">
-          {test.isSuccess ? (
-            <span className="pill pill-ok" role="status">
-              Sent
-            </span>
-          ) : null}
-          {test.isError ? (
-            <span className="error" role="alert">
-              {test.error.message}
-            </span>
-          ) : null}
-          <button
-          className="btn btn-ghost btn-small"
-          type="button"
-          disabled={test.isPending}
-          onClick={() => {
-            test.mutate(channel.name);
-          }}
-        >
-            {test.isPending ? 'Sending…' : 'Send test'}
-          </button>
-          {onEdit ? (
-            <button className="btn btn-ghost btn-small" type="button" onClick={onEdit}>
-              Edit
-            </button>
-          ) : null}
-          {onDelete ? (
-            <button className="btn btn-ghost btn-small" type="button" onClick={onDelete}>
-              Delete
-            </button>
-          ) : null}
-        </div>
-      </td>
-    </tr>
+    <div className="notify-test">
+      {test.isSuccess ? <StatusIndicator type="success">Sent</StatusIndicator> : null}
+      {test.isError ? <StatusIndicator type="error">{test.error.message}</StatusIndicator> : null}
+      <Button
+        small
+        disabled={test.isPending}
+        aria-label={`Send a test to ${channel.name}`}
+        onClick={() => {
+          test.mutate(channel.name);
+        }}
+      >
+        {test.isPending ? 'Sending…' : 'Send test'}
+      </Button>
+      {onEdit ? (
+        <Button small aria-label={`Edit ${channel.name}`} onClick={onEdit}>
+          Edit
+        </Button>
+      ) : null}
+      {onDelete ? (
+        <Button small aria-label={`Delete ${channel.name}`} onClick={onDelete}>
+          Delete
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -198,8 +218,8 @@ function MovedBanner({ moved }: { moved: MovedChannel[] }) {
           </span>
         ))}{' '}
         send nothing: {moved.length === 1 ? 'its type is' : 'their types are'} now the official{' '}
-        {plugins.map(label).join(' and ')} plugin{plugins.length === 1 ? '' : 's'}. Set up an
-        instance of it (Settings → Plugins), then <strong>New channel</strong> with the same name. Their old
+        {plugins.map(label).join(' and ')} plugin{plugins.length === 1 ? '' : 's'}.{' '}
+        <a href={addChannelHash}>Set up an instance of it</a>, then add the channel again with the same name. Their old
         settings were not kept.
       </Banner>
     </div>

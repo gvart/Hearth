@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import type { AutomationProblem } from '../api/automations.ts';
 import { useChangePassword, useDownloadBackup } from '../api/admin.ts';
 import { ApiError } from '../api/client.ts';
 import { useSession, useTailscaleInfo, useTlsInfo } from '../api/hooks.ts';
 import { formatDateTime } from '../format.ts';
+import { classLabel, classTone } from '../actionclass.ts';
 import { chooseTheme, themeChoices, useThemeChoice } from '../theme.ts';
 import { AISettingsCard } from './AISettings.tsx';
 import { McpTokens } from './McpTokens.tsx';
@@ -14,7 +15,7 @@ import { Tip } from './Tip.tsx';
 import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
 import './SettingsPage.css';
-import { PageHeader } from './ui/index.tsx';
+import { Button, Form, FormField, KeyValuePairs, PageHeader } from './ui/index.tsx';
 
 export type SettingsSection = 'settings' | 'access' | 'policy' | 'backup' | 'ai';
 
@@ -76,14 +77,17 @@ function HubCard() {
   return (
     <section className="panel-card" aria-labelledby="hub-title">
       <h2 id="hub-title">This hub</h2>
-      <div>
-        <Fact k="Version" v={session.data?.version} />
-        <Fact k="Signed in as" v={session.data?.user} />
-        <Fact k="Session ends" v={session.data ? formatDateTime(session.data.expires_at) : undefined} />
-        <Fact k="HTTPS port" v={tls.data?.port} />
-        <Fact k="Certificate for" v={tls.data?.hosts.join(', ')} />
-        <Fact k="CA fingerprint" v={tls.data ? <span className="mono">{tls.data.ca_fingerprint}</span> : undefined} />
-      </div>
+      <KeyValuePairs
+        label="This hub"
+        items={[
+          { label: 'Version', value: session.data?.version },
+          { label: 'Signed in as', value: session.data?.user },
+          { label: 'Session ends', value: session.data ? formatDateTime(session.data.expires_at) : undefined },
+          { label: 'HTTPS port', value: tls.data?.port },
+          { label: 'Certificate for', value: tls.data?.hosts.join(', ') },
+          { label: 'CA fingerprint', value: tls.data ? <span className="mono">{tls.data.ca_fingerprint}</span> : undefined },
+        ]}
+      />
       <p className="muted small">
         An enrollment token carries this fingerprint, and <code>hearth agent join</code> pins the hub CA by it. Compare
         it before you trust the hub’s CA certificate on a new machine.
@@ -114,26 +118,27 @@ function TailscaleCard() {
         </p>
       ) : (
         <>
-          <div>
-            <Fact k="Status" v={d.state === 'running' ? 'On the tailnet' : d.state === 'starting' ? 'Connecting…' : 'Not connected'} />
-            <Fact k="Node name" v={d.hostname} />
-            <Fact
-              k="Tailnet URL"
-              v={
-                d.url ? (
+          <KeyValuePairs
+            label="Tailscale"
+            items={[
+              {
+                label: 'Status',
+                value: d.state === 'running' ? 'On the tailnet' : d.state === 'starting' ? 'Connecting…' : 'Not connected',
+              },
+              { label: 'Node name', value: d.hostname },
+              {
+                label: 'Tailnet URL',
+                value: d.url ? (
                   <a className="mono" href={d.url}>
                     {d.url}
                   </a>
-                ) : undefined
-              }
-            />
-            <Fact k="Agent address" v={d.agent_url ? <span className="mono">{d.agent_url}</span> : undefined} />
-            <Fact k="Tailnet IPs" v={d.ips?.length ? <span className="mono">{d.ips.join(', ')}</span> : undefined} />
-            <Fact
-              k="Cluster address"
-              v={d.cluster_address ? <span className="mono">{d.cluster_address}</span> : undefined}
-            />
-          </div>
+                ) : undefined,
+              },
+              { label: 'Agent address', value: d.agent_url ? <span className="mono">{d.agent_url}</span> : undefined },
+              { label: 'Tailnet IPs', value: d.ips?.length ? <span className="mono">{d.ips.join(', ')}</span> : undefined },
+              { label: 'Cluster address', value: d.cluster_address ? <span className="mono">{d.cluster_address}</span> : undefined },
+            ]}
+          />
           {d.error ? (
             <p className="error" role="alert">
               {d.error}
@@ -148,15 +153,6 @@ function TailscaleCard() {
         </>
       )}
     </section>
-  );
-}
-
-function Fact({ k, v }: { k: string; v: ReactNode }) {
-  return (
-    <div className="kv">
-      <span className="muted">{k}</span>
-      <span>{v ?? '—'}</span>
-    </div>
   );
 }
 
@@ -211,15 +207,14 @@ function BackupCard() {
       <div className="panel-card-head">
         <h2 id="backup-title">Backup</h2>
         <div className="row-actions">
-          <button
-            className="btn btn-small"
-            type="button"
+          <Button
+            small
             onClick={() => {
               setOpen(true);
             }}
           >
             Download backup…
-          </button>
+          </Button>
         </div>
       </div>
       <p className="muted small">
@@ -267,25 +262,46 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
           </div>
         </>
       ) : (
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault();
+        <Form
+          label="Download a backup"
+          error={download.isError ? download.error.message : undefined}
+          onSubmit={() => {
             download.mutate(passphrase);
           }}
+          secondaryActions={<Button onClick={onClose}>Cancel</Button>}
+          actions={
+            <Button
+              variant="danger"
+              type="submit"
+              disabled={download.isPending}
+              disabledReason={
+                passphrase === ''
+                  ? 'Choose a passphrase.'
+                  : short
+                    ? `The passphrase needs at least ${String(minPassphrase)} characters.`
+                    : again !== passphrase
+                      ? 'The two passphrases do not match.'
+                      : undefined
+              }
+            >
+              {download.isPending ? 'Writing…' : 'Download'}
+            </Button>
+          }
         >
           <section className="plan" aria-label="What this does">
             <div className="plan-head">
               <span className="muted small">What this does</span>
-              <span className="pill pill-bad">dangerous</span>
+              <span className={`pill ${classTone('dangerous')}`}>{classLabel('dangerous')}</span>
             </div>
             <p>
               The hub writes an encrypted backup, with its CA private key and every credential it holds, and sends it to
               this browser. It is audited as <code>hub.backup</code> and asks for your password.
             </p>
           </section>
-          <label className="field">
-            Passphrase
+          <FormField
+            label="Passphrase"
+            constraintText={`At least ${String(minPassphrase)} characters. Without it the backup cannot be restored.`}
+          >
             <input
               type="password"
               autoComplete="new-password"
@@ -297,12 +313,8 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
                 setPassphrase(e.target.value);
               }}
             />
-            <span className="muted small">
-              At least {minPassphrase} characters. Without it the backup cannot be restored.
-            </span>
-          </label>
-          <label className="field">
-            Repeat the passphrase
+          </FormField>
+          <FormField label="Repeat the passphrase" error={mismatch ? 'The passphrases do not match.' : undefined}>
             <input
               type="password"
               autoComplete="new-password"
@@ -313,31 +325,13 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
                 setAgain(e.target.value);
               }}
             />
-          </label>
-          {mismatch ? <p className="error">The passphrases do not match.</p> : null}
-          {download.isError ? (
-            <div className="error-box" role="alert">
-              {download.error.message}
-            </div>
-          ) : null}
+          </FormField>
           {download.isPending ? (
             <p className="muted small" role="status">
               Writing the backup. If policy holds this action, approve it on the Approvals page.
             </p>
           ) : null}
-          <div className="form-actions">
-            <button className="btn btn-ghost" type="button" onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              className="btn btn-danger"
-              type="submit"
-              disabled={download.isPending || short || passphrase === '' || again !== passphrase}
-            >
-              {download.isPending ? 'Writing…' : 'Download'}
-            </button>
-          </div>
-        </form>
+        </Form>
       )}
     </Modal>
   );
@@ -359,15 +353,31 @@ function PasswordCard() {
         Changing it signs out every session, this one too. A lost password is reset on the hub host with{' '}
         <code>hearth admin set-password</code>.
       </p>
-      <form
-        className="form"
-        onSubmit={(e) => {
-          e.preventDefault();
+      <Form
+        label="Change the admin password"
+        error={change.isError ? (wrong ? 'The current password is wrong.' : change.error.message) : undefined}
+        onSubmit={() => {
           change.mutate({ current, next });
         }}
+        actions={
+          <Button
+            type="submit"
+            disabled={change.isPending}
+            disabledReason={
+              current === ''
+                ? 'Enter the current password.'
+                : next.length < 8
+                  ? 'The new password needs at least 8 characters.'
+                  : next !== again
+                    ? 'The two new passwords do not match.'
+                    : undefined
+            }
+          >
+            {change.isPending ? 'Changing…' : 'Change password'}
+          </Button>
+        }
       >
-        <label className="field">
-          Current password
+        <FormField label="Current password">
           <input
             type="password"
             autoComplete="current-password"
@@ -378,9 +388,8 @@ function PasswordCard() {
               setCurrent(e.target.value);
             }}
           />
-        </label>
-        <label className="field">
-          New password
+        </FormField>
+        <FormField label="New password" constraintText="At least 8 characters.">
           <input
             type="password"
             autoComplete="new-password"
@@ -391,9 +400,11 @@ function PasswordCard() {
               setNext(e.target.value);
             }}
           />
-        </label>
-        <label className="field">
-          Repeat the new password
+        </FormField>
+        <FormField
+          label="Repeat the new password"
+          error={mismatch ? 'The new passwords do not match.' : undefined}
+        >
           <input
             type="password"
             autoComplete="new-password"
@@ -404,23 +415,8 @@ function PasswordCard() {
               setAgain(e.target.value);
             }}
           />
-        </label>
-        {mismatch ? <p className="error">The new passwords do not match.</p> : null}
-        {change.isError ? (
-          <p className="error" role="alert">
-            {wrong ? 'The current password is wrong.' : change.error.message}
-          </p>
-        ) : null}
-        <div className="settings-actions">
-          <button
-            className="btn btn-primary"
-            type="submit"
-            disabled={change.isPending || next.length < 8 || next !== again || current === ''}
-          >
-            {change.isPending ? 'Changing…' : 'Change password'}
-          </button>
-        </div>
-      </form>
+        </FormField>
+      </Form>
     </section>
   );
 }

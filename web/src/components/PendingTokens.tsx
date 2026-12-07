@@ -5,7 +5,7 @@ import { relativeTime } from '../format.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Tip } from './Tip.tsx';
 import { buttonClass } from './ui/classes.ts';
-import { Card } from './ui/index.tsx';
+import { Alert, Button, Table, type TableColumn } from './ui/index.tsx';
 import { addDeviceHash } from '../nav.ts';
 
 /**
@@ -18,82 +18,109 @@ export function PendingTokens() {
   // The list is read again every 15 s: its read time is the clock.
   const now = q.dataUpdatedAt;
   const list = q.data ?? [];
+  const columns: TableColumn<PendingToken>[] = [
+    {
+      id: 'token',
+      header: 'Token',
+      sortingField: 'id',
+      alwaysVisible: true,
+      cell: (t) => (
+        <span className="name-cell">
+          <span className="mono">{t.id}</span>
+          {t.hub ? (
+            <span className="badge" title="A capable device that enrolls with it may become a hub">
+              hub-eligible
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      id: 'name',
+      header: 'Device name',
+      sortingField: (t) => t.name ?? '',
+      cell: (t) => t.name ?? <span className="muted">its hostname</span>,
+    },
+    {
+      id: 'labels',
+      header: 'Labels',
+      cell: (t) => (
+        <span className="mono small">
+          {Object.entries(t.labels)
+            .map(([k, v]) => `${k}=${v}`)
+            .join(', ') || <span className="muted">—</span>}
+        </span>
+      ),
+    },
+    {
+      id: 'expires',
+      header: 'Expires',
+      sortingField: 'expires_at',
+      cell: (t) => <span title={t.expires_at}>{relativeTime(t.expires_at, now)}</span>,
+    },
+    {
+      id: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      label: 'Actions',
+      alwaysVisible: true,
+      align: 'end',
+      cell: (t) => (
+        <Button
+          small
+          aria-label={`Revoke token ${t.id}`}
+          onClick={() => {
+            setRevoking(t);
+          }}
+        >
+          Revoke
+        </Button>
+      ),
+    },
+  ];
   return (
-    <Card
-      title={
-        <>
-          Enrollment tokens <Tip id="tokens" />
-        </>
-      }
-      labelledBy="tokens-title"
-      actions={
-        <a className={buttonClass('secondary', true)} href={addDeviceHash}>
-          Add device
-        </a>
-      }
-    >
+    <section className="settings-table" aria-label="Enrollment tokens">
       <p className="muted small">
         Each install command Add device makes holds a single-use token. Until a device uses it, it is listed here.
       </p>
-      {q.isError ? (
-        <div className="error-box" role="alert">
-          Could not load enrollment tokens: {q.error.message}
-        </div>
-      ) : list.length === 0 ? (
-        <p className="muted small">{q.isPending ? 'Loading…' : 'None waiting for a device.'}</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="devices network">
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>Device name</th>
-                <th>Labels</th>
-                <th>Expires</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((t) => (
-                <tr key={t.id}>
-                  <td>
-                    <span className="name-cell">
-                      <span className="mono">{t.id}</span>
-                      {t.hub ? (
-                        <span className="badge" title="A capable device that enrolls with it may become a hub">
-                          hub-eligible
-                        </span>
-                      ) : null}
-                    </span>
-                  </td>
-                  <td>{t.name ?? <span className="muted">its hostname</span>}</td>
-                  <td className="mono small">
-                    {Object.entries(t.labels)
-                      .map(([k, v]) => `${k}=${v}`)
-                      .join(', ') || <span className="muted">—</span>}
-                  </td>
-                  <td className="muted" title={t.expires_at}>
-                    {relativeTime(t.expires_at, now)}
-                  </td>
-                  <td>
-                    <button
-                      className="btn btn-small btn-ghost"
-                      type="button"
-                      onClick={() => {
-                        setRevoking(t);
-                      }}
-                    >
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <Table
+        label="Enrollment tokens"
+        title={
+          <>
+            Enrollment tokens <Tip id="tokens" />
+          </>
+        }
+        items={list}
+        columns={columns}
+        rowKey={(t) => t.id}
+        defaultSort={{ id: 'expires', desc: false }}
+        preferencesKey="pending-tokens"
+        loading={q.isPending}
+        error={
+          q.isError ? (
+            <Alert
+              type="error"
+              header="Could not load enrollment tokens"
+              action={
+                <Button
+                  onClick={() => {
+                    void q.refetch();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              {q.error.message}
+            </Alert>
+          ) : undefined
+        }
+        empty={<p className="muted">None waiting for a device.</p>}
+        actions={
+          <a className={buttonClass('secondary', true)} href={addDeviceHash}>
+            Add device
+          </a>
+        }
+      />
       {revoking ? (
         <RevokeDialog
           token={revoking}
@@ -102,7 +129,7 @@ export function PendingTokens() {
           }}
         />
       ) : null}
-    </Card>
+    </section>
   );
 }
 
@@ -118,6 +145,7 @@ function RevokeDialog({ token, onClose }: { token: PendingToken; onClose: () => 
       error={revoke.isError ? revoke.error.message : undefined}
       done={revoke.isSuccess ? <>Revoked. No device can enroll with this token.</> : undefined}
       asksPassword={token.hub}
+      typeToConfirm
       onConfirm={() => {
         revoke.mutate(token);
       }}
