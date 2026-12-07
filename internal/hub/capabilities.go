@@ -267,22 +267,15 @@ func (a *api) putCapabilities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	change := ChangeOf(cur.Hub.Proto(), next)
-	reauth := a.recentAuth(r)
+	// Refused before policy asks for the password again, which it does for a
+	// raise.
+	refusal := CeilingKnown(cur)
+	if cur.Locked {
+		refusal = ErrCeilingLocked
+	}
 	preq := policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: change.Action, Target: d.ID,
-		Detail: change.Detail(d.ID),
-		Precheck: func(ctx context.Context) error {
-			if cur.Locked {
-				return ErrCeilingLocked
-			}
-			if err := CeilingKnown(cur); err != nil {
-				return err
-			}
-			if change.Action == policy.DeviceCapabilitiesRaise {
-				return reauth(ctx)
-			}
-			return nil
-		},
+		Detail: change.Detail(d.ID), Refusal: refusal,
 	}
 	body, err := protojson.Marshal(next)
 	if err != nil {

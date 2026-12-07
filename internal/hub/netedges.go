@@ -189,7 +189,7 @@ func (a *api) deviceNetEdges(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusOK, out)
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, store.ErrUnavailable):
 		writeUnavailable(w)
 	default:

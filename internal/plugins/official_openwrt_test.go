@@ -102,7 +102,7 @@ func TestOfficialOpenWrtPlugin(t *testing.T) {
 		t.Error("the router with a wrong pin answered hosts")
 	}
 
-	res, err := m.Command(t.Context(), policy.ActorWeb, "x", "openwrt", CommandRequest{Command: "status", Instance: "gw"})
+	res, err := m.Command(webSession(t.Context()), policy.ActorWeb, "x", "openwrt", CommandRequest{Command: "status", Instance: "gw"})
 	if err != nil || !strings.Contains(res.Output, "gateway") {
 		t.Errorf("status = %+v, %v", res, err)
 	}
@@ -116,7 +116,7 @@ func TestOfficialOpenWrtPlugin(t *testing.T) {
 	if mock.Restarts() != 0 {
 		t.Fatal("a denied restart reached the router")
 	}
-	res, err = m.Command(t.Context(), policy.ActorWeb, "x", "openwrt", CommandRequest{Command: "restart_dnsmasq", Instance: "gw"})
+	res, err = m.Command(webSession(t.Context()), policy.ActorWeb, "x", "openwrt", CommandRequest{Command: "restart_dnsmasq", Instance: "gw"})
 	if err != nil || mock.Restarts() != 1 || res.Output != "dnsmasq restarted on gateway" {
 		t.Errorf("restart_dnsmasq = %+v, %v; %d restarts", res, err, mock.Restarts())
 	}

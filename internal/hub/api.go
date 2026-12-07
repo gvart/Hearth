@@ -474,6 +474,9 @@ func reachMessage(reach store.Reach) string {
 type ErrorJSON struct {
 	Error string `json:"error"`
 	Code  string `json:"code"`
+	// By names what decided a policy denial (policy.DecidedBy): the rule,
+	// the mode or the floor, for "why was this denied?".
+	By string `json:"by,omitempty"`
 }
 
 var (
@@ -756,7 +759,10 @@ func (a *api) auth(next http.HandlerFunc) http.Handler {
 			writeError(w, http.StatusInternalServerError, "internal", "cannot check session")
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), sessionExpiryKey{}, exp)))
+		// Policy asks the session for the password again where an action's
+		// rule needs it (policy.NeedsReauth): no handler passes it by hand.
+		ctx := policy.WithReauth(context.WithValue(r.Context(), sessionExpiryKey{}, exp), a.recentAuth(r))
+		next(w, r.WithContext(ctx))
 	})
 }
 
@@ -823,6 +829,20 @@ func writeRetry(w http.ResponseWriter, status int, after time.Duration, code, ms
 
 func writeError(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, ErrorJSON{Error: msg, Code: code})
+}
+
+// writeDenied answers a request policy denied with err: 403 forbidden, with
+// msg and what decided the denial.
+func writeDenied(w http.ResponseWriter, err error, msg string) {
+	writeJSON(w, http.StatusForbidden, ErrorJSON{Error: msg, Code: "forbidden", By: policy.DecidedBy(err)})
+}
+
+// writeReauthRequired answers a request policy refused because the session
+// did not enter the admin password again.
+func writeReauthRequired(w http.ResponseWriter, err error) {
+	writeJSON(w, http.StatusForbidden, ErrorJSON{
+		Error: "enter the admin password again to do this", Code: "reauth_required", By: policy.DecidedBy(err),
+	})
 }
 
 // writeUnavailable answers a write that a clustered hub could not get to the

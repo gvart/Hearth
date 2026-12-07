@@ -229,9 +229,8 @@ func (a *api) uploadDevicePlugin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	reauth := a.recentAuth(r)
 	actor := func(req policy.Request) policy.Request {
-		req.ActorKind, req.ActorID, req.Precheck = policy.ActorWeb, remoteHost(r), reauth
+		req.ActorKind, req.ActorID = policy.ActorWeb, remoteHost(r)
 		return req
 	}
 	// Refused, and audited, before the program is read.
@@ -510,17 +509,11 @@ func installedRelease(st *agentv1.PluginStatus, name string) (plugins.Release, b
 // through policy: the action is device.plugin.command.<class>, of the class
 // the uploaded manifest of the program the agent installed declares. A
 // command it does not declare is denied, and audited as a denied dangerous
-// command. The arguments are never audited: they may hold secrets.
+// command. The arguments are never audited: they may hold secrets. A
+// dangerous command of the web actor needs the session to have entered the
+// admin password again: policy asks, before it checks the device's ceiling
+// and before it can hold the command for approval.
 func (p DevicePluginRunner) Run(ctx context.Context, actorKind, actorID, device, name string, req plugins.CommandRequest) (plugins.CommandResult, error) {
-	return p.RunReauth(ctx, actorKind, actorID, device, name, req, nil)
-}
-
-// RunReauth runs a command as Run does. reauth, if not nil, is checked in the
-// Precheck of a dangerous command (the web UI's re-authentication): a refusal
-// is a denial, audited, before policy can hold the command for approval.
-func (p DevicePluginRunner) RunReauth(ctx context.Context, actorKind, actorID, device, name string, req plugins.CommandRequest,
-	reauth func(context.Context) error,
-) (plugins.CommandResult, error) {
 	if !policy.ValidPluginName(name) {
 		return plugins.CommandResult{}, fmt.Errorf("%w: invalid plugin name", plugins.ErrBadRequest)
 	}
@@ -554,17 +547,10 @@ func (p DevicePluginRunner) RunReauth(ctx context.Context, actorKind, actorID, d
 		Detail: map[string]any{
 			"plugin": name, "version": rel.Version, "sha256": rel.SHA256, "digest": digest, "command": req.Command, "plugin_device": req.Device,
 		},
-		Precheck: func(ctx context.Context) error {
-			if i < 0 {
-				return fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
-			}
-			if class == policy.Dangerous && reauth != nil {
-				if err := reauth(ctx); err != nil {
-					return err
-				}
-			}
-			return p.Agents.CheckPlugin(ctx, id, name, digest, class)
-		},
+		Precheck: func(ctx context.Context) error { return p.Agents.CheckPlugin(ctx, id, name, digest, class) },
+	}
+	if i < 0 {
+		preq.Refusal = fmt.Errorf("plugin %s declares no command %q: %w", name, req.Command, policy.ErrDenied)
 	}
 	cmd := &agentv1.PluginCommand{Plugin: name, Sha256: rel.SHA256, Command: req.Command, Device: req.Device}
 	if len(req.Args) > 0 {
@@ -639,14 +625,14 @@ func (a *api) devicePluginCommand(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := a.devicePlugins().RunReauth(r.Context(), policy.ActorWeb, remoteHost(r), d.ID, r.PathValue("name"), req, a.recentAuth(r))
+	res, err := a.devicePlugins().Run(r.Context(), policy.ActorWeb, remoteHost(r), d.ID, r.PathValue("name"), req)
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, res)
-	// errReauthRequired wraps policy.ErrDenied: it goes first, so the web UI
+	// A refused re-authentication is a denial too: it goes first, so the web UI
 	// asks for the password.
-	case errors.Is(err, errReauthRequired):
-		writeError(w, http.StatusForbidden, "reauth_required", "enter the admin password again to do this")
+	case reauthRefused(err):
+		writeReauthRequired(w, err)
 	case errors.Is(err, plugins.ErrBadRequest):
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 	case errors.Is(err, ErrPluginNotInstalled):

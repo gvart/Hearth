@@ -197,14 +197,13 @@ func (a *api) makeDeviceHub(w http.ResponseWriter, r *http.Request) {
 	expires := now.Add(deviceHubTTL).UTC().Truncate(time.Millisecond)
 	err = a.policy.Do(ctx, policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.ClusterTokenCreate, Target: d.ID,
-		Detail:   map[string]any{"via": "device", "roles": roles.String(), "device_id": d.ID, "ttl": deviceHubTTL.String()},
-		Precheck: a.recentAuth(r),
+		Detail: map[string]any{"via": "device", "roles": roles.String(), "device_id": d.ID, "ttl": deviceHubTTL.String()},
 	}, func(ctx context.Context) error {
 		return a.store.JoinTokens().CreateFor(ctx, tok.Secret, expires, roles.String(), d.ID)
 	})
 	switch {
 	case err == nil:
-	case !errors.Is(err, errReauthRequired) && errors.Is(err, policy.ErrDenied) &&
+	case !reauthRefused(err) && errors.Is(err, policy.ErrDenied) &&
 		strings.Contains(err.Error(), policy.ErrIsolated):
 		writeError(w, http.StatusForbidden, "isolated", policy.ErrIsolated)
 		return

@@ -457,7 +457,7 @@ func (a *api) writePanelError(w http.ResponseWriter, r *http.Request, op string,
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "no such panel or link")
 	case errors.Is(err, policy.ErrDenied):
-		writeError(w, http.StatusForbidden, "forbidden", "denied by policy")
+		writeDenied(w, err, "denied by policy")
 	case errors.Is(err, store.ErrSchemaTooOld):
 		writeError(w, http.StatusConflict, "schema_too_old",
 			"the hub cluster's database predates panels: upgrade every hub of the cluster first")

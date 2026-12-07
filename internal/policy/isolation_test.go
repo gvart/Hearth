@@ -19,7 +19,7 @@ func TestFailClosedWhenIsolated(t *testing.T) {
 	var isolated atomic.Bool
 	e.FailClosedWhen(isolated.Load)
 	run := func(req Request) error {
-		return e.Do(t.Context(), req, func(context.Context) error { return nil })
+		return e.Do(WithReauth(t.Context(), reauthed), req, func(context.Context) error { return nil })
 	}
 	drain := Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: PluginCommandDangerous, Target: "kubernetes/lab"}
 	enroll := Request{ActorKind: ActorToken, ActorID: "tok", Action: DeviceEnroll, Target: "pi"}

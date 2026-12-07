@@ -69,7 +69,8 @@ type configWrite struct {
 	// depends on them (a merge into notify.yaml); it may fail with
 	// errConfigChanged, store.ErrNotFound or a configInvalid.
 	build func(current []hubconfig.Doc) ([]hubconfig.Doc, error)
-	// sensitive writes need the password entered again (recentAuth).
+	// sensitive writes need the password entered again: policy asks
+	// (config.import's sensitive form, policy.Request.Sensitive).
 	sensitive bool
 	// target and detail go into the audit entry: names, never content.
 	target string
@@ -122,10 +123,7 @@ func (a *api) writeConfig(r *http.Request, w configWrite) error {
 	}
 	req := policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.ConfigImport,
-		Target: w.target, Detail: w.detail,
-	}
-	if w.sensitive {
-		req.Precheck = a.recentAuth(r)
+		Target: w.target, Detail: w.detail, Sensitive: w.sensitive,
 	}
 	return a.policy.Do(ctx, req, func(ctx context.Context) error {
 		a.configMu.Lock()
@@ -212,6 +210,35 @@ type DocJSON struct {
 	Revision string `json:"revision"`
 }
 
+// PolicyDocJSON is policy.yaml as written, with the actions of the web UI
+// that ask for the admin password again whatever the file says: Test a
+// request shows them.
+type PolicyDocJSON struct {
+	DocJSON
+	Reauth []ReauthActionJSON `json:"reauth"`
+}
+
+// ReauthActionJSON is an action that asks the web UI for the admin password
+// again: always, or only in its sensitive form (policy.Reauth).
+type ReauthActionJSON struct {
+	Action string        `json:"action"`
+	Class  policy.Class  `json:"class"`
+	When   policy.Reauth `json:"when"`
+}
+
+// reauthActions lists, from the action table, every action that asks the
+// web UI for the admin password again.
+func reauthActions() []ReauthActionJSON {
+	out := []ReauthActionJSON{}
+	for _, a := range policy.Actions() {
+		if when := policy.ReauthOf(a); when != policy.ReauthNever {
+			class, _ := policy.ClassOf(a)
+			out = append(out, ReauthActionJSON{Action: string(a), Class: class, When: when})
+		}
+	}
+	return out
+}
+
 // docBody is the body of a write or a validation of a document.
 type docBody struct {
 	YAML string `json:"yaml"`
@@ -257,7 +284,10 @@ func (a *api) getPolicyDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	doc, _ := docOf(docs, store.ConfigPolicy, hubconfig.PolicyFile)
-	writeJSON(w, http.StatusOK, DocJSON{File: hubconfig.PolicyFile, YAML: string(doc.Content), Revision: automation.Revision(doc.Content)})
+	writeJSON(w, http.StatusOK, PolicyDocJSON{
+		DocJSON: DocJSON{File: hubconfig.PolicyFile, YAML: string(doc.Content), Revision: automation.Revision(doc.Content)},
+		Reauth:  reauthActions(),
+	})
 }
 
 // ValidationJSON is the result of checking a document: nothing was written.

@@ -263,7 +263,7 @@ func TestReservedDetailKeysCannotHideAnEntry(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(got) != 1 || got[0].Result != ReadAllowed || string(got[0].Detail) != `{"query":"pi"}` {
+			if len(got) != 1 || got[0].Result != ReadAllowed || string(got[0].Detail) != `{"decided_by":"allow-default","query":"pi"}` {
 				t.Fatalf("audit = %+v, want the entry visible without the forged key", got)
 			}
 		})

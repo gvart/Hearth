@@ -142,7 +142,7 @@ func TestOfficialPiholePlugin(t *testing.T) {
 
 	cmd := func(name string, args json.RawMessage) CommandResult {
 		t.Helper()
-		res, err := m.Command(t.Context(), policy.ActorWeb, "x", "pihole", CommandRequest{Command: name, Instance: "lan", Args: args})
+		res, err := m.Command(webSession(t.Context()), policy.ActorWeb, "x", "pihole", CommandRequest{Command: name, Instance: "lan", Args: args})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

@@ -35,6 +35,18 @@ export interface ConfigDoc {
   revision: string;
 }
 
+/** An action of this UI that asks for the admin password again: always, or only in its sensitive form. */
+export interface ReauthAction {
+  action: string;
+  class: McpScope;
+  when: 'always' | 'sensitive';
+}
+
+/** policy.yaml as written, with the actions that ask for the password again whatever it says. */
+export interface PolicyDoc extends ConfigDoc {
+  reauth?: ReauthAction[];
+}
+
 export interface Validation {
   valid: boolean;
   problems: AutomationProblem[];
@@ -122,7 +134,7 @@ export const adminApi = {
   revokeMcpToken: (name: string) => request<Reach | undefined>('DELETE', `/mcp/tokens/${e(name)}`),
   changePassword: (current: string, next: string) =>
     request<Reach | undefined>('PUT', '/admin/password', { current_password: current, new_password: next }),
-  policy: () => request<ConfigDoc>('GET', '/policy'),
+  policy: () => request<PolicyDoc>('GET', '/policy'),
   validatePolicy: (yaml: string) => request<Validation>('POST', '/policy/validate', { yaml }),
   savePolicy: (yaml: string, revision: string) => request<ConfigDoc>('PUT', '/policy', { yaml, revision }),
   notifyConfig: () => request<NotifyConfig>('GET', '/notify/config'),

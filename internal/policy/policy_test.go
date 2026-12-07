@@ -289,7 +289,9 @@ func TestEngineDo(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := t.Context()
+			// The web session entered the password again: re-authentication is
+			// TestReauthFloor's.
+			ctx := WithReauth(t.Context(), reauthed)
 			s, err := store.Open(ctx, filepath.Join(t.TempDir(), "hearth.db"))
 			if err != nil {
 				t.Fatal(err)
@@ -426,7 +428,7 @@ func TestGranted(t *testing.T) {
 	e := New(&memAudit{})
 	var got, other, carried bool
 	req := Request{ActorKind: ActorWeb, ActorID: "192.0.2.1", Action: PluginCommandDangerous, Target: "kubernetes/lab"}
-	if err := e.Do(t.Context(), req, func(ctx context.Context) error {
+	if err := e.Do(WithReauth(t.Context(), reauthed), req, func(ctx context.Context) error {
 		got, other = Granted(ctx, PluginCommandDangerous), Granted(ctx, PluginCommandSafe)
 		carried = Granted(WithGrant(context.Background(), ctx), PluginCommandDangerous)
 		return nil

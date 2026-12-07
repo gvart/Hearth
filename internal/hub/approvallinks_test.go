@@ -169,9 +169,11 @@ func TestApprovalLinkDeniesOnce(t *testing.T) {
 	}
 	// The link is spent: no second deny, no peek.
 	for _, path := range []string{"/api/v1/approval-link/deny", "/api/v1/approval-link"} {
-		if resp := f.do(t, http.MethodPost, path, tokenBody(secret), nil); resp.StatusCode != http.StatusGone {
+		resp := f.do(t, http.MethodPost, path, tokenBody(secret), nil)
+		if resp.StatusCode != http.StatusGone {
 			t.Errorf("%s after use = %d, want 410", path, resp.StatusCode)
 		}
+		noRuleNamed(t, resp.body)
 	}
 	if runs() != 0 {
 		t.Errorf("runs = %d, want 0", runs())
@@ -304,6 +306,7 @@ func TestApprovalLinkOnlyToThePickedChannel(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "signin_required" {
 		t.Fatalf("approve by link = %d %s, want 403 signin_required", resp.StatusCode, resp.body)
 	}
+	noRuleNamed(t, resp.body)
 	select {
 	case err := <-done:
 		t.Fatalf("the action was decided by an approve link: %v", err)

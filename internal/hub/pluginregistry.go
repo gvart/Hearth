@@ -489,9 +489,10 @@ func (a *api) updateRegistryPlugin(w http.ResponseWriter, r *http.Request) {
 	a.changeRegistryPlugin(w, r, policy.PluginRegistryUpdate)
 }
 
-// webActor makes p a request of this session.
+// webActor makes p a request of this session. Policy asks it for the
+// password again where p's action needs it.
 func (a *api) webActor(r *http.Request, p policy.Request) policy.Request {
-	p.ActorKind, p.ActorID, p.Precheck = policy.ActorWeb, remoteHost(r), a.recentAuth(r)
+	p.ActorKind, p.ActorID = policy.ActorWeb, remoteHost(r)
 	return p
 }
 
@@ -507,8 +508,9 @@ func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, actio
 		return
 	}
 	reauthed := !a.reauthUntil(r).IsZero()
+	// Called only for a change that needs the password again.
 	refuse := func() {
-		err := a.policy.Do(ctx, a.webActor(r, policy.Request{Action: action, Target: req.Name}), func(context.Context) error { return nil })
+		err := a.policy.Do(ctx, a.webActor(r, policy.Request{Action: action, Target: req.Name, Sensitive: true}), func(context.Context) error { return nil })
 		a.writeActionError(w, r, "change the plugin", err)
 	}
 	// An install is refused, and audited, before anything is fetched; an
@@ -558,9 +560,7 @@ func (a *api) changeRegistryPlugin(w http.ResponseWriter, r *http.Request, actio
 	}
 	in := c.Installed(policy.ActorWeb+"/"+remoteHost(r), holder, a.now())
 	preq := a.webActor(r, c.Request())
-	if !c.NeedsPassword() {
-		preq.Precheck = nil
-	}
+	preq.Sensitive = c.NeedsPassword()
 	if err := a.policy.Do(ctx, preq, func(ctx context.Context) error {
 		return a.putInstall(ctx, in, module)
 	}); err != nil {
