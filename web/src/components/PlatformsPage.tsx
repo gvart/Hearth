@@ -1,42 +1,118 @@
 import { useEffect, useState } from 'react';
 import { usePlugins } from '../api/plugins.ts';
-import { usePluginViews } from '../api/pluginviews.ts';
-import { connectPlatformHash, pluginsHash } from '../nav.ts';
-import { pluginLabel } from '../pluginregistry.ts';
-import { platformSummary, platformsHash, pluginPlatformCards, stateLabel, type PluginPlatformCard, type PlatformState } from '../platforms.ts';
-import { Modal } from './Modal.tsx';
-import './PanelsPage.css';
+import { useRemoveInstance, usePluginViews } from '../api/pluginviews.ts';
+import { connectHash, parseConnectHash } from '../connect.ts';
+import { navPage } from '../nav.ts';
+import { platformRows, platformSummary, pluginPlatformCards, rowStatusLabel, type PlatformRow } from '../platforms.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { ConnectPlatformWizard } from './ConnectPlatformWizard.tsx';
 import './PlatformsPage.css';
 import { TierBadge } from './PluginBits.tsx';
 import { Tip } from './Tip.tsx';
 import { buttonClass } from './ui/classes.ts';
-import { EmptyState, PageHeader } from './ui/index.tsx';
+import { Alert, Button, EmptyState, PageHeader, StatusIndicator, Table, type StatusType, type TableColumn } from './ui/index.tsx';
+import { toast } from './ui/toasts.ts';
 
-const stateDot: Record<PlatformState, string> = {
-  connecting: 'dot-unknown',
-  connected: 'dot-online',
-  unreachable: 'dot-error',
+const statusType: Record<PlatformRow['status'], StatusType> = {
+  connected: 'success',
+  connecting: 'in-progress',
+  unreachable: 'error',
+  unset: 'stopped',
 };
 
 /**
  * The clusters and devices Hearth reads next to its own devices: the integrations hub plugins
- * provide (Kubernetes, Talos, Proxmox VE, ...), each a card that opens its page. None is built in.
+ * provide (Kubernetes, Talos, Proxmox VE, ...), one row per connection. None is built in. Connecting
+ * one is the wizard at #/platforms/connect (the same page, under Platforms).
  */
 export function PlatformsPage() {
-  // The chooser is open while the URL says so (#/integrations/connect), so a link can open it.
-  const choosing = useChoosing();
-  // Integrations hub plugins provide, from what each declares.
+  const query = useConnectQuery();
+  if (query) {
+    return <ConnectPlatformWizard query={query} />;
+  }
+  return <PlatformsList />;
+}
+
+/** The wizard's options while the URL names it (a link can open it, also with ?category=notify). */
+function useConnectQuery() {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const onHash = () => {
+      setHash(window.location.hash);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+    };
+  }, []);
+  return parseConnectHash(hash);
+}
+
+function PlatformsList() {
   const views = usePluginViews();
   const runtime = usePlugins();
-  const pluginCards = pluginPlatformCards(views.data?.plugins ?? [], runtime.data?.plugins ?? []);
-  // Official plugins that come with this hub, not turned on yet.
-  const suggested = runtime.data?.suggested ?? [];
+  const [leaving, setLeaving] = useState<PlatformRow>();
+  const cards = pluginPlatformCards(views.data?.plugins ?? [], runtime.data?.plugins ?? []);
+  const rows = platformRows(views.data?.plugins ?? [], runtime.data?.plugins ?? []);
   const loading = views.isPending || runtime.isPending;
-  const close = () => {
-    if (window.location.hash === connectPlatformHash) {
-      window.location.hash = platformsHash;
-    }
-  };
+  const connect = connectHash();
+  const all = navPage('integrations');
+
+  const columns: TableColumn<PlatformRow>[] = [
+    {
+      id: 'platform',
+      header: 'Platform',
+      alwaysVisible: true,
+      sortingField: (r) => `${r.label} ${r.instance}`,
+      cell: (r) => (
+        <>
+          <a href={r.hash}>
+            {r.label}
+            {r.instance ? <span className="mono"> · {r.instance}</span> : null}
+          </a>{' '}
+          <TierBadge tier={r.tier} />
+        </>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      sortingField: (r) => rowStatusLabel(r.status),
+      cell: (r) => (
+        <>
+          <StatusIndicator type={statusType[r.status]}>{rowStatusLabel(r.status)}</StatusIndicator>
+          {r.status === 'unreachable' && r.error ? <div className="muted small">{r.error}</div> : null}
+        </>
+      ),
+    },
+    { id: 'detail', header: 'Reaches', sortingField: 'detail', cell: (r) => <span className="mono small">{r.detail}</span> },
+    {
+      id: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      label: 'Actions',
+      alwaysVisible: true,
+      align: 'end',
+      cell: (r) => (
+        <span className="platform-actions">
+          <a className={buttonClass('secondary', true)} href={r.settingsHash} aria-label={`${r.status === 'unset' ? 'Set up' : 'Configure'} ${r.label} ${r.instance}`.trim()}>
+            {r.status === 'unset' ? 'Set up' : 'Configure'}
+          </a>
+          {r.removable ? (
+            <Button
+              small
+              variant="ghost"
+              aria-label={`Disconnect ${r.label} ${r.instance}`}
+              onClick={() => {
+                setLeaving(r);
+              }}
+            >
+              Disconnect
+            </Button>
+          ) : null}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <main className="content">
@@ -46,150 +122,109 @@ export function PlatformsPage() {
             Platforms <Tip id="platforms" />
           </>
         }
-        description={loading ? undefined : platformSummary(pluginCards.filter((c) => c.setUp))}
+        counter={loading ? undefined : `(${String(rows.length)})`}
+        description={
+          <>
+            {loading ? undefined : platformSummary(cards.filter((c) => c.setUp))}
+            {loading ? null : ' · '}
+            <a href={all.hash}>All integrations</a>
+            <span className="muted"> (what the hub reads besides plugins, and how each is set up)</span>
+          </>
+        }
         actions={
-          <a className={buttonClass('primary')} href={connectPlatformHash}>
+          <a className={buttonClass('primary')} href={connect}>
             <span aria-hidden="true">＋</span> Connect platform
           </a>
         }
       />
 
-      {views.isError ? (
-        <div className="error-box" role="alert">
-          Could not load the plugins: {views.error.message}
-        </div>
-      ) : null}
-      {views.data?.partial ? (
-        <div className="warn-box" role="status">
-          {views.data.partial}
-        </div>
-      ) : null}
+      {views.data?.partial ? <Alert type="warning">{views.data.partial}</Alert> : null}
 
-      {pluginCards.length > 0 ? (
-        <div className="panel-list">
-          {pluginCards.map((c) => (
-            <PluginPlatformLink key={c.name} card={c} />
-          ))}
-        </div>
-      ) : loading ? (
-        <p className="muted">Loading platforms…</p>
-      ) : views.isError ? null : (
-        <EmptyState
-          title="Connect what you already run"
-          action={
-            <a className={buttonClass('primary')} href={connectPlatformHash}>
-              Connect platform
-            </a>
-          }
-        >
-          See your clusters, servers, routers and ESPHome boards next to your devices. Each is a plugin: Hearth
-          reads it through its own API, installs nothing there, and changes something only when you ask.
-        </EmptyState>
-      )}
-
-      {choosing ? (
-        <Modal className="dialog" labelledBy="connect-title" onClose={close}>
-          <header className="dialog-head">
-            <h2 id="connect-title">Connect a platform</h2>
-            <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={close}>
-              ✕
-            </button>
-          </header>
-          <div className="platform-kinds">
-            {suggested.map((p) => (
-              <a key={p.name} className="platform-kind" href={pluginsHash('browse')}>
-                <span className="platform-mark" aria-hidden="true">
-                  {markOf(pluginLabel(p))}
-                </span>
-                <span className="platform-kind-text">
-                  <span className="name">
-                    {pluginLabel(p)} <TierBadge tier={p.tier} />
-                  </span>
-                  <span className="muted small">
-                    {p.description ? `${p.description} ` : ''}Comes with this hub: turn it on in Plugins, no download needed.
-                  </span>
-                </span>
+      <Table<PlatformRow>
+        label="Platforms"
+        items={rows}
+        columns={columns}
+        rowKey={(r) => r.key}
+        filterText={(r) => `${r.label} ${r.instance} ${r.detail}`}
+        filterPlaceholder="Find a platform"
+        preferencesKey="platforms"
+        loading={loading}
+        error={
+          views.isError ? (
+            <Alert
+              type="error"
+              header="Could not load the plugins"
+              action={
+                <Button
+                  onClick={() => {
+                    void views.refetch();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              {views.error.message}
+            </Alert>
+          ) : undefined
+        }
+        empty={
+          <EmptyState
+            title="Connect what you already run"
+            action={
+              <a className={buttonClass('secondary')} href={connect}>
+                Connect platform
               </a>
-            ))}
-            {pluginCards
-              .filter((c) => !c.setUp)
-              .map((c) => (
-                <a key={c.name} className="platform-kind" href={c.settingsHash}>
-                  <span className="platform-mark" aria-hidden="true">
-                    {markOf(c.label)}
-                  </span>
-                  <span className="platform-kind-text">
-                    <span className="name">
-                      {c.label} <TierBadge tier={c.tier} />
-                    </span>
-                    <span className="muted small">Installed as a plugin, not set up yet. Fill in its settings to connect it.</span>
-                  </span>
-                </a>
-              ))}
-            {suggested.length === 0 && pluginCards.every((c) => c.setUp) ? (
-              <p className="muted small">
-                Every platform is a plugin. Find more in <a href={pluginsHash('browse')}>Plugins</a>.
-              </p>
-            ) : null}
-          </div>
-        </Modal>
+            }
+          >
+            See your clusters, servers, routers and ESPHome boards next to your devices. Each is a plugin: Hearth reads it through its own
+            API, installs nothing there, and changes something only when you ask.
+          </EmptyState>
+        }
+      />
+
+      {leaving ? (
+        <DisconnectDialog
+          row={leaving}
+          onClose={() => {
+            setLeaving(undefined);
+          }}
+        />
       ) : null}
     </main>
   );
 }
 
-function useChoosing(): boolean {
-  const [choosing, setChoosing] = useState(() => window.location.hash === connectPlatformHash);
-  useEffect(() => {
-    const onHash = () => {
-      setChoosing(window.location.hash === connectPlatformHash);
-    };
-    window.addEventListener('hashchange', onHash);
-    return () => {
-      window.removeEventListener('hashchange', onHash);
-    };
-  }, []);
-  return choosing;
-}
-
-/** A plugin's mark: the first letters of what it is called. */
-function markOf(label: string): string {
-  return label.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'PLUG';
-}
-
-/** An integration a hub plugin provides: its page, or its settings while it is not set up. */
-function PluginPlatformLink({ card }: { card: PluginPlatformCard }) {
+/** Removes an instance (the plugin stays installed): its settings and sealed secrets go. */
+function DisconnectDialog({ row, onClose }: { row: PlatformRow; onClose: () => void }) {
+  const remove = useRemoveInstance(row.plugin);
+  const name = row.instance;
   return (
-    <a className="panel-card platform-card" href={card.setUp ? card.hash : card.settingsHash}>
-      <span className="platform-head">
-        <span className="platform-mark" aria-hidden="true">
-          {markOf(card.label)}
-        </span>
-        <span className="platform-kind-text">
-          <span className="name status-line">
-            {card.setUp ? (
-              <span className={`dot ${stateDot[card.state]}`} role="img" aria-label={stateLabel[card.state]} />
-            ) : (
-              <span className="dot dot-unknown" role="img" aria-label="Not set up" />
-            )}
-            {card.label}
-          </span>
-          <span className="muted small">
-            Plugin <TierBadge tier={card.tier} />
-          </span>
-        </span>
-      </span>
-      <span className="small">
-        {!card.setUp ? (
-          <>
-            Not set up yet · <span className="link-text">Set it up</span>
-          </>
-        ) : card.state === 'unreachable' && card.error ? (
-          `${stateLabel[card.state]}: ${card.error}`
-        ) : (
-          card.line
-        )}
-      </span>
-    </a>
+    <ConfirmDialog
+      title={`Disconnect ${row.label} ${name}`}
+      actionClass="safe"
+      confirmLabel="Disconnect"
+      pendingLabel="Disconnecting…"
+      pending={remove.isPending}
+      typeToConfirm={name}
+      error={remove.isError ? remove.error.message : undefined}
+      onConfirm={() => {
+        remove.mutate(name, {
+          onSuccess: () => {
+            toast(`Disconnected ${row.label} ${name}.`);
+            onClose();
+          },
+        });
+      }}
+      onClose={() => {
+        remove.reset();
+        onClose();
+      }}
+    >
+      <p>
+        Deletes this connection&apos;s settings and its sealed secrets. {row.label} stays installed, with nothing to connect to, and its devices
+        leave the lab until you connect it again.
+      </p>
+    </ConfirmDialog>
   );
 }
