@@ -61,7 +61,7 @@ export function PluginInstanceForm({
 }) {
   const schema = data.settings_schema;
   const save = useSaveInstance(view.name);
-  // The confirm rates the plugin as Enable did (Low, Medium or High risk), not the save's action class.
+  // The confirm rates the plugin as Enable did (Low, Medium or High access), not the save's action class.
   const installed = usePluginRegistry().data?.installed.find(
     (p) => p.name === view.name,
   );

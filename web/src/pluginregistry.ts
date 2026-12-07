@@ -408,7 +408,7 @@ export interface Risk {
   words: string;
 }
 
-const riskLabels: Record<Risk['level'], string> = { low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
+const riskLabels: Record<Risk['level'], string> = { low: 'Low access', medium: 'Medium access', high: 'High access' };
 
 /**
  * How much a plugin can do: the level is the hub's rating of what its entry grants (computed here

@@ -181,7 +181,7 @@ test('a host:port setting is disclosed as TCP or TLS, a URL one as HTTP', () => 
 
 test('the risk level is the hub’s; the UI computes one only for an entry without it', () => {
   assert.equal(riskOf(lamp).level, 'medium');
-  assert.equal(riskOf(lamp).label, 'Medium risk');
+  assert.equal(riskOf(lamp).label, 'Medium access');
   assert.equal(riskOf(entry({ http_allow: [], risk: { level: 'high', reasons: ['x'] } })).level, 'high');
   assert.equal(riskOf(entry({ http_allow: [] })).level, 'low');
   assert.equal(riskReasons(lamp), 'Why: holds secrets: password; reaches the host you set in relay');

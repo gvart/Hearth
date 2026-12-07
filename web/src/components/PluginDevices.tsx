@@ -1,3 +1,4 @@
+import { classLabel } from '../actionclass.ts';
 import { useMemo, useState } from 'react';
 import {
   usePlugins,
@@ -204,8 +205,8 @@ export function PluginDevices() {
                           const decision = decisionOf(c);
                           const title =
                             decision === 'deny'
-                              ? `Policy denies ${c.class} plugin commands`
-                              : `${c.description ?? c.name} (${c.class}${decision === 'confirm' ? ', needs approval' : ''})`;
+                              ? `Policy denies ${classLabel(c.class).toLowerCase()} plugin commands`
+                              : `${c.description ?? c.name} (${classLabel(c.class)}${decision === 'confirm' ? ', needs approval' : ''})`;
                           return (
                             <button
                               key={c.name}

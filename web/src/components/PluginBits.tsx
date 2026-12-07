@@ -31,7 +31,7 @@ export function RiskLine({ entry, pill = true }: { entry: ReachEntry & Pick<Regi
 }
 
 /**
- * The plugin's trust rating as a pill (Low, Medium or High risk): what the plugin may reach, as the
+ * The plugin's trust rating as a pill (Low, Medium or High access): what the plugin may reach, as the
  * hub rates it. Not an action's class (View only, Safe, Risky), which policy decides each command on.
  */
 export function RiskPill({ entry }: { entry: ReachEntry & Pick<RegistryEntry, 'risk'> }) {

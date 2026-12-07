@@ -13,6 +13,7 @@ import {
   parseConnectHash,
   returnTarget,
   suggestChannelName,
+  withChannel,
 } from '../src/connect.ts';
 
 const entry = (name, extra = {}) => ({ name, version: '1', tier: 'official', description: `${name} plugin`, ...extra });
@@ -73,6 +74,11 @@ test('the wizard returns to the link’s page, else where the user came from, el
   assert.equal(returnTarget(undefined, undefined, '#/integrations'), '#/integrations');
   assert.equal(hashOfURL('https://hub.lan:8443/#/devices'), '#/devices');
   assert.equal(hashOfURL('https://hub.lan:8443/'), '');
+});
+
+test('the return hash carries the new channel', () => {
+  assert.equal(withChannel('#/automations/new', 'phone'), '#/automations/new?channel=phone');
+  assert.equal(withChannel('#/automations/new?x=1', 'a b'), '#/automations/new?x=1&channel=a%20b');
 });
 
 test('a channel name follows the hub’s rule and is not one already taken', () => {

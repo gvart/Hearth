@@ -95,7 +95,7 @@ export function DropInsTab({ reg, onDialog }: { reg: PluginRegistry; onDialog: O
                       'WASM, sandboxed'
                     ) : d.runtime ? (
                       <>
-                        A program, not sandboxed <Badge tone="danger">High risk</Badge>
+                        A program, not sandboxed <Badge tone="danger">High access</Badge>
                       </>
                     ) : (
                       ''

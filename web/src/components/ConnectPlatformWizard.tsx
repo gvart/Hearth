@@ -26,6 +26,7 @@ import {
   hashOfURL,
   onlyInstance,
   returnTarget,
+  withChannel,
   suggestChannelName,
   type ConnectChoice,
   type ConnectQuery,
@@ -204,7 +205,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         }
         toast(`${choice.label} is connected. Channel ${channel} is ready.`);
         void qc.invalidateQueries({ queryKey: ['notify'] });
-        back();
+        go(withChannel(returnTarget(query, previousHash, platformsHash), channel));
         return;
       }
       toast(`${choice.label} is connected.`);
