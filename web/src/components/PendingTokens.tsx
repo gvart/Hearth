@@ -145,7 +145,7 @@ function RevokeDialog({ token, onClose }: { token: PendingToken; onClose: () => 
       error={revoke.isError ? revoke.error.message : undefined}
       done={revoke.isSuccess ? <>Revoked. No device can enroll with this token.</> : undefined}
       asksPassword={token.hub}
-      typeToConfirm
+      typeToConfirm={token.id}
       onConfirm={() => {
         revoke.mutate(token);
       }}

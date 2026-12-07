@@ -234,7 +234,7 @@ function AutomationList() {
                       },
                       {
                         label: 'Delete…',
-                        hint: 'Asks for the admin password and for you to type confirm.',
+                        hint: 'Asks for the admin password and for you to type its id.',
                         onSelect: () => {
                           setDeleting(a.id);
                         },

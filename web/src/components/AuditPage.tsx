@@ -22,6 +22,7 @@ import {
   targetLabel,
 } from '../audit.ts';
 import { displayName, relativeTime } from '../format.ts';
+import { auditDeviceOfHash } from '../nav.ts';
 import { Alert, Button, PageHeader, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
 import { Sheet } from './ui/Sheet.tsx';
 import './AuditPage.css';
@@ -128,7 +129,24 @@ function Chip(props: {
 
 /** The audit log: every policy decision, newest first, with filters. */
 export function AuditPage() {
-  const [filters, setFilters] = useState<Filters>(() => ({ ...initial, since: sinceFor(initial.range) }));
+  // A link may name a device (#/audit?device=<id>, from a device's page): the Device filter starts on it.
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...initial,
+    device: auditDeviceOfHash(window.location.hash),
+    since: sinceFor(initial.range),
+  }));
+  useEffect(() => {
+    const follow = () => {
+      const device = auditDeviceOfHash(window.location.hash);
+      if (device) {
+        setFilters((f) => ({ ...f, device }));
+      }
+    };
+    window.addEventListener('hashchange', follow);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+    };
+  }, []);
   const [open, setOpen] = useState<AuditEntry>();
   const [sheet, setSheet] = useState(false);
   const actor = useDeferredValue(filters.actor.trim());
@@ -153,8 +171,8 @@ export function AuditPage() {
   const verify = useAuditVerify();
   const entries = useMemo(() => audit.data?.pages.flatMap((p) => p.entries) ?? [], [audit.data]);
   const actions = audit.data?.pages[0]?.actions ?? [];
-  // Ids are 64-bit and reach the browser as numbers: two close ones can read the same, so the row's key adds its place.
-  const rowKeys = useMemo(() => new Map(entries.map((e, i) => [e, `${String(e.id)}:${String(i)}`])), [entries]);
+  // In a cluster an id is an HLC, and two hubs' entries may share one: the row's key adds its place.
+  const rowKeys = useMemo(() => new Map(entries.map((e, i) => [e, `${e.id}:${String(i)}`])), [entries]);
   const now = useNow(30_000);
 
   const set = (patch: Partial<Filters>) => {
@@ -412,7 +430,7 @@ export function AuditPage() {
         title="Entries"
         items={entries}
         columns={columns}
-        rowKey={(e) => rowKeys.get(e) ?? String(e.id)}
+        rowKey={(e) => rowKeys.get(e) ?? e.id}
         defaultSort={{ id: 'when', desc: true }}
         defaultPageSize={25}
         preferencesKey="audit"

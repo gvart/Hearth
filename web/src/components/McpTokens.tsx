@@ -153,7 +153,7 @@ function RevokeDialog({ token, onClose }: { token: McpToken; onClose: () => void
         ) : undefined
       }
       asksPassword
-      typeToConfirm
+      typeToConfirm={token.name}
       onConfirm={() => {
         revoke.mutate(token.name);
       }}

@@ -337,7 +337,8 @@ export type Decision = 'allow' | 'confirm' | 'deny';
 
 /** One audit log entry; see GET /api/v1/audit. */
 export interface AuditEntry {
-  id: number;
+  /** 64-bit, so a string: a JSON number past 2^53 would be rounded. */
+  id: string;
   ts: string;
   actor_kind: string;
   actor_id: string;
@@ -392,7 +393,7 @@ export interface AuditPage {
   /** Newest first. */
   entries: AuditEntry[];
   /** The before= cursor of the next, older page; absent on the last page. */
-  next_before?: number;
+  next_before?: string;
   /** The before= cursor of the next page on a hub of an AP cluster, where entry ids are not unique. */
   next_cursor?: string;
   /** Every action policy knows, for the filter. */
@@ -706,7 +707,7 @@ export const api = {
   createToken: (opts: CreateTokenOptions = {}) => request<CreatedToken>('POST', '/tokens', opts),
   pendingTokens: async () => (await request<{ tokens: PendingToken[] }>('GET', '/tokens')).tokens,
   revokeToken: (id: string) => request<undefined>('DELETE', `/tokens/${encodeURIComponent(id)}`),
-  audit: (filter: AuditFilter, before?: number | string) => {
+  audit: (filter: AuditFilter, before?: string) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(filter)) {
       if (typeof v === 'string' && v !== '') {
@@ -714,7 +715,7 @@ export const api = {
       }
     }
     if (before !== undefined) {
-      q.set('before', String(before));
+      q.set('before', before);
     }
     return request<AuditPage>('GET', `/audit?${q.toString()}`);
   },

@@ -411,7 +411,7 @@ function RemoveProtocolDevice({ device, facts }: { device: Device; facts: Protoc
             ) : undefined
           }
           asksPassword
-          typeToConfirm
+          typeToConfirm={displayName(device)}
           onConfirm={() => {
             remove.mutate(device.id);
           }}

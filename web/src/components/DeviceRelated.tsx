@@ -7,6 +7,7 @@ import { useAudit } from '../api/hooks.ts';
 import { useAutomations, useAutomationSources } from '../api/automations.ts';
 import { automationMentions } from '../devicelist.ts';
 import { relativeTime } from '../format.ts';
+import { auditDeviceHash } from '../nav.ts';
 import { StatusIndicator } from './ui/index.tsx';
 
 /** More automations than this are not read one by one; the page then says so. */
@@ -80,7 +81,7 @@ export function DeviceRelated({ device, now }: { device: Device; now: number }) 
           </ul>
         )}
         <p className="small">
-          <a href="#/activity">All activity</a>
+          <a href={auditDeviceHash(device.id)}>All activity</a>
         </p>
       </section>
     </>

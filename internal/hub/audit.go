@@ -21,9 +21,11 @@ const (
 	maxAuditPage     = 500
 )
 
-// AuditEntryJSON is one audit log entry, as the API serves it.
+// AuditEntryJSON is one audit log entry, as the API serves it. ID is 64-bit
+// (an HLC in a cluster): it goes out as a JSON string, as a browser reads a
+// JSON number as a double and would round it.
 type AuditEntryJSON struct {
-	ID        int64     `json:"id"`
+	ID        int64     `json:"id,string"`
 	TS        time.Time `json:"ts"`
 	ActorKind string    `json:"actor_kind"`
 	ActorID   string    `json:"actor_id"`
@@ -47,10 +49,11 @@ type AuditEntryJSON struct {
 // AuditPageJSON is a page of the audit log, newest first. NextBefore, when
 // set, is the before= cursor of the next, older page. A hub of an AP
 // cluster, where an entry id (its HLC) is not unique, sets NextCursor
-// instead: an opaque before= cursor, the entry's global id.
+// instead: an opaque before= cursor, the entry's global id. NextBefore is an
+// entry id, so a JSON string too.
 type AuditPageJSON struct {
 	Entries    []AuditEntryJSON `json:"entries"`
-	NextBefore int64            `json:"next_before,omitempty"`
+	NextBefore int64            `json:"next_before,omitempty,string"`
 	NextCursor string           `json:"next_cursor,omitempty"`
 	// Actions are every action policy knows, for filters.
 	Actions []string `json:"actions"`

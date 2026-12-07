@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   addDeviceHash,
+  auditDeviceHash,
+  auditDeviceOfHash,
   breadcrumbs,
   canonicalHash,
   isUnknownHash,
@@ -397,4 +399,21 @@ test('the command bar finds every New, Add and Connect action', () => {
   assert.ok(labels('new').includes('New automation'));
   assert.ok(labels('hub').includes('Add a hub'));
   assert.ok(!findCommands('hub', { devices: [], cluster: false }).some((c) => c.label === 'Add a hub'));
+});
+
+test('New channel opens the connect wizard on notifications', () => {
+  const channel = findCommands('channel', { devices: [] }).find((c) => c.label === 'New channel');
+  assert.equal(channel.hash, `${connectPlatformHash}?category=notify`);
+  assert.equal(connectPlatformHash, '#/integrations/connect');
+});
+
+test('a device page links to the audit log filtered to the device', () => {
+  const link = auditDeviceHash('d 1/x');
+  assert.equal(link, '#/audit?device=d%201%2Fx');
+  assert.equal(pageOf(link), 'audit');
+  assert.equal(isUnknownHash(link), false);
+  assert.equal(auditDeviceOfHash(link), 'd 1/x');
+  assert.equal(auditDeviceOfHash('#/audit'), '');
+  assert.equal(auditDeviceOfHash('#/approvals?device=x'), '');
+  assert.equal(pageOf('#/notifications?x=1'), 'notifications');
 });

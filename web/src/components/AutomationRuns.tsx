@@ -149,7 +149,7 @@ export function DeleteAutomationDialog({
       pending={del.isPending}
       error={del.isError ? del.error.message : undefined}
       asksPassword
-      typeToConfirm
+      typeToConfirm={id}
       onConfirm={() => {
         del.mutate(id, {
           onSuccess: () => {

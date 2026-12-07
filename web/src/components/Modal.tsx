@@ -27,7 +27,12 @@ export function Modal({ onClose, className, labelledBy, children }: ModalProps) 
       ref={ref}
       className={className}
       aria-labelledby={labelledBy}
-      onClose={onClose}
+      onClose={() => {
+        // A close the remount of a development build queued finds the dialog open again: not a close.
+        if (!ref.current?.open) {
+          onClose();
+        }
+      }}
       onClick={(e) => {
         // A click on the dialog element itself (not its content) is the backdrop.
         if (e.target === e.currentTarget) {

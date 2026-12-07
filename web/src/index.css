@@ -191,7 +191,10 @@ a.btn {
   gap: var(--space-2);
 }
 
-.login-card .btn {
+/* The card's own button, full width; a button inside an alert of the card keeps its size. */
+.login-card > .btn,
+.login-card > .btn-reason-wrap,
+.login-card > .btn-reason-wrap > .btn {
   width: 100%;
   justify-content: center;
   height: var(--control-md);
@@ -631,26 +634,6 @@ table {
 /* What Install agent and Track mean, once, above the hosts that offer them. */
 .host-legend {
   margin: calc(var(--space-2) * -1) 0 var(--space-3);
-}
-
-.host-ip-inline {
-  display: none;
-}
-
-/* On your network, on a phone: the name (its IP under it) and the actions; the other columns give way. */
-@media (max-width: 640px) {
-  .unmanaged .devices.network :is(th, td):not(:first-child, :last-child) {
-    display: none;
-  }
-
-  .unmanaged .devices.network td:first-child {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .unmanaged .host-ip-inline {
-    display: inline;
-  }
 }
 
 .devices .row-end {

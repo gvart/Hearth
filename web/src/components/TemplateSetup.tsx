@@ -7,7 +7,6 @@ import { draftKey, dropDraft, keepDraft, readAnswers, readDraft } from '../edito
 import { Combobox } from './ui/Combobox.tsx';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { ChannelPicker } from './ChannelPicker.tsx';
-import { connectPlatformHash } from '../nav.ts';
 import { leaveTo } from './ui/leave.ts';
 import { Button, Form, PageHeader } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
@@ -224,14 +223,8 @@ function QuestionField({
         </span>
       ) : null}
       {noChannel ? (
-        <span className="small">
-          {/* Slice E's Connect platform wizard reads category=notify and return= (until it merges they are ignored and the link opens the connect page). */}
-          <a href={`${connectPlatformHash}?category=notify&return=${encodeURIComponent(window.location.hash)}`}>
-            Set up ntfy or Telegram
-          </a>
-          {' '}
-          <span className="muted">and come back here: your answers are kept.</span>
-        </span>
+        // The picker's Set up notifications comes back here, with the channel it made picked.
+        <span className="muted small">Your answers come back with the channel: keep the draft if asked as you leave.</span>
       ) : null}
     </div>
   );

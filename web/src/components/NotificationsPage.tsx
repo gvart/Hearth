@@ -3,14 +3,14 @@ import { useNotifyConfig, type MovedChannel, type NotifyChannelConfig } from '..
 import type { NotifyChannel } from '../api/client.ts';
 import { useNotifyChannels, useTestNotifyChannel } from '../api/hooks.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
-import { channelTarget } from '../nav.ts';
+import { channelTarget, connectPlatformHash } from '../nav.ts';
 import { pluginLabel } from '../pluginui.ts';
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog.tsx';
 import { Alert, Banner, Button, PageHeader, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 
 /** The Connect platform wizard, opened on its notifier flow: plugin, instance and channel in one go. */
-const addChannelHash = '#/platforms/connect?category=notify';
+const addChannelHash = `${connectPlatformHash}?category=notify`;
 
 /** The hub's notification channels, each with a test-send button, and their editor. */
 export function NotificationsPage() {

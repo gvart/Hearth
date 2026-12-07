@@ -109,6 +109,18 @@ export function navPage(id: Page): NavPage {
 export const addDeviceHash = '#/add-device';
 export const connectPlatformHash = '#/integrations/connect';
 
+/** The audit log filtered to one device: the Device filter set to it. */
+export const auditDeviceHash = (id: string): string => `#/audit?device=${encodeURIComponent(id)}`;
+
+/** The device an audit log link filters to (its ?device=), or ''. */
+export function auditDeviceOfHash(hash: string): string {
+  const q = hash.indexOf('?');
+  if (q < 0 || pageOf(hash) !== 'audit') {
+    return '';
+  }
+  return new URLSearchParams(hash.slice(q + 1)).get('device') ?? '';
+}
+
 /**
  * Where an old link leads now. Docs, tips and bookmarks still name the places pages had before the
  * navigation was redrawn: Kubernetes and Proxmox had pages of their own, then lived under Platforms,
@@ -149,7 +161,8 @@ export function canonicalHash(hash: string): string | undefined {
 
 /** The page a URL hash names. Anything unknown is Home; a device link is Devices. */
 export function pageOf(hash: string): Page {
-  const h = canonicalHash(hash) ?? hash;
+  // A query (#/audit?device=…) is the page's own: it names no other page.
+  const h = (canonicalHash(hash) ?? hash).split('?')[0] ?? '';
   if (h === addDeviceHash) {
     return 'devices';
   }
@@ -438,7 +451,7 @@ function runCommands(src: Pick<CommandSources, 'editable' | 'theme' | 'cluster'>
     runs.push({ kind: 'Run', label: 'New runbook', hint: 'Workbench', hash: '#/runbooks/new' });
   }
   runs.push(
-    { kind: 'Run', label: 'New channel', hint: 'Notifications', hash: '#/notifications' },
+    { kind: 'Run', label: 'New channel', hint: 'Notifications', hash: `${connectPlatformHash}?category=notify` },
     { kind: 'Run', label: 'New panel', hint: 'Panels', hash: '#/panels' },
   );
   if (src.cluster) {
