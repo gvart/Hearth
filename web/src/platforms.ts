@@ -75,3 +75,67 @@ export function pluginPlatformCards(views: PluginView[], runtime: Plugin[]): Plu
     })
     .sort((a, b) => a.label.localeCompare(b.label));
 }
+
+/** One row of the Platforms list: a connected instance of a plugin, or a plugin not set up yet. */
+export interface PlatformRow {
+  key: string;
+  plugin: string;
+  /** What its ui calls it. */
+  label: string;
+  tier: string;
+  /** The instance's name; empty for a plugin that takes none, or one not set up. */
+  instance: string;
+  /** Connected, connecting, unreachable, or not set up (no instance yet). */
+  status: PlatformState | 'unset';
+  /** What it reaches or reports: its hosts, else its devices. */
+  detail: string;
+  /** Why it is unreachable. */
+  error: string;
+  /** Its page (an instance's page, or the plugin's). */
+  hash: string;
+  /** Where it is changed: the instance's settings tab. */
+  settingsHash: string;
+  /** The row is an instance that can be disconnected (removed) here. */
+  removable: boolean;
+}
+
+/**
+ * The Platforms list: one row per instance of each integration, so a plugin is Connected only when an
+ * instance exists. A plugin that needs settings and has no instance is one row, Not set up.
+ */
+export function platformRows(views: PluginView[], runtime: Plugin[]): PlatformRow[] {
+  const rows: PlatformRow[] = [];
+  for (const card of pluginPlatformCards(views, runtime)) {
+    const v = views.find((x) => x.name === card.name);
+    const r = runtime.find((p) => p.name === card.name);
+    const base = { plugin: card.name, label: card.label, tier: card.tier, error: card.error, removable: false };
+    if (!card.setUp) {
+      rows.push({ ...base, key: card.name, instance: '', status: 'unset', detail: 'Needs its settings', hash: card.settingsHash, settingsHash: card.settingsHash });
+      continue;
+    }
+    const ids = [...new Set([...Object.keys(v?.instance_hosts ?? {}), ...(r?.instances ?? []).map((i) => i.id)])].sort();
+    if (!v?.settings || ids.length === 0) {
+      rows.push({ ...base, key: card.name, instance: '', status: card.state, detail: card.line, hash: card.hash, settingsHash: card.settingsHash });
+      continue;
+    }
+    for (const id of ids) {
+      const hosts = v.instance_hosts?.[id] ?? [];
+      rows.push({
+        ...base,
+        key: `${card.name}/${id}`,
+        instance: id,
+        status: card.state,
+        detail: hosts.length > 0 ? hosts.join(', ') : card.line,
+        hash: pluginPageHash(card.name, id),
+        settingsHash: pluginPageHash(card.name, id, 'settings'),
+        removable: true,
+      });
+    }
+  }
+  return rows;
+}
+
+/** The words of a row's status. */
+export function rowStatusLabel(status: PlatformRow['status']): string {
+  return status === 'unset' ? 'Not set up' : stateLabel[status];
+}

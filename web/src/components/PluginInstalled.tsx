@@ -1,5 +1,5 @@
 import { useRemoveRegistryPlugin, type InstalledPlugin, type PluginRegistry } from '../api/pluginregistry.ts';
-import { usePlugins } from '../api/plugins.ts';
+import { usePlugins, type Plugin } from '../api/plugins.ts';
 import { docsURL } from '../docs.ts';
 import { usePluginInstances, usePluginViews } from '../api/pluginviews.ts';
 import { startedByLabel } from '../audit.ts';
@@ -11,7 +11,7 @@ import { changeError } from './pluginErrors.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { RiskLine, TierBadge } from './PluginBits.tsx';
 import type { OpenDialog } from './pluginDialog.ts';
-import { Badge, Button, Card, DangerRow, DangerZone, DataTable, EmptyState } from './ui/index.tsx';
+import { Badge, Button, DangerRow, DangerZone, EmptyState, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
 import { Sheet } from './ui/Sheet.tsx';
 
 /** Settings, Plugins, Installed: the hub plugins every master of the cluster runs. */
@@ -30,11 +30,11 @@ export function InstalledTab({ reg, onDialog }: { reg: PluginRegistry; onDialog:
         action={
           <div className="empty-actions">
             {waiting.length > 0 ? (
-              <a className="btn btn-primary" href={pluginsHash('dropins')}>
+              <a className="btn" href={pluginsHash('dropins')}>
                 Review {waiting.length === 1 ? 'the drop-in' : `${String(waiting.length)} drop-ins`}
               </a>
             ) : null}
-            <a className={waiting.length > 0 ? 'btn' : 'btn btn-primary'} href={pluginsHash('browse')}>
+            <a className="btn" href={pluginsHash('browse')}>
               Browse plugins
             </a>
             <Button
@@ -66,90 +66,122 @@ export function InstalledTab({ reg, onDialog }: { reg: PluginRegistry; onDialog:
       {revoked.map((p) => (
         <RevokedNotice key={p.name} plugin={p} newer={availableOf(p.name)?.version} onDialog={onDialog} />
       ))}
-      <Card title="Installed" labelledBy="installed-title">
-        <DataTable className="network device-plugins registry-installed" label="Installed plugins">
-          <thead>
-            <tr>
-              <th>Plugin</th>
-              <th>Source</th>
-              <th>Access</th>
-              <th>State</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {reg.installed.map((p) => {
-              const s = stateOf(p.name);
-              const diskChanged = p.kind === 'dropin' && reg.dropins.some((d) => d.name === p.name && d.changed);
-              return (
-                <tr key={p.name}>
-                  <td>
-                    <span className="name" title={p.label ? p.name : undefined}>
-                      {pluginLabel(p)}
-                    </span>{' '}
-                    <span className="muted small mono">{p.version}</span>{' '}
-                    <TierBadge tier={p.tier} />
-                    {p.update ? (
-                      <div>
-                        <Badge tone="warn">Update available: {p.update.version}</Badge>
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="small registry-source-cell">
-                    <span className="mono" title={sourceLabel(p)}>
-                      {sourceLabel(p, true)}
-                    </span>
-                    <div className="muted" title={`The module's SHA-256: ${p.sha256}`}>
-                      module <span className="mono">{p.sha256.slice(0, 12)}</span>
-                    </div>
-                  </td>
-                  <td className="small registry-access-cell">
-                    {accessSummary(p)}
-                    {p.settings.add_hosts?.length ? (
-                      <div className="muted">Added by you: {p.settings.add_hosts.join(', ')}</div>
-                    ) : null}
-                    {p.settings.args ? <div className="muted">Args set by you</div> : null}
-                  </td>
-                  <td className="small">
-                    {p.revoked !== undefined ? (
-                      <Badge tone="danger">Withdrawn: stopped</Badge>
-                    ) : diskChanged ? (
-                      <Badge tone="warn">Changed on disk: stopped</Badge>
-                    ) : p.error ? (
-                      <span className="pill pill-bad" title={p.error}>
-                        not run
-                      </span>
-                    ) : s ? (
-                      <span className={`pill ${s.state === 'running' ? 'pill-ok' : 'pill-warn'}`} title={s.error}>
-                        {s.state}
-                      </span>
-                    ) : (
-                      <span className="muted">starting…</span>
-                    )}
-                    {p.error && p.revoked === undefined ? <div className="muted">{p.error}</div> : null}
-                  </td>
-                  <td>
-                    <div className="row-actions">
-                      <RowUpdate plugin={p} reg={reg} diskChanged={diskChanged} onDialog={onDialog} />
-                      <Button
-                        variant="ghost"
-                        small
-                        onClick={() => {
-                          onDialog({ kind: 'details', plugin: p });
-                        }}
-                      >
-                        Details
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </DataTable>
-      </Card>
+      <Table<InstalledPlugin>
+        label="Installed plugins"
+        title="Installed"
+        items={reg.installed}
+        rowKey={(p) => p.name}
+        filterText={(p) => `${p.name} ${p.label ?? ''} ${p.description ?? ''} ${p.tier}`}
+        filterPlaceholder="Find a plugin"
+        preferencesKey="plugins-installed"
+        columns={installedColumns(reg, stateOf, onDialog)}
+      />
     </>
   );
+}
+
+/** The columns of the installed plugins table. */
+function installedColumns(
+  reg: PluginRegistry,
+  stateOf: (name: string) => Plugin | undefined,
+  onDialog: OpenDialog,
+): TableColumn<InstalledPlugin>[] {
+  return [
+    {
+      id: 'plugin',
+      header: 'Plugin',
+      alwaysVisible: true,
+      sortingField: (p) => pluginLabel(p).toLowerCase(),
+      cell: (p) => (
+        <>
+          <span className="name" title={p.label ? p.name : undefined}>
+            {pluginLabel(p)}
+          </span>{' '}
+          <span className="muted small mono">{p.version}</span> <TierBadge tier={p.tier} />
+          {p.update ? (
+            <div>
+              <Badge tone="warn">Update available: {p.update.version}</Badge>
+            </div>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'source',
+      header: 'Source',
+      cell: (p) => (
+        <span className="small registry-source-cell">
+          <span className="mono" title={sourceLabel(p)}>
+            {sourceLabel(p, true)}
+          </span>
+          <div className="muted" title={`The module's SHA-256: ${p.sha256}`}>
+            module <span className="mono">{p.sha256.slice(0, 12)}</span>
+          </div>
+        </span>
+      ),
+    },
+    {
+      id: 'access',
+      header: 'Access',
+      cell: (p) => (
+        <span className="small registry-access-cell">
+          {accessSummary(p)}
+          {p.settings.add_hosts?.length ? <div className="muted">Added by you: {p.settings.add_hosts.join(', ')}</div> : null}
+          {p.settings.args ? <div className="muted">Args set by you</div> : null}
+        </span>
+      ),
+    },
+    {
+      id: 'state',
+      header: 'State',
+      sortingField: (p) => stateOf(p.name)?.state ?? '',
+      cell: (p) => {
+        const s = stateOf(p.name);
+        const diskChanged = p.kind === 'dropin' && reg.dropins.some((d) => d.name === p.name && d.changed);
+        return (
+          <span className="small">
+            {p.revoked !== undefined ? (
+              <StatusIndicator type="error">Withdrawn: stopped</StatusIndicator>
+            ) : diskChanged ? (
+              <StatusIndicator type="warning">Changed on disk: stopped</StatusIndicator>
+            ) : p.error ? (
+              <StatusIndicator type="error">Not run</StatusIndicator>
+            ) : s ? (
+              <StatusIndicator type={s.state === 'running' ? 'success' : 'warning'}>{s.state === 'running' ? 'Running' : s.state}</StatusIndicator>
+            ) : (
+              <StatusIndicator type="in-progress">Starting</StatusIndicator>
+            )}
+            {p.error && p.revoked === undefined ? <div className="muted">{p.error}</div> : null}
+          </span>
+        );
+      },
+    },
+    {
+      id: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      label: 'Actions',
+      alwaysVisible: true,
+      align: 'end',
+      cell: (p) => {
+        const diskChanged = p.kind === 'dropin' && reg.dropins.some((d) => d.name === p.name && d.changed);
+        return (
+          <div className="row-actions">
+            <RowUpdate plugin={p} reg={reg} diskChanged={diskChanged} onDialog={onDialog} />
+            <Button
+              variant="ghost"
+              small
+              aria-label={`Details of ${pluginLabel(p)}`}
+              onClick={() => {
+                onDialog({ kind: 'details', plugin: p });
+              }}
+            >
+              Details
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
 }
 
 /** The one update action a row offers, by where the plugin came from. */
@@ -362,6 +394,7 @@ export function RemoveDialog({ plugin, onClose }: { plugin: InstalledPlugin; onC
       title={`Remove ${pluginLabel(plugin)} ${plugin.version}`}
       actionClass="safe"
       confirmLabel="Remove"
+      typeToConfirm={plugin.name}
       pendingLabel="Removing…"
       asksPassword
       pending={del.isPending}

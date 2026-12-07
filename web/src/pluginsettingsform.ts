@@ -13,6 +13,8 @@ export interface SettingField {
   title?: string;
   description?: string;
   secret?: boolean;
+  /** The longest value the hub takes: a long one (a PEM, a base64 blob) is typed in a text area. */
+  max_length?: number;
   enum?: string[];
   default?: unknown;
   visible_if?: Record<string, unknown>;
@@ -100,6 +102,63 @@ export function initialForm(
     state.values[f.name] = f.field.type === 'boolean' ? v === true : text(v);
   }
   return state;
+}
+
+/**
+ * An example for a field's placeholder, taken from its own hint ("such as https://10.0.0.2:6443"),
+ * so the placeholder and the hint never disagree. Undefined when the hint names none.
+ */
+export function exampleOf(hint: string | undefined): string | undefined {
+  const m = /such as (\S+)/.exec(hint ?? '');
+  const e = m?.[1]?.replace(/[.,;:)]+$/, '');
+  return e ? e : undefined;
+}
+
+/** The rule a field's value must meet, said up front (not only inside an error); undefined when it has none to state. */
+export function constraintOf(f: FormField): string | undefined {
+  const { field } = f;
+  if (field.secret) {
+    return field.max_length && field.max_length > 1024 ? 'Pasted as it is, up to a few thousand characters. Never shown again.' : `At least ${String(minSecret)} characters. Never shown again.`;
+  }
+  if (field.format === 'url') {
+    return 'An http:// or https:// address, with its port if it is not the default.';
+  }
+  if (field.format === 'hostport') {
+    return field.default_port ? `A host or host:port. Port ${String(field.default_port)} when none is given.` : 'A host:port.';
+  }
+  if (field.type === 'array') {
+    return 'One per line.';
+  }
+  if (field.type === 'number' || field.type === 'integer') {
+    return field.type === 'integer' ? 'A whole number.' : 'A number.';
+  }
+  return undefined;
+}
+
+/** Whether a field takes a long value (a certificate, a key): a text area, not a line. */
+export function isLongField(field: SettingField): boolean {
+  return field.type === 'string' && (field.max_length ?? 0) > 1024 && !field.enum;
+}
+
+/**
+ * Fills the form from fields read out of a pasted config (kubeconfig.ts), by setting name: the
+ * plain ones as typed values, the secret ones as new values to set. A name the schema lacks is
+ * left out, and so is an empty one, so what was already typed stays.
+ */
+export function applyFields(schema: SettingsSchema | undefined, state: FormState, fields: Record<string, string>): FormState {
+  const next: FormState = { values: { ...state.values }, secrets: { ...state.secrets } };
+  for (const f of formFields(schema)) {
+    const v = fields[f.name];
+    if (v === undefined || v === '') {
+      continue;
+    }
+    if (f.field.secret) {
+      next.secrets[f.name] = { set: state.secrets[f.name]?.set ?? false, mode: 'replace', value: v };
+    } else {
+      next.values[f.name] = v;
+    }
+  }
+  return next;
 }
 
 /** Whether a field shows now: every field its visible_if names holds the value it says. */

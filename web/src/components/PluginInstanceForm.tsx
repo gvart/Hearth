@@ -15,9 +15,12 @@ import {
   type PluginView,
 } from "../api/pluginviews.ts";
 import {
+  constraintOf,
+  exampleOf,
   instanceBody,
   formFields,
   initialForm,
+  isLongField,
   pinLines,
   plainHTTPFields,
   serverFieldError,
@@ -30,7 +33,7 @@ import {
 import type { HostPrefill } from "../hostplugins.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { RiskPill } from "./PluginBits.tsx";
-import { Badge, Button } from "./ui/index.tsx";
+import { Badge, Button, FormField as Field } from "./ui/index.tsx";
 import { toast } from "./ui/toasts.ts";
 import { useLeaveGuard } from "./ui/useLeaveGuard.tsx";
 
@@ -58,7 +61,7 @@ export function PluginInstanceForm({
 }) {
   const schema = data.settings_schema;
   const save = useSaveInstance(view.name);
-  // The confirm rates the plugin as Enable did (Low, Medium or High risk), not the save's action class.
+  // The confirm rates the plugin as Enable did (Low, Medium or High access), not the save's action class.
   const installed = usePluginRegistry().data?.installed.find(
     (p) => p.name === view.name,
   );
@@ -140,7 +143,7 @@ export function PluginInstanceForm({
               </span>
             ) : (
               <span className="muted small">
-                Tells this connection from the others, such as office or pve1.
+                Tells this connection from the others, such as home or lab.
               </span>
             )}
           </label>
@@ -315,7 +318,8 @@ function ReviewLines({
   );
 }
 
-function FieldInput({
+/** One setting of an instance's form: its label, hint, rule and error, and the control its type calls for. */
+export function FieldInput({
   f,
   state,
   error,
@@ -328,18 +332,12 @@ function FieldInput({
 }) {
   const field = f.field;
   const label = (
-    <span className="field-label">
+    <>
       {f.label}
       {f.required ? null : <span className="muted small"> (optional)</span>}
-    </span>
+    </>
   );
-  const help = error ? (
-    <span className="error" role="alert">
-      {error}
-    </span>
-  ) : f.hint ? (
-    <span className="muted small">{f.hint}</span>
-  ) : null;
+  const constraint = constraintOf(f);
   const setValue = (v: string | boolean) => {
     onChange({ ...state, values: { ...state.values, [f.name]: v } });
   };
@@ -351,7 +349,8 @@ function FieldInput({
         f={f}
         state={state}
         label={label}
-        help={help}
+        error={error}
+        constraint={constraint}
         invalid={invalid}
         onChange={onChange}
       />
@@ -370,7 +369,13 @@ function FieldInput({
           />
           {f.label}
         </span>
-        {help}
+        {error ? (
+          <span className="error" role="alert">
+            {error}
+          </span>
+        ) : f.hint ? (
+          <span className="muted small">{f.hint}</span>
+        ) : null}
       </label>
     );
   }
@@ -378,9 +383,9 @@ function FieldInput({
     typeof state.values[f.name] === "string"
       ? (state.values[f.name] as string)
       : "";
+  const example = exampleOf(f.hint) ?? (field.format === "url" ? "https://10.0.0.5" : field.format === "hostport" ? "10.0.0.5:8080" : undefined);
   return (
-    <label className="field">
-      {label}
+    <Field label={label} hint={f.hint} constraintText={constraint} error={error}>
       {field.enum && field.enum.length > 0 ? (
         <select
           value={value}
@@ -396,10 +401,12 @@ function FieldInput({
             </option>
           ))}
         </select>
-      ) : field.type === "array" ? (
+      ) : field.type === "array" || isLongField(field) ? (
         <textarea
-          className="pv-textarea"
-          rows={Math.min(6, Math.max(3, value.split("\n").length + 1))}
+          className={isLongField(field) ? "pv-textarea mono" : "pv-textarea"}
+          rows={isLongField(field) ? 4 : Math.min(6, Math.max(3, value.split("\n").length + 1))}
+          spellCheck={false}
+          autoComplete="off"
           value={value}
           aria-invalid={invalid}
           onChange={(e) => {
@@ -416,13 +423,7 @@ function FieldInput({
                 ? "url"
                 : undefined
           }
-          placeholder={
-            field.format === "url"
-              ? "https://10.0.0.5"
-              : field.format === "hostport"
-                ? "10.0.0.5:8080"
-                : undefined
-          }
+          placeholder={example}
           autoComplete="off"
           spellCheck={false}
           value={value}
@@ -432,8 +433,7 @@ function FieldInput({
           }}
         />
       )}
-      {help}
-    </label>
+    </Field>
   );
 }
 
@@ -442,14 +442,16 @@ function SecretInput({
   f,
   state,
   label,
-  help,
+  error,
+  constraint,
   invalid,
   onChange,
 }: {
   f: FormField;
   state: FormState;
   label: ReactNode;
-  help: ReactNode;
+  error?: string;
+  constraint?: string;
   invalid?: "true";
   onChange: (s: FormState) => void;
 }) {
@@ -467,21 +469,39 @@ function SecretInput({
   const typing = !s.set || s.mode === "replace";
   return (
     <div className="field">
-      {label}
+      <span className="field-label">{label}</span>
       {typing ? (
         <span className="pv-secret-row">
-          <input
-            type="password"
-            autoComplete="new-password"
-            spellCheck={false}
-            value={s.value}
-            aria-label={f.label}
-            aria-invalid={invalid}
-            placeholder={s.set ? "A new value" : undefined}
-            onChange={(e) => {
-              put({ mode: "replace", value: e.target.value });
-            }}
-          />
+          {isLongField(f.field) ? (
+            // A certificate, a key: pasted whole, so a text area (a password box drops its line
+            // breaks), its characters masked.
+            <textarea
+              className="pv-textarea pv-masked mono"
+              rows={3}
+              autoComplete="off"
+              spellCheck={false}
+              value={s.value}
+              aria-label={f.label}
+              aria-invalid={invalid}
+              placeholder={s.set ? "A new value" : undefined}
+              onChange={(e) => {
+                put({ mode: "replace", value: e.target.value });
+              }}
+            />
+          ) : (
+            <input
+              type="password"
+              autoComplete="new-password"
+              spellCheck={false}
+              value={s.value}
+              aria-label={f.label}
+              aria-invalid={invalid}
+              placeholder={s.set ? "A new value" : undefined}
+              onChange={(e) => {
+                put({ mode: "replace", value: e.target.value });
+              }}
+            />
+          )}
           {s.set ? (
             <Button
               variant="ghost"
@@ -539,7 +559,14 @@ function SecretInput({
           </span>
         </span>
       )}
-      {help}
+      {error ? (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      ) : f.hint ? (
+        <span className="muted small">{f.hint}</span>
+      ) : null}
+      {constraint ? <span className="field-constraint">{constraint}</span> : null}
     </div>
   );
 }

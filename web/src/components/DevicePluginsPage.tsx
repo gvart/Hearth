@@ -1,3 +1,4 @@
+import { classLabel } from '../actionclass.ts';
 import { useState, type SyntheticEvent } from 'react';
 import { ApiError } from '../api/client.ts';
 import {
@@ -9,6 +10,7 @@ import {
   type DevicePlugin,
 } from '../api/deviceplugins.ts';
 import { classPill } from '../plugincommands.ts';
+import { commandTitle } from '../pluginregistry.ts';
 import { formatBytes, formatDateTime } from '../format.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Tip } from './Tip.tsx';
@@ -95,7 +97,7 @@ export function DevicePluginsPage() {
                         <div className="device-plugins-commands">
                           {p.commands.map((c) => (
                             <span key={c.name} className={`pill ${classPill[c.class]}`} title={c.description}>
-                              {c.name} · {c.class}
+                              {commandTitle(c.name)} · {classLabel(c.class)}
                             </span>
                           ))}
                         </div>

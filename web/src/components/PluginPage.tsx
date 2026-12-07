@@ -5,7 +5,7 @@
 
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
-import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
+import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
 import { addHostOfQuery, hostPrefill } from '../hostplugins.ts';
 import { devicesHash } from '../nav.ts';
 import { parseUI, pluginPageHash, type PluginUI } from '../pluginui.ts';
@@ -16,7 +16,7 @@ import { TierBadge } from './PluginBits.tsx';
 import { PluginInstanceForm } from './PluginInstanceForm.tsx';
 import { PluginSections, type SectionContext } from './PluginSections.tsx';
 import './PluginPage.css';
-import { Button, Card, DangerRow, DangerZone, DataTable, EmptyState, PageHeader, Tabs } from './ui/index.tsx';
+import { Button, Card, DangerRow, DangerZone, EmptyState, PageHeader, Table, Tabs } from './ui/index.tsx';
 
 // The README renderer (react-markdown and its plugins) loads with the About tab, not with the app.
 const PluginReadme = lazy(() => import('./PluginReadme.tsx'));
@@ -262,7 +262,9 @@ function SettingsTab({
               go(id);
             }
           }}
-          onCancel={adding ? () => {
+          onCancel={!adding && !inst && data.list.length === 0 ? () => {
+            window.location.hash = platformsHash;
+          } : adding ? () => {
             setAdding(false);
             if (prefill) {
               // Off the link: its host is not added.
@@ -294,39 +296,63 @@ function SettingsTab({
           </Button>
         }
       >
-        <DataTable className="network" label="Connections">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Reaches</th>
-              <th>Secrets</th>
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.list.map((i) => (
-              <tr key={i.instance} className="static" aria-current={i.instance === current ? 'true' : undefined}>
-                <td className="mono">{i.instance}</td>
-                <td className="mono small">{i.hosts.length > 0 ? i.hosts.join(', ') : '—'}</td>
-                <td className="small">
+        <Table<PluginInstance>
+          label="Connections"
+          items={data.list}
+          rowKey={(i) => i.instance}
+          preferencesKey="plugin-connections"
+          columns={[
+            { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'instance', cell: (i) => <span className="mono">{i.instance}</span> },
+            {
+              id: 'hosts',
+              header: 'Reaches',
+              cell: (i) => <span className="mono small">{i.hosts.length > 0 ? i.hosts.join(', ') : '—'}</span>,
+            },
+            {
+              id: 'secrets',
+              header: 'Secrets',
+              cell: (i) => (
+                <span className="small">
                   {Object.entries(i.secrets)
                     .map(([k, v]) => `${data.settings_schema?.properties[k]?.title || k}: ${v === 'set' ? 'set' : 'not set'}`)
                     .join(' · ') || '—'}
-                </td>
-                <td className="pv-row-actions">
-                  <Button variant="ghost" small onClick={() => { setEditing(i.instance); }}>
+                </span>
+              ),
+            },
+            {
+              id: 'actions',
+              header: <span className="sr-only">Actions</span>,
+              label: 'Actions',
+              alwaysVisible: true,
+              align: 'end',
+              cell: (i) => (
+                <span className="pv-row-actions">
+                  <Button
+                    variant="ghost"
+                    small
+                    aria-label={`Edit ${i.instance}`}
+                    onClick={() => {
+                      setEditing(i.instance);
+                    }}
+                  >
                     Edit
                   </Button>
-                  <Button variant="ghost" small disabled={data.decisions.remove === 'deny'} onClick={() => { setRemoving(i.instance); }}>
+                  <Button
+                    variant="ghost"
+                    small
+                    aria-label={`Remove ${i.instance}`}
+                    disabledReason={data.decisions.remove === 'deny' ? 'Policy denies removing connections' : undefined}
+                    onClick={() => {
+                      setRemoving(i.instance);
+                    }}
+                  >
                     Remove
                   </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
+                </span>
+              ),
+            },
+          ]}
+        />
       </Card>
       {edited ? (
         <Card title={`Edit ${edited.instance}`}>
@@ -367,6 +393,7 @@ function RemoveDialog({ name, id, remove, onClose }: { name: string; id: string;
   return (
     <ConfirmDialog
       title={`Remove ${id}`}
+      typeToConfirm={id}
       actionClass="safe"
       confirmLabel="Remove"
       pendingLabel="Removing…"

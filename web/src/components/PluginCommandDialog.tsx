@@ -70,11 +70,11 @@ export function PluginCommandDialog({
 
         {denied ? (
           <div className="error-box" role="alert">
-            Policy denies {command.class} plugin commands from the web UI. Nothing is sent to the plugin.
+            Policy denies {classLabel(command.class).toLowerCase()} plugin commands from the web UI. Nothing is sent to the plugin.
           </div>
         ) : decision === 'confirm' ? (
           <div className="warn-box" role="note">
-            Policy holds {command.class} plugin commands for approval: this one runs once an operator approves it on the
+            Policy holds {classLabel(command.class).toLowerCase()} plugin commands for approval: this one runs once an operator approves it on the
             Approvals page.
           </div>
         ) : null}

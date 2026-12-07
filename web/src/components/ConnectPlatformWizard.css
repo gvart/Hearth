@@ -1,0 +1,108 @@
+/* The Connect platform wizard: the cards of its first step, the paste box, the summary. Tokens only. */
+.connect-choose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.connect-search {
+  max-width: var(--measure);
+}
+
+.connect-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.connect-group legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-weight: var(--weight-medium);
+}
+
+.connect-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.connect-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.connect-card:hover {
+  background: var(--surface-2);
+}
+
+.connect-card[data-selected] {
+  border-color: var(--text);
+  background: var(--selected);
+}
+
+.connect-card[data-disabled] {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.connect-card:focus-within {
+  outline: var(--line-2) solid var(--accent);
+}
+
+.connect-card input {
+  margin-top: var(--space-1);
+}
+
+.connect-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-05);
+  min-width: 0;
+}
+
+.connect-paste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.connect-paste-open {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--space-4);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.connect-paste-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.connect-reuse {
+  border: 0;
+  padding: 0;
+}
+
+.connect-value {
+  overflow-wrap: anywhere;
+}
+
+.connect-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
