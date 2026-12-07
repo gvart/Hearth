@@ -4,6 +4,7 @@ package plugins
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -296,6 +297,71 @@ func TestDialClientCertDeniedAudited(t *testing.T) {
 	for _, e := range audit.entries {
 		if s := e.Result + string(e.Detail); strings.Contains(s, "secret") {
 			t.Errorf("the audit shows a secret: %s", s)
+		}
+	}
+}
+
+// A server that refuses the client certificate says so after a TLS 1.3
+// handshake ended on the client's side: the plugin's first write races the
+// server's alert and reset. The plugin learns the alert, never a write
+// error that hides it (#531).
+func TestDialRefusedClientCertSaysWhy(t *testing.T) {
+	pki, err := talosmock.NewPKI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := talosmock.NewPKI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := talosmock.New(talosmock.Options{PKI: pki})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(api.Close)
+	crt, key, err := other.Client(time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := tls.X509KeyPair(crt, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, _, _ := net.SplitHostPort(api.Endpoint())
+	cfg, err := (&dialTLS{CA: string(pki.CAPEM), ALPN: []string{"h2"}, cert: &pair}).config(host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &plugin{m: Manifest{Name: "talos"}, now: time.Now}
+	for i := range 50 {
+		events := make(chan []byte, 8)
+		table := newConnTable(t.Context(), p, events)
+		ctx, cancel := context.WithCancel(t.Context())
+		// The HTTP/2 preface, queued before the dial ends, as the SDK does.
+		hc := &hostConn{id: 1, function: hostTLSDial, host: api.Endpoint(), t: table, armed: true,
+			room: make(chan struct{}, 1), queued: make(chan struct{}, 1), cancel: cancel,
+			out: []byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")}
+		poke(hc.queued)
+		table.conns[1] = hc
+		// The plugin goes on writing until the connection fails.
+		wrote := make(chan struct{})
+		go func() {
+			defer close(wrote)
+			for ctx.Err() == nil && table.write(1, []byte("frame")) != rawFailed {
+				time.Sleep(100 * time.Microsecond)
+			}
+		}()
+		hc.run(ctx, cfg)
+		cancel()
+		<-wrote
+		var got []string
+		for len(events) > 0 {
+			var m message
+			_ = json.Unmarshal(<-events, &m)
+			got = append(got, m.Event+" "+m.Error)
+		}
+		if len(got) == 0 || !strings.Contains(got[len(got)-1], "tls: unknown certificate authority") {
+			t.Fatalf("dial %d: events %q, want the server's alert", i, got)
 		}
 	}
 }

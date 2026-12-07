@@ -60,6 +60,10 @@ const (
 	maxRawCalls = 2000
 	// dialTimeout bounds a dial, TLS handshake included.
 	dialTimeout = 10 * time.Second
+	// writeErrGrace is how long a failed write waits for the reader to
+	// read why the peer ended the connection (writer). A reset ends a read
+	// at once; only a reader waiting for the plugin to read takes longer.
+	writeErrGrace = time.Second
 )
 
 // Results of net.read and net.write besides a count of bytes.
@@ -341,8 +345,10 @@ func (hc *hostConn) run(ctx context.Context, cfg *tls.Config) {
 	defer stop()
 	hc.t.event(message{Conn: hc.id, Event: ioOpen, ALPN: alpn})
 	var wg sync.WaitGroup
-	wg.Go(func() { hc.writer(ctx, c) })
+	readEnded := make(chan struct{})
+	wg.Go(func() { hc.writer(ctx, c, readEnded) })
 	hc.reader(ctx, c)
+	close(readEnded)
 	wg.Wait()
 }
 
@@ -412,7 +418,15 @@ func (hc *hostConn) reader(ctx context.Context, c net.Conn) {
 }
 
 // writer writes what the plugin queued to c, at connRate at most.
-func (hc *hostConn) writer(ctx context.Context, c net.Conn) {
+//
+// A write fails once the peer reset the connection, and what the peer sent
+// before the reset says why: in TLS 1.3 the client's handshake ends before
+// the server checked its certificate, so a server refusing it sends its
+// alert (tls: unknown certificate authority) after the open event, and
+// then resets the connection under the plugin's first writes (#531). The
+// reader reads that alert: a failed write waits for the reader to end,
+// writeErrGrace at most, so that its error, the reason, comes first.
+func (hc *hostConn) writer(ctx context.Context, c net.Conn, readEnded <-chan struct{}) {
 	var bucket rateBucket
 	for {
 		hc.mu.Lock()
@@ -431,6 +445,15 @@ func (hc *hostConn) writer(ctx context.Context, c net.Conn) {
 			n := min(len(b), 32<<10)
 			bucket.take(ctx, n)
 			if _, err := c.Write(b[:n]); err != nil {
+				t := time.NewTimer(writeErrGrace)
+				select {
+				case <-readEnded:
+				case <-t.C:
+				case <-ctx.Done():
+				}
+				t.Stop()
+				// The reader's error, if any, came first: this one is no
+				// news then.
 				if ctx.Err() == nil {
 					hc.fail(fmt.Errorf("write: %w", unwrapOp(err)))
 				}
