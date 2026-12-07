@@ -58,10 +58,11 @@ func TestPolicyDocListsReauth(t *testing.T) {
 	for _, a := range doc.Reauth {
 		when[a.Action] = a.When
 	}
-	if when[string(policy.DeviceRevoke)] != policy.ReauthAlways || when[string(policy.TokenRevoke)] != policy.ReauthSensitive {
+	if when[string(policy.DeviceRevoke)] != policy.ReauthAlways || when[string(policy.TokenRevoke)] != policy.ReauthSensitive ||
+		when[string(policy.DeviceShell)] != policy.ReauthAlways {
 		t.Fatalf("reauth = %+v", doc.Reauth)
 	}
-	if _, ok := when[string(policy.DeviceShell)]; ok {
-		t.Fatalf("device.shell listed as asking for the password: %+v", doc.Reauth)
+	if _, ok := when[string(policy.TokenCreate)]; ok {
+		t.Fatalf("token.create listed as asking for the password: %+v", doc.Reauth)
 	}
 }

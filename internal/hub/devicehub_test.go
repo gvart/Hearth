@@ -182,30 +182,41 @@ func TestDeviceHubMakeRefused(t *testing.T) {
 	})
 }
 
-// A promotion to master hands the CA key: on the web it needs the password
-// again; storage and demotions do not.
-func TestClusterPromoteMasterReauth(t *testing.T) {
-	admin := &fakeClusterAdmin{}
-	f, stale := clusterFixture(t, admin)
-	f.api.argon = testArgon
-	resp := f.do(t, http.MethodPost, "/api/v1/cluster/members/b/promote", `{"role": "master"}`, stale)
-	if resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "reauth_required" {
-		t.Fatalf("promote to master without re-auth = %d %s, want 403 reauth_required", resp.StatusCode, resp.body)
-	}
-	if len(admin.called()) != 0 {
-		t.Fatal("promoted without re-auth")
-	}
-	if got := strings.Join(clusterAudit(t, f), "|"); got != "cluster.promote b deny" {
-		t.Fatalf("audit = %q, want the denial", got)
-	}
-	for _, body := range []string{`{"role": "storage"}`} {
-		if resp := f.do(t, http.MethodPost, "/api/v1/cluster/members/b/promote", body, stale); resp.StatusCode != http.StatusOK {
-			t.Fatalf("promote %s on a stale session = %d %s", body, resp.StatusCode, resp.body)
-		}
-	}
-	c := sessionCookie(t, f.login(t, testPassword))
-	if resp := f.do(t, http.MethodPost, "/api/v1/cluster/members/b/promote", `{"role": "master"}`, c); resp.StatusCode != http.StatusOK {
-		t.Fatalf("promote to master after login = %d %s", resp.StatusCode, resp.body)
+// Every role change and removal from the web needs the password again: a
+// stale session is refused, audited as a denial by the re-authentication
+// floor, and nothing changes; a session that entered it goes through.
+func TestClusterChangesNeedReauth(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, path, body, action string
+	}{
+		{"promote to master", http.MethodPost, "/api/v1/cluster/members/b/promote", `{"role": "master"}`, "cluster.promote"},
+		{"promote to storage", http.MethodPost, "/api/v1/cluster/members/b/promote", `{"role": "storage"}`, "cluster.promote"},
+		{"demote from master", http.MethodPost, "/api/v1/cluster/members/b/demote", `{"role": "master"}`, "cluster.demote"},
+		{"demote from storage", http.MethodPost, "/api/v1/cluster/members/b/demote", `{"role": "storage"}`, "cluster.demote"},
+		{"remove", http.MethodDelete, "/api/v1/cluster/members/b", "", "cluster.remove"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := &fakeClusterAdmin{}
+			f, stale := clusterFixture(t, admin)
+			f.api.argon = testArgon
+			resp := f.do(t, tc.method, tc.path, tc.body, stale)
+			if resp.StatusCode != http.StatusForbidden || errorCode(t, resp) != "reauth_required" {
+				t.Fatalf("without re-auth = %d %s, want 403 reauth_required", resp.StatusCode, resp.body)
+			}
+			if len(admin.called()) != 0 {
+				t.Fatal("changed without re-auth")
+			}
+			if got := strings.Join(clusterAudit(t, f), "|"); got != tc.action+" b deny" {
+				t.Fatalf("audit = %q, want the denial", got)
+			}
+			c := sessionCookie(t, f.login(t, testPassword))
+			if resp := f.do(t, tc.method, tc.path, tc.body, c); resp.StatusCode != http.StatusOK {
+				t.Fatalf("after login = %d %s", resp.StatusCode, resp.body)
+			}
+			if got := strings.Join(clusterAudit(t, f), "|"); !strings.Contains(got, tc.action+" b allow") {
+				t.Fatalf("audit = %q, want the change allowed", got)
+			}
+		})
 	}
 }
 

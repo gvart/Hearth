@@ -386,19 +386,11 @@ func (r *Runbooks) GetRun(ctx context.Context, id string) (RunbookRunJSON, error
 func (r *Runbooks) operate(ctx context.Context, actorKind, actorID string, action policy.Action, runID string,
 	detail map[string]any, change func(run *store.RunbookRun, st *RunbookState, actor string) error,
 ) (RunbookRunJSON, error) {
-	return r.operateChecked(ctx, actorKind, actorID, action, runID, detail, nil, change)
-}
-
-// operateChecked is operate with policy's Precheck, such as the web UI's
-// password asked again.
-func (r *Runbooks) operateChecked(ctx context.Context, actorKind, actorID string, action policy.Action, runID string,
-	detail map[string]any, precheck func(context.Context) error, change func(run *store.RunbookRun, st *RunbookState, actor string) error,
-) (RunbookRunJSON, error) {
 	var out RunbookRunJSON
 	saved := false
 	detail["run"] = runID
 	err := r.cfg.Policy.Do(ctx, policy.Request{
-		ActorKind: actorKind, ActorID: actorID, Action: action, Target: runID, Detail: detail, Precheck: precheck,
+		ActorKind: actorKind, ActorID: actorID, Action: action, Target: runID, Detail: detail,
 	}, func(ctx context.Context) error {
 		run, err := r.cfg.Runs.Get(ctx, runID)
 		if err != nil {
@@ -584,17 +576,15 @@ func (r *Runbooks) PassOver(ctx context.Context, actorKind, actorID, runID, step
 // unknown outcome, never a prompt), as skipped, if the run is still at
 // version, and goes on with the next step. A later rollback leaves the step
 // alone: what it did, if anything, stays. Skipping a step whose own action is
-// dangerous is policy.RunbookSkipDangerous, and reauth, when set, is its
-// precheck: the web UI's password asked again. A run that cannot be read is
-// asked about as a dangerous skip, which then fails, audited.
-func (r *Runbooks) Skip(ctx context.Context, actorKind, actorID, runID, step string, version int64,
-	reauth func(context.Context) error,
-) (RunbookRunJSON, error) {
+// dangerous is policy.RunbookSkipDangerous, for which the web UI asks for
+// the password again (policy decides). A run that cannot be read is asked
+// about as a dangerous skip, which then fails, audited.
+func (r *Runbooks) Skip(ctx context.Context, actorKind, actorID, runID, step string, version int64) (RunbookRunJSON, error) {
 	action := policy.RunbookSkipDangerous
 	if run, err := r.cfg.Runs.Get(ctx, runID); err == nil && !r.dangerousStep(run, step) {
-		action, reauth = policy.RunbookSkip, nil
+		action = policy.RunbookSkip
 	}
-	return r.operateChecked(ctx, actorKind, actorID, action, runID, map[string]any{"version": version, "step": step}, reauth,
+	return r.operate(ctx, actorKind, actorID, action, runID, map[string]any{"version": version, "step": step},
 		func(run *store.RunbookRun, st *RunbookState, actor string) error {
 			if err := decidable(run, version); err != nil {
 				return err

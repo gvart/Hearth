@@ -40,7 +40,7 @@ Action, Target, Detail, Precheck, DryRun}`:
    enrollments.
 5. **`Precheck`**, which each handler passes. Two different things live there:
    - **re-authentication**: `api.recentAuth(r)` (`internal/hub/reauth.go`), passed by hand at 20 call
-     sites in `internal/hub` (§3, "Re-auth today");
+     sites in `internal/hub` (§3, "Re-auth before phase 1");
    - **the device ceiling**: `ErrBeyondCeiling`, from the checks in `internal/policy/ceiling.go`.
 6. **Audit and hold**, written before anything runs. `confirm` becomes a pending approval; approving it
    is `approval.approve`, which takes the password again.
@@ -274,10 +274,11 @@ already saves an automation whose dangerous step would be allowed through `Engin
 same with the old and new effective permissions of every unattended principal. A change that only
 narrows is a plain save.
 
-### Re-auth today
+### Re-auth before phase 1
 
-Re-auth is decision 2's floor and decision 8's subject. Today it is a `Precheck` (`recentAuth`) passed
-at 20 call sites in `internal/hub`:
+Re-auth is decision 2's floor and decision 8's subject. Before phase 1 it was a `Precheck` (`recentAuth`)
+passed at 20 call sites in `internal/hub` (a snapshot: the list in force now is the action table, shown
+by **Test a request**, and the gaps below are closed):
 
 | Action (web) | Where | When |
 | --- | --- | --- |
@@ -301,12 +302,14 @@ Phase 1 moves exactly this into the action table as a per-action flag, `reauth: 
 `reauth: sensitive`. The four sensitive-only actions (`token.revoke`, `cluster.promote`,
 `config.import`, `plugin.registry.update`) are re-authenticated when the request marks its sensitive
 form. `admin.set_password` from the web checks the current password itself, and `approval.approve` its
-approver's password: both stay as they are.
+approver's password: both stay as they are. Since decision 8's PR (gaps below), `cluster.promote` and
+`config.import` ask in every form, and only `token.revoke` and `plugin.registry.update` remain
+sensitive-only.
 
-### Re-auth gaps (decision 8, its own PR)
+### Re-auth gaps (decision 8, closed)
 
-Decision 8: every dangerous web action asks for the password again. These dangerous actions admit
-`web` and take no re-authentication today (all in `internal/hub`):
+Decision 8: every dangerous web action asks for the password again. These dangerous actions admitted
+`web` and took no re-authentication after phase 1 (all in `internal/hub`):
 
 | Action | Where | Today |
 | --- | --- | --- |
@@ -318,8 +321,16 @@ Decision 8: every dangerous web action asks for the password again. These danger
 | `config.import`, non-sensitive writes | `configedit.go`: `putRunbookFile`, `deleteRunbookFile`, `deleteAutomation` (`deleteDoc`) | the session alone |
 | `plugin.registry.update` that grows nothing | `pluginregistry.go` | by design: `NeedsPassword` is false |
 
-After phase 1 each is a one-line change in the table (`reauth: always`), plus the web UI's prompt. The
-later PR decides whether the last row stays an exception.
+Decision 8's PR closed them: `cluster.promote` (to either role), `cluster.demote`, `cluster.remove`,
+`device.shell`, `automation.apply` and `config.import` (every write) are `reauth: always`, and the web UI
+asks before each (a terminal before its WebSocket opens, a save before it can be held). It also moved
+`runbook.skip.dangerous` (#471), which asked through a hand-passed `Precheck`, into the table. The
+last row stays an exception: a no-growth plugin update grants nothing new. `admin.set_password` (the
+current password) and `approval.approve` (the approver's) check a password of their own. A policy test
+(`TestReauthEveryDangerousWebAction`) keeps every dangerous web action asking, but these. The CLI's
+commands for these actions run as `admin` on a hub host (cluster role changes, `config import` and
+`delete`), never asked; `hearth runbook skip` already enters the password; there is no CLI terminal or
+`automation apply`.
 
 ## 4. Cost, simplicity, explanations
 
@@ -405,7 +416,7 @@ cannot verify.
 10. **Docs**: guardrails.md around policies, security.md's re-auth list generated from the table,
     mcp.md and threat-model.md deltas.
 
-Decision 8's re-auth for every dangerous web action is its own PR after phase 1 (gaps in §3).
+Decision 8's re-auth for every dangerous web action was its own PR after phase 1 (gaps in §3, closed).
 
 ### Risks
 
@@ -431,8 +442,8 @@ Decision 8's re-auth for every dangerous web action is its own PR after phase 1 
    admin. Plugins and agents keep their manifests and ceilings.
 6. Plugins may ship named policies, limited to their own namespace.
 7. A v1 policy document fails closed until a v2 is saved; no shims (pre-1.0).
-8. Re-auth for every dangerous web action: today's places move into the engine now (phase 1), all
-   the rest later in its own PR.
+8. Re-auth for every dangerous web action: today's places moved into the engine in phase 1, all the
+   rest in its own PR (§3, closed).
 
 Order: this IAM core before the app work, so app actions are IAM actions from the start.
 
@@ -445,4 +456,5 @@ Order: this IAM core before the app work, so app actions are IAM actions from th
 - **Boundary policies** on a principal: later, if a case asks.
 - **More users** than the one admin (`user/<name>`), with sessions and recovery: its own feature.
 - **Time zones per policy**: hub local time only for now.
-- **The no-growth plugin update** (§3, re-auth gaps): keep it an exception in decision 8's PR, or not.
+- **The no-growth plugin update** (§3, re-auth gaps): kept an exception in decision 8's PR; revisit if a
+  case asks.

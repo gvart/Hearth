@@ -187,6 +187,8 @@ func TestClusterRoleChangeRefusals(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			admin := &fakeClusterAdmin{}
 			f, cookie := clusterFixture(t, admin)
+			// Refusals other than the password's: the session entered it.
+			f.api.reauths.mark("cluster-session", f.api.now())
 			if tc.setup != nil {
 				tc.setup(f, admin)
 			}

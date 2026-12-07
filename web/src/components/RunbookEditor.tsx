@@ -410,6 +410,7 @@ function Editor({
           pendingLabel="Deleting…"
           pending={del.isPending}
           error={del.isError ? del.error.message : undefined}
+          asksPassword
           onConfirm={() => {
             del.mutate(file, {
               onSuccess: () => {

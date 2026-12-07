@@ -149,7 +149,7 @@ func (a *api) deviceShell(w http.ResponseWriter, r *http.Request) {
 func (a *api) refuseShell(r *http.Request, why error) {
 	err := a.policy.Do(r.Context(), policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.DeviceShell, Target: r.PathValue("id"),
-		Precheck: func(context.Context) error { return why },
+		Refusal: why,
 	}, func(context.Context) error { return nil })
 	if !errors.Is(err, policy.ErrDenied) {
 		a.log.ErrorContext(r.Context(), "audit refused terminal", "err", err)

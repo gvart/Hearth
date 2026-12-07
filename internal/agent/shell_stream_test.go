@@ -30,7 +30,9 @@ func (noAudit) Append(context.Context, store.AuditEntry) (int64, error) { return
 func shellGrant(ctx context.Context, t *testing.T) context.Context {
 	t.Helper()
 	var granted context.Context
-	err := policy.New(noAudit{}).Do(ctx, policy.Request{
+	// device.shell from the web always takes the admin password again.
+	reauthed := policy.WithReauth(ctx, func(context.Context) error { return nil })
+	err := policy.New(noAudit{}).Do(reauthed, policy.Request{
 		ActorKind: policy.ActorWeb, ActorID: "test", Action: policy.DeviceShell, Target: "device",
 	}, func(c context.Context) error {
 		granted = c //nolint:fatcontext // the grant is what the test needs

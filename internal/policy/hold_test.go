@@ -65,7 +65,10 @@ func TestApprovalDetailIsNeverAudited(t *testing.T) {
 	held := make(chan string, 1)
 	req.OnHold = func(id string, _ time.Time) { held <- id }
 	done := make(chan error, 1)
-	go func() { done <- e.Do(t.Context(), req, func(context.Context) error { return nil }) }()
+	// The session entered the password again: automation.apply asks for it.
+	go func() {
+		done <- e.Do(WithReauth(t.Context(), reauthed), req, func(context.Context) error { return nil })
+	}()
 	id := <-held
 	ap, err := s.Approvals().Get(t.Context(), id)
 	if err != nil {

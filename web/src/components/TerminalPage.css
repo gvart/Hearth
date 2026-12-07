@@ -51,6 +51,22 @@
   color: var(--danger);
 }
 
+/* On a phone the name and status keep their own row, readable whole (the
+   password notice too); the record toggle and the buttons wrap below. */
+@media (max-width: 640px) {
+  .terminal-bar {
+    flex-wrap: wrap;
+  }
+
+  .terminal-title {
+    flex-basis: calc(100% - 22px - var(--space-3));
+  }
+
+  .terminal-title p {
+    white-space: normal;
+  }
+}
+
 .terminal-host {
   flex: 1;
   min-height: 0;

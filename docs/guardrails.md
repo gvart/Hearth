@@ -52,7 +52,8 @@ Deny). The built-in defaults are listed under them. **Add rule**, or a row, open
 remove one; **Trusted automations** is `dangerous_automations`, **Approvals** holds `approval_timeout`
 and `approval_notify`, and **Test a request** says what the rules as edited decide for a client and
 kind of action, and why; for the Web UI it also lists the actions of that kind that ask for the admin
-password again first, which no rule lifts. **Edit as YAML** shows the file itself: both views change the same text, and
+password again first, which no rule lifts: every Risky action of the Web UI does, except changing the admin password and
+approving (each checks a password of its own) and a plugin update that grows nothing ([security](security.md#sensitive-actions-ask-for-the-password-again)). **Edit as YAML** shows the file itself: both views change the same text, and
 an edit keeps the rest of it, comments included. A file the rules cannot show (anchors, tags, a key
 they do not know) opens as YAML only, and says why. **Save** checks the file with the hub first.
 

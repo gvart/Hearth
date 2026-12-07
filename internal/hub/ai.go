@@ -220,7 +220,7 @@ func (a *api) putAIConfig(w http.ResponseWriter, r *http.Request) {
 			}
 			return []hubconfig.Doc{{Kind: store.ConfigAI, Name: hubconfig.AIFile, Content: b}}, nil
 		},
-		sensitive: true, target: id,
+		target: id,
 		detail: map[string]any{"documents": []string{id}, "plugin": next.Plugin, "instance": next.Instance, "hosts": hosts},
 	})
 	if err != nil {

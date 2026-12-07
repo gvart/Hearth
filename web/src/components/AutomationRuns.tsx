@@ -103,6 +103,7 @@ export function DeleteAutomationButton({ id, disabled }: { id: string; disabled?
           pendingLabel="Deleting…"
           pending={del.isPending}
           error={del.isError ? del.error.message : undefined}
+          asksPassword
           onConfirm={() => {
             del.mutate(id, {
               onSuccess: () => {

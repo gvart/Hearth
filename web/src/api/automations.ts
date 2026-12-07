@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { request } from './client.ts';
+import { useWithReauth } from './reauth.ts';
 
 export interface AutomationProblem {
   /** 0 when the problem has no line. */
@@ -106,11 +107,15 @@ export function useAutomation(id: string) {
   });
 }
 
-/** Saves a file. A save policy holds for approval answers once it is decided. */
+/**
+ * Saves a file, with the admin password again: asked before policy may hold
+ * the save for approval, which answers once it is decided.
+ */
 export function useSaveAutomation() {
+  const withReauth = useWithReauth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: automationsApi.save,
+    mutationFn: (body: SaveAutomation) => withReauth(() => automationsApi.save(body)),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.list });
     },
