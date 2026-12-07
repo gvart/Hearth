@@ -1,5 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useSession } from './api/hooks.ts';
+import { Alert } from './components/ui/feedback.tsx';
+import { Button } from './components/ui/Button.tsx';
 import { ApproveLinkPage } from './components/ApproveLinkPage.tsx';
 import { GuestPanelPage } from './components/GuestPanelPage.tsx';
 import { Shell } from './components/Shell.tsx';
@@ -51,19 +53,58 @@ export function App() {
   );
 }
 
+/** How long to wait before trying the hub again after this many failures: 2 s, doubling, up to 30 s. */
+function retryDelayMs(failures: number): number {
+  return Math.min(30_000, 2_000 * 2 ** Math.max(0, failures - 1));
+}
+
+/** The hub does not answer: what it was, a Retry, and an automatic try again that backs off. */
+function Unreachable({ message, retrying, onRetry }: { message: string; retrying: boolean; onRetry: () => void }) {
+  const [failures, setFailures] = useState(1);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setFailures((n) => n + 1);
+      onRetry();
+    }, retryDelayMs(failures));
+    return () => {
+      clearTimeout(t);
+    };
+  }, [failures, onRetry]);
+  return (
+    <main className="login">
+      <Alert
+        type="error"
+        header="Cannot reach the hub"
+        action={
+          <Button
+            onClick={() => {
+              setFailures(1);
+              onRetry();
+            }}
+          >
+            {retrying ? 'Retrying…' : 'Retry'}
+          </Button>
+        }
+      >
+        {message}. Hearth tries again by itself, and this page comes back when the hub does.
+      </Alert>
+    </main>
+  );
+}
+
 function Main({ hash }: { hash: string }) {
   const session = useSession();
+  const refetch = session.refetch;
+  const retry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
   if (session.isPending) {
     return null;
   }
   if (session.isError) {
     return (
-      <main className="login">
-        <div className="error-box" role="alert">
-          Cannot reach the hub: {session.error.message}
-        </div>
-      </main>
+      <Unreachable message={session.error.message} retrying={session.isFetching} onRetry={retry} />
     );
   }
   if (!session.data) {

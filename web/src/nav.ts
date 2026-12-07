@@ -53,9 +53,11 @@ export const sections: Section[] = [
   {
     id: 'integrations',
     label: 'Platforms',
+    // One link, as the side navigation has no section of two: the overview of integrations is a page
+    // of Platforms, reached from there and from the command bar.
     pages: [
       { id: 'platforms', label: 'Platforms', hash: '#/integrations' },
-      { id: 'integrations', label: 'All integrations', hash: '#/integrations/all' },
+      { id: 'integrations', label: 'All integrations', hash: '#/integrations/all', under: 'platforms' },
     ],
   },
   {
@@ -71,10 +73,12 @@ export const sections: Section[] = [
     id: 'activity',
     label: 'Activity',
     // The audit log first: Activity opens on what happened; the waiting approvals are counted on
-    // the section and on their page's entry.
+    // the section and on their page's entry. Notifications are what tells you of it: three links, as
+    // the side navigation has no section of two.
     pages: [
       { id: 'audit', label: 'Audit log', hash: '#/audit' },
       { id: 'approvals', label: 'Approvals', hash: '#/approvals' },
+      { id: 'notifications', label: 'Notifications', hash: '#/notifications' },
     ],
   },
   {
@@ -84,7 +88,6 @@ export const sections: Section[] = [
       { id: 'settings', label: 'General', hash: '#/settings' },
       { id: 'access', label: 'Access & tokens', hash: '#/settings/access' },
       { id: 'policy', label: 'Policy', hash: '#/settings/policy' },
-      { id: 'notifications', label: 'Notifications', hash: '#/notifications' },
       { id: 'ai', label: 'AI', hash: '#/settings/ai' },
       { id: 'backup', label: 'Backup', hash: '#/settings/backup' },
       { id: 'plugins', label: 'Plugins', hash: '#/settings/plugins' },
@@ -282,6 +285,96 @@ export function planOfHash(hash: string): string | undefined {
   }
 }
 
+/** One step of the path to the open page, the app's name first. The last has no link. */
+export interface Crumb {
+  label: string;
+  hash?: string;
+}
+
+/** The root of every breadcrumb trail: the service's name, as Cloudscape names it. */
+export const rootLabel = 'Hearth';
+
+function decode(seg: string): string {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
+
+/** What a hash says beyond its page's own link: a device, a plugin, "new", "edit/<id>", as one crumb. */
+function tailLabel(h: string, page: Page, names: Record<string, string>): string | undefined {
+  if (page === 'plugins' || page === 'deviceplugins') {
+    return undefined;
+  }
+  const own = navPage(page).hash;
+  const path = h.split('?')[0] ?? h;
+  if (!path.startsWith(`${own}/`)) {
+    return undefined;
+  }
+  const segs = path
+    .slice(own.length + 1)
+    .split('/')
+    .filter(Boolean)
+    .map(decode);
+  const named = (s: string | undefined) => (s === undefined ? undefined : (names[s] ?? s));
+  switch (segs[0]) {
+    case undefined:
+      return undefined;
+    case 'new':
+      return 'New';
+    case 'connect':
+      return 'Connect';
+    case 'plugin':
+      // #/devices/plugin/<name>/<device>: the device.
+      return named(segs.at(-1));
+    case 'plugins':
+    case 'edit':
+    case 'plan':
+      return named(segs[1]);
+    default:
+      return named(segs[0]);
+  }
+}
+
+/**
+ * The trail to the page a hash opens, mirroring the side navigation: Hearth, then the section when it
+ * lists several pages, then the page, then what is open inside it (a device, a plugin, a new
+ * automation). names says what to call an id or a plugin (a device's name); an id with no name is
+ * shown as it is. Home, the trail's own root, and an unknown link have none.
+ */
+export function breadcrumbs(hash: string, names: Record<string, string> = {}): Crumb[] {
+  const h = canonicalHash(hash) ?? hash;
+  if (isUnknownHash(h) || pageOf(h) === 'home') {
+    return [];
+  }
+  const page = pageOf(h);
+  const np = navPage(page);
+  const section = sectionOf(page);
+  const trail: Crumb[] = [{ label: rootLabel, hash: '#/' }];
+  const add = (c: Crumb) => {
+    // A section of one page is its page: not named twice.
+    if (trail[trail.length - 1]?.label !== c.label) {
+      trail.push(c);
+    }
+  };
+  if (section.pages.filter((p) => !p.under).length > 1) {
+    add({ label: section.label, hash: sectionHash(section) });
+  }
+  if (np.under) {
+    const parent = navPage(np.under);
+    add({ label: parent.label, hash: parent.hash });
+  }
+  add({ label: np.label, hash: np.hash });
+  const tail = tailLabel(h, page, names);
+  if (tail !== undefined) {
+    trail.push({ label: tail });
+  } else {
+    delete trail[trail.length - 1]?.hash;
+  }
+  return trail;
+}
+
 export type CommandKind = 'Go to' | 'Device' | 'Platform' | 'Runbook' | 'Automation' | 'Channel' | 'Run';
 
 /**
@@ -334,7 +427,7 @@ const maxPerKind = 4;
 const maxResults = 10;
 
 /** What the UI itself can run: offered on an empty bar, and found by name. */
-function runCommands(src: Pick<CommandSources, 'editable' | 'theme'>): Command[] {
+function runCommands(src: Pick<CommandSources, 'editable' | 'theme' | 'cluster'>): Command[] {
   const runs: Command[] = [
     { kind: 'Run', label: 'Add a device', hint: 'Install command', hash: addDeviceHash },
     { kind: 'Run', label: 'Scan my network', hint: 'Network', hash: '#/network', run: 'scan' },
@@ -343,6 +436,13 @@ function runCommands(src: Pick<CommandSources, 'editable' | 'theme'>): Command[]
   ];
   if (src.editable) {
     runs.push({ kind: 'Run', label: 'New runbook', hint: 'Workbench', hash: '#/runbooks/new' });
+  }
+  runs.push(
+    { kind: 'Run', label: 'New channel', hint: 'Notifications', hash: '#/notifications' },
+    { kind: 'Run', label: 'New panel', hint: 'Panels', hash: '#/panels' },
+  );
+  if (src.cluster) {
+    runs.push({ kind: 'Run', label: 'Add a hub', hint: 'Cluster', hash: '#/cluster' });
   }
   if (src.theme) {
     const other = src.theme === 'dark' ? 'light' : 'dark';
@@ -419,8 +519,8 @@ export function channelTarget(plugin: string, instance?: string): string {
 }
 
 /** What the bar offers before anything is typed: the places opened last, else what the UI can run. */
-export function emptyCommands(recent: Command[], src: Pick<CommandSources, 'editable' | 'theme'>): Command[] {
-  return recent.length > 0 ? recent : runCommands(src).filter((r) => r.theme === undefined).slice(0, 4);
+export function emptyCommands(recent: Command[], src: Pick<CommandSources, 'editable' | 'theme'> & { cluster?: boolean }): Command[] {
+  return recent.length > 0 ? recent : runCommands({ ...src, cluster: src.cluster ?? false }).filter((r) => r.theme === undefined).slice(0, 4);
 }
 
 /** How many places the bar remembers. */

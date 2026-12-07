@@ -1,0 +1,111 @@
+/* Status indicators, alerts and the flashbar (components/ui/feedback.tsx). Tokens only. */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.status .icon {
+  color: var(--muted);
+}
+
+.status-success .icon {
+  color: var(--ok);
+}
+
+.status-error .icon {
+  color: var(--danger);
+}
+
+.status-warning .icon {
+  color: var(--warn);
+}
+
+.status-in-progress .icon {
+  animation: status-spin var(--duration-pulse) linear infinite;
+}
+
+@keyframes status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-in-progress .icon {
+    animation: none;
+  }
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--type-14);
+}
+
+.alert > .icon {
+  margin-top: var(--space-05);
+  color: var(--muted);
+}
+
+.alert-success {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.alert-success > .icon {
+  color: var(--ok);
+}
+
+.alert-warning {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.alert-warning > .icon {
+  color: var(--warn);
+}
+
+.alert-error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.alert-error > .icon {
+  color: var(--danger);
+}
+
+.alert-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.alert-header {
+  font-weight: var(--weight-bold);
+}
+
+.alert-text {
+  overflow-wrap: anywhere;
+}
+
+.alert-action {
+  flex: none;
+  align-self: center;
+}
+
+.flashbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) 0;
+}

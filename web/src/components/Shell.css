@@ -73,6 +73,59 @@
   gap: var(--space-05);
 }
 
+.rail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-05);
+}
+
+.rail-head .rail-link {
+  flex: 1;
+  min-width: 0;
+}
+
+.rail-expand {
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  color: var(--muted);
+}
+
+.rail-toggle {
+  align-self: flex-start;
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+}
+
+/* Collapsed: a rail of icons, the labels kept for screen readers */
+.shell-rail[data-collapsed] {
+  width: calc(var(--control-md) + var(--space-3) * 2 + var(--space-2));
+  padding-inline: var(--space-2);
+}
+
+.shell-rail[data-collapsed] .rail-label {
+  position: absolute;
+  width: var(--line-1);
+  height: var(--line-1);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell-rail[data-collapsed] .rail-link {
+  position: relative;
+  justify-content: center;
+  padding: 0;
+}
+
+.shell-rail[data-collapsed] .nav-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+}
+
 .rail-link,
 .rail-sub {
   display: flex;
@@ -97,7 +150,8 @@
   color: var(--text);
 }
 
-.rail-link[aria-current='true']:only-child,
+.rail-head:not(:has(.rail-expand)) .rail-link[aria-current='true'],
+.shell-rail[data-collapsed] .rail-link[aria-current='true'],
 .rail-sub[aria-current='page'] {
   background: var(--selected);
   color: var(--text);
@@ -478,4 +532,62 @@
 
 .more-version {
   padding: 0 var(--space-3);
+}
+
+/* Skip link: the first stop of the keyboard, shown on focus */
+.skip-link {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: var(--z-sheet);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--type-14);
+  font-weight: var(--weight-medium);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* Breadcrumbs: the way down to the open page, in the width of the page */
+.breadcrumbs {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) 0;
+  font-size: var(--type-13);
+}
+
+.breadcrumbs ol {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.breadcrumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+}
+
+.breadcrumbs a {
+  color: var(--muted);
+}
+
+.breadcrumbs a:hover {
+  color: var(--text);
+}
+
+.breadcrumbs [aria-current='page'] {
+  color: var(--text);
+  overflow-wrap: anywhere;
 }

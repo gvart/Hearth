@@ -1,0 +1,193 @@
+/* Button reasons, forms, the wizard, key-value pairs and expandable sections. Tokens only. */
+
+/* A disabled button that says why: dimmed, still focusable, the reason on hover and focus */
+.btn-reason-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.btn.btn-disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.btn-reason {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  z-index: var(--z-bar);
+  width: max-content;
+  max-width: min(var(--measure), calc(100vw - var(--space-8)));
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--type-13);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-normal);
+  text-align: left;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.btn-reason-wrap:hover .btn-reason,
+.btn-reason-wrap:focus-within .btn-reason {
+  visibility: visible;
+}
+
+/* The constraint text under a field, always shown beside any error */
+.field-constraint {
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-weight: var(--weight-regular);
+}
+
+.ui-form,
+.ui-wizard-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ui-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--dialog);
+}
+
+.ui-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: var(--line-1) solid var(--border);
+}
+
+.ui-wizard {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: var(--space-6) var(--space-8);
+  align-items: start;
+}
+
+.ui-wizard-steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-wizard-count {
+  display: none;
+}
+
+.ui-wizard-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--type-14);
+  text-align: left;
+}
+
+button.ui-wizard-link {
+  cursor: pointer;
+}
+
+button.ui-wizard-link:hover {
+  color: var(--text);
+}
+
+.ui-wizard-steps li[aria-current='step'] .ui-wizard-link {
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+
+.ui-wizard-num {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius-full);
+  font-size: var(--type-12);
+}
+
+.ui-wizard-steps li[aria-current='step'] .ui-wizard-num {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+@media (max-width: 640px) {
+  .ui-wizard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ui-wizard-steps ol {
+    display: none;
+  }
+
+  .ui-wizard-count {
+    display: block;
+  }
+}
+
+.ui-kvp {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-6);
+  margin: 0;
+}
+
+.ui-kvp[data-columns='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ui-kvp[data-columns='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .ui-kvp,
+  .ui-kvp[data-columns='3'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ui-kvp dt {
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-weight: var(--weight-medium);
+}
+
+.ui-kvp dd {
+  margin: var(--space-05) 0 0;
+  font-size: var(--type-14);
+  overflow-wrap: anywhere;
+}
+
+.ui-expandable {
+  border-top: var(--line-1) solid var(--border);
+  padding: var(--space-2) 0;
+}
+
+.ui-expandable summary {
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+}
+
+.ui-expandable-body {
+  padding-top: var(--space-3);
+}

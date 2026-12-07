@@ -129,7 +129,8 @@
   --radius-full: 999px;
 
   /* Type sizes */
-  --type-11: 11px;
+  /* The smallest text is 12px: this name stays for the rules that already use it. */
+  --type-11: 12px;
   --type-12: 12px;
   --type-13: 13px;
   --type-14: 14px;

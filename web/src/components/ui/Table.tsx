@@ -1,0 +1,508 @@
+// The collection table, after Cloudscape's: a title with a counter and actions, a text filter,
+// sortable columns, selection with an action bar, pagination, preferences (visible columns, page
+// size, density) that a browser remembers, and a state for loading, error, empty and no match.
+// Filtering, sorting and paging run in the browser over the rows it is given. Its pure parts are
+// in logic.ts.
+
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Icon } from './Icon.tsx';
+import {
+  counterText,
+  defaultPageSizes,
+  filterRows,
+  nextSort,
+  pageCount,
+  paginate,
+  parsePrefs,
+  rangeText,
+  sortRows,
+  type Density,
+  type SortState,
+  type TablePrefs,
+} from './logic.ts';
+import './table.css';
+
+export interface TableColumn<T> {
+  /** Stable id: sorting and the stored preferences name the column by it. */
+  id: string;
+  /** The header. A string also names the column in preferences. */
+  header: ReactNode;
+  /** The name in the preferences panel, when the header is not a string. */
+  label?: string;
+  cell: (row: T) => ReactNode;
+  /**
+   * What the column sorts by: a field of the row, or a function of it. Without it the column is not
+   * sortable.
+   */
+  sortingField?: keyof T | ((row: T) => unknown);
+  /** Shown unless the viewer hid it in preferences. Default true. */
+  defaultVisible?: boolean;
+  /** Cannot be hidden in preferences. */
+  alwaysVisible?: boolean;
+  align?: 'start' | 'end';
+}
+
+export interface TableProps<T> {
+  /** The table's name for a screen reader, and the title if title is not given. */
+  label: string;
+  /** The title above the table; the counter follows it. Defaults to label. */
+  title?: ReactNode;
+  items: readonly T[];
+  columns: readonly TableColumn<T>[];
+  rowKey: (row: T) => string;
+  /** The text the filter searches in a row. Without it there is no text filter. */
+  filterText?: (row: T) => string;
+  filterPlaceholder?: string;
+  /**
+   * Property filters, in place of building them in: the controls to show beside the text filter, the
+   * test a row must pass, whether one is set, and how to clear it. "Clear filter" clears this too.
+   */
+  propertyFilter?: { controls: ReactNode; match: (row: T) => boolean; active: boolean; clear: () => void };
+  /** Actions at the end of the title: one primary at most, last. */
+  actions?: ReactNode;
+  /** Actions on the rows chosen, in the bar that replaces the counter's line while some are. */
+  selectionActions?: (rows: T[]) => ReactNode;
+  selection?: 'single' | 'multi';
+  /** The chosen rows' keys; without it the table keeps the choice itself. */
+  selected?: readonly string[];
+  onSelectionChange?: (keys: string[]) => void;
+  /** Whether a row can be chosen; a row that cannot has no box. */
+  isRowSelectable?: (row: T) => boolean;
+  defaultSort?: SortState;
+  /** Where the preferences are remembered (localStorage); without it they last for the page's life. */
+  preferencesKey?: string;
+  pageSizes?: readonly number[];
+  defaultPageSize?: number;
+  loading?: boolean;
+  /** Shown in place of the rows when loading failed: an Alert with Retry. */
+  error?: ReactNode;
+  /** Shown when there are no rows at all: an EmptyState, its action secondary. */
+  empty?: ReactNode;
+  /** Called when a row is opened (Enter or a press on it), besides the links in its cells. */
+  onRowOpen?: (row: T) => void;
+}
+
+const storagePrefix = 'hearth.table.';
+
+function usePrefs(key: string | undefined, sizes: readonly number[], fallback: TablePrefs) {
+  const [prefs, setPrefs] = useState<TablePrefs>(() =>
+    key ? parsePrefs(window.localStorage.getItem(storagePrefix + key), sizes, fallback) : fallback,
+  );
+  const set = (p: TablePrefs) => {
+    setPrefs(p);
+    if (key) {
+      try {
+        window.localStorage.setItem(storagePrefix + key, JSON.stringify(p));
+      } catch {
+        // A browser that will not store it keeps it for this page.
+      }
+    }
+  };
+  return [prefs, set] as const;
+}
+
+function valueOf<T>(col: TableColumn<T> | undefined, row: T): unknown {
+  const f = col?.sortingField;
+  return typeof f === 'function' ? f(row) : f === undefined ? undefined : row[f];
+}
+
+export function Table<T>({
+  label,
+  title,
+  items,
+  columns,
+  rowKey,
+  filterText,
+  filterPlaceholder = 'Find',
+  propertyFilter,
+  actions,
+  selectionActions,
+  selection,
+  selected,
+  onSelectionChange,
+  isRowSelectable,
+  defaultSort,
+  preferencesKey,
+  pageSizes = defaultPageSizes,
+  defaultPageSize,
+  loading = false,
+  error,
+  empty,
+  onRowOpen,
+}: TableProps<T>) {
+  const id = useId();
+  const [prefs, setPrefs] = usePrefs(preferencesKey, pageSizes, {
+    pageSize: defaultPageSize ?? pageSizes[0] ?? 10,
+    density: 'comfortable',
+  });
+  const [text, setText] = useState('');
+  const [sort, setSort] = useState<SortState | undefined>(defaultSort);
+  const [page, setPage] = useState(1);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [own, setOwn] = useState<string[]>([]);
+  const chosen = selected ?? own;
+  const choose = (keys: string[]) => {
+    setOwn(keys);
+    onSelectionChange?.(keys);
+  };
+
+  const shownColumns = columns.filter((c) => c.alwaysVisible || (prefs.visible ? prefs.visible.includes(c.id) : (c.defaultVisible ?? true)));
+  const sortColumn = columns.find((c) => c.id === sort?.id);
+
+  const matching = useMemo(() => {
+    let rows = filterText ? filterRows(items, text, filterText) : [...items];
+    if (propertyFilter) {
+      rows = rows.filter(propertyFilter.match);
+    }
+    return sortRows(rows, sort, (r) => valueOf(sortColumn, r));
+  }, [items, text, filterText, propertyFilter, sort, sortColumn]);
+  const pages = pageCount(matching.length, prefs.pageSize);
+  const current = Math.min(page, pages);
+  const visible = paginate(matching, current, prefs.pageSize);
+  const filtering = text.trim() !== '' || (propertyFilter?.active ?? false);
+  const noMatch = !loading && !error && items.length > 0 && matching.length === 0;
+  const none = !loading && !error && items.length === 0;
+  const clearFilter = () => {
+    setText('');
+    propertyFilter?.clear();
+    setPage(1);
+  };
+
+  const selectable = selection ? visible.filter((r) => isRowSelectable?.(r) ?? true) : [];
+  const chosenRows = items.filter((r) => chosen.includes(rowKey(r)));
+  const allOnPage = selectable.length > 0 && selectable.every((r) => chosen.includes(rowKey(r)));
+  const toggle = (row: T) => {
+    const k = rowKey(row);
+    if (selection === 'single') {
+      choose([k]);
+    } else {
+      choose(chosen.includes(k) ? chosen.filter((x) => x !== k) : [...chosen, k]);
+    }
+  };
+
+  const colSpan = shownColumns.length + (selection ? 1 : 0);
+  const heading = title ?? label;
+
+  return (
+    <section className="ui-table" aria-labelledby={`${id}-title`} data-density={prefs.density}>
+      <div className="ui-table-head">
+        <h2 id={`${id}-title`}>
+          {heading} <span className="ui-table-counter">{counterText(matching.length, items.length)}</span>
+        </h2>
+        {actions ? <div className="ui-table-actions">{actions}</div> : null}
+      </div>
+      {selection && chosenRows.length > 0 && selectionActions ? (
+        <div className="ui-table-selbar" role="region" aria-label="Actions for the selected rows">
+          <span>{String(chosenRows.length)} selected</span>
+          <div className="ui-table-actions">{selectionActions(chosenRows)}</div>
+        </div>
+      ) : null}
+      <div className="ui-table-tools">
+        {filterText ? (
+          <label className="ui-table-find">
+            <span className="sr-only">Filter {label}</span>
+            <Icon name="search" size={16} />
+            <input
+              type="search"
+              value={text}
+              placeholder={filterPlaceholder}
+              onChange={(e) => {
+                setText(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+        ) : null}
+        {propertyFilter?.controls}
+        {filtering ? (
+          <span className="ui-table-found" role="status">
+            {matching.length === 1 ? '1 match' : `${String(matching.length)} matches`}
+          </span>
+        ) : null}
+        <div className="ui-table-tools-end">
+          <button
+            type="button"
+            className="btn btn-ghost icon-btn"
+            aria-label="Preferences"
+            aria-expanded={prefsOpen}
+            aria-controls={`${id}-prefs`}
+            onClick={() => {
+              setPrefsOpen(!prefsOpen);
+            }}
+          >
+            <Icon name="settings" />
+          </button>
+        </div>
+      </div>
+      {prefsOpen ? (
+        <Preferences
+          id={`${id}-prefs`}
+          columns={columns}
+          shown={shownColumns.map((c) => c.id)}
+          prefs={prefs}
+          sizes={pageSizes}
+          onChange={(p) => {
+            setPrefs(p);
+            setPage(1);
+          }}
+          onClose={() => {
+            setPrefsOpen(false);
+          }}
+        />
+      ) : null}
+      <div className="table-wrap ui-table-wrap">
+        <table aria-label={label} aria-busy={loading}>
+          <thead>
+            <tr>
+              {selection ? (
+                <th className="ui-table-check" scope="col">
+                  {selection === 'multi' ? (
+                    <input
+                      type="checkbox"
+                      aria-label="Select all rows on this page"
+                      checked={allOnPage}
+                      disabled={selectable.length === 0}
+                      onChange={() => {
+                        const pageKeys = selectable.map(rowKey);
+                        choose(allOnPage ? chosen.filter((k) => !pageKeys.includes(k)) : [...new Set([...chosen, ...pageKeys])]);
+                      }}
+                    />
+                  ) : (
+                    <span className="sr-only">Select</span>
+                  )}
+                </th>
+              ) : null}
+              {shownColumns.map((c) => {
+                const sorted = sort?.id === c.id ? (sort.desc ? 'descending' : 'ascending') : undefined;
+                return (
+                  <th
+                    key={c.id}
+                    scope="col"
+                    className={c.align === 'end' ? 'ui-table-end' : undefined}
+                    aria-sort={c.sortingField === undefined ? undefined : (sorted ?? 'none')}
+                  >
+                    {c.sortingField === undefined ? (
+                      c.header
+                    ) : (
+                      <button
+                        type="button"
+                        className="ui-table-sort"
+                        onClick={() => {
+                          setSort(nextSort(sort, c.id));
+                        }}
+                      >
+                        {c.header}
+                        <Icon name={sorted === 'ascending' ? 'chevron-up' : sorted === 'descending' ? 'chevron-down' : 'caret-sort'} size={14} />
+                      </button>
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((row) => {
+              const k = rowKey(row);
+              const can = selection !== undefined && (isRowSelectable?.(row) ?? true);
+              const on = chosen.includes(k);
+              return (
+                <tr
+                  key={k}
+                  aria-selected={selection ? on : undefined}
+                  data-selected={on || undefined}
+                  className={onRowOpen ? 'ui-table-open' : undefined}
+                  onClick={
+                    onRowOpen
+                      ? (e) => {
+                          // A press on a link, button or box in a cell is theirs.
+                          if (!(e.target instanceof Element) || !e.target.closest('a, button, input, select, textarea, label')) {
+                            onRowOpen(row);
+                          }
+                        }
+                      : undefined
+                  }
+                >
+                  {selection ? (
+                    <td className="ui-table-check">
+                      {can ? (
+                        <input
+                          type={selection === 'multi' ? 'checkbox' : 'radio'}
+                          name={selection === 'single' ? `${id}-sel` : undefined}
+                          aria-label={`Select ${k}`}
+                          checked={on}
+                          onChange={() => {
+                            toggle(row);
+                          }}
+                        />
+                      ) : null}
+                    </td>
+                  ) : null}
+                  {shownColumns.map((c) => (
+                    <td key={c.id} className={c.align === 'end' ? 'ui-table-end' : undefined}>
+                      {c.cell(row)}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+            {loading ? (
+              <tr>
+                <td colSpan={colSpan} className="ui-table-state" role="status">
+                  <Icon name="progress" size={16} /> Loading {label.toLowerCase()}…
+                </td>
+              </tr>
+            ) : null}
+            {error ? (
+              <tr>
+                <td colSpan={colSpan} className="ui-table-state">
+                  {error}
+                </td>
+              </tr>
+            ) : null}
+            {none ? (
+              <tr>
+                <td colSpan={colSpan} className="ui-table-state">
+                  {empty ?? <p className="muted">No {label.toLowerCase()} yet.</p>}
+                </td>
+              </tr>
+            ) : null}
+            {noMatch ? (
+              <tr>
+                <td colSpan={colSpan} className="ui-table-state">
+                  <p>
+                    <strong>No matches</strong>
+                  </p>
+                  <p className="muted">Nothing in {label.toLowerCase()} matches the filter.</p>
+                  <button type="button" className="btn" onClick={clearFilter}>
+                    Clear filter
+                  </button>
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+      <nav className="ui-table-pager" aria-label={`${label} pages`}>
+        <span className="muted small" aria-live="polite">
+          {rangeText(current, prefs.pageSize, matching.length)}
+        </span>
+        <button
+          type="button"
+          className="btn btn-ghost icon-btn"
+          aria-label="Previous page"
+          disabled={current <= 1}
+          onClick={() => {
+            setPage(current - 1);
+          }}
+        >
+          <Icon name="chevron-left" size={16} />
+        </button>
+        <span aria-current="page" className="ui-table-page">
+          {current} / {pages}
+        </span>
+        <button
+          type="button"
+          className="btn btn-ghost icon-btn"
+          aria-label="Next page"
+          disabled={current >= pages}
+          onClick={() => {
+            setPage(current + 1);
+          }}
+        >
+          <Icon name="chevron-right" size={16} />
+        </button>
+      </nav>
+    </section>
+  );
+}
+
+function Preferences<T>({
+  id,
+  columns,
+  shown,
+  prefs,
+  sizes,
+  onChange,
+  onClose,
+}: {
+  id: string;
+  columns: readonly TableColumn<T>[];
+  shown: string[];
+  prefs: TablePrefs;
+  sizes: readonly number[];
+  onChange: (p: TablePrefs) => void;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector('input')?.focus();
+  }, []);
+  const name = (c: TableColumn<T>) => c.label ?? (typeof c.header === 'string' ? c.header : c.id);
+  return (
+    <div
+      id={id}
+      ref={box}
+      className="ui-table-prefs"
+      role="group"
+      aria-label="Preferences"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <fieldset>
+        <legend>Page size</legend>
+        {sizes.map((n) => (
+          <label key={n} className="ui-table-choice">
+            <input
+              type="radio"
+              name={`${id}-size`}
+              checked={prefs.pageSize === n}
+              onChange={() => {
+                onChange({ ...prefs, pageSize: n });
+              }}
+            />
+            {n} rows
+          </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>Columns</legend>
+        {columns.map((c) => (
+          <label key={c.id} className="ui-table-choice">
+            <input
+              type="checkbox"
+              checked={shown.includes(c.id)}
+              disabled={c.alwaysVisible}
+              onChange={(e) => {
+                onChange({ ...prefs, visible: e.target.checked ? [...shown, c.id] : shown.filter((x) => x !== c.id) });
+              }}
+            />
+            {name(c)}
+          </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>Density</legend>
+        {(['comfortable', 'compact'] as Density[]).map((d) => (
+          <label key={d} className="ui-table-choice">
+            <input
+              type="radio"
+              name={`${id}-density`}
+              checked={prefs.density === d}
+              onChange={() => {
+                onChange({ ...prefs, density: d });
+              }}
+            />
+            {d === 'compact' ? 'Compact' : 'Comfortable'}
+          </label>
+        ))}
+      </fieldset>
+      <button type="button" className="btn" onClick={onClose}>
+        Done
+      </button>
+    </div>
+  );
+}

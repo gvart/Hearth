@@ -18,7 +18,21 @@ export type IconName =
   | 'bulb'
   | 'plug'
   | 'server'
-  | 'router';
+  | 'router'
+  | 'success'
+  | 'error'
+  | 'warning'
+  | 'info'
+  | 'stopped'
+  | 'pending'
+  | 'progress'
+  | 'close'
+  | 'menu'
+  | 'chevron-left'
+  | 'chevron-right'
+  | 'chevron-down'
+  | 'chevron-up'
+  | 'caret-sort';
 
 /** The icons a plugin's ui may name for its entry (plugin-ecosystem.md §4); any other is drawn as plug. */
 const pluginIcons: readonly IconName[] = ['bulb', 'plug', 'server', 'router', 'devices', 'network', 'automations'];
@@ -42,6 +56,20 @@ const paths: Record<IconName, string> = {
   plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
   server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   router: 'M3 14h18v6H3zM7 17h.01M11 17h.01M17 14l2-8M7 14 5 6',
+  success: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l3 3 5-6',
+  error: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6',
+  warning: 'M12 4 2.5 20h19zM12 10v4M12 17h.01',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
+  stopped: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12h8',
+  pending: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  progress: 'M12 3a9 9 0 1 0 9 9',
+  close: 'M6 6l12 12M18 6 6 18',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  'chevron-left': 'M15 6l-6 6 6 6',
+  'chevron-right': 'M9 6l6 6-6 6',
+  'chevron-down': 'M6 9l6 6 6-6',
+  'chevron-up': 'M6 15l6-6 6 6',
+  'caret-sort': 'M8 9l4-4 4 4M8 15l4 4 4-4',
 };
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
