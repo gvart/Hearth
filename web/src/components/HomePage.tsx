@@ -7,6 +7,7 @@ import {
   useDashboardTokens,
   useDevices,
   useNetworkHosts,
+  useNotifyChannels,
   useNetworkScan,
   useRunbookRuns,
 } from '../api/hooks.ts';
@@ -70,6 +71,7 @@ export function HomePage() {
   const plugins = usePluginRegistry();
   const dashboardTokens = useDashboardTokens();
   const hosts = useNetworkHosts();
+  const channels = useNotifyChannels();
   // The platforms hub plugins provide, such as Pi-hole or Kubernetes, once set up.
   const pluginViews = usePluginViews();
   const pluginRuntime = usePlugins();
@@ -98,6 +100,8 @@ export function HomePage() {
   );
   const steps = firstSteps({
     devices: devices.isPending || hosts.isPending ? undefined : deviceList.length + adopted.length,
+    // A hub that cannot list its channels counts as having none: it never holds the steps back.
+    channels: channels.isPending ? undefined : (channels.data ?? []).length,
     platforms: platformCount,
     automations: automations.isPending ? undefined : (automations.data ?? []),
   });

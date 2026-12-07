@@ -112,3 +112,14 @@
 .add-reach p {
   margin: 0;
 }
+
+/* The dialog's actions stay in view while its content scrolls (a phone is short): the primary is never below the fold. */
+.add-device .add-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: var(--space-2);
+  padding-block: var(--space-3);
+  background: var(--surface);
+  border-top: var(--line-1) solid var(--border);
+}

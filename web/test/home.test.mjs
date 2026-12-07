@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attentionItems, connectedPlatforms, firstSteps, health, healthLine } from '../src/home.ts';
+import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, returningHome } from '../src/home.ts';
 import { pluginPlatformCards } from '../src/platforms.ts';
 
 const now = Date.parse('2026-11-29T12:00:00Z');
@@ -161,22 +161,24 @@ test('a source that is not there adds nothing', () => {
 });
 
 test('first steps wait for what decides them, and go once all are done', () => {
-  assert.equal(firstSteps({ devices: 0, platforms: undefined, automations: [] }), undefined);
-  const fresh = firstSteps({ devices: 0, platforms: 0, automations: [{ id: 'new-device-alerts', problems: [] }] });
+  assert.equal(firstSteps({ devices: 0, channels: 0, platforms: undefined, automations: [] }), undefined);
+  assert.equal(firstSteps({ devices: 0, platforms: 0, automations: [] }), undefined, 'channels still loading');
+  const fresh = firstSteps({ devices: 0, channels: 0, platforms: 0, automations: [{ id: 'new-device-alerts', problems: [] }] });
   assert.deepEqual(
     fresh.map((s) => [s.id, s.done]),
     [
       ['device', false],
+      ['notify', false],
       ['integration', false],
       ['automation', false],
     ],
   );
-  const half = firstSteps({ devices: 2, platforms: 0, automations: [] });
+  const half = firstSteps({ devices: 2, channels: 1, platforms: 0, automations: [] });
   assert.deepEqual(
     half.map((s) => s.done),
-    [true, false, false],
+    [true, true, false, false],
   );
-  assert.deepEqual(firstSteps({ devices: 1, platforms: 1, automations: [{ id: 'mine', problems: [] }] }), []);
+  assert.deepEqual(firstSteps({ devices: 1, channels: 1, platforms: 1, automations: [{ id: 'mine', problems: [] }] }), []);
 });
 
 test('a hub plugin platform that is set up counts as connected in the first steps', () => {
@@ -185,13 +187,23 @@ test('a hub plugin platform that is set up counts as connected in the first step
   // Turned on but not set up yet: the step is still to do.
   const fresh = connectedPlatforms(pluginPlatformCards([view()], runtime));
   assert.equal(fresh, 0);
-  assert.equal(firstSteps({ devices: 1, platforms: fresh, automations: [] }).find((s) => s.id === 'integration').done, false);
+  assert.equal(firstSteps({ devices: 1, channels: 0, platforms: fresh, automations: [] }).find((s) => s.id === 'integration').done, false);
   // Its URL filled in: done.
   const set = connectedPlatforms(pluginPlatformCards([view({ configured: 1 })], runtime));
   assert.equal(set, 1);
-  assert.equal(firstSteps({ devices: 1, platforms: set, automations: [] }).find((s) => s.id === 'integration').done, true);
+  assert.equal(firstSteps({ devices: 1, channels: 0, platforms: set, automations: [] }).find((s) => s.id === 'integration').done, true);
   // A notifier is no platform.
   assert.equal(connectedPlatforms(pluginPlatformCards([view({ name: 'ntfy', kinds: ['notifier'], configured: 1 })], [])), 0);
   // Still loading: undefined, so the steps never flash.
   assert.equal(connectedPlatforms(undefined), undefined);
+});
+
+test('the notify step is done once a channel exists, and sends the viewer to the notify flow and back', () => {
+  const none = firstSteps({ devices: 1, channels: 0, platforms: 0, automations: [] }).find((s) => s.id === 'notify');
+  assert.equal(none.done, false);
+  assert.equal(none.href, '#/integrations/connect?category=notify&return=%23%2F');
+  const some = firstSteps({ devices: 1, channels: 2, platforms: 0, automations: [] }).find((s) => s.id === 'notify');
+  assert.equal(some.done, true);
+  // A link with a query gets "&", one without gets "?".
+  assert.equal(returningHome('#/x'), '#/x?return=%23%2F');
 });

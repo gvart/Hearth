@@ -1,13 +1,16 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { deviceOptionLabel } from '../devices.ts';
-import { useDevices } from '../api/hooks.ts';
+import { useDevices, useNotifyChannels } from '../api/hooks.ts';
 import type { Device } from '../api/client.ts';
 import { fillTemplate, literalServices, type Question, type Template } from '../templates.ts';
 import { draftKey, dropDraft, keepDraft, readAnswers, readDraft } from '../editordraft.ts';
 import { Combobox } from './ui/Combobox.tsx';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { ChannelPicker } from './ChannelPicker.tsx';
-import { Button, PageHeader } from './ui/index.tsx';
+import { connectPlatformHash } from '../nav.ts';
+import { leaveTo } from './ui/leave.ts';
+import { Button, Form, PageHeader } from './ui/index.tsx';
+import { buttonClass } from './ui/classes.ts';
 import './TemplatePicker.css';
 
 const deviceOf = (devices: Device[] | undefined, name: string) =>
@@ -94,39 +97,54 @@ export function TemplateSetup({
   return (
     <main className="content template-setup">
       <PageHeader
-        back={back}
         title={template.title}
         description="A few answers first: every step that needs them gets them. You can change anything in the editor next."
       />
-      <form
-        className="panel-card template-questions"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onDone(fillTemplate(template.yaml, answers));
-        }}
-      >
-        {questions.map((q) => (
-          <QuestionField
-            key={q.key}
-            q={q}
-            value={answers[q.key] ?? ''}
-            devices={devices.data}
-            servicesFrom={q.servicesOf ? deviceOf(devices.data, answers[q.servicesOf] ?? '') : undefined}
-            onChange={(v) => {
-              if (q.kind === 'text') {
-                setTyped((t) => (t.includes(q.key) ? t : [...t, q.key]));
-              }
-              set(q.key, v);
-            }}
-          />
-        ))}
-        <p className="muted small">Nothing is saved yet. Leave an answer empty to fill it in later.</p>
-        <div className="form-actions">
-          <Button variant="primary" type="submit">
-            Continue
-          </Button>
-        </div>
-      </form>
+      <div className="panel-card template-questions">
+        <Form
+          onSubmit={() => {
+            onDone(fillTemplate(template.yaml, answers));
+          }}
+          actions={
+            <Button variant="primary" type="submit">
+              Continue
+            </Button>
+          }
+          secondaryActions={
+            <>
+              {/* Back keeps the answers for this tab (the guard offers to), Cancel forgets them. */}
+              <a className={buttonClass('ghost')} href={back.href}>
+                Back to {back.label.toLowerCase()}
+              </a>
+              <Button
+                onClick={() => {
+                  dropDraft(key);
+                  leaveTo(back.href);
+                }}
+              >
+                Cancel
+              </Button>
+            </>
+          }
+        >
+          {questions.map((q) => (
+            <QuestionField
+              key={q.key}
+              q={q}
+              value={answers[q.key] ?? ''}
+              devices={devices.data}
+              servicesFrom={q.servicesOf ? deviceOf(devices.data, answers[q.servicesOf] ?? '') : undefined}
+              onChange={(v) => {
+                if (q.kind === 'text') {
+                  setTyped((t) => (t.includes(q.key) ? t : [...t, q.key]));
+                }
+                set(q.key, v);
+              }}
+            />
+          ))}
+          <p className="muted small">Nothing is saved yet. Leave an answer empty to fill it in later.</p>
+        </Form>
+      </div>
       {leaveGuard}
     </main>
   );
@@ -148,6 +166,8 @@ function QuestionField({
   const id = useId();
   const hintId = `${id}-hint`;
   const suggestions = literalServices(servicesFrom);
+  const channels = useNotifyChannels(q.kind === 'channel');
+  const noChannel = q.kind === 'channel' && channels.isSuccess && channels.data.length === 0;
   let hint = q.hint;
   if (q.kind === 'device' && devices?.length === 0) {
     hint = 'No device is enrolled yet: add one on the Devices page, or leave this empty for now.';
@@ -201,6 +221,16 @@ function QuestionField({
       {hint ? (
         <span id={hintId} className="muted small">
           {hint}
+        </span>
+      ) : null}
+      {noChannel ? (
+        <span className="small">
+          {/* One flow: install a notifier, sign in once, set up the channel, and come back to these answers. */}
+          <a href={`${connectPlatformHash}?category=notify&return=${encodeURIComponent(window.location.hash)}`}>
+            Set up ntfy or Telegram
+          </a>
+          {' '}
+          <span className="muted">and come back here: your answers are kept.</span>
         </span>
       ) : null}
     </div>

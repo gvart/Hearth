@@ -1,4 +1,5 @@
 import { useNotifyChannels } from '../api/hooks.ts';
+import { connectPlatformHash } from '../nav.ts';
 import type { Template } from '../templates.ts';
 import './TemplatePicker.css';
 
@@ -26,7 +27,7 @@ export function TemplatePicker({
           {t.needs ? <span className="muted small">Needs: {t.needs}</span> : null}
           {t.needsChannel && noChannel ? (
             <span className="template-need small">
-              It notifies you: <a href="#/notifications">Set up a channel</a>, or add one as you use it.
+              It notifies you: <a href={`${connectPlatformHash}?category=notify&return=${encodeURIComponent(window.location.hash)}`}>Set up a channel</a>, or add one as you use it.
             </span>
           ) : null}
           {/* The whole card opens the template; the channel link above sits over it. */}
