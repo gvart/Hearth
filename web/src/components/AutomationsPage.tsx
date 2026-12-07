@@ -1,14 +1,20 @@
-import { useEffect, useState } from 'react';
-import { useAutomations } from '../api/automations.ts';
+import { useEffect, useMemo, useState } from 'react';
+import { useAllAutomationRuns } from '../api/admin.ts';
+import { useAutomations, type AutomationSummary } from '../api/automations.ts';
 import { AutomationEditor } from './AutomationEditor.tsx';
+import { DuplicateAutomation, TestAutomationDialog } from './AutomationRowActions.tsx';
+import { DeleteAutomationDialog } from './AutomationRuns.tsx';
 import './AutomationsPage.css';
-import { Tip } from './Tip.tsx';
 import { builtInAutomations } from '../home.ts';
+import { newestRuns } from '../automations/lastrun.ts';
+import { relativeTime } from '../format.ts';
+import { indicatorOf, runStatus } from '../runstatus.ts';
 import { automationTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { TemplateStart } from './TemplateSetup.tsx';
 import { ResumeDrafts } from './ResumeDrafts.tsx';
-import { EmptyState, PageHeader, Section } from './ui/index.tsx';
+import { Menu } from './ui/Menu.tsx';
+import { Alert, Button, EmptyState, PageHeader, Section, StatusIndicator, Table } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 
 const editRoute = '#/automations/edit/';
@@ -63,27 +69,32 @@ export default function AutomationsPage() {
   return <AutomationList />;
 }
 
+/** What a row says about an automation's problems, or how many triggers and actions it has. */
+const shape = (a: AutomationSummary) =>
+  a.problems.length > 0
+    ? 'Invalid'
+    : `${String(a.triggers)} trigger${a.triggers === 1 ? '' : 's'}, ${String(a.actions)} action${a.actions === 1 ? '' : 's'}`;
+
 function AutomationList() {
   const automations = useAutomations();
+  // One read of the newest runs of every automation, not one per row (the hub keeps the last 100).
+  const runs = useAllAutomationRuns();
   const list = automations.data ?? [];
+  const last = useMemo(() => newestRuns(runs.data ?? [], (r) => r.automation_id), [runs.data]);
+  const now = Date.now();
   // The hub's own new-device alerts do not count: with only them, the templates are still offered.
   const own = list.filter((a) => !builtInAutomations.has(a.id)).length;
+  const [testing, setTesting] = useState<string | null>(null);
+  const [duplicating, setDuplicating] = useState<AutomationSummary | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const ids = useMemo(() => list.map((a) => a.id), [list]);
 
   return (
     <main className="content">
       <PageHeader
-        title={
-          <>
-            Automations <Tip id="automations" />
-          </>
-        }
-        description={
-          automations.data
-            ? list.length === 0
-              ? 'No automations yet'
-              : `${String(list.length)} automation${list.length === 1 ? '' : 's'}`
-            : undefined
-        }
+        title="Automations"
+        info="automations"
+        description="When something happens, do something: a device goes offline, a schedule fires, a check fails."
         actions={
           <a className={buttonClass('primary')} href={newRoute}>
             New automation
@@ -92,24 +103,42 @@ function AutomationList() {
       />
 
       <ResumeDrafts kind="automation" templates={automationTemplates} hrefOf={draftHref} />
-      {automations.isError ? (
-        <div className="error-box" role="alert">
-          Could not load automations: {automations.error.message}
-        </div>
-      ) : automations.isPending ? (
-        <p className="muted">Loading automations…</p>
-      ) : list.length === 0 ? (
-        <EmptyState
-          title="Automate something"
-          action={<TemplatePicker templates={automationTemplates} hrefOf={templateHref} label="Starter templates" />}
-        >
-          Start from a template: it opens in the editor, filled in, and nothing runs until you save it. Or import
-          files with <code>hearth config import</code>.
-        </EmptyState>
-      ) : (
-        <ul className="auto-list">
-          {list.map((a) => (
-            <li key={a.file} className="auto-list-item">
+      <Table<AutomationSummary>
+        label="Automations"
+        items={list}
+        rowKey={(a) => a.file}
+        loading={automations.isPending}
+        error={
+          automations.isError ? (
+            <Alert
+              type="error"
+              header="Could not load automations"
+              action={<Button onClick={() => void automations.refetch()}>Retry</Button>}
+            >
+              {automations.error.message}
+            </Alert>
+          ) : undefined
+        }
+        filterText={(a) => `${a.description} ${a.id} ${a.file}`}
+        filterPlaceholder="Find an automation"
+        preferencesKey="automations"
+        defaultSort={{ id: 'name', desc: false }}
+        empty={
+          <EmptyState
+            title="Automate something"
+            action={<TemplatePicker templates={automationTemplates} hrefOf={templateHref} label="Starter templates" />}
+          >
+            Start from a template: it opens in the editor, filled in, and nothing runs until you save it. Or import
+            files with <code>hearth config import</code>.
+          </EmptyState>
+        }
+        columns={[
+          {
+            id: 'name',
+            header: 'Name',
+            alwaysVisible: true,
+            sortingField: (a) => (a.description || a.id || a.file).toLowerCase(),
+            cell: (a) => (
               <div className="auto-list-main">
                 {/* Called by its name; its id is the small print. */}
                 {a.id ? (
@@ -119,23 +148,103 @@ function AutomationList() {
                 ) : (
                   <span className="name">{a.description || a.file}</span>
                 )}
-                <span className="muted small mono">{a.id || a.file}</span>
                 {a.problems.map((p) => (
-                  <span key={`${String(p.line)}:${p.message}`} className="error">
+                  <span key={`${String(p.line)}:${p.message}`} className="error small">
                     {p.line > 0 ? `Line ${String(p.line)}: ` : ''}
                     {p.message}
                   </span>
                 ))}
               </div>
-              <span className="muted small auto-list-meta">
-                {a.problems.length > 0
-                  ? 'Invalid'
-                  : `${String(a.triggers)} trigger${a.triggers === 1 ? '' : 's'}, ${String(a.actions)} action${a.actions === 1 ? '' : 's'}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+            ),
+          },
+          {
+            id: 'id',
+            header: 'Id',
+            sortingField: (a) => a.id || a.file,
+            cell: (a) => <span className="muted small mono">{a.id || a.file}</span>,
+          },
+          {
+            id: 'shape',
+            header: 'Triggers and actions',
+            sortingField: (a) => a.triggers + a.actions,
+            cell: (a) =>
+              a.problems.length > 0 ? (
+                <StatusIndicator type="error">Invalid</StatusIndicator>
+              ) : (
+                <span className="small">{shape(a)}</span>
+              ),
+          },
+          {
+            id: 'last',
+            header: 'Last run',
+            sortingField: (a) => Date.parse(last.get(a.id)?.started_at ?? '') || 0,
+            cell: (a) => {
+              if (!a.id) {
+                return <span className="muted small">—</span>;
+              }
+              if (runs.isPending) {
+                return <span className="muted small">Loading…</span>;
+              }
+              if (runs.isError) {
+                return <span className="muted small">Unavailable</span>;
+              }
+              const r = last.get(a.id);
+              return r ? (
+                <span className="auto-last-run">
+                  <StatusIndicator type={indicatorOf(r.status)}>{runStatus(r.status).label}</StatusIndicator>
+                  <span className="muted small">{relativeTime(r.started_at, now)}</span>
+                </span>
+              ) : (
+                <span className="muted small">Never run</span>
+              );
+            },
+          },
+          {
+            id: 'actions',
+            header: <span className="sr-only">Actions</span>,
+            label: 'Actions',
+            alwaysVisible: true,
+            align: 'end',
+            cell: (a) =>
+              a.id ? (
+                <span className="auto-row-actions">
+                  <a className="btn btn-small" href={`${editRoute}${encodeURIComponent(a.id)}`} aria-label={`Edit ${a.description || a.id}`}>
+                    Edit
+                  </a>
+                  <Button
+                    small
+                    aria-label={`Test ${a.description || a.id}`}
+                    onClick={() => {
+                      setTesting(a.id);
+                    }}
+                  >
+                    Test
+                  </Button>
+                  <Menu
+                    label={`More actions for ${a.description || a.id}`}
+                    items={[
+                      {
+                        label: 'Duplicate',
+                        hint: 'Saves a copy under a new id.',
+                        disabled: duplicating !== null || a.problems.length > 0,
+                        onSelect: () => {
+                          setDuplicating(a);
+                        },
+                      },
+                      {
+                        label: 'Delete…',
+                        hint: 'Asks for the admin password and for you to type confirm.',
+                        onSelect: () => {
+                          setDeleting(a.id);
+                        },
+                      },
+                    ]}
+                  />
+                </span>
+              ) : null,
+          },
+        ]}
+      />
       {list.length > 0 && own === 0 ? (
         <Section
           title="Start from a template"
@@ -143,6 +252,33 @@ function AutomationList() {
         >
           <TemplatePicker templates={automationTemplates} hrefOf={templateHref} label="Starter templates" />
         </Section>
+      ) : null}
+      {testing ? (
+        <TestAutomationDialog
+          key={testing}
+          id={testing}
+          onClose={() => {
+            setTesting(null);
+          }}
+        />
+      ) : null}
+      {duplicating ? (
+        <DuplicateAutomation
+          key={duplicating.id}
+          automation={duplicating}
+          taken={ids}
+          onDone={() => {
+            setDuplicating(null);
+          }}
+        />
+      ) : null}
+      {deleting ? (
+        <DeleteAutomationDialog
+          id={deleting}
+          onClose={() => {
+            setDeleting(null);
+          }}
+        />
       ) : null}
     </main>
   );

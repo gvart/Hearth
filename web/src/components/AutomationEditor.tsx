@@ -363,7 +363,7 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
           {savedNote}
         </p>
       ) : null}
-      {dryRunResult ? <TestResult result={dryRunResult} placement={placement} notSaved={invalidSave} /> : null}
+      {dryRunResult ? <AutomationTestResult result={dryRunResult} placement={placement} notSaved={invalidSave} /> : null}
 
       <fieldset className="auto-lock" disabled={!mayEdit(save.isPending)}>
         {shownView === 'yaml' ? (
@@ -2106,7 +2106,7 @@ function Risk({ policyClass }: { policyClass: string }) {
 }
 
 /** What Test found: the hub's problems, and what policy decides for the save and each action. */
-function TestResult({
+export function AutomationTestResult({
   result,
   placement,
   notSaved,
