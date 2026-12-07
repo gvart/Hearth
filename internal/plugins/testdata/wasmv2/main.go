@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/gvart/hearth/pkg/sdk"
 )
@@ -28,7 +29,11 @@ type instance struct {
 	conn        net.Conn
 }
 
+// spinFor is how long the spin command works.
+const spinFor = 100 * time.Millisecond
+
 var (
+	spun      int
 	mu        sync.Mutex
 	instances = map[string]*instance{}
 	lines     atomic.Int64
@@ -135,11 +140,14 @@ func main() {
 				}
 				return sdk.Result{Output: "fetched"}, nil
 			case "spin":
-				// Busy work that yields: pings are answered meanwhile.
-				for i := 0; i < 2_000_000; i++ {
-					if i%1000 == 0 {
-						sdk.Yield()
+				// Busy work that yields, for a set time rather than a set
+				// amount of work: pings are answered meanwhile, and its
+				// length does not grow with a slow or loaded machine.
+				for start := time.Now(); time.Since(start) < spinFor; {
+					for i := 0; i < 1000; i++ {
+						spun++
 					}
+					sdk.Yield()
 				}
 				return sdk.Result{Output: "spun"}, nil
 			}

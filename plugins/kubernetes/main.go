@@ -360,28 +360,31 @@ func (in *instance) status() sdk.Result {
 		stats = append(stats, map[string]any{"label": "Error", "value": reason, "status": "error"})
 		out = in.id + ": " + reason
 	}
-	nodes := entitiesOf[Node](w, KindNode)
-	ready := 0
-	for _, n := range nodes {
+	// Counted in the cache, without a list of every pod: a page polls
+	// status, and in wazero's interpreter that list cost about 20 ms of
+	// CPU a call at 1,000 pods (#516).
+	nodes, ready := 0, 0
+	eachOf(w, KindNode, func(n Node) {
+		nodes++
 		if n.Ready {
 			ready++
 		}
-	}
-	pods := entitiesOf[Pod](w, KindPod)
-	running, failing := 0, 0
-	for _, p := range pods {
+	})
+	pods, running, failing := 0, 0, 0
+	eachOf(w, KindPod, func(p Pod) {
+		pods++
 		switch {
 		case p.Status == "Running" || p.Status == "Completed":
 			running++
 		case podFailing(p):
 			failing++
 		}
-	}
-	nodeStat := map[string]any{"label": "Nodes ready", "value": fmt.Sprintf("%d of %d", ready, len(nodes))}
-	if ready < len(nodes) {
+	})
+	nodeStat := map[string]any{"label": "Nodes ready", "value": fmt.Sprintf("%d of %d", ready, nodes)}
+	if ready < nodes {
 		nodeStat["status"] = "warn"
 	}
-	podStat := map[string]any{"label": "Pods running", "value": fmt.Sprintf("%d of %d", running, len(pods))}
+	podStat := map[string]any{"label": "Pods running", "value": fmt.Sprintf("%d of %d", running, pods)}
 	if failing > 0 {
 		podStat["status"] = "warn"
 	}
@@ -390,7 +393,7 @@ func (in *instance) status() sdk.Result {
 		map[string]any{"label": "Namespaces", "value": w.count(KindNamespace), "format": "number"},
 	)
 	data["nodes"], data["nodes_ready"], data["pods"], data["pods_running"], data["pods_failing"] =
-		len(nodes), ready, len(pods), running, failing
+		nodes, ready, pods, running, failing
 	data["workloads"], data["namespaces"], data["events"] = w.count(KindWorkload), w.count(KindNamespace), w.count(KindEvent)
 	data["protocol"] = in.c.protocol()
 	rvs := map[string]string{}
@@ -415,7 +418,7 @@ func (in *instance) status() sdk.Result {
 		stats = append(stats, map[string]any{"label": "Objects not read", "value": skipped, "status": "warn", "format": "number"})
 	}
 	if state == stateConnected {
-		out = fmt.Sprintf("%s: %d of %d nodes ready, %d of %d pods running", in.id, ready, len(nodes), running, len(pods))
+		out = fmt.Sprintf("%s: %d of %d nodes ready, %d of %d pods running", in.id, ready, nodes, running, pods)
 	}
 	data["stats"] = stats
 	return sdk.Result{Output: out, Data: data}

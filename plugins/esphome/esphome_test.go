@@ -533,15 +533,20 @@ func TestDialPacing(t *testing.T) {
 	e.pace.gap = 25 * time.Millisecond
 	ctx, cancel := context.WithCancel(t.Context())
 	defer stop(e, cancel)
+	start := time.Now()
 	for i := range 12 {
 		_ = add(ctx, t, e, fmt.Sprintf("d%d", i), map[string]any{"address": fmt.Sprintf("10.0.0.%d:6053", i+1)}, nil)
 	}
 	waitFor(t, "twelve dials", func() bool { mu.Lock(); defer mu.Unlock(); return len(at) >= 12 })
 	mu.Lock()
 	defer mu.Unlock()
-	for i := 1; i < 12; i++ {
-		if gap := at[i].Sub(at[i-1]); gap < 20*time.Millisecond {
-			t.Errorf("dial %d came %s after the one before", i, gap)
+	// Each dial follows a turn, and turns come a gap apart: the i-th dial
+	// comes i gaps after the start at the earliest. The machine stopping a
+	// goroutine between its turn and its dial only makes the dial later
+	// (#515), so this holds under any load, and fails with any shorter gap.
+	for i := range 12 {
+		if d, want := at[i].Sub(start), time.Duration(i)*e.pace.gap; d < want {
+			t.Errorf("dial %d came %s after the start, before %s", i, d, want)
 		}
 	}
 }

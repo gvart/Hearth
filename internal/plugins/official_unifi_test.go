@@ -245,6 +245,10 @@ func TestOfficialUniFiLargeSite(t *testing.T) {
 	if err := os.Rename(buildWasm(t, "../../plugins/unifi"), filepath.Join(dir, mv2.Module)); err != nil {
 		t.Fatal(err)
 	}
+	// Compiled as a runtime without stop on cancel runs it: see opts below.
+	if err := precompile(t.Context(), filepath.Join(dir, mv2.Module), "-nostop"); err != nil {
+		t.Fatal(err)
+	}
 	if got := mv2.Entry().RuntimeManifest(dir, mv2.Module).httpResponseLimit(); got != 8<<20 {
 		t.Fatalf("the plugin's answer cap = %d, want 8 MiB", got)
 	}
@@ -263,6 +267,13 @@ func TestOfficialUniFiLargeSite(t *testing.T) {
 		// small one to read.
 		opts := v2Options()
 		opts.CommandTimeout = 30 * time.Second
+		// Without stop on cancel, which this test does not exercise
+		// (TestWasmLimitsStopThePlugin does): with it, every loop of the
+		// module goes out to wazero's check of whether it was stopped,
+		// which is instrumented Go under -race. That made this read ten
+		// times as long, 31-33 s against 3.4 s on a busy M2, and past the
+		// timeout under load (#515).
+		opts.noStopOnCancel = true
 		m, err := New(Config{
 			Policy: policy.NewWithConfig(&memAudit{}, nil, policy.Config{}), Options: opts,
 			Secrets: func(context.Context, string, string) (map[string]string, error) {

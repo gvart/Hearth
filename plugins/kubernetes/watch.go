@@ -401,6 +401,23 @@ func (w *watcher) skipped(kind string) int {
 	return n
 }
 
+// eachOf calls f with each cached entity of kind, under its resource's
+// lock: f must not call back into w.
+func eachOf[T any](w *watcher, kind string, f func(T)) {
+	for _, r := range w.res {
+		if r.kind != kind {
+			continue
+		}
+		r.mu.Lock()
+		for _, v := range r.items {
+			if t, ok := v.(T); ok {
+				f(t)
+			}
+		}
+		r.mu.Unlock()
+	}
+}
+
 // entities lists the cached entities of kind.
 func entitiesOf[T any](w *watcher, kind string) []T {
 	var out []T

@@ -68,12 +68,12 @@ func buildWasm(t *testing.T, pkg string) string {
 // testdata/wasmcompile built without -race: under -race wazero's compiler
 // takes ten times as long, and every plugin test pays for it. The cache is a
 // directory, which the tests' runtimes read the compiled module from.
-func precompile(ctx context.Context, path string) error {
+func precompile(ctx context.Context, path string, flags ...string) error {
 	bin, err := wasmCompiler()
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, bin, wasmCacheDir, path)
+	cmd := exec.CommandContext(ctx, bin, append(flags, wasmCacheDir, path)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%w\n%s", err, out)
 	}
