@@ -1,0 +1,23 @@
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_4fb2562b6e91f3 7,101-102,136-137,197,279,534,551,553-560
+web/src/connect.ts
+  s_18b57982fdff93::t_4fb2562b6e91f3 192-195
+web/test/connect.test.mjs
+  s_18b57982fdff93::t_4fb2562b6e91f3 84-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8bc2e4d94ae678136fb753398e7bdd28b92d3d92",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
