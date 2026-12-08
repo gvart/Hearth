@@ -104,7 +104,7 @@ export function Card({
   );
 }
 
-/** A titled part of a page, below its header. */
+/** A titled part of a page, below its header: the description under the title, the actions on the right. */
 export function Section({
   title,
   description,
@@ -120,9 +120,11 @@ export function Section({
 }) {
   return (
     <section className={className ? `ui-section ${className}` : 'ui-section'}>
-      <div className="section-head">
-        <h2>{title}</h2>
-        {description ? <p className="muted small">{description}</p> : null}
+      <div className="section-head ui-section-head">
+        <div className="ui-section-text">
+          <h2>{title}</h2>
+          {description ? <p className="muted small">{description}</p> : null}
+        </div>
         {actions ? <div className="section-actions">{actions}</div> : null}
       </div>
       {children}

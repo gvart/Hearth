@@ -8,7 +8,9 @@ import {
   documentTitle,
   deviceOfHash,
   deviceTabOfHash,
+  isNewPanelHash,
   isUnknownHash,
+  listedUnderPlatforms,
   pluginTabOfHash,
   pageOf,
   pagesOf,
@@ -22,7 +24,7 @@ import {
   type SectionId,
 } from '../nav.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
-import { pluginDeviceOfHash, pluginLabel, pluginNavItems, pluginPageOfHash, pluginPageQuery, type PluginNavItem } from '../pluginui.ts';
+import { parseUI, pluginDeviceOfHash, pluginLabel, pluginNavItems, pluginPageOfHash, pluginPageQuery, type PluginNavItem } from '../pluginui.ts';
 import { chooseTheme, themeChoices, useTheme, useThemeChoice } from '../theme.ts';
 import { ClusterPage } from './ClusterPage.tsx';
 import { CommandBar } from './CommandBar.tsx';
@@ -222,7 +224,7 @@ function SectionPages({
         >
           {entries.map((p) => (
             <option key={p.key} value={p.hash}>
-              {section.label}: {p.label}
+              {p.label}
             </option>
           ))}
         </select>
@@ -353,10 +355,17 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
   const cluster = useClusterMembers();
   const apCluster = cluster.isSuccess || (cluster.isError && !isNotAPCluster(cluster.error));
   const shown = pagesOf(section, { cluster: apCluster, current: page });
-  // Hub plugins with pages of their own are listed under Platforms, by the name their ui gives them.
+  // Hub plugins that are platforms are listed under Platforms, by the name their ui gives them.
   const views = usePluginViews();
-  const pluginNav = section.id === 'integrations' ? pluginNavItems(views.data?.plugins ?? []) : [];
   const openPlugin = pluginPage?.name;
+  const pluginNav =
+    section.id === 'integrations'
+      ? pluginNavItems(
+          (views.data?.plugins ?? []).filter((v) =>
+            listedUnderPlatforms({ kinds: v.kinds, pages: parseUI(v.ui, v.name, v.commands).pages.length, open: v.name === openPlugin }),
+          ),
+        )
+      : [];
   const [searching, setSearching] = useState(false);
   const [more, setMore] = useState(false);
   const [collapsed, setCollapsed] = useCollapsed();
@@ -562,7 +571,7 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
               <AutomationsPage />
             </Suspense>
           ) : page === 'panels' ? (
-            <PanelsPage />
+            <PanelsPage creating={isNewPanelHash(hash)} />
           ) : page === 'notifications' ? (
             <NotificationsPage />
           ) : page === 'audit' ? (

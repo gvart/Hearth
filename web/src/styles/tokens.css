@@ -42,6 +42,12 @@
   /* info: a fact to know, such as who vouches for a plugin; not an action, not a warning */
   --info: #0a5aab;
   --info-soft: rgb(11 107 203 / 10%);
+  /* link: text that leads somewhere; blue as Cloudscape's, never read as an error */
+  --link: #0a5aab;
+  --link-hover: #08417c;
+  /* disabled: a control that cannot be used now, still legible (4.5:1) */
+  --disabled-bg: #ececef;
+  --disabled-text: #686873;
 }
 
 /* Colour: dark, when the system asks for it and no theme was picked */
@@ -78,6 +84,10 @@
     --focus: #5ba8f5;
     --info: #7cb9f7;
     --info-soft: rgb(91 168 245 / 14%);
+    --link: #7cb9f7;
+    --link-hover: #a8d0fa;
+    --disabled-bg: #26262d;
+    --disabled-text: #8f8f9c;
   }
 }
 
@@ -114,6 +124,10 @@
   --focus: #5ba8f5;
   --info: #7cb9f7;
   --info-soft: rgb(91 168 245 / 14%);
+  --link: #7cb9f7;
+  --link-hover: #a8d0fa;
+  --disabled-bg: #26262d;
+  --disabled-text: #8f8f9c;
 }
 
 :root {

@@ -9,7 +9,9 @@ import {
   useSavePanel,
   useShareOrigin,
 } from '../api/hooks.ts';
+import { isRevoked } from '../devicelist.ts';
 import { displayName, formatDateTime, statusLabel } from '../format.ts';
+import { navPage, newPanelHash } from '../nav.ts';
 import { addDevice, linkExpiries, moveWidget, restartServices, shareURL, toggleRestart, toInput } from '../panels.ts';
 import { Command } from './AddDeviceDialog.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
@@ -33,10 +35,10 @@ import { toast } from './ui/toasts.ts';
  * Guest and kiosk panels: a few devices and the restarts a guest may take on
  * them, opened by a share link with no login (docs/panels.md).
  */
-export function PanelsPage() {
+export function PanelsPage({ creating = false }: { creating?: boolean }) {
   const panels = usePanels();
   const devices = useDevices();
-  const [editing, setEditing] = useState<Panel | 'new' | null>(null);
+  const [editing, setEditing] = useState<Panel | null>(null);
   const [sharing, setSharing] = useState<Panel | null>(null);
   const [tab, setTab] = useState<'panels' | 'tokens'>('panels');
   // The delete lives here, not on the card, so its reach is still shown
@@ -46,13 +48,13 @@ export function PanelsPage() {
   const list = panels.data ?? [];
   const byId = new Map((devices.data ?? []).map((d) => [d.id, d]));
 
-  // A new panel is built in steps, on a page of its own.
-  if (editing === 'new') {
+  // A new panel is built in steps, on a page of its own (#/panels/new), so a reload keeps it.
+  if (creating) {
     return (
       <NewPanel
         devices={devices.data ?? []}
         onClose={() => {
-          setEditing(null);
+          window.location.hash = navPage('panels').hash;
         }}
       />
     );
@@ -69,7 +71,7 @@ export function PanelsPage() {
             <Button
               variant="primary"
               onClick={() => {
-                setEditing('new');
+                window.location.hash = newPanelHash;
               }}
             >
               New panel
@@ -138,7 +140,7 @@ export function PanelsPage() {
               action={
                 <Button
                   onClick={() => {
-                    setEditing('new');
+                    window.location.hash = newPanelHash;
                   }}
                 >
                   New panel
@@ -371,7 +373,8 @@ function PanelEditor({ panel, devices, onClose }: { panel: Panel; devices: Devic
   const [draft, setDraft] = useState<PanelInput>(() => toInput(panel));
   const [pick, setPick] = useState('');
   const byId = new Map(devices.map((d) => [d.id, d]));
-  const available = devices.filter((d) => !draft.widgets.some((w) => w.entity === d.id));
+  // A revoked device can never connect again: nothing a panel could show or restart.
+  const available = devices.filter((d) => !isRevoked(d) && !draft.widgets.some((w) => w.entity === d.id));
 
   return (
     <Modal className="dialog dialog-wide" labelledBy="panel-editor-title" onClose={onClose}>
@@ -569,7 +572,8 @@ function NewPanel({ devices, onClose }: { devices: Device[]; onClose: () => void
   const [draft, setDraft] = useState<PanelInput>({ name: '', widgets: [] });
   const [pick, setPick] = useState('');
   const byId = new Map(devices.map((d) => [d.id, d]));
-  const available = devices.filter((d) => !draft.widgets.some((w) => w.entity === d.id));
+  // A revoked device can never connect again: nothing a panel could show or restart.
+  const available = devices.filter((d) => !isRevoked(d) && !draft.widgets.some((w) => w.entity === d.id));
   const nameOf = (entity: string) => {
     const d = byId.get(entity);
     return d ? displayName(d) : entity;
