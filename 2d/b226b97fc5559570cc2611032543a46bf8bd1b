@@ -1,0 +1,46 @@
+web/src/components/Modal.tsx
+  s_18b57982fdff93::t_a6265c111aff9b 2-3,12-16,20-30,32-33,35-36,45,55,73-76,78-79,81
+  s_18b57982fdff93::t_6c96887485eeda 17-19,31
+  s_18b57982fdff93::t_998c28226487b0 77
+  s_18b57982fdff93::t_1b08f479a3b8ca 80
+web/src/components/Modal.css
+  s_18b57982fdff93::t_d0edeec22c2e93 1-18
+web/src/components/ui/feedback.css
+  s_18b57982fdff93::t_9e87a4893fca3e 112-115
+web/src/components/confirmword.ts
+  s_18b57982fdff93::t_9cd4e29700ed29 1-18
+web/test/dialogs.test.mjs
+  s_18b57982fdff93::t_1ecdcf6b9c0209 1-50
+web/src/components/ui/useLeaveGuard.tsx
+  s_18b57982fdff93::t_8a7cdea775a05c 107,126
+web/src/components/ConfirmDialog.tsx
+  s_18b57982fdff93::t_18a177f7c89f37 62,75
+  s_18b57982fdff93::t_6c96887485eeda 60-61,136,143
+  s_18b57982fdff93::t_dac6514d366501 3-4,6,32-33,57,67,112
+web/src/components/AddDeviceDialog.tsx
+  s_18b57982fdff93::t_57b246f892b526 8
+  s_18b57982fdff93::t_1f168696fa6b58 105
+web/src/components/ui/toasts.ts
+  s_18b57982fdff93::t_d3e49d9a4747cf 1-5,7,9,11,13-16
+web/src/components/ui/feedback.tsx
+  s_18b57982fdff93::t_4607b8c382d3de 81
+  s_18b57982fdff93::t_9e87a4893fca3e 73-76
+web/src/components/ui/Toast.tsx
+  s_18b57982fdff93::t_fd40420fe3a906 1-2,4,6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2db226b97fc5559570cc2611032543a46bf8bd1b",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
