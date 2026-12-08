@@ -81,7 +81,7 @@ page that does not use them renders as before.
 | `StatusIndicator({type, children})` | A state: icon and word, always. `type` is success, error, warning, info, stopped, pending or in-progress. |
 | `KeyValuePairs({items, columns?})` | The read-only facts of a detail page. |
 | `Alert({type, header, action, onDismiss})` | A message inside the page, where it applies. An error is announced at once. |
-| `Flashbar` and `flash({type, header, content, action})` | A message that must stay readable (a failure): page level, until dismissed. Toasts stay for "Saved". |
+| `Flashbar` and `flash({type, header, content, action})` | Page-level messages at the top of the content, kept across pages. A failure or warning stays until dismissed. `toast(text)` (`ui/toasts.ts`) raises a success flash ("Saved") that goes after about 8 s (never while hovered or focused) or with its ×; the next toast replaces it. |
 | `Form({onSubmit, actions, secondaryActions, error})` | Where a form's actions go: bottom right, Cancel before the primary. |
 | `FormField({label, hint?, constraintText?, error?})` | A labelled control; the constraint text is always shown, beside any error. |
 | `Wizard({label, steps, review, onSubmit, onCancel})` | A multi-step create. Steps `{title, content, invalidReason?, optional?}`; the last step is the review. It holds no data: the caller does, and submits through the same calls as before. |
