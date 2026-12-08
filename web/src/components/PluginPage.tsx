@@ -3,12 +3,13 @@
 // settings schema. A device the plugin reports has a page of its own (#/devices/plugin/<name>/<id>)
 // with the plugin's device panels. No plugin code runs here: Hearth draws it all.
 
+import { useIsFetching } from '@tanstack/react-query';
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
 import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
 import { addHostOfQuery, hostPrefill } from '../hostplugins.ts';
 import { parseUI, pluginPageHash, type PluginUI } from '../pluginui.ts';
-import { instanceStatus, platformsHash, rowStatusLabel, type RowStatus } from '../platforms.ts';
+import { instanceStatus, platformsHash, rowStatusLabel, statusCommand, type RowStatus } from '../platforms.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { PluginDeviceCharts } from './DeviceCharts.tsx';
 import { TierBadge } from './PluginBits.tsx';
@@ -54,7 +55,12 @@ function usePlugin(name: string) {
  * only once its plugin answered a read of it), its tier and version.
  */
 function PluginFacts({ view, runtime, instance }: { view: PluginView; runtime?: Plugin; instance?: string }) {
-  const { status } = instanceStatus(view, runtime, instance);
+  const health = instanceStatus(view, runtime, instance);
+  // Not checked yet while the page's own status read is on its way (the query PluginSections runs):
+  // Checking, as Platforms says it, until the hub keeps its answer.
+  const command = view.protocol >= 2 ? statusCommand(view) : undefined;
+  const reading = useIsFetching({ queryKey: ['plugin-view-data', view.name, instance ?? '', '', command ?? ''] }) > 0 && command !== undefined;
+  const status: RowStatus = health.status === 'unchecked' && reading ? 'connecting' : health.status;
   return (
     <span className="device-facts">
       <span className="device-fact">
@@ -117,8 +123,10 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
   return (
     <main className="content pv-page">
       <PageHeader
-        title={ui.nav.label}
-        description={<PluginFacts view={view} runtime={runtime} instance={ctx.instance} />}
+        title={view.instances === 'many' && current ? `${ui.nav.label} · ${current}` : ui.nav.label}
+        description={
+          <PluginFacts view={view} runtime={runtime} instance={ctx.instance} />
+        }
         actions={
           view.instances === 'many' && list.length > 1 && open !== 'settings' ? (
             <label className="pv-instance-pick">
@@ -328,7 +336,7 @@ function SettingsTab({
           rowKey={(i) => i.instance}
           preferencesKey="plugin-connections"
           columns={[
-            { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'instance', cell: (i) => <span className="mono">{i.instance}</span> },
+            { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'instance', cell: (i) => i.instance },
             {
               id: 'hosts',
               header: 'Reaches',

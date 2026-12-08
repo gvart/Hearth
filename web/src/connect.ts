@@ -3,8 +3,10 @@
 // the page it returns to, and the checks of its last steps. Kept apart from the components so
 // node --test can check it (web/test/connect.test.mjs).
 
+import type { Plugin } from './api/plugins.ts';
 import type { InstalledPlugin, RegistryEntry } from './api/pluginregistry.ts';
 import type { PluginView } from './api/pluginviews.ts';
+import { instanceStatus, platformsHash, statusCommand, type RowStatus } from './platforms.ts';
 import { matches, pluginLabel } from './pluginregistry.ts';
 
 export type ConnectCategory = 'infrastructure' | 'network' | 'notifications' | 'ai' | 'other';
@@ -187,6 +189,18 @@ export function returnTarget(query: ConnectQuery | undefined, previous: string |
   return isAppHash(previous) ? previous : fallback;
 }
 
+/** The Notifications page: where the notifier flow ends, unless its link names another page. */
+export const notificationsHash = '#/notifications';
+
+/**
+ * Where the wizard ends (and Cancel goes): the link's return when it names one; else, for the
+ * notifier flow, Notifications, whatever page came before; else the page the user came from, or
+ * Platforms.
+ */
+export function wizardEnd(query: ConnectQuery, previous: string | undefined): string {
+  return query.purpose === 'notify' ? returnTarget(query, undefined, notificationsHash) : returnTarget(query, previous, platformsHash);
+}
+
 /** The return hash with the new channel's name added (channel=<name>), for the page it returns to to pick up. */
 export function withChannel(hash: string, channel: string): string {
   const [path = '', query = ''] = hash.split('?', 2);
@@ -212,6 +226,19 @@ export function channelNameError(name: string, taken: readonly string[]): string
   return taken.includes(name) ? `A channel named ${name} exists: pick another name.` : undefined;
 }
 
+/**
+ * The name of the connection a new channel sends through: the channel's own, so the notifier flow
+ * asks for one name only; with -2, -3 added when a connection of that name exists already.
+ */
+export function instanceForChannel(channel: string, existing: readonly string[]): string {
+  const base = channel.slice(0, 60);
+  let name = base;
+  for (let n = 2; existing.includes(name); n++) {
+    name = `${base}-${String(n)}`;
+  }
+  return name;
+}
+
 /** A first channel name from what it sends through: ntfy-home for the instance home of ntfy. */
 export function suggestChannelName(plugin: string, instance: string, taken: readonly string[]): string {
   const base = `${plugin}-${instance === 'default' || instance === '' ? 'alerts' : instance}`.toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 60);
@@ -224,3 +251,96 @@ export function suggestChannelName(plugin: string, instance: string, taken: read
 
 /** The name an instance of a plugin that takes one only gets: "default". */
 export const onlyInstance = 'default';
+
+/**
+ * Every problem of a settings step, one line each, in the order of its fields: what the summary
+ * above Next lists. A field only missing reads "<field> is required.", not the bare "Required.".
+ */
+export function problemLines(errors: Record<string, string>, titleOf: (field: string) => string, extra: readonly (string | undefined)[] = []): string[] {
+  const lines = Object.entries(errors).map(([name, message]) => {
+    const title = titleOf(name);
+    return message === 'Required.' ? `${title} is required.` : `${title}: ${message}`;
+  });
+  return [...extra.filter((e): e is string => e !== undefined && e !== ''), ...lines];
+}
+
+/** What the first read of a new connection said: the status the hub keeps of it, and why it is an error. */
+export interface ConnectionCheck {
+  /** connected or error once a read was answered; unchecked when none could be run or answered in time. */
+  status: Extract<RowStatus, 'connected' | 'error' | 'unchecked'>;
+  error: string;
+}
+
+/** What checkConnection reads and runs, so node --test can drive it without a hub. */
+export interface CheckDeps {
+  /** The plugin's view, read again (an install in the same go adds it). */
+  view: () => Promise<PluginView | undefined>;
+  /** The plugin's runtime, read again: its state, instances and their health. */
+  runtime: () => Promise<Plugin | undefined>;
+  /** Policy runs reads outright: else none is run, as a page runs none. */
+  readAllowed: () => boolean;
+  /** Runs the read command against the instance: the plugin commands call, decided and audited. */
+  read: (command: string, instance: string | undefined) => Promise<unknown>;
+  /** The read failed because the plugin is not there yet (restarting with the new settings, busy): try again. */
+  retryable: (err: unknown) => boolean;
+  sleep: (ms: number) => Promise<void>;
+  /** p, or undefined once ms passed first: a read that hangs ends the check, not the wizard. */
+  within: <T>(p: Promise<T>, ms: number) => Promise<T | undefined>;
+  now: () => number;
+}
+
+/**
+ * Checks a connection just saved: once its plugin runs with it, runs the read its pages show status
+ * with (the first stats view's command), as the plugin's page would, then takes the verdict from the
+ * health the hub kept of that read, never from the call alone (a read can answer with an error in its
+ * data). Unchecked when the plugin has no such read, policy does not run reads outright, or it did not
+ * answer within timeoutMs. instance is the connection's name; none for a plugin that takes none.
+ */
+export async function checkConnection(instance: string | undefined, deps: CheckDeps, timeoutMs = 15_000): Promise<ConnectionCheck> {
+  const unchecked: ConnectionCheck = { status: 'unchecked', error: '' };
+  const deadline = deps.now() + timeoutMs;
+  const view = await deps.view();
+  const command = view && view.protocol >= 2 ? statusCommand(view) : undefined;
+  if (!view || !command || !deps.readAllowed()) {
+    return unchecked;
+  }
+  const verdict = (r: Plugin | undefined): ConnectionCheck | undefined => {
+    const s = instanceStatus(view, r, instance);
+    if (s.status === 'connected' || s.status === 'error') {
+      return { status: s.status, error: s.error };
+    }
+    if (s.status === 'unreachable') {
+      return { status: 'error', error: s.error };
+    }
+    return undefined;
+  };
+  for (;;) {
+    const r = await deps.runtime();
+    const ready = r?.state === 'running' && (instance === undefined || (r.instances ?? []).some((i) => i.id === instance));
+    if (r?.state === 'stopped' && r.error) {
+      return verdict(r) ?? unchecked;
+    }
+    if (ready) {
+      let answered = true;
+      try {
+        const done = await deps.within(
+          deps.read(command, instance).then(() => true),
+          Math.max(0, deadline - deps.now()),
+        );
+        if (done === undefined) {
+          return unchecked;
+        }
+      } catch (err) {
+        answered = !deps.retryable(err);
+      }
+      if (answered) {
+        // Answered, with data or an error: the hub kept it as the connection's health. Read once only.
+        return verdict(await deps.runtime()) ?? unchecked;
+      }
+    }
+    if (deps.now() >= deadline) {
+      return unchecked;
+    }
+    await deps.sleep(500);
+  }
+}

@@ -1,40 +1,48 @@
 // The Connect platform wizard (#/platforms/connect): choose a plugin, review what it may reach,
 // fill its instance, review, connect. With ?category=notify it only offers notifiers and ends by
-// naming a notification channel. It calls the calls the Plugins page calls, in the same order, and
-// the password is asked by the first of them (the session then holds it for the rest): install
-// (plugin.install), instance save (plugin.instance.create), channel save (notify.channel.save).
+// naming a notification channel (the connection takes the channel's name), back on Notifications.
+// It calls the calls the Plugins page calls, in the same order, and the password is asked by the
+// first of them (the session then holds it for the rest): install (plugin.install), instance save
+// (plugin.instance.create), channel save (notify.channel.save). A platform connected is then read
+// once, as its page would read it (a plugin command, decided by policy and audited), so the wizard
+// says whether it answers instead of calling it connected.
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifyConfig, useSaveNotifyChannel } from '../api/admin.ts';
 import { ApiError } from '../api/client.ts';
+import { usePluginCommand, usePlugins, type Plugins } from '../api/plugins.ts';
 import {
   useInstallRegistryPlugin,
   usePluginRegistry,
   useRegistryReview,
   type RegistryEntry,
 } from '../api/pluginregistry.ts';
-import { usePluginInstances, usePluginViews, useSaveInstance, type PluginInstance } from '../api/pluginviews.ts';
+import { usePluginInstances, usePluginViews, useSaveInstance, type PluginInstance, type PluginView } from '../api/pluginviews.ts';
 import { classLabel } from '../actionclass.ts';
 import {
   categoryLabel,
   channelNameError,
+  checkConnection,
   connectChoices,
   connectRoute,
   filterChoices,
   groupChoices,
   hashOfURL,
+  instanceForChannel,
   onlyInstance,
-  returnTarget,
+  problemLines,
   withChannel,
+  wizardEnd,
   suggestChannelName,
   type ConnectChoice,
+  type ConnectionCheck,
   type ConnectQuery,
 } from '../connect.ts';
 import { credentialProblem, fieldGroups, groupOf, type FieldGroups } from '../createflow.ts';
 import { configKinds, type ConfigResult } from '../kubeconfig.ts';
 import { pluginsHash } from '../nav.ts';
-import { platformsHash } from '../platforms.ts';
+import { statusCommand } from '../platforms.ts';
 import { accessLines, commandTitle, isExec } from '../pluginregistry.ts';
 import {
   applyFields,
@@ -49,10 +57,11 @@ import {
   type SettingsSchema,
 } from '../pluginsettingsform.ts';
 import { pluginPageHash } from '../pluginui.ts';
-import { changeError } from './pluginErrors.ts';
+import { changeError, pluginProblem } from './pluginErrors.ts';
 import { FieldInput } from './PluginInstanceForm.tsx';
 import { CustomNotice, RiskPill, TierBadge } from './PluginBits.tsx';
 import { Alert, Button, ExpandableSection, KeyValuePairs, PageHeader, Wizard, type WizardStep } from './ui/index.tsx';
+import { flash } from './ui/flashes.ts';
 import { toast } from './ui/toasts.ts';
 import './ConnectPlatformWizard.css';
 
@@ -99,6 +108,14 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const progress = useRef<Progress>({ plugin: '', installed: false });
+  // False once the wizard is gone (Cancel, a link, Back): a check still running stops, and says and opens nothing.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   // Plugins this wizard installed: what the render reads of the ref's progress.
   const [installedHere, setInstalledHere] = useState<string[]>([]);
   // Instances this wizard saved, by plugin: what was saved is not saved again, so its step is locked.
@@ -108,6 +125,10 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const saveChannel = useSaveNotifyChannel();
   // Saving an instance goes through the hook the Plugins page uses.
   const saver = useSaveInstance(selected);
+  // The check after connecting: the plugin's runtime (its instances and their health), kept loaded
+  // so the check can read it again, and its read.
+  usePlugins();
+  const reader = usePluginCommand(selected);
 
   const all = connectChoices(reg.data?.available ?? [], reg.data?.installed ?? [], views.data?.plugins ?? [], { purpose: query.purpose });
   const choice = all.find((c) => c.name === selected);
@@ -131,23 +152,29 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const rv = review.data;
 
   const form: FormState = forms[selected] ?? initialForm(schema, undefined, undefined);
-  const id = single ? onlyInstance : (ids[selected] ?? onlyInstance);
   const useExisting = notify && existing.length > 0 && reuse !== undefined && reuse !== '';
-  const errors = hasSettings && !useExisting ? validate(schema, form) : {};
-  const idError = !single && !useExisting && !idRE.test(id) ? 'A name is 1-64 letters, digits, ".", "_" and "-".' : undefined;
-  const idTaken = !useExisting && existing.some((i) => i.instance === id);
   const savedInstance = savedHere[selected];
-  const groups = hasSettings ? fieldGroups[selected] : undefined;
-  const credential = groups && !useExisting ? credentialProblem(groups, (n) => filled(form, n), (n) => schema?.properties[n]?.title ?? n) : undefined;
-  const settingsReason = useExisting || savedInstance !== undefined
-    ? undefined
-    : idError ?? (idTaken ? `${id} is taken: name this connection another way.` : undefined) ?? firstProblem(errors, schema) ?? credential;
-
   const taken = (config.data?.channels ?? []).map((c) => c.name);
-  const sendInstance = useExisting ? reuse : id;
-  const suggested = suggestChannelName(selected, sendInstance, taken);
+  // A notifier's new connection takes the channel's name: the flow asks for one name, the channel's.
+  const suggested = suggestChannelName(selected, useExisting ? reuse : notify ? '' : (ids[selected] ?? onlyInstance), taken);
   const channel = channelText ?? suggested;
   const channelError = notify ? channelNameError(channel, taken) : undefined;
+  const id = single
+    ? onlyInstance
+    : notify
+      ? (savedInstance ?? instanceForChannel(channel, existing.map((i) => i.instance)))
+      : (ids[selected] ?? onlyInstance);
+  const errors = hasSettings && !useExisting ? validate(schema, form) : {};
+  const named = !single && !useExisting && !notify;
+  const idError = named && !idRE.test(id) ? 'A name is 1-64 letters, digits, ".", "_" and "-".' : undefined;
+  const idTaken = named && existing.some((i) => i.instance === id);
+  const idProblem = idError ?? (idTaken ? `${id} is taken: name this connection another way.` : undefined);
+  const groups = hasSettings ? fieldGroups[selected] : undefined;
+  const credential = groups && !useExisting ? credentialProblem(groups, (n) => filled(form, n), (n) => schema?.properties[n]?.title ?? n) : undefined;
+  const settingsProblems =
+    useExisting || savedInstance !== undefined ? [] : [...problemLines(errors, (n) => schema?.properties[n]?.title ?? n, [idProblem]), ...(credential ? [credential] : [])];
+  const settingsReason = settingsProblems[0];
+  const sendInstance = useExisting ? reuse : id;
 
   const denied = reg.data?.decisions.install === 'deny' && needsInstall;
 
@@ -157,7 +184,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   };
 
   const back = () => {
-    go(returnTarget(query, previousHash, platformsHash));
+    go(wizardEnd(query, previousHash));
   };
 
   const pick = (name: string) => {
@@ -214,14 +241,57 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
       if (notify) {
         setBusy('Creating the channel…');
         await saveChannel.mutateAsync({ name: channel, edit: { plugin: selected, instance: instance ?? '' } });
-        toast(`${choice.label} is connected. Channel ${channel} is ready.`);
+        toast(`Channel ${channel} is ready. Send it a test from Notifications.`);
         void qc.invalidateQueries({ queryKey: ['notify'] });
-        leave(withChannel(returnTarget(query, previousHash, platformsHash), channel));
+        leave(withChannel(wizardEnd(query, previousHash), channel));
         return;
       }
-      toast(`${choice.label} is connected.`);
+      setBusy(`Checking that ${choice.label} answers…`);
+      const checked = await checkConnection(instance, {
+        view: async () => {
+          await qc.refetchQueries({ queryKey: ['plugin-views'] });
+          return qc.getQueryData<{ plugins: PluginView[] }>(['plugin-views'])?.plugins.find((v) => v.name === selected);
+        },
+        runtime: async () => {
+          await qc.refetchQueries({ queryKey: ['plugins'] });
+          return qc.getQueryData<Plugins>(['plugins'])?.plugins.find((p) => p.name === selected);
+        },
+        readAllowed: () => qc.getQueryData<Plugins>(['plugins'])?.decisions.read === 'allow',
+        read: (command, at) => reader.mutateAsync({ command, instance: at, class: 'read' }),
+        // Not running yet (it restarts with the new settings), or busy: the hub sent it nothing.
+        retryable: (err) => err instanceof ApiError && err.code === 'unavailable',
+        sleep: (ms) =>
+          new Promise((resolve, reject) => {
+            setTimeout(() => {
+              if (alive.current) {
+                resolve();
+              } else {
+                reject(new Gone());
+              }
+            }, ms);
+          }),
+        within: (p, ms) => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const late = new Promise<undefined>((r) => {
+            timer = setTimeout(() => {
+              r(undefined);
+            }, ms);
+          });
+          return Promise.race([p, late]).finally(() => {
+            clearTimeout(timer);
+          });
+        },
+        now: () => Date.now(),
+      });
+      if (!alive.current) {
+        return;
+      }
+      announce(choice.label, instance, checked);
       leave(pluginPageHash(selected, instance));
     } catch (err) {
+      if (!alive.current) {
+        return;
+      }
       setError(failure(err, schema));
       setBusy(undefined);
     }
@@ -267,11 +337,12 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   };
 
   const settingsStep: WizardStep = {
-    title: notify ? 'Where it sends' : `Set up ${choice?.label ?? 'it'}`,
+    title: notify ? 'Where it sends' : choice ? `Set up ${choice.label}` : 'Set it up',
     description: hasSettings
       ? 'Its settings. Secrets are stored sealed on the hub and never shown again.'
       : `${choice?.label ?? 'It'} has no settings to fill in.`,
     invalidReason: settingsReason,
+    problems: settingsProblems,
     content: (
       <Settings
         plugin={selected}
@@ -287,9 +358,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
           setTouched({ ...touched, [n]: true });
         }}
         onChange={edit}
-        showName={!single && !useExisting}
+        showName={named}
         id={id}
-        idError={idError ?? (idTaken ? `${id} is taken: name this connection another way.` : undefined)}
+        idError={idProblem}
         onId={(v) => {
           setIds({ ...ids, [selected]: v });
         }}
@@ -303,7 +374,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
 
   const channelStep: WizardStep = {
     title: 'Name the channel',
-    description: 'Automations and runbooks send to a channel by its name. It sends through the connection you just set up.',
+    description: useExisting || single || savedInstance !== undefined
+      ? 'Automations and runbooks send to a channel by its name.'
+      : 'Automations and runbooks send to a channel by its name. The connection you set up takes the same name.',
     invalidReason: channelError,
     content: (
       <label className="field">
@@ -378,6 +451,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
             reusing={useExisting}
             channel={channel}
             busy={busy}
+            // A plugin installed in the same go has no view yet: the check runs if it offers a status read.
+            checks={!notify && (view ? view.protocol >= 2 && statusCommand(view) !== undefined : needsInstall)}
+            namedAfterChannel={notify && !single && !useExisting && savedInstance === undefined}
           />
         )}
       />
@@ -385,13 +461,43 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   );
 }
 
-/** The first problem of a form, as the reason Next is dead. */
-function firstProblem(errors: Record<string, string>, schema: SettingsSchema | undefined): string | undefined {
-  const name = Object.keys(errors)[0];
-  if (name === undefined) {
-    return undefined;
+/** The wizard was left while its check ran: the check stops there. */
+class Gone extends Error {}
+
+/**
+ * Says how connecting ended, on the page the wizard opens next: connected only once the plugin
+ * answered a read of it; a warning, with the reason in a sentence and the raw error behind Show
+ * details, when that read failed; else that it was saved and is not checked yet.
+ */
+function announce(label: string, instance: string | undefined, checked: ConnectionCheck) {
+  const name = instance && instance !== onlyInstance ? `${label} ${instance}` : label;
+  if (checked.status === 'connected') {
+    toast(`${name} is connected.`);
+    return;
   }
-  return `${schema?.properties[name]?.title ?? name}: ${errors[name] ?? ''}`;
+  if (checked.status === 'error') {
+    const problem = pluginProblem(checked.error, label);
+    flash({
+      id: 'connect-result',
+      type: 'warning',
+      header: `${name} is set up, but its first check failed`,
+      content: (
+        <>
+          <p>{problem.title}</p>
+          {problem.hint ? <p>{problem.hint}</p> : null}
+          <ExpandableSection header="Show details">
+            <pre className="mono small platform-popover-raw">{problem.details}</pre>
+          </ExpandableSection>
+        </>
+      ),
+    });
+    return;
+  }
+  flash({
+    id: 'connect-result',
+    type: 'info',
+    content: `${name} is set up. Hearth has not read it yet: its status shows here once it does.`,
+  });
 }
 
 /** What a failed call says. */
@@ -597,7 +703,7 @@ function Settings({
   if (saved !== undefined) {
     return (
       <Alert type="info" header="Already saved">
-        {label} <span className="mono">{saved}</span> is saved with the settings you entered. They are not changed here: edit it from Platforms once
+        {label} {saved} is saved with the settings you entered. They are not changed here: edit it from Platforms once
         you are done.
       </Alert>
     );
@@ -653,14 +759,14 @@ function Settings({
                   onReuse(i.instance);
                 }}
               />
-              The one set up already: <span className="mono">{i.instance}</span>
+              The one set up already: {i.instance}
             </label>
           ))}
         </fieldset>
       ) : null}
       {reusing ? (
         <p className="muted">
-          {label} <span className="mono">{reuse}</span> is set up already: its settings stay as they are.
+          {label} {reuse} is set up already: its settings stay as they are.
         </p>
       ) : (
         <>
@@ -896,6 +1002,8 @@ function Summary({
   reusing,
   channel,
   busy,
+  checks,
+  namedAfterChannel,
 }: {
   /** The steps reviewed, in order: choose, settings, then the channel's for a notifier. */
   sections: { title: string; number: number }[];
@@ -910,6 +1018,10 @@ function Summary({
   reusing: boolean;
   channel: string;
   busy?: string;
+  /** Connecting ends with a read of it, to say whether it answers. */
+  checks: boolean;
+  /** The new connection takes the channel's name. */
+  namedAfterChannel: boolean;
 }) {
   if (!choice) {
     return <p className="muted">Pick a platform first.</p>;
@@ -946,12 +1058,12 @@ function Summary({
         <KeyValuePairs
           columns={2}
           label="Settings"
-          items={[{ label: reusing ? 'Connection' : 'Name', value: id ? <span className="mono">{id}</span> : '' }, ...shown]}
+          items={[{ label: reusing || notify ? 'Connection' : 'Name', value: id ? (namedAfterChannel ? `${id} (new, named after the channel)` : id) : '' }, ...shown]}
         />
       </ReviewSection>
       {notify ? (
         <ReviewSection step={channelSec} onEdit={onEdit}>
-          <KeyValuePairs columns={2} items={[{ label: 'Channel', value: channel ? <span className="mono">{channel}</span> : '' }]} />
+          <KeyValuePairs columns={2} items={[{ label: 'Channel', value: channel }]} />
         </ReviewSection>
       ) : null}
       {plain.length > 0 ? (
@@ -966,6 +1078,7 @@ function Summary({
           {needsInstall ? <li>Installs {choice.label} {entry?.version ?? ''}, as reviewed.</li> : null}
           {reusing ? null : <li>Stores these settings sealed and hands them to the plugin, which restarts with them.</li>}
           {notify ? <li>Creates the channel {channel || '…'} that sends through it.</li> : null}
+          {checks ? <li>Reads {choice.label} once, as its page does, to check that it answers.</li> : null}
         </ol>
         <p className="muted small">
           Each step is decided by policy and recorded in the audit log. You are asked for the admin password once, unless you entered it in the
