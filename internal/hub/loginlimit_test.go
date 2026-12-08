@@ -202,3 +202,32 @@ func TestAPILoginBusy(t *testing.T) {
 		t.Error("busy login set a cookie")
 	}
 }
+
+// TestAPILoginOnlyWrongPasswordCosts: a login the hub could not check (busy
+// here, as unavailable while a hub recovers) and a successful login give
+// their token back, so retrying never locks the admin out; wrong passwords
+// still use the burst up.
+func TestAPILoginOnlyWrongPasswordCosts(t *testing.T) {
+	f := newAPIFixture(t, true)
+	f.api.verifyWait = 20 * time.Millisecond
+	release := hold(t, f.api.verify)
+	for i := range loginBurst + 2 {
+		if resp := f.login(t, testPassword); resp.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("busy attempt %d: status = %d, want 503", i+1, resp.StatusCode)
+		}
+	}
+	release()
+	for i := range loginBurst + 2 {
+		if resp := f.login(t, testPassword); resp.StatusCode != http.StatusOK {
+			t.Fatalf("login %d: status = %d, want 200", i+1, resp.StatusCode)
+		}
+	}
+	for i := range loginBurst {
+		if resp := f.login(t, "nope-nope-nope"); resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("wrong %d: status = %d, want 401", i+1, resp.StatusCode)
+		}
+	}
+	if resp := f.login(t, testPassword); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("after %d wrong passwords: status = %d, want 429", loginBurst, resp.StatusCode)
+	}
+}
