@@ -24,7 +24,7 @@ export function CommandOutput({ output, defaultExpanded, label = 'Output' }: { o
         <pre className="run-output-text" tabIndex={0} aria-label="Command output">
           {output}
         </pre>
-        <p className="muted small">The last 4 KiB the command wrote. Passwords, tokens and keys are hidden.</p>
+        <p className="muted small">The last 4 KiB the command wrote. Common credentials are hidden.</p>
       </ExpandableSection>
     </div>
   );

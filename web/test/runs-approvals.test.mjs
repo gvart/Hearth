@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { denialReason, heldSteps, preflight } from '../src/runstatus.ts';
-import { detailPairs, planLabel, planValue, splitPending } from '../src/automations/session.ts';
+import { actionsKey, detailPairs, planLabel, planValue, preflightDue, splitPending } from '../src/automations/session.ts';
 
 test('preflight splits the steps policy denies from those it holds', () => {
   const p = preflight([
@@ -74,4 +74,13 @@ test('a pending approval whose time ran out is history, not waiting', () => {
   const lapsed = { status: 'pending', expires_at: '2026-12-08T11:59:59Z' };
   const atNow = { status: 'pending', expires_at: '2026-12-08T12:00:00Z' };
   assert.deepEqual(splitPending([live, lapsed, atNow], now), { waiting: [live], lapsed: [lapsed, atNow] });
+});
+
+test('a save checks its actions against policy again only when they changed', () => {
+  const a = 'id: x\ntriggers: [{type: schedule, cron: "* * * * *"}]\nactions:\n  - {type: exec, device: pi, command: [/bin/df]}\n';
+  assert.equal(preflightDue('x', a), true);
+  assert.equal(preflightDue('x', a.replace('id: x', 'id: x\ndescription: d')), false);
+  assert.equal(preflightDue('x', a.replace('/bin/df', '/bin/ls')), true);
+  assert.equal(preflightDue('y', a), true);
+  assert.equal(actionsKey('a: [unclosed'), 'a: [unclosed');
 });

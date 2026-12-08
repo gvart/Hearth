@@ -95,8 +95,41 @@ func TestRedactTailCutPEM(t *testing.T) {
 			t.Errorf("redactTail(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
-	if got := redactAgentError("exit status 1: " + body + "\n-----END RSA PRIVATE KEY-----"); got != "exit status 1: [REDACTED PEM BLOCK]\n" {
+	if got := redactAgentError("exit status 1: "+body+"\n-----END RSA PRIVATE KEY-----", nil); got != "exit status 1: [REDACTED PEM BLOCK]\n" {
 		t.Errorf("redactAgentError = %q", got)
+	}
+}
+
+// TestRedactAgentError checks a stderr tail as long as an agent sends loses
+// its cut first line or word, and secret answers go before ai.Redact runs.
+func TestRedactAgentError(t *testing.T) {
+	long := "ssword=hunter2 " + strings.Repeat("x", agentStderrTail-25) + "\nlast line" // 256 bytes
+	oneLine := "ssword=hunter2 " + strings.Repeat("y", agentStderrTail-15)
+	tests := []struct {
+		name, msg string
+		secrets   map[string]string
+		want      string
+	}{
+		{name: "cut at a line", msg: "exit status 1: " + long, want: "exit status 1: last line"},
+		{name: "cut in one line", msg: "exit status 1: " + oneLine, want: "exit status 1: " + strings.Repeat("y", agentStderrTail-15)},
+		{name: "short tail kept", msg: "exit status 1: no such file", want: "exit status 1: no such file"},
+		{
+			name: "secret answer first", msg: "exit status 1: got abc password=xyz",
+			secrets: map[string]string{"s": "abc password=xyz"}, want: "exit status 1: got [secret]",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := redactAgentError(tt.msg, tt.secrets)
+			if got != tt.want || strings.Contains(got, "hunter2") {
+				t.Errorf("redactAgentError = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	var out string
+	keepOutput(withOutput(t.Context(), &out, map[string]string{"s": "abc password=xyz"}), "got abc password=xyz")
+	if out != "got [secret]" {
+		t.Errorf("output = %q, want the secret answer taken out first", out)
 	}
 }
 

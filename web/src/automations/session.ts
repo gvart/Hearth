@@ -1,6 +1,8 @@
 // What the editor says and allows around a save. No React here: test/ runs
 // this under Node.
 
+import { parse } from 'yaml';
+
 export interface SaveAnswer {
   file: string;
   /** The address of the hub that holds the file now. */
@@ -132,4 +134,31 @@ export function savedNotice({ file, hub, cluster, leader, stored, warning }: Sav
       ? `${where} This hub leads the cluster and runs it now. Copy the file to the other hubs, or it stops running when another hub takes over.`
       : `${where} This hub is a follower and only the leader runs automations: copy the file to the leader and the other hubs.`;
   return warning ? `${notice} ${warning}` : notice;
+}
+
+/** The actions of an automation file, for comparing two saves; the whole file when it does not parse. */
+export function actionsKey(source: string): string {
+  try {
+    const doc: unknown = parse(source);
+    const actions = doc && typeof doc === 'object' ? (doc as { actions?: unknown }).actions : undefined;
+    return JSON.stringify(actions ?? null);
+  } catch {
+    return source;
+  }
+}
+
+/** The actions each automation was last checked against policy with, in this tab. */
+const checkedActions = new Map<string, string>();
+
+/**
+ * Whether a save of automation id with source should check its actions against policy: not
+ * when they are what the last check in this tab saw, so saves spare the hub's dry-run budget.
+ */
+export function preflightDue(id: string, source: string): boolean {
+  const key = actionsKey(source);
+  if (checkedActions.get(id) === key) {
+    return false;
+  }
+  checkedActions.set(id, key);
+  return true;
 }

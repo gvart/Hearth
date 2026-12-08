@@ -49,7 +49,7 @@ import {
 } from '../automations/model.ts';
 import { readableParts, templatedFields, triggerFields, type TriggerField } from '../automations/placeholders.ts';
 import { placeProblems, stepKey, type Placement, type PlacedProblem } from '../automations/problems.ts';
-import { idFromName, mayEdit, savedNotice, savedQuietly } from '../automations/session.ts';
+import { idFromName, mayEdit, preflightDue, savedNotice, savedQuietly } from '../automations/session.ts';
 import { firstMissing, listWords, missingFields, stepSummary } from '../automations/summary.ts';
 import { saveBlockedReason } from '../automations/lastrun.ts';
 import { draftKey, dropDraft, keepDraft, readDraft } from '../editordraft.ts';
@@ -247,31 +247,34 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
         setDryRunResult(null);
         dropDraft(key);
         toast('Automation saved');
-        // As the Test button does (decisions audited as dry runs); the flash outlives the page change of a first save.
-        void preflightRun
-          .mutateAsync({ id: res.id, yaml: source, revision: res.revision })
-          .then((r) => {
-            const checks = preflight(
-              r.actions.map((a) => ({
-                label: `${stepSpecs.actions[a.type]?.label ?? a.type}${a.target ? ` on ${a.target}` : ''}`,
-                decision: a.decision,
-                reason: a.reason,
-              })),
-            );
-            const header = preflightHeader(checks, 'automation');
-            if (header) {
-              flash({
-                id: 'preflight-automation',
-                type: checks.denied.length > 0 ? 'warning' : 'info',
-                header,
-                content: <PreflightBody preflight={checks} what="automation" />,
-              });
-            } else {
-              // An earlier save's warning no longer holds.
-              dismissFlash('preflight-automation');
-            }
-          })
-          .catch(() => undefined);
+        // As the Test button does (decisions audited as dry runs), only when the actions changed;
+        // the flash outlives the page change of a first save.
+        if (preflightDue(res.id, source)) {
+          void preflightRun
+            .mutateAsync({ id: res.id, yaml: source, revision: res.revision })
+            .then((r) => {
+              const checks = preflight(
+                r.actions.map((a) => ({
+                  label: `${stepSpecs.actions[a.type]?.label ?? a.type}${a.target ? ` on ${a.target}` : ''}`,
+                  decision: a.decision,
+                  reason: a.reason,
+                })),
+              );
+              const header = preflightHeader(checks, 'automation');
+              if (header) {
+                flash({
+                  id: 'preflight-automation',
+                  type: checks.denied.length > 0 ? 'warning' : 'info',
+                  header,
+                  content: <PreflightBody preflight={checks} what="automation" />,
+                });
+              } else {
+                // An earlier save's warning no longer holds.
+                dismissFlash('preflight-automation');
+              }
+            })
+            .catch(() => undefined);
+        }
         // What still has to happen for it to run stays on the page.
         if (!savedQuietly(res)) {
           setSavedNote(savedNotice(res));

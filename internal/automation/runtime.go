@@ -505,7 +505,7 @@ func (r *Runtime) act(ctx context.Context, a *Automation, s Step[Action], runID 
 	withAuditArgs(req.Detail, s.Impl)
 	withApprovalPlan(&req, s.Impl)
 	// A script action calls policy itself, as the automation of this run.
-	runCtx := withCaller(withOutput(ctx, output), caller{policy: r.cfg.Policy, req: req})
+	runCtx := withCaller(withOutput(ctx, output, nil), caller{policy: r.cfg.Policy, req: req})
 	err = doAction(context.WithoutCancel(ctx), runCtx, r.cfg.Policy, req, s.Impl, ev, s.Impl.Run)
 	p, ok := s.Impl.(planner)
 	if err != nil || !r.cfg.DryRun || !ok {

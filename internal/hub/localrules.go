@@ -15,7 +15,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/gvart/hearth/internal/ai"
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
@@ -360,7 +359,7 @@ func recordLocalRun(ctx context.Context, cfg *LocalRulesConfig, device string, r
 	for _, st := range steps {
 		// A failed restart's error may end with what it wrote to stderr: it
 		// goes into the run history and the audit log, so it is redacted.
-		stErr := clip(ai.Redact(st.GetError()).Text)
+		stErr := clip(automation.RedactAgentError(st.GetError()))
 		action := policy.AutomationRestart
 		if st.GetType() == "check" {
 			action = policy.AutomationProbe

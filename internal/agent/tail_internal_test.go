@@ -5,6 +5,11 @@ package agent
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 )
 
 func TestTailBuffer(t *testing.T) {
@@ -66,8 +71,31 @@ func TestOutputOfDropsCutLine(t *testing.T) {
 		t.Errorf("cut output = %q, want only the whole lines after the cut", got)
 	}
 	oneLine := newTail(outputTail + 4)
-	_, _ = oneLine.Write([]byte(strings.Repeat("y", 3*outputTail)))
-	if got := outputOf(oneLine); len(got) != outputTail {
-		t.Errorf("one long line = %d bytes, want the last %d", len(got), outputTail)
+	_, _ = oneLine.Write([]byte("password=" + strings.Repeat("y", outputTail) + " tail end"))
+	if got := outputOf(oneLine); got != "tail end" {
+		t.Errorf("one long line = %q, want what follows its first blank", got)
+	}
+	noBlank := newTail(outputTail + 4)
+	_, _ = noBlank.Write([]byte(strings.Repeat("z", 3*outputTail)))
+	if got := outputOf(noBlank); got != "" {
+		t.Errorf("one long word = %d bytes, want none", len(got))
+	}
+}
+
+// TestExecBackgroundChild checks a command that leaves a program running in
+// the background, holding its stdout, returns once it exits plus the wait
+// delay, not when that program ends.
+func TestExecBackgroundChild(t *testing.T) {
+	c := Ceiling{Exec: []string{"/bin/sh"}}
+	start := time.Now()
+	res := c.execute(t.Context(), &agentv1.ExecRequest{
+		Timeout: durationpb.New(30 * time.Second),
+		Action:  &agentv1.ExecRequest_Command{Command: &agentv1.Command{Argv: []string{"/bin/sh", "-c", "echo started; sleep 20 &"}}},
+	})
+	if took := time.Since(start); took > execWaitDelay+3*time.Second {
+		t.Errorf("took %s, want about the wait delay %s", took, execWaitDelay)
+	}
+	if res.GetError() != "" || res.GetExitCode() != 0 || res.GetOutput() != "started" {
+		t.Errorf("result = %+v, want success with its output", res)
 	}
 }

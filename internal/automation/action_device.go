@@ -132,21 +132,35 @@ func withApprovalPlan(req *policy.Request, impl any) {
 // agent sends at most its last 4 KiB, and redacting can lengthen it.
 const maxStepOutput = 4 << 10
 
-// outputKey is the context key of where an exec action leaves its output.
+// outputKey is the context key of an outputSink.
 type outputKey struct{}
+
+// outputSink is where an exec action leaves its command's output, and the
+// secret answers of its run to take out of that output and of its error.
+type outputSink struct {
+	out     *string
+	secrets map[string]string
+}
 
 // withOutput returns ctx in which an exec action leaves in *out the output
 // its command reported, redacted and capped: for its run's step record only,
-// never for a log or the audit.
-func withOutput(ctx context.Context, out *string) context.Context {
-	return context.WithValue(ctx, outputKey{}, out)
+// never for a log or the audit. secrets, a runbook run's secret answers, are
+// taken out of the output and the action's error before anything else.
+func withOutput(ctx context.Context, out *string, secrets map[string]string) context.Context {
+	return context.WithValue(ctx, outputKey{}, outputSink{out: out, secrets: secrets})
 }
 
 // keepOutput leaves raw, redacted and capped, where withOutput says.
 func keepOutput(ctx context.Context, raw string) {
-	if out, ok := ctx.Value(outputKey{}).(*string); ok && raw != "" {
-		*out = tailOf(redactTail(raw), maxStepOutput)
+	if sink, ok := ctx.Value(outputKey{}).(outputSink); ok && sink.out != nil && raw != "" {
+		*sink.out = tailOf(redactTail(scrubText(raw, sink.secrets)), maxStepOutput)
 	}
+}
+
+// runSecrets are the secret answers withOutput put in ctx.
+func runSecrets(ctx context.Context) map[string]string {
+	sink, _ := ctx.Value(outputKey{}).(outputSink)
+	return sink.secrets
 }
 
 // redactTail redacts s, the tail of what a command wrote: ai.Redact, after
@@ -167,14 +181,42 @@ func redactTail(s string) string {
 	return ai.Redact(s).Text
 }
 
-// redactAgentError redacts an agent's error, "exit status 3: <stderr tail>":
-// the tail as redactTail does, since it may begin inside a PEM block.
-func redactAgentError(msg string) string {
+// agentStderrTail is how much of stderr an agent appends to a failed
+// command's error, at most.
+const agentStderrTail = 256
+
+// redactAgentError redacts an agent's error, "exit status 3: <stderr tail>",
+// after taking secrets out of it: the tail as redactTail does, since it may
+// begin inside a PEM block, and without its first line or word when it is
+// as long as an agent sends, so cut, since a secret's name may be cut from
+// its value.
+func redactAgentError(msg string, secrets map[string]string) string {
+	msg = scrubText(msg, secrets)
 	head, tail, ok := strings.Cut(msg, ": ")
 	if !ok {
 		return ai.Redact(msg).Text
 	}
+	if len(tail) > agentStderrTail-utf8.UTFMax {
+		tail = dropCutHead(tail)
+	}
 	return ai.Redact(head).Text + ": " + redactTail(tail)
+}
+
+// RedactAgentError redacts an agent's report of a failed command, as the
+// hub keeps it on a run or in the audit log.
+func RedactAgentError(msg string) string { return redactAgentError(msg, nil) }
+
+// dropCutHead drops the start of s, a text whose beginning was cut off, up to
+// its first line break, or, in a single line, its first blank: all of s when
+// it has neither.
+func dropCutHead(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[i+1:]
+	}
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return s[i+1:]
+	}
+	return ""
 }
 
 // tailOf is the end of s, at most n bytes, cut on a rune boundary.
@@ -235,9 +277,9 @@ func (a *agentAction) Run(ctx context.Context, ev Event) error {
 	// it goes on the run record, so it is redacted like the output.
 	msg := res.GetError()
 	if agentStoppedCommand(msg) {
-		return fmt.Errorf("%s on device %s: %s: %w", a.what, device, redactAgentError(msg), ErrOutcomeUnknown)
+		return fmt.Errorf("%s on device %s: %s: %w", a.what, device, redactAgentError(msg, runSecrets(ctx)), ErrOutcomeUnknown)
 	} else if msg != "" {
-		return fmt.Errorf("%s on device %s: %s", a.what, device, redactAgentError(msg))
+		return fmt.Errorf("%s on device %s: %s", a.what, device, redactAgentError(msg, runSecrets(ctx)))
 	}
 	return nil
 }

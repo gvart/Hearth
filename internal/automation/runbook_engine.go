@@ -1331,10 +1331,10 @@ func (r *Runbooks) runAction(ctx context.Context, rb *Runbook, run *store.Runboo
 	var output string
 	if s := st.step(a.ID); s != nil && phase == phaseForward {
 		s.Output = ""
-		defer func() { s.Output = tailOf(scrubText(output, secrets), maxStepOutput) }()
+		defer func() { s.Output = output }()
 	}
 	ran := false
-	err = doAction(decideCtx, withOutput(ctx, &output), r.cfg.Policy, req, a.Impl, ev, func(ctx context.Context, ev Event) error {
+	err = doAction(decideCtx, withOutput(ctx, &output, secrets), r.cfg.Policy, req, a.Impl, ev, func(ctx context.Context, ev Event) error {
 		ran = true
 		return scrubSecrets(a.Impl.Run(ctx, ev), secrets)
 	})

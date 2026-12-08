@@ -85,6 +85,9 @@ const (
 	defaultExecTimeout = time.Minute
 	// maxExecTimeout caps what the hub may ask for.
 	maxExecTimeout = 10 * time.Minute
+	// execWaitDelay is how long a command's output is read after it exits
+	// or times out.
+	execWaitDelay = 5 * time.Second
 	// stderrTail is how much of stderr a failure reports.
 	stderrTail = 256
 	// outputTail is how much of a command's output, stdout and stderr
@@ -151,7 +154,13 @@ func (c Ceiling) execute(ctx context.Context, req *agentv1.ExecRequest) *agentv1
 	stderr := newTail(stderrTail * 4)
 	out := newTail(outputTail + utf8.UTFMax) // room to cut on a rune boundary
 	cmd.Stdout, cmd.Stderr = out, io.MultiWriter(out, stderr)
+	// A program it started in the background may hold stdout open after it
+	// exits: stop reading then, rather than wait for that program.
+	cmd.WaitDelay = execWaitDelay
 	err = cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // the command itself succeeded; only its output may be short
+	}
 	if req.GetCommand() != nil {
 		res.Output = outputOf(out)
 	}
@@ -220,8 +229,8 @@ func (t *tailBuffer) bytes() []byte {
 // outputOf is what a command's result carries of its output: the last
 // outputTail bytes. When the start was cut off, the partial line it begins
 // with goes too, so a secret's name is never cut from its value (the hub
-// redacts "password=..." but not "ord=..."); a single line longer than the
-// tail is kept as cut.
+// redacts "password=..." but not "ord=..."); of a single line longer than the
+// tail, what comes before its first blank goes.
 func outputOf(t *tailBuffer) string {
 	b := t.bytes()
 	out := lastBytes(b, outputTail)
@@ -229,11 +238,22 @@ func outputOf(t *tailBuffer) string {
 	cut := t.written > int64(len(b)) || len(bytes.TrimSpace(b)) > outputTail
 	t.mu.Unlock()
 	if cut {
-		if i := strings.IndexByte(out, '\n'); i >= 0 {
-			out = out[i+1:]
-		}
+		out = dropCutHead(out)
 	}
 	return out
+}
+
+// dropCutHead drops the start of s, a text whose beginning was cut off, up to
+// its first line break, or, in a single line, its first blank: all of s when
+// it has neither.
+func dropCutHead(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[i+1:]
+	}
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return s[i+1:]
+	}
+	return ""
 }
 
 // lastBytes is the trimmed end of b, at most n bytes, cut on a rune boundary.
