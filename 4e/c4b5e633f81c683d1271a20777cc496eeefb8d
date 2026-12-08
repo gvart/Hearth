@@ -1,0 +1,44 @@
+internal/hub/localrules.go
+  s_18b57982fdff93::t_47caac44f722c4 18,361-363,372,374,392
+web/src/components/ApprovalsPage.tsx
+  s_18b57982fdff93::t_a31235ef2e39de 216-228
+  s_18b57982fdff93::t_a2c5b7687d3abd 215
+web/src/components/ApprovalsPage.css
+  s_18b57982fdff93::t_a31235ef2e39de 5-14
+web/src/components/AutomationEditor.tsx
+  s_18b57982fdff93::t_a31235ef2e39de 60,269-271
+docs/runbooks.md
+  s_18b57982fdff93::t_175e189368257c 340-342
+internal/hub/localrules_test.go
+  s_18b57982fdff93::t_47caac44f722c4 309-337
+docs/automations.md
+  s_18b57982fdff93::t_175e189368257c 569-571,575-577
+internal/automation/action_output_test.go
+  s_18b57982fdff93::t_2b3c12d0d6190e 84-102
+internal/agent/exec.go
+  s_18b57982fdff93::t_3628c391120185 156,181-182,191,220-236
+  s_18b57982fdff93::t_4c7d34c2b9380b 237-238
+internal/agent/tail_internal_test.go
+  s_18b57982fdff93::t_3628c391120185 53-73
+internal/automation/action_device.go
+  s_18b57982fdff93::t_73f7863726f140 148,152-167
+  s_18b57982fdff93::t_3531ef7f618a13 168,170-179
+  s_18b57982fdff93::t_2e24023472a238 238,240
+  s_18b57982fdff93::t_6e17f5670bf1a6 169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4ec4b5e633f81c683d1271a20777cc496eeefb8d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
