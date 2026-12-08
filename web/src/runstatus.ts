@@ -104,7 +104,7 @@ export function preflightHeader(p: Preflight, what: 'automation' | 'runbook'): s
  * not granted to this automation"; one beyond a device's ceiling names the ceiling.
  */
 export function denialReason(reason: string | undefined, what: 'automation' | 'runbook'): string {
-  if (!reason || /not granted/i.test(reason)) {
+  if (!reason || /not granted|denied by the policy configuration/i.test(reason)) {
     return `policy does not let this ${what} take risky actions on its own`;
   }
   if (/capability ceiling/i.test(reason)) {

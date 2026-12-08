@@ -5,6 +5,8 @@
 
 .run-output-text {
   margin: 0 0 var(--space-1);
+  /* Wide output scrolls inside the block: it never widens a table cell or the page. */
+  max-width: min(56rem, calc(100vw - 4 * var(--space-6)));
   max-height: 20rem;
   padding: var(--space-2);
   overflow: auto;
@@ -28,4 +30,10 @@
 .preflight-list {
   margin: 0 0 var(--space-1);
   padding-left: var(--space-5);
+}
+
+/* In a table cell, output wraps: a wide line would widen the column and push the others away. */
+.ui-table .run-output-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

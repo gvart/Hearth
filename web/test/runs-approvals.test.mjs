@@ -29,6 +29,10 @@ test('a denial reads as words, not as the hub error', () => {
     denialReason('run: automation.exec by automation/x: dangerous action not granted to this automation: denied by policy', 'runbook'),
     'policy does not let this runbook take risky actions on its own',
   );
+  assert.equal(
+    denialReason('dangerous actions by automation are denied by the policy configuration', 'runbook'),
+    'policy does not let this runbook take risky actions on its own',
+  );
   assert.equal(denialReason(undefined, 'automation'), 'policy does not let this automation take risky actions on its own');
   assert.match(denialReason("exec /bin/x on device pi: beyond the device's capability ceiling", 'runbook'), /capability ceiling/);
   assert.equal(denialReason('automations may not do this: denied by policy', 'automation'), 'automations may not do this');
