@@ -639,7 +639,7 @@ function PluginsSection({
             className="mono"
             aria-label="Plugin name"
             value={name}
-            placeholder="plugin name"
+            placeholder="Plugin name"
             autoComplete="off"
             disabled={busy}
             onChange={(e) => {

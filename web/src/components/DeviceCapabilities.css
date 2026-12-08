@@ -252,6 +252,17 @@
 .caps-plugin-add > input {
   flex: 1 1 12rem;
   min-width: 0;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* What is typed is a name to copy (mono); the placeholder is a label, in the text font. */
+.caps-plugin-add > input::placeholder {
+  font-family: var(--font-sans);
 }
 
 .caps-plugin-known {

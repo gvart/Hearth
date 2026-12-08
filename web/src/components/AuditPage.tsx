@@ -240,7 +240,7 @@ export function AuditPage() {
         }}
       />
       <label
-        className={`chip-filter chip-toggle${filters.views ? ' is-active' : ''}`}
+        className={`ui-table-filter chip-toggle${filters.views ? ' is-active' : ''}`}
         title="Views (devices, logs, metrics, this log) change nothing and are most of the log. They are always recorded."
       >
         <input

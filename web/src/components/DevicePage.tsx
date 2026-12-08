@@ -151,17 +151,20 @@ function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab;
         }
       />
       {revoked ? (
-        <Alert
-          type="info"
-          header={`${displayName(device)} is revoked`}
-          action={
-            <a className={buttonClass('secondary')} href={addDeviceHash}>
-              Add device
-            </a>
-          }
-        >
-          It is cut off and cannot connect again. What the hub knew of it stays here for reference. To bring it back, add it again.
-        </Alert>
+        <div className="device-banner">
+          <Alert
+            type="info"
+            header={`${displayName(device)} is revoked`}
+            action={
+              <a className={buttonClass('secondary')} href={addDeviceHash}>
+                Add device
+              </a>
+            }
+          >
+            It is cut off and cannot connect again. What the hub knew of it stays here for reference. To bring it back, add it
+            again.
+          </Alert>
+        </div>
       ) : null}
       <Tabs
         label="Device"
@@ -564,14 +567,18 @@ function RevokeDevice({ device }: { device: Device }) {
           asksPassword
           typeToConfirm={displayName(device)}
           onConfirm={() => {
-            revoke.mutate(device.id, {
-              // The device is gone for good: back to the list, which says so.
-              onSuccess: () => {
+            // The device is gone for good: back to the list, which says so. A promise, not mutate's
+            // onSuccess: the refetch that shows it revoked unmounts this row before that would run.
+            revoke.mutateAsync(device.id).then(
+              () => {
                 setOpen(false);
                 toast(`${displayName(device)} revoked`);
                 window.location.hash = devicesHash;
               },
-            });
+              () => {
+                // The dialog shows the error (revoke.error).
+              },
+            );
           }}
           onClose={() => {
             setOpen(false);
