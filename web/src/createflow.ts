@@ -17,6 +17,14 @@ export function stepIndex(titles: readonly string[], title: string, lastIndex: n
   return Math.max(0, Math.min(lastIndex, titles.length - 1));
 }
 
+/**
+ * The first step that still says what it needs, or -1 when none does: the review's primary opens it
+ * instead of submitting, as a step reached again from the list of steps may have been emptied.
+ */
+export function firstInvalid(reasons: readonly (string | undefined)[]): number {
+  return reasons.findIndex((r) => r !== undefined && r !== '');
+}
+
 /** How a plugin's settings are laid out in the Connect wizard: what it reaches, how it signs in, the rest. */
 export interface FieldGroups {
   connection: readonly string[];

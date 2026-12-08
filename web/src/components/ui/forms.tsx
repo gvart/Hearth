@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Alert } from './feedback.tsx';
 import { Button } from './Button.tsx';
 import { stepAfter } from './logic.ts';
-import { stepIndex } from '../../createflow.ts';
+import { firstInvalid, stepIndex } from '../../createflow.ts';
 import './forms.css';
 
 /**
@@ -49,6 +49,7 @@ export function Form({
 }
 
 export interface WizardStep {
+  /** Unique among the wizard's steps (the review's title included): the open step is found by it. */
   title: string;
   description?: ReactNode;
   content: ReactNode;
@@ -156,9 +157,19 @@ export function Wizard({
         onSubmit={(e) => {
           e.preventDefault();
           if (last) {
-            if (!submitting) {
-              onSubmit();
+            if (submitting) {
+              return;
             }
+            // A step left incomplete (reached again from the list of steps) is opened, not submitted.
+            const open = firstInvalid(all.map((s) => s.invalidReason));
+            const bad = all[open];
+            if (bad) {
+              go(open);
+              setBlocked(bad.title);
+              onNextBlocked?.(bad.title);
+              return;
+            }
+            onSubmit();
           } else if (reason) {
             setBlocked(step.title);
             onNextBlocked?.(step.title);

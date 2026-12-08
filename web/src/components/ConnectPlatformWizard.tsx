@@ -167,6 +167,15 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
     setShowAll(false);
   };
 
+  // Busy until the page changes: the review stays, its button loading, with nothing to press twice.
+  // An address that is the one open already changes no page, so busy ends here then.
+  const leave = (hash: string) => {
+    if (window.location.hash === hash) {
+      setBusy(undefined);
+    }
+    go(hash);
+  };
+
   const run = async () => {
     if (!choice) {
       return;
@@ -207,12 +216,11 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         await saveChannel.mutateAsync({ name: channel, edit: { plugin: selected, instance: instance ?? '' } });
         toast(`${choice.label} is connected. Channel ${channel} is ready.`);
         void qc.invalidateQueries({ queryKey: ['notify'] });
-        go(withChannel(returnTarget(query, previousHash, platformsHash), channel));
+        leave(withChannel(returnTarget(query, previousHash, platformsHash), channel));
         return;
       }
       toast(`${choice.label} is connected.`);
-      go(pluginPageHash(selected, instance));
-      // Busy until the page changes: the review stays, its button loading, with nothing to press twice.
+      leave(pluginPageHash(selected, instance));
     } catch (err) {
       setError(failure(err, schema));
       setBusy(undefined);

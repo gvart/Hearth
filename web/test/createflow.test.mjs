@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { channelReturnStep, credentialProblem, fieldGroups, groupOf, stepIndex } from '../src/createflow.ts';
+import { channelReturnStep, credentialProblem, fieldGroups, firstInvalid, groupOf, stepIndex } from '../src/createflow.ts';
 
 test('the open step is found by its title, whatever drops out before it', () => {
   const before = ['Choose a platform', 'Review access', 'Set up Kubernetes', 'Review and connect'];
@@ -21,6 +21,19 @@ test('a step that is gone leaves the user at the nearest one, never the first', 
   assert.equal(stepIndex(titles, 'Gone', 7), 2);
   assert.equal(stepIndex(titles, 'Gone', -1), 0);
   assert.equal(stepIndex([], 'Gone', 3), 0);
+});
+
+test('the review submits only when no step still needs something', () => {
+  const table = [
+    { name: 'all complete', reasons: [undefined, undefined, undefined], want: -1 },
+    { name: 'settings emptied after the review was reached', reasons: [undefined, 'Authentication: set a token.', undefined], want: 1 },
+    { name: 'the first of two', reasons: ['Pick at least one role.', 'Give the panel a name.', undefined], want: 0 },
+    { name: 'an empty reason is no reason', reasons: ['', undefined], want: -1 },
+    { name: 'no steps', reasons: [], want: -1 },
+  ];
+  for (const c of table) {
+    assert.equal(firstInvalid(c.reasons), c.want, c.name);
+  }
 });
 
 const kube = fieldGroups.kubernetes;
