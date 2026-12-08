@@ -448,6 +448,12 @@ function Choose({
           value={search}
           placeholder={placeholder}
           autoComplete="off"
+          onKeyDown={(e) => {
+            // Enter filters, it does not press Next.
+            if (e.key === 'Enter') {
+              e.preventDefault();
+            }
+          }}
           onChange={(e) => {
             onSearch(e.target.value);
           }}
@@ -519,7 +525,7 @@ function Access({
       <p>
         {isExec(entry)
           ? `Runs third-party code on this hub, with nothing fencing it in. Once connected, ${label} may:`
-          : `Runs in a sandbox on the hub. Once connected, ${label} may only:`}
+          : `Runs third-party code in a sandbox on the hub. Once connected, ${label} may only:`}
       </p>
       <ul className="registry-access">
         {accessLines(entry, added).map((l) => (
@@ -579,6 +585,7 @@ function Settings({
   onReuse: (instance: string | undefined) => void;
   saved?: string;
 }) {
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   if (saved !== undefined) {
     return (
       <Alert type="info" header="Already saved">
@@ -602,6 +609,10 @@ function Settings({
     ));
   const of = (group: string) => fields.filter((f) => groups !== undefined && groupOf(groups, f.name) === group);
   const additional = of('additional');
+  // Open once one of them has a value (typed, or from a pasted kubeconfig), and open it stays.
+  if (!advancedOpen && additional.some((f) => filled(form, f.name))) {
+    setAdvancedOpen(true);
+  }
   // The credentials in the order the rule names them, none "optional": one set of them is needed.
   const authOrder = groups?.authentication.flat() ?? [];
   const credentials = of('authentication')
@@ -692,7 +703,7 @@ function Settings({
                 ) : null}
               </fieldset>
               {additional.length > 0 ? (
-                <ExpandableSection header="Additional settings" defaultExpanded={additional.some((f) => filled(form, f.name))}>
+                <ExpandableSection header="Additional settings" defaultExpanded={advancedOpen}>
                   <div className="ui-form-fields">{draw(additional)}</div>
                 </ExpandableSection>
               ) : null}
