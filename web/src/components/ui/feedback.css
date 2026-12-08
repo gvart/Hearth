@@ -109,3 +109,7 @@
   margin: 0 auto;
   padding: var(--space-4) var(--space-4) 0;
 }
+
+.flashbar:empty {
+  padding: 0;
+}

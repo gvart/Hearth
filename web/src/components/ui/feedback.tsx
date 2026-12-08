@@ -70,16 +70,15 @@ export function Alert({
 }
 
 /**
- * The page's persistent messages, raised with flash() from flashes.ts: a failure that must stay
- * readable, unlike a toast. Mounted once, by the shell, above the page.
+ * The page's messages, raised with flash() from flashes.ts (a failure that must stay readable) or
+ * toast() from toasts.ts (a success): each stays across pages until dismissed. Mounted once, by the
+ * shell, at the top of the content. The region is always there, empty or not, so a screen reader
+ * announces a message added to it.
  */
 export function Flashbar() {
   const shown = useSyncExternalStore(subscribeFlashes, flashes);
-  if (shown.length === 0) {
-    return null;
-  }
   return (
-    <div className="flashbar">
+    <div className="flashbar" aria-live="polite">
       {shown.map((f) => (
         <Alert
           key={f.id}

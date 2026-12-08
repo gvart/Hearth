@@ -1,0 +1,18 @@
+/* The dialog frame (Modal.tsx): its close button and its own focus. Tokens only. */
+
+/* The "×" of a dialog's header: a full icon button, its centre on the title's first line, its edge
+   pulled to the corner, without making the header taller. */
+.dialog-head > .icon-btn {
+  flex: none;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  color: var(--muted);
+}
+
+.dialog-head > .icon-btn:hover {
+  color: var(--text);
+}
+
+/* A dialog with no field to start in holds the focus itself (Modal.tsx initialFocus): no ring. */
+dialog:focus {
+  outline: none;
+}

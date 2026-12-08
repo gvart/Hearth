@@ -104,7 +104,7 @@ export function useLeaveGuard(dirty: boolean, onDiscard: () => void, keepsDraft 
       </p>
       <div className="form-actions">
         <button
-          className="btn btn-danger"
+          className="btn"
           type="button"
           onClick={() => {
             leave(true);
@@ -123,7 +123,7 @@ export function useLeaveGuard(dirty: boolean, onDiscard: () => void, keepsDraft 
             Keep draft and leave
           </button>
         ) : null}
-        <button className="btn btn-primary" type="button" onClick={stay} autoFocus>
+        <button className="btn btn-primary" type="button" onClick={stay} data-autofocus>
           Keep editing
         </button>
       </div>
