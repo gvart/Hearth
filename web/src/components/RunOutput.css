@@ -1,0 +1,39 @@
+/* A command step's output: an expandable section holding a scrollable mono block. */
+.run-output {
+  min-width: 0;
+}
+
+.run-output-text {
+  margin: 0 0 var(--space-1);
+  /* Wide output scrolls inside the block: it never widens a table cell or the page. */
+  max-width: min(56rem, calc(100vw - 4 * var(--space-6)));
+  max-height: 20rem;
+  padding: var(--space-2);
+  overflow: auto;
+  background: var(--surface);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--type-12);
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.run-held {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.preflight-list {
+  margin: 0 0 var(--space-1);
+  padding-left: var(--space-5);
+}
+
+/* In a table cell, output wraps: a wide line would widen the column and push the others away. */
+.ui-table .run-output-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

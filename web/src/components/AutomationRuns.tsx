@@ -8,7 +8,8 @@ import { stepSpecs } from '../automations/model.ts';
 import { runStepLabels, type StepIn } from '../automations/runlabels.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { Alert, Button, StatusIndicator, Table } from './ui/index.tsx';
+import { Alert, Button, StatusIndicator, Table, TableFilter } from './ui/index.tsx';
+import { CommandOutput } from './RunOutput.tsx';
 import { leaveTo } from './ui/leave.ts';
 import './SettingsPage.css';
 
@@ -48,22 +49,7 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
       propertyFilter={{
         controls:
           choices.length > 1 ? (
-            <label className="ui-table-find">
-              <span className="sr-only">Filter runs by status</span>
-              <select
-                value={status}
-                onChange={(e) => {
-                  setStatus(e.target.value);
-                }}
-              >
-                <option value="">Any status</option>
-                {choices.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <TableFilter label="Status" value={status} options={choices.map((c) => ({ value: c, label: c }))} onChange={setStatus} />
           ) : null,
         match: (r) => status === '' || runStatus(r.status).label === status,
         active: status !== '',
@@ -116,6 +102,11 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
                   </span>
                 ) : null}
                 {r.error ? <span className="error small">{r.error}</span> : null}
+                {r.steps
+                  .filter((s) => s.output)
+                  .map((s, _, withOutput) => (
+                    <CommandOutput key={s.id} output={s.output} label={withOutput.length > 1 ? `Output of ${s.id}` : 'Output'} />
+                  ))}
               </div>
             );
           },

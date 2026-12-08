@@ -28,6 +28,8 @@ func restart(manager, name string) *agentv1.ExecRequest {
 	}}
 }
 
+func ptr[T any](v T) *T { return &v }
+
 func lookPath(t *testing.T, name string) string {
 	t.Helper()
 	p, err := exec.LookPath(name)
@@ -62,6 +64,8 @@ func TestExecOverStream(t *testing.T) {
 		wantDenied bool
 		wantExit   int32
 		wantErr    string // substring of the result's error; "" means none
+		// wantOutput is how the result's output ends, when set.
+		wantOutput *string
 		// failed only checks the request failed, without being denied: how
 		// depends on whether the host has docker.
 		failed bool
@@ -74,6 +78,15 @@ func TestExecOverStream(t *testing.T) {
 		{
 			name: "stderr tail is reported", device: id, req: command(sh, "-c", "echo oops >&2; exit 3"),
 			wantExit: 3, wantErr: "exit status 3: oops",
+		},
+		{
+			name: "output carries stdout and stderr", device: id,
+			req: command(sh, "-c", "echo one >&2; sleep 0.2; echo two"), wantOutput: ptr("one\ntwo"),
+		},
+		{
+			name: "output keeps only the last 4 KiB", device: id,
+			req:        command(sh, "-c", "i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done"),
+			wantOutput: ptr("line1999"),
 		},
 		{
 			name: "program outside the ceiling is denied", device: id, req: command("/bin/echo", "hi"),
@@ -118,6 +131,15 @@ func TestExecOverStream(t *testing.T) {
 			}
 			if tt.wantErr == "" && res.GetError() != "" || !strings.Contains(res.GetError(), tt.wantErr) {
 				t.Errorf("error = %q, want it to contain %q", res.GetError(), tt.wantErr)
+			}
+			if tt.wantOutput != nil {
+				out := res.GetOutput()
+				if len(out) > 4<<10 || !strings.HasSuffix(out, *tt.wantOutput) {
+					t.Errorf("output = %d bytes ending %q, want at most 4096 ending %q", len(out), out[max(0, len(out)-40):], *tt.wantOutput)
+				}
+				if strings.Contains(out, "line0\n") {
+					t.Error("output kept the start of a long output, want only its tail")
+				}
 			}
 			if res.GetExitCode() != tt.wantExit {
 				t.Errorf("exit code = %d, want %d", res.GetExitCode(), tt.wantExit)

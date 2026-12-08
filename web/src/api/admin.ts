@@ -102,6 +102,8 @@ export interface AutomationStep {
   ran_on?: string;
   /** The device had no hub connection when the run started. */
   hub_unreachable?: boolean;
+  /** The tail of what an exec action's command wrote, credentials redacted, at most 4 KiB. */
+  output?: string;
 }
 
 export interface AutomationRun {

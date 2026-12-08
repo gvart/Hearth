@@ -381,6 +381,9 @@ type StepResult struct {
 	Data   map[string]any `json:"data,omitempty"`
 	// Plan is what an action that can tell would have done, in a dry run.
 	Plan string `json:"plan,omitempty"`
+	// Output is the tail of what an exec action's command wrote, as its
+	// agent reported it: credentials redacted, at most 4 KiB.
+	Output string `json:"output,omitempty"`
 	// RanOn, on the first step of a run a local automation's device
 	// reported, is that device's id; HubUnreachable says the device had no
 	// hub stream when the run started.
@@ -445,7 +448,7 @@ func (r *Runtime) execute(ctx context.Context, a *Automation, ev Event) string {
 			if cancelled(step) {
 				break
 			}
-			plan, err := r.act(ctx, a, s, run.ID, ev)
+			plan, err := r.act(ctx, a, s, run.ID, ev, &step.Output)
 			step.Plan = plan
 			switch {
 			case err == nil:
@@ -484,8 +487,9 @@ func (r *Runtime) execute(ctx context.Context, a *Automation, ev Event) string {
 // is written even when the run is cancelled while the action executes (the
 // store bounds the write itself), so only the action sees ctx, with the
 // grant policy gave it. In a dry run, an action policy would allow that can
-// plan says what it would do.
-func (r *Runtime) act(ctx context.Context, a *Automation, s Step[Action], runID string, ev Event) (string, error) {
+// plan says what it would do. An exec action leaves its command's output,
+// redacted and capped, in *output.
+func (r *Runtime) act(ctx context.Context, a *Automation, s Step[Action], runID string, ev Event, output *string) (string, error) {
 	target, err := s.Impl.Target().Render(ctx, ev)
 	if err != nil {
 		return "", err
@@ -499,8 +503,9 @@ func (r *Runtime) act(ctx context.Context, a *Automation, s Step[Action], runID 
 		DryRun:    r.cfg.DryRun,
 	}
 	withAuditArgs(req.Detail, s.Impl)
+	withApprovalPlan(&req, s.Impl)
 	// A script action calls policy itself, as the automation of this run.
-	runCtx := withCaller(ctx, caller{policy: r.cfg.Policy, req: req})
+	runCtx := withCaller(withOutput(ctx, output, nil), caller{policy: r.cfg.Policy, req: req})
 	err = doAction(context.WithoutCancel(ctx), runCtx, r.cfg.Policy, req, s.Impl, ev, s.Impl.Run)
 	p, ok := s.Impl.(planner)
 	if err != nil || !r.cfg.DryRun || !ok {

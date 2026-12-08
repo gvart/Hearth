@@ -334,6 +334,16 @@ hearth hub --allow-dangerous-automation runbook/upgrade-app
 A grant for an automation with the same id does not apply. A denied step does not run, and the run
 stops with the step marked `denied`. `hearth hub --automations-dry-run` also applies to runbooks.
 
+The editor says before you start a run which steps policy will deny or hold for approval, from the
+same plan **Test** shows (nothing runs and nothing is audited). A step held for approval shows
+**Waiting for approval** on the run page, with a link to the request. The approval shows the device
+and the command (or service) the step runs, with the credentials Hearth recognises redacted (a bare
+`--password hunter2` is shown as written); the command is shown only to a signed-in approver and is
+cleared once the request is decided, never written to the audit log.
+
+An `exec` step keeps the last 4 KiB of what its command wrote, redacted, on the run: see
+[command output](automations.md#command-output).
+
 People act through a signed-in session. These actions are audited with who took them:
 
 | Action             | Class | Meaning                 |

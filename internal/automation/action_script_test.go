@@ -57,7 +57,7 @@ func newScriptHarness(t *testing.T, fields string, cfg policy.Config) *scriptHar
 
 // run runs the script step once and returns its error.
 func (h *scriptHarness) run(ctx context.Context) error {
-	_, err := h.rt.act(ctx, h.a, h.a.Actions[0], "run-1", Event{TriggerID: "manual-1", TriggerType: "manual"})
+	_, err := h.rt.act(ctx, h.a, h.a.Actions[0], "run-1", Event{TriggerID: "manual-1", TriggerType: "manual"}, new(string))
 	return err
 }
 

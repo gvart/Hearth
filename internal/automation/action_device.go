@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/gvart/hearth/internal/ai"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 )
@@ -104,7 +107,128 @@ type agentAction struct {
 	desc    string
 	// what names the action in errors, never with its arguments.
 	what string
+	// plan says what it runs, arguments included, for an approver only.
+	plan string
 	req  func() *agentv1.ExecRequest
+}
+
+// approvalPlan is what an approver reads before deciding: the command and
+// its arguments, or the service, with credentials redacted. It goes in the
+// approval only (policy.DetailPlan), never in the audit log, and is cleared
+// once the approval is decided.
+func (a *agentAction) approvalPlan() string { return ai.Redact(a.plan).Text }
+
+// approvalPlanner is an action that tells an approver what it would run.
+type approvalPlanner interface{ approvalPlan() string }
+
+// withApprovalPlan sets req's plan for an approver, when impl has one.
+func withApprovalPlan(req *policy.Request, impl any) {
+	if p, ok := impl.(approvalPlanner); ok {
+		req.ApprovalDetail = map[string]any{policy.DetailPlan: p.approvalPlan()}
+	}
+}
+
+// maxStepOutput bounds the output of a command kept on a run's step: the
+// agent sends at most its last 4 KiB, and redacting can lengthen it.
+const maxStepOutput = 4 << 10
+
+// outputKey is the context key of an outputSink.
+type outputKey struct{}
+
+// outputSink is where an exec action leaves its command's output, and the
+// secret answers of its run to take out of that output and of its error.
+type outputSink struct {
+	out     *string
+	secrets map[string]string
+}
+
+// withOutput returns ctx in which an exec action leaves in *out the output
+// its command reported, redacted and capped: for its run's step record only,
+// never for a log or the audit. secrets, a runbook run's secret answers, are
+// taken out of the output and the action's error before anything else.
+func withOutput(ctx context.Context, out *string, secrets map[string]string) context.Context {
+	return context.WithValue(ctx, outputKey{}, outputSink{out: out, secrets: secrets})
+}
+
+// keepOutput leaves raw, redacted and capped, where withOutput says.
+func keepOutput(ctx context.Context, raw string) {
+	if sink, ok := ctx.Value(outputKey{}).(outputSink); ok && sink.out != nil && raw != "" {
+		*sink.out = tailOf(redactTail(scrubText(raw, sink.secrets)), maxStepOutput)
+	}
+}
+
+// runSecrets are the secret answers withOutput put in ctx.
+func runSecrets(ctx context.Context) map[string]string {
+	sink, _ := ctx.Value(outputKey{}).(outputSink)
+	return sink.secrets
+}
+
+// redactTail redacts s, the tail of what a command wrote: ai.Redact, after
+// hiding what comes before an END line with no BEGIN line before it, the end
+// of a PEM block whose start was cut off, which ai.Redact cannot recognise.
+func redactTail(s string) string {
+	if end := strings.Index(s, "-----END "); end >= 0 {
+		if begin := strings.Index(s, "-----BEGIN "); begin < 0 || begin > end {
+			rest := s[end:]
+			if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+				rest = rest[nl+1:]
+			} else {
+				rest = ""
+			}
+			s = "[REDACTED PEM BLOCK]\n" + rest
+		}
+	}
+	return ai.Redact(s).Text
+}
+
+// agentStderrTail is how much of stderr an agent appends to a failed
+// command's error, at most.
+const agentStderrTail = 256
+
+// redactAgentError redacts an agent's error, "exit status 3: <stderr tail>",
+// after taking secrets out of it: the tail as redactTail does, since it may
+// begin inside a PEM block, and without its first line or word when it is
+// as long as an agent sends, so cut, since a secret's name may be cut from
+// its value.
+func redactAgentError(msg string, secrets map[string]string) string {
+	msg = scrubText(msg, secrets)
+	head, tail, ok := strings.Cut(msg, ": ")
+	if !ok {
+		return ai.Redact(msg).Text
+	}
+	if len(tail) > agentStderrTail-utf8.UTFMax {
+		tail = dropCutHead(tail)
+	}
+	return ai.Redact(head).Text + ": " + redactTail(tail)
+}
+
+// RedactAgentError redacts an agent's report of a failed command, as the
+// hub keeps it on a run or in the audit log.
+func RedactAgentError(msg string) string { return redactAgentError(msg, nil) }
+
+// dropCutHead drops the start of s, a text whose beginning was cut off, up to
+// its first line break, or, in a single line, its first blank: all of s when
+// it has neither.
+func dropCutHead(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[i+1:]
+	}
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return s[i+1:]
+	}
+	return ""
+}
+
+// tailOf is the end of s, at most n bytes, cut on a rune boundary.
+func tailOf(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[len(s)-n:]
+	for s != "" && !utf8.RuneStart(s[0]) {
+		s = s[1:]
+	}
+	return s
 }
 
 func (a *agentAction) Describe() string      { return a.desc }
@@ -148,10 +272,14 @@ func (a *agentAction) Run(ctx context.Context, ev Event) error {
 	if res.GetDenied() {
 		return fmt.Errorf("%s on device %s: %w", a.what, device, policy.ErrBeyondCeiling)
 	}
-	if msg := res.GetError(); agentStoppedCommand(msg) {
-		return fmt.Errorf("%s on device %s: %s: %w", a.what, device, msg, ErrOutcomeUnknown)
+	keepOutput(ctx, res.GetOutput())
+	// The agent's error may end with what the command wrote to stderr:
+	// it goes on the run record, so it is redacted like the output.
+	msg := res.GetError()
+	if agentStoppedCommand(msg) {
+		return fmt.Errorf("%s on device %s: %s: %w", a.what, device, redactAgentError(msg, runSecrets(ctx)), ErrOutcomeUnknown)
 	} else if msg != "" {
-		return fmt.Errorf("%s on device %s: %s", a.what, device, msg)
+		return fmt.Errorf("%s on device %s: %s", a.what, device, redactAgentError(msg, runSecrets(ctx)))
 	}
 	return nil
 }
@@ -218,11 +346,24 @@ func buildExec(p Params, agents Agents) (Action, error) {
 	argv := cfg.Command
 	return &agentAction{
 		agents: agents, device: device, timeout: timeout, policy: policy.AutomationExec,
-		desc: fmt.Sprintf("run %q", argv), what: "exec " + argv[0],
+		desc: fmt.Sprintf("run %q", argv), what: "exec " + argv[0], plan: commandLine(argv),
 		req: func() *agentv1.ExecRequest {
 			return &agentv1.ExecRequest{Action: &agentv1.ExecRequest_Command{Command: &agentv1.Command{Argv: argv}}}
 		},
 	}, nil
+}
+
+// commandLine is argv as one line, each argument quoted when it holds a
+// space, a quote or nothing, so an approver sees where arguments split.
+func commandLine(argv []string) string {
+	parts := make([]string, len(argv))
+	for i, arg := range argv {
+		if arg == "" || strings.ContainsAny(arg, " \t\n\"'\\") {
+			arg = strconv.Quote(arg)
+		}
+		parts[i] = arg
+	}
+	return strings.Join(parts, " ")
 }
 
 // serviceManagers are the managers a restart may name, as the agent's
@@ -253,7 +394,7 @@ func buildRestart(p Params, agents Agents) (Action, error) {
 	}
 	return &agentAction{
 		agents: agents, device: device, timeout: timeout, policy: policy.AutomationRestart,
-		desc: "restart " + cfg.Service, what: "restart " + cfg.Service,
+		desc: "restart " + cfg.Service, what: "restart " + cfg.Service, plan: "restart " + cfg.Service,
 		req: func() *agentv1.ExecRequest {
 			return &agentv1.ExecRequest{Action: &agentv1.ExecRequest_Restart{
 				Restart: &agentv1.RestartService{Manager: manager, Name: name},

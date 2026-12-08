@@ -7,10 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -83,8 +85,14 @@ const (
 	defaultExecTimeout = time.Minute
 	// maxExecTimeout caps what the hub may ask for.
 	maxExecTimeout = 10 * time.Minute
+	// execWaitDelay is how long a command's output is read after it exits
+	// or times out.
+	execWaitDelay = 5 * time.Second
 	// stderrTail is how much of stderr a failure reports.
 	stderrTail = 256
+	// outputTail is how much of a command's output, stdout and stderr
+	// together, its result carries.
+	outputTail = 4 << 10
 )
 
 // proto is the ceiling as the agent reports it to the hub.
@@ -141,9 +149,21 @@ func (c Ceiling) execute(ctx context.Context, req *agentv1.ExecRequest) *agentv1
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv[0] is in the ceiling; no shell
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	// Both tails are fixed rings: a command that writes gigabytes costs
+	// the agent 4 KiB plus the stderr ring, and nothing outlives the call.
+	stderr := newTail(stderrTail * 4)
+	out := newTail(outputTail + utf8.UTFMax) // room to cut on a rune boundary
+	cmd.Stdout, cmd.Stderr = out, io.MultiWriter(out, stderr)
+	// A program it started in the background may hold stdout open after it
+	// exits: stop reading then, rather than wait for that program.
+	cmd.WaitDelay = execWaitDelay
 	err = cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // the command itself succeeded; only its output may be short
+	}
+	if req.GetCommand() != nil {
+		res.Output = outputOf(out)
+	}
 	if cmd.ProcessState != nil {
 		res.ExitCode = int32(cmd.ProcessState.ExitCode()) //nolint:gosec // exit statuses fit in int32
 	}
@@ -152,11 +172,88 @@ func (c Ceiling) execute(ctx context.Context, req *agentv1.ExecRequest) *agentv1
 			err = fmt.Errorf("%w after %s", ctx.Err(), timeout)
 		}
 		res.Error = err.Error()
-		if tail := lastBytes(stderr.Bytes(), stderrTail); tail != "" {
-			res.Error += ": " + tail
+		if t := lastBytes(stderr.bytes(), stderrTail); t != "" {
+			res.Error += ": " + t
 		}
 	}
 	return res
+}
+
+// tailBuffer keeps the last bytes written to it, at most its capacity, in a
+// buffer of that size allocated once. Its writes may come from two
+// goroutines: a command's stdout and stderr copiers.
+type tailBuffer struct {
+	mu   sync.Mutex
+	buf  []byte
+	next int  // where the next byte goes
+	full bool // buf wrapped: the oldest byte is at next
+	// written counts every byte written, kept or not.
+	written int64
+}
+
+func newTail(n int) *tailBuffer { return &tailBuffer{buf: make([]byte, n)} }
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := len(p)
+	t.written += int64(n)
+	if len(p) >= len(t.buf) {
+		copy(t.buf, p[len(p)-len(t.buf):])
+		t.next, t.full = 0, true
+		return n, nil
+	}
+	c := copy(t.buf[t.next:], p)
+	if c < len(p) {
+		t.next = copy(t.buf, p[c:])
+		t.full = true
+	} else {
+		t.next += c
+		if t.next == len(t.buf) {
+			t.next, t.full = 0, true
+		}
+	}
+	return n, nil
+}
+
+// bytes returns what the tail holds, oldest first.
+func (t *tailBuffer) bytes() []byte {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.full {
+		return slices.Clone(t.buf[:t.next])
+	}
+	return append(slices.Clone(t.buf[t.next:]), t.buf[:t.next]...)
+}
+
+// outputOf is what a command's result carries of its output: the last
+// outputTail bytes. When the start was cut off, the partial line it begins
+// with goes too, so a secret's name is never cut from its value (the hub
+// redacts "password=..." but not "ord=..."); of a single line longer than the
+// tail, what comes before its first blank goes.
+func outputOf(t *tailBuffer) string {
+	b := t.bytes()
+	out := lastBytes(b, outputTail)
+	t.mu.Lock()
+	cut := t.written > int64(len(b)) || len(bytes.TrimSpace(b)) > outputTail
+	t.mu.Unlock()
+	if cut {
+		out = dropCutHead(out)
+	}
+	return out
+}
+
+// dropCutHead drops the start of s, a text whose beginning was cut off, up to
+// its first line break, or, in a single line, its first blank: all of s when
+// it has neither.
+func dropCutHead(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[i+1:]
+	}
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return s[i+1:]
+	}
+	return ""
 }
 
 // lastBytes is the trimmed end of b, at most n bytes, cut on a rune boundary.

@@ -19,7 +19,9 @@ import { toast } from './ui/toasts.ts';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { leaveTo } from './ui/leave.ts';
 import { sentence, stepDetail, stepTitle } from '../runbooklabels.ts';
-import { useStartRunbook } from '../api/hooks.ts';
+import { useRunbookPlan, useStartRunbook } from '../api/hooks.ts';
+import { preflight } from '../runstatus.ts';
+import { PreflightAlert } from './Preflight.tsx';
 import { runbookTemplates } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import './SettingsPage.css';
@@ -144,6 +146,19 @@ function Editor({
   const save = useSaveRunbook();
   const del = useDeleteRunbook();
   const start = useStartRunbook();
+  // What policy decides now on each step of the saved runbook: said before Start run, not at the failing step.
+  // The hub's plan reads policy only; nothing is run or audited.
+  const savedId = file !== undefined ? idOf(saved) : '';
+  const plan = useRunbookPlan(savedId, savedId !== '');
+  const checks = plan.data
+    ? preflight(
+        plan.data.steps.map((s, i) => ({
+          label: `Step ${String(i + 1)}: ${stepTitle(s)}`,
+          decision: s.decision,
+          reason: s.reason,
+        })),
+      )
+    : undefined;
   const target = file ?? fileOf(yaml);
   const problems = checked && !checked.valid ? checked.problems : problemsOf(save.error);
   // A draft from a recorded session is unsaved work from the start.
@@ -296,6 +311,7 @@ function Editor({
           {runbookDraftNotice(draft)}
         </p>
       ) : null}
+      {checks && !dirty ? <PreflightAlert preflight={checks} what="runbook" /> : null}
       {start.isError ? (
         <div className="error-box" role="alert">
           Could not start a run: {start.error.message}
