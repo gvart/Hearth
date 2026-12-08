@@ -4,6 +4,7 @@ package hub
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -69,6 +70,18 @@ func TestAPISetupDataDir(t *testing.T) {
 			}
 		})
 	}
+	// A relative --data-dir is shown absolute: the command works from any directory.
+	t.Run("relative data dir", func(t *testing.T) {
+		f := newAPIFixture(t, false, func(c *Config) { c.BackupDir = "data" })
+		got := decode[SetupJSON](t, f.send(t, http.MethodGet, "/api/v1/setup", "", "", nil)).DataDir
+		want, err := filepath.Abs("data")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want || !filepath.IsAbs(got) {
+			t.Errorf("data_dir = %q, want %q", got, want)
+		}
+	})
 }
 
 func TestAPISetupOnlyGet(t *testing.T) {

@@ -5,6 +5,7 @@ package hub
 import (
 	"errors"
 	"net/http"
+	"path/filepath"
 
 	"github.com/gvart/hearth/internal/store"
 )
@@ -32,8 +33,7 @@ func (a *api) setup(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusOK, SetupJSON{PasswordSet: true})
 	case errors.Is(err, store.ErrNotFound):
-		// backupDir is the hub's data dir (Config.BackupDir).
-		writeJSON(w, http.StatusOK, SetupJSON{PasswordSet: false, DataDir: a.backupDir})
+		writeJSON(w, http.StatusOK, SetupJSON{PasswordSet: false, DataDir: absDir(a.backupDir)})
 	case errors.Is(err, store.ErrUnavailable):
 		writeUnavailable(w)
 	case r.Context().Err() != nil:
@@ -42,4 +42,17 @@ func (a *api) setup(w http.ResponseWriter, r *http.Request) {
 		a.log.ErrorContext(r.Context(), "setup", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "cannot read setup state")
 	}
+}
+
+// absDir is the hub's data dir (Config.BackupDir) as an absolute path, so a
+// hub started with --data-dir ./data shows a command that works from any
+// directory; the dir as given if it cannot be made absolute, "" for none.
+func absDir(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
 }
