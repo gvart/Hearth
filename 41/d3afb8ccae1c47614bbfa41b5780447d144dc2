@@ -1,0 +1,57 @@
+web/src/components/Login.css
+  s_18b57982fdff93::t_4eafe89012de62 14
+  s_18b57982fdff93::t_3a79221baeca6a 3
+web/test/shell.test.mjs
+  s_18b57982fdff93::t_bd557bcc2921d0 1-7,10-12,14-15,18-20,25-29
+  s_18b57982fdff93::t_6de0e50b6e4e08 8-9,13,16-17,21-24
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_ce11dfa72798f0 11,29,134-142,372-377,379-380,384-403,411-412
+  s_18b57982fdff93::t_61238a3f6940e1 371
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_4b2c2b695f0594 152,157,162
+  s_18b57982fdff93::t_39c720d357c83f 144-145,155
+  s_18b57982fdff93::t_b22de29615f170 158
+  s_18b57982fdff93::t_55d49858ded84c 8,15,49-50,142-143,146-151,153-154,156,159-161,163-167,337,396-400,407,472-474,484,537,545-547
+  s_18b57982fdff93::t_129e3f72efd9b7 541
+web/src/components/NetworkScan.tsx
+  s_18b57982fdff93::t_5ee541b92c99b3 47-52
+  s_18b57982fdff93::t_b72c03ff2485a9 7-10,12-13,21
+  s_18b57982fdff93::t_6be7293cd2fec8 32-35
+  s_18b57982fdff93::t_0c8d8184388415 11
+  s_18b57982fdff93::t_f67f6a1cd917d6 2,38,46
+web/src/components/Shell.css
+  s_18b57982fdff93::t_f81280e63d69f9 188-200
+web/src/components/Login.tsx
+  s_18b57982fdff93::t_9d86466f9b9daf 46-53,55,58,62,64,67-97
+  s_18b57982fdff93::t_1183cd4f2b8622 1,5,15-17,25-30,39,65-66,98-99
+web/src/hubdown.ts
+  s_18b57982fdff93::t_1edd571453e350 1-10,17,19-21,25,27
+  s_18b57982fdff93::t_76586d5d4255ed 11-16,18,22-24,26
+web/src/nav.ts
+  s_18b57982fdff93::t_ffbe0914d4b6d2 76,88-89,179-190,193-195,206-214,414-423
+  s_18b57982fdff93::t_57508c0527ef5e 486
+  s_18b57982fdff93::t_7f258a022a413a 424-425
+web/src/components/ui/helppanel.css
+  s_18b57982fdff93::t_1baaf58ddbbb02 45-55
+web/src/App.tsx
+  s_18b57982fdff93::t_8534fac2e0b972 98,126,142
+  s_18b57982fdff93::t_631a8f6f999eaa 1-2,58-63,65-69,71-73,76,81-97,99-101,117-118,123-125,128,141,143
+  s_18b57982fdff93::t_39c720d357c83f 12,106,109
+  s_18b57982fdff93::t_b22de29615f170 107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "41d3afb8ccae1c47614bbfa41b5780447d144dc2",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
