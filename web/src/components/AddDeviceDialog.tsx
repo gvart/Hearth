@@ -5,7 +5,7 @@ import { suggestedName } from '../devices.ts';
 import { displayName } from '../format.ts';
 import { installReach, originAt, type InstallReach } from '../installhost.ts';
 import { deviceHash } from '../nav.ts';
-import { Modal } from './Modal.tsx';
+import { DialogClose, Modal } from './Modal.tsx';
 import { QrCode } from './QrCode.tsx';
 import { Button } from './ui/index.tsx';
 import './AddDeviceDialog.css';
@@ -102,9 +102,7 @@ export function AddDeviceDialog({ host, onClose }: Props) {
     <Modal className="dialog add-device" labelledBy="add-title" onClose={onClose}>
       <header className="dialog-head">
         <h2 id="add-title">{host ? `Add ${host.hostname || host.ip}` : 'Add a device'}</h2>
-        <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
-          ✕
-        </button>
+        <DialogClose onClose={onClose} />
       </header>
 
       {!tok ? (
