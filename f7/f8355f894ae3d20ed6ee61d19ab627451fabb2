@@ -1,0 +1,69 @@
+web/src/components/DeviceRelated.tsx
+  s_18b57982fdff93::t_896f32bde5b5f1 71-73
+  s_18b57982fdff93::t_3a1f22c847027d 5-6,8,30-31,66,69-70
+web/src/components/DeviceCapabilities.tsx
+  s_18b57982fdff93::t_26e17f2982cd15 299-300
+internal/hub/setup_test.go
+  s_18b57982fdff93::t_047954dd1ab107 51-73
+web/src/audit.ts
+  s_18b57982fdff93::t_08d82bf3f2142f 207-250
+internal/hub/panels_test.go
+  s_18b57982fdff93::t_baa666d6a30d3e 449,451-482
+  s_18b57982fdff93::t_7995d9bd96777c 6
+web/src/components/HomePage.tsx
+  s_18b57982fdff93::t_cbd90995e3dc76 28,167,276-280
+  s_18b57982fdff93::t_f0bc7384fea71f 166
+  s_18b57982fdff93::t_58fb73ddb8cd2f 329,356-357
+web/src/components/Login.tsx
+  s_18b57982fdff93::t_e1ec4a7abc70bc 5,50
+web/src/home.ts
+  s_18b57982fdff93::t_a9397dafda125f 8,25-26,84-92,94-104,116,118,124-125,153,172-173,193-194,223
+  s_18b57982fdff93::t_a154a802478992 93,222
+internal/hub/guest.go
+  s_18b57982fdff93::t_bfcd5e9c8b8161 221-222
+  s_18b57982fdff93::t_56bf166b909ed7 296
+  s_18b57982fdff93::t_c0599d412dcbd4 229,235,244-295,297-299
+  s_18b57982fdff93::t_ee179c35b9454b 300
+web/src/components/NetworkScan.tsx
+  s_18b57982fdff93::t_58fb73ddb8cd2f 34,36,46
+web/test/home.test.mjs
+  s_18b57982fdff93::t_fe0404a33552d7 65
+  s_18b57982fdff93::t_42632b4f988f5f 5,127-132,134,217-231
+  s_18b57982fdff93::t_70c202e11e76b8 133
+  s_18b57982fdff93::t_3229f544146d82 232
+web/test/audit.test.mjs
+  s_18b57982fdff93::t_42632b4f988f5f 252-261
+web/src/api/setup.ts
+  s_18b57982fdff93::t_03a138caca3ff2 8-9
+web/src/firstrun.ts
+  s_18b57982fdff93::t_dc53279d27257a 1-15
+web/test/firstrun.test.mjs
+  s_18b57982fdff93::t_20d0cde0d1266d 1-19
+web/src/components/HomePage.css
+  s_18b57982fdff93::t_2cdda66044b254 227
+  s_18b57982fdff93::t_93effd52dabfc4 205-213
+  s_18b57982fdff93::t_97e066a8381fa3 214-226,228-232
+web/src/components/PolicyPage.tsx
+  s_18b57982fdff93::t_f3c467e38260e0 241,284-285,506-507
+internal/hub/setup.go
+  s_18b57982fdff93::t_cdbe8d8d23276b 17-21
+  s_18b57982fdff93::t_0113e51b795d2b 35-36
+web/src/capabilities.ts
+  s_18b57982fdff93::t_26e17f2982cd15 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f7f8355f894ae3d20ed6ee61d19ab627451fabb2",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
