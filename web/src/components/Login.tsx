@@ -2,6 +2,7 @@ import { useEffect, useState, type SubmitEvent } from 'react';
 import { ApiError } from '../api/client.ts';
 import { useLogin, useSignOutNotice } from '../api/hooks.ts';
 import { useSetup } from '../api/setup.ts';
+import { setPasswordCommand } from '../firstrun.ts';
 import { Command } from './AddDeviceDialog.tsx';
 import { Logo } from './Logo.tsx';
 import { Alert, Button } from './ui/index.tsx';
@@ -46,7 +47,7 @@ export function Login() {
           <>
             <Alert type="warning" header="No admin password yet">
               <p>Run this on the hub host, then come back here to sign in.</p>
-              <Command label="On the hub host" value="hearth admin set-password" />
+              <Command label="On the hub host" value={setPasswordCommand(setup.data?.data_dir)} />
               <p className="muted small">
                 Or restart the hub with <code>HEARTH_ADMIN_PASSWORD</code> set.
               </p>

@@ -296,7 +296,8 @@ function ListValue({
   return (
     <div className="caps-list-value">
       {s.hubList.length && !all ? <span className="mono small caps-entries">{s.hubList.join(', ')}</span> : null}
-      {info.kind === 'exec' && !s.hubList.length ? <span className="muted small">none</span> : null}
+      {/* With a list set on the device, "none" would contradict it: say whose list is empty. */}
+      {info.kind === 'exec' && !s.hubList.length ? <span className="muted small">{s.local ? 'None added here' : 'None'}</span> : null}
       <button
         type="button"
         className="link small"

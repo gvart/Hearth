@@ -4,6 +4,7 @@ package hub
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -46,6 +47,41 @@ func TestAPISetup(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The first-run command names the hub's data dir, only while no password is
+// set: once one is, the unauthenticated answer is the one boolean again.
+func TestAPISetupDataDir(t *testing.T) {
+	const dir = "/srv/hearth hub"
+	withDir := func(c *Config) { c.BackupDir = dir }
+	for _, tt := range []struct {
+		name         string
+		withPassword bool
+		want         string
+	}{
+		{"password set", true, `{"password_set":true}`},
+		{"password not set", false, `{"password_set":false,"data_dir":"/srv/hearth hub"}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAPIFixture(t, tt.withPassword, withDir)
+			resp := f.send(t, http.MethodGet, "/api/v1/setup", "", "", nil)
+			if got := strings.TrimSpace(string(resp.body)); resp.StatusCode != http.StatusOK || got != tt.want {
+				t.Errorf("setup = %d %s, want %s", resp.StatusCode, got, tt.want)
+			}
+		})
+	}
+	// A relative --data-dir is shown absolute: the command works from any directory.
+	t.Run("relative data dir", func(t *testing.T) {
+		f := newAPIFixture(t, false, func(c *Config) { c.BackupDir = "data" })
+		got := decode[SetupJSON](t, f.send(t, http.MethodGet, "/api/v1/setup", "", "", nil)).DataDir
+		want, err := filepath.Abs("data")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want || !filepath.IsAbs(got) {
+			t.Errorf("data_dir = %q, want %q", got, want)
+		}
+	})
 }
 
 func TestAPISetupOnlyGet(t *testing.T) {

@@ -5,6 +5,7 @@ import type { AutomationRun } from './api/admin.ts';
 import type { AutomationSummary } from './api/automations.ts';
 import type { Approval, DashboardToken, Device, RunbookRun } from './api/client.ts';
 import type { InstalledPlugin } from './api/pluginregistry.ts';
+import { actorText, requestLabel, startedByLabel } from './audit.ts';
 import { connectPlatformHash, deviceHash } from './nav.ts';
 
 /** attention: something went wrong or waits for you; update: something newer is ready. */
@@ -21,6 +22,8 @@ export interface AttentionItem {
   tone: 'danger' | 'warn' | 'accent' | 'offline';
   title: string;
   detail?: string;
+  /** The raw error behind the detail, for "Show details": never the detail itself. */
+  raw?: string;
   href: string;
   /** The link's words: what clicking does. */
   action: string;
@@ -78,6 +81,27 @@ function ago(iso: string, now: number): string {
   return `${String(Math.round(h / 24))} days ago`;
 }
 
+/**
+ * A failed run's error in plain words, for the inbox; the raw error goes behind "Show details".
+ * The hub's errors name policy ids and Go wrapping ("run: automation.exec by automation/x: …").
+ */
+export function runErrorText(error: string): string {
+  const e = error.toLowerCase();
+  if (e.includes('not granted to this automation')) {
+    return 'Policy denied a risky step: trust this automation on the Policy page, or have it ask for approval.';
+  }
+  if (e.includes('denied')) {
+    return 'Policy denied a step.';
+  }
+  if (e.includes('not connected') || e.includes('offline')) {
+    return 'The device was not connected.';
+  }
+  if (e.includes('deadline exceeded') || e.includes('timed out') || e.includes('timeout')) {
+    return 'A step took too long.';
+  }
+  return 'A step failed.';
+}
+
 function inDays(iso: string, now: number): string {
   const d = Math.ceil((Date.parse(iso) - now) / day);
   return d <= 1 ? 'within a day' : `in ${String(d)} days`;
@@ -89,14 +113,16 @@ function inDays(iso: string, now: number): string {
  */
 export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
   const out: AttentionItem[] = [];
+  const names = new Map((src.devices ?? []).map((d) => [d.id, name(d)]));
   for (const a of src.approvals ?? []) {
+    const on = a.target ? ` on ${names.get(a.target) ?? a.target}` : '';
     out.push({
       key: `approval/${a.id}`,
       kind: 'attention',
       group: 'approval',
       tone: 'accent',
-      title: `${a.action} on ${a.target} waits for approval`,
-      detail: `Asked by ${a.actor_kind}/${a.actor_id} ${ago(a.created_at, now)}`,
+      title: `${requestLabel(a.action)}${on}: waiting for approval`,
+      detail: `Asked by ${actorText(a.actor_kind, a.actor_id)} ${ago(a.created_at, now)}`,
       href: '#/approvals',
       action: 'Review',
     });
@@ -124,7 +150,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         group: 'answer',
         tone: 'accent',
         title: `Runbook ${r.runbook_id} is waiting for you`,
-        detail: `Started ${ago(r.started_at, now)} by ${r.started_by}`,
+        detail: `Started ${ago(r.started_at, now)} by ${startedByLabel(r.started_by)}`,
         href: `#/runbooks/run/${encodeURIComponent(r.id)}`,
         action: 'Answer',
       });
@@ -143,7 +169,8 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         group: 'failed-run',
         tone: 'danger',
         title: `Runbook ${r.runbook_id} ${r.status === 'rollback_failed' ? 'failed to roll back' : r.status === 'unknown' ? 'stopped: a step did not answer' : 'failed'}`,
-        detail: r.error ? `${ago(at, now)}: ${r.error}` : ago(at, now),
+        detail: r.error ? `${ago(at, now)}: ${runErrorText(r.error)}` : ago(at, now),
+        raw: r.error || undefined,
         href: `#/runbooks/run/${encodeURIComponent(r.id)}`,
         action: 'Open run',
       });
@@ -163,7 +190,8 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         group: 'failed-run',
         tone: 'danger',
         title: `Automation ${id} ${r.status === 'denied' ? 'was denied' : 'failed'}`,
-        detail: r.error ? `${ago(r.finished_at, now)}: ${r.error}` : ago(r.finished_at, now),
+        detail: r.error ? `${ago(r.finished_at, now)}: ${runErrorText(r.error)}` : ago(r.finished_at, now),
+        raw: r.error || undefined,
         href: `#/automations/edit/${encodeURIComponent(id)}`,
         action: 'Open',
       });
@@ -191,7 +219,8 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         group: 'plugin',
         tone: 'danger',
         title: `Plugin ${p.name} is not running`,
-        detail: p.error,
+        detail: 'It stopped with an error.',
+        raw: p.error,
         href: '#/settings/plugins',
         action: 'Open',
       });

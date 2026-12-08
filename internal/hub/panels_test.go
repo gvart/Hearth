@@ -3,6 +3,7 @@
 package hub
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -445,9 +446,40 @@ func TestGuestLinkRevokedAndExpired(t *testing.T) {
 	}
 	w := p.Widgets[0]
 	action := `{"widget": "` + w.ID + `", "action": "` + w.Actions[0].ID + `"}`
-	for name, token := range map[string]string{
+	tokens := map[string]string{
 		"revoked": revoked.Token, "expired": expired, "panel deleted": deleted, "unknown": rand.Text(),
-	} {
+	}
+	// The page for a link that opens nothing is one styled page, the same
+	// bytes whatever the reason, and it never echoes the link.
+	var page []byte
+	for name, token := range tokens {
+		r := f.raw(t, http.MethodGet, "/p/"+token, "", nil)
+		if r.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s page = %d", name, r.StatusCode)
+		}
+		if ct := r.Header.Get("Content-Type"); ct != "text/html; charset=utf-8" {
+			t.Errorf("%s page Content-Type = %q", name, ct)
+		}
+		for _, h := range []string{"Content-Security-Policy", "Cache-Control", "Referrer-Policy"} {
+			if r.Header.Get(h) == "" {
+				t.Errorf("%s page has no %s", name, h)
+			}
+		}
+		if strings.Contains(string(r.body), token) {
+			t.Errorf("%s page echoes the link", name)
+		}
+		for _, word := range []string{"<script", "revoked link", "expired link", "not found"} {
+			if strings.Contains(strings.ToLower(string(r.body)), word) {
+				t.Errorf("%s page holds %q", name, word)
+			}
+		}
+		if page == nil {
+			page = r.body
+		} else if !bytes.Equal(page, r.body) {
+			t.Errorf("%s page differs from the others", name)
+		}
+	}
+	for name, token := range tokens {
 		for _, req := range []struct{ method, path, body string }{
 			{http.MethodGet, "/api/v1/guest/" + token, ""},
 			{http.MethodGet, "/api/v1/guest/" + token + "/events", ""},

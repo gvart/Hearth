@@ -204,6 +204,50 @@ export function actionLabel(action: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** What a held action asks to do, for actions that are held for approval. */
+const requestNames: Record<string, string> = {
+  'automation.exec': 'Run a program',
+  'automation.restart': 'Restart a service',
+  'automation.notify': 'Send a notification',
+  'automation.webhook': 'Call a webhook',
+  'device.exec': 'Run a program',
+  'device.restart': 'Restart a service',
+  'device.shell': 'Open a terminal',
+  'device.shell.record': 'Open a recorded terminal',
+  'device.upgrade': 'Upgrade the agent',
+  'device.revoke': 'Revoke a device',
+  'device.remove': 'Remove a device',
+  'device.capabilities.set': 'Change what the hub may do',
+  'device.capabilities.raise': 'Allow the hub to do more',
+  'device.docker.start': 'Start a container',
+  'device.docker.stop': 'Stop a container',
+  'device.docker.restart': 'Restart a container',
+  'runbook.start': 'Start a runbook',
+  'config.import': 'Change the configuration',
+  'hub.backup': 'Download a backup',
+  'hub.restore': 'Restore a backup',
+  'plugin.command.safe': 'Run a plugin command',
+  'plugin.command.dangerous': 'Run a risky plugin command',
+  'device.plugin.command.safe': 'Run a device plugin command',
+  'device.plugin.command.dangerous': 'Run a risky device plugin command',
+};
+
+/**
+ * What an approval request asks to do, before it is done: "automation.exec" reads "Run a program".
+ * An action not named here reads as its audit label.
+ */
+export function requestLabel(action: string): string {
+  return requestNames[action] ?? actionLabel(action);
+}
+
+/**
+ * Who acted, with where from when the web UI acted: "admin from 192.168.1.5". The one vocabulary
+ * for a request's asker or decider; actorLabel otherwise.
+ */
+export function actorText(kind: string, id: string): string {
+  return kind === 'web' && id ? `admin from ${id}` : actorLabel(kind, id);
+}
+
 /** Runbook steps act as automations do; the row says which one acted. */
 const runbookActions: Record<string, string> = {
   'automation.restart': 'Runbook restarted a service',

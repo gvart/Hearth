@@ -238,7 +238,7 @@ function PolicyEditor({
 
       <div className="policy-savebar" role="region" aria-label="Save the policy">
         <span className="small muted" aria-live="polite">
-          {dirty ? 'Unsaved changes. Save checks them first and asks for your password.' : 'policy.yaml, as saved.'}
+          {dirty ? 'Unsaved changes. Save checks them first and asks for your password.' : 'No unsaved changes.'}
         </span>
         <Button
           variant="primary"
@@ -281,8 +281,8 @@ function PolicyEditor({
           }}
         >
           <p>
-            It decides every action of every client, on every hub, from the moment it is applied. Saving is{' '}
-            <code>config.import</code>, checked by the current policy and audited.
+            It decides every action of every client, on every hub, from the moment it is applied. Saving is a
+            configuration change: the current policy checks it, and the audit log records it.
           </p>
         </ConfirmDialog>
       ) : null}
@@ -503,8 +503,8 @@ function RuleSheet({
               }}
             />
             <span>
-              <span className="policy-option-title">
-                {modeInfo[m].label} <span className="mono muted small">{m}</span>
+              <span className="policy-option-title" title={`Written as "${m}" in the YAML`}>
+                {modeInfo[m].label}
               </span>
               <span className="muted small">{modeInfo[m].hint}</span>
             </span>

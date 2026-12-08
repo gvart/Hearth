@@ -25,7 +25,7 @@ import { TelemetryPrompt } from './TelemetryPrompt.tsx';
 import { HostActions } from './UnmanagedHosts.tsx';
 import { buttonClass } from './ui/classes.ts';
 import { Icon } from './ui/Icon.tsx';
-import { Button, Card, PageHeader } from './ui/index.tsx';
+import { Button, Card, ExpandableSection, PageHeader } from './ui/index.tsx';
 import './HomePage.css';
 
 /** How many hosts the tray shows; the rest are a link away, on Network. */
@@ -163,7 +163,8 @@ export function HomePage() {
         }}
       />
 
-      <TelemetryPrompt />
+      {/* The first Home is about the first device: the usage stats question waits until one is in. */}
+      {fresh ? null : <TelemetryPrompt />}
 
       {adding ? (
         <AddDeviceDialog
@@ -272,6 +273,11 @@ function Inbox({ items, loading }: { items: AttentionItem[]; loading: boolean })
                 <span className="home-item-text">
                   <span className="home-item-title">{i.title}</span>
                   {i.detail ? <span className="muted small home-item-detail">{i.detail}</span> : null}
+                  {i.raw ? (
+                    <ExpandableSection header="Show details">
+                      <pre className="mono small home-item-raw">{i.raw}</pre>
+                    </ExpandableSection>
+                  ) : null}
                 </span>
                 <a className={buttonClass('ghost', true)} href={i.href} aria-label={`${i.action}: ${i.title}`}>
                   {i.action}
@@ -320,7 +326,7 @@ function HostTray({ hosts, onAdd }: { hosts: NetworkHost[] | undefined; onAdd: (
         <div className="home-tray-empty">
           <p className="muted small">
             {hosts.length === 0
-              ? 'See what else is on your network: printers, TVs, NAS boxes, other computers.'
+              ? 'See what else is on your network: printers, TVs, NAS boxes, other computers. A scan only looks; nothing is installed.'
               : 'Nothing new. Every host discovery found is a device, or marked known or ignored.'}
           </p>
           <NetworkScanButton scan={scan} />
@@ -347,7 +353,8 @@ function HostTray({ hosts, onAdd }: { hosts: NetworkHost[] | undefined; onAdd: (
           </ul>
         </>
       )}
-      <NetworkScanResult scan={scan} />
+      {/* The card says what a scan does already. */}
+      <NetworkScanResult scan={scan} explain={false} />
       {fresh.length > 0 ? (
         <a className="small" href={navPage('network').hash}>
           {fresh.length > trayMax ? `All ${String(fresh.length)} on Network →` : 'Open Network →'}
