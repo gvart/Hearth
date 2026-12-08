@@ -129,6 +129,11 @@
   transform: rotate(45deg) scale(0.85);
 }
 
+/* The page's Alert (cannot connect, stopped, withdrawn) stands apart from the sections under it */
+.pv-page > .alert {
+  margin-bottom: var(--space-4);
+}
+
 /* The raw error behind an Alert's Show details */
 .pv-raw-error {
   max-height: 200px;

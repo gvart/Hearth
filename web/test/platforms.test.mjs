@@ -9,6 +9,7 @@ test('platformSummary counts what is connected, what has errors and what is not 
   assert.equal(platformSummary([]), 'None connected yet');
   assert.equal(platformSummary([{ status: 'connected' }, { status: 'error' }, { status: 'unreachable' }]), '1 connected · 2 with errors');
   assert.equal(platformSummary([{ status: 'unchecked' }, { status: 'unset' }]), '0 connected · 1 not set up');
+  assert.equal(platformSummary([{ status: 'error' }]), '0 connected · 1 with an error');
 });
 
 test('hub plugins that provide an integration are the platforms', () => {

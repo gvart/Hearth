@@ -28,7 +28,7 @@ export function platformSummary(rows: { status: RowStatus }[]): string {
   const ok = rows.filter((r) => r.status === 'connected').length;
   const bad = rows.filter((r) => r.status === 'error' || r.status === 'unreachable').length;
   const unset = rows.filter((r) => r.status === 'unset').length;
-  return [`${String(ok)} connected`, bad > 0 ? `${String(bad)} with errors` : '', unset > 0 ? `${String(unset)} not set up` : '']
+  return [`${String(ok)} connected`, bad > 0 ? `${String(bad)} with ${bad === 1 ? 'an error' : 'errors'}` : '', unset > 0 ? `${String(unset)} not set up` : '']
     .filter(Boolean)
     .join(' · ');
 }
