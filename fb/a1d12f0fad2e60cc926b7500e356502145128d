@@ -1,0 +1,41 @@
+web/src/components/ChannelDialog.tsx
+  s_18b57982fdff93::t_91768a2ec2dfcd 10,252
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_7d999691606560 3-8,10,14,21,26,32,34,36,39,45,60,64,111-118,128-131,158-159,162-177,187,244,246,249-289,292-294,340,345,361,363,377-379,454-456,464-476,478-500,706,762,769,1005-1006,1021-1024,1061,1066,1081
+web/src/components/NotificationsPage.tsx
+  s_18b57982fdff93::t_0d68437aefdd0b 1,7,12,21-23,37,44,51,76,84-120
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_07181c48d87984 94,113-118,139
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_bdc1a9d2d6a621 1,30,35,115-131,201,245-252,326,330,342,387,396,402-403,414-415,418,420,449,481-492
+web/src/components/PluginPage.tsx
+  s_18b57982fdff93::t_6ce16e8873c103 6,12,58-63,126-129,339
+web/src/components/ui/forms.tsx
+  s_18b57982fdff93::t_c3c635fda64830 58-62,190,223-238
+web/src/connect.ts
+  s_18b57982fdff93::t_d8e3c7dabeb718 6,9,192-203,229-241,254-346
+web/src/installcalm.ts
+  s_18b57982fdff93::t_86ab4d9badfcd4 1-37
+web/src/notifytests.ts
+  s_18b57982fdff93::t_76ae854198980c 1-43
+web/src/platforms.ts
+  s_18b57982fdff93::t_64d4291fadda84 88-93,98-99,121,147-148,173,178,189
+web/test/connectcheck.test.mjs
+  s_18b57982fdff93::t_bbd771f6464cfb 1-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "fba1d12f0fad2e60cc926b7500e356502145128d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
