@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
-import { hubDownText, retryDelayMs } from '../src/hubdown.ts';
+import { hubDownText, recheckSession, retryDelayMs } from '../src/hubdown.ts';
 
 const unreachable = { header: 'Cannot reach the hub', detail: 'Retrying…' };
 
@@ -26,4 +26,25 @@ test('an answer from the hub is named by what it said', () => {
 
 test('retries back off from 2 s to 30 s', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(retryDelayMs), [2000, 2000, 4000, 8000, 16000, 30000, 30000]);
+});
+
+test('the event stream reconnects on that backoff, from the 2 s it always waited first', () => {
+  // useDeviceEvents waits retryDelayMs(n) after its nth failure in a row; an open resets n.
+  const waits = Array.from({ length: 10 }, (_, i) => retryDelayMs(i + 1));
+  assert.equal(waits[0], 2000);
+  // Ten failures in a row span over 3 minutes, where a fixed 2 s gave 20 s.
+  assert.equal(
+    waits.reduce((a, b) => a + b, 0),
+    210_000,
+  );
+});
+
+test('a broken stream rechecks the session only when nothing is already retrying it', () => {
+  assert.equal(recheckSession({ status: 'success', fetchStatus: 'idle' }), true);
+  assert.equal(recheckSession(undefined), true);
+  assert.equal(recheckSession({ status: 'error', fetchStatus: 'idle' }), false);
+  assert.equal(recheckSession({ status: 'error', fetchStatus: 'fetching' }), false);
+  // A session with no data being read again is pending, and fetching.
+  assert.equal(recheckSession({ status: 'pending', fetchStatus: 'fetching' }), false);
+  assert.equal(recheckSession({ status: 'success', fetchStatus: 'fetching' }), false);
 });

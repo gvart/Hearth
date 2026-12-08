@@ -8,6 +8,14 @@ export function retryDelayMs(failures: number): number {
   return Math.min(30_000, 2_000 * 2 ** Math.max(0, failures - 1));
 }
 
+/**
+ * Whether a broken event stream should have the session read again: not while that read is failing or
+ * under way, which the app retries itself, with its own backoff.
+ */
+export function recheckSession(session: { status: string; fetchStatus: string } | undefined): boolean {
+  return session?.status !== 'error' && session?.fetchStatus !== 'fetching';
+}
+
 /** What to say while the session cannot be read: a header, and the line under it. */
 export interface HubDownText {
   header: string;
