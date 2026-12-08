@@ -72,6 +72,9 @@ export function ConfirmDialog({
             {done}
           </div>
           <div className="form-actions">
+            {/* autoFocus: this view replaces the form while the dialog is open, so React focuses it on
+                mount. data-autofocus: when the dialog opens already done, Modal's initialFocus picks it
+                (React's autoFocus runs before showModal and is lost). */}
             <button className="btn btn-primary" type="button" onClick={onClose} autoFocus data-autofocus>
               Close
             </button>

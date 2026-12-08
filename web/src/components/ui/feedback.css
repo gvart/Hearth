@@ -110,7 +110,7 @@
   padding: var(--space-4) var(--space-4) 0;
 }
 
-/* Empty, the region stays (so a message added to it is announced) but takes no room. */
+/* Empty, the container stays mounted but takes no room. */
 .flashbar:empty {
   padding: 0;
 }

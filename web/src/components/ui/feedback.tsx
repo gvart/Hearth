@@ -73,7 +73,9 @@ export function Alert({
 const autoDismissAfter = 8000;
 
 function Flash({ f }: { f: FlashItem }) {
-  const [held, setHeld] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = hovered || focused;
   useEffect(() => {
     if (!f.autoDismiss || held) {
       return;
@@ -108,16 +110,16 @@ function Flash({ f }: { f: FlashItem }) {
   return (
     <div
       onMouseEnter={() => {
-        setHeld(true);
+        setHovered(true);
       }}
       onMouseLeave={() => {
-        setHeld(false);
+        setHovered(false);
       }}
       onFocus={() => {
-        setHeld(true);
+        setFocused(true);
       }}
       onBlur={() => {
-        setHeld(false);
+        setFocused(false);
       }}
     >
       {alert}
@@ -129,13 +131,13 @@ function Flash({ f }: { f: FlashItem }) {
  * The page's messages, raised with flash() from flashes.ts (a failure that must stay readable: until
  * dismissed) or toast() from toasts.ts (a success: it goes after a few seconds, never while hovered
  * or focused). Each stays across pages. Mounted once, by the
- * shell, at the top of the content. The region is always there, empty or not, so a screen reader
- * announces a message added to it.
+ * shell, at the top of the content. Each message announces itself by its own role (alert for an
+ * error, status otherwise), so the container is no live region: nesting them would announce twice.
  */
 export function Flashbar() {
   const shown = useSyncExternalStore(subscribeFlashes, flashes);
   return (
-    <div className="flashbar" aria-live="polite">
+    <div className="flashbar">
       {shown.map((f) => (
         <Flash key={f.id} f={f} />
       ))}
