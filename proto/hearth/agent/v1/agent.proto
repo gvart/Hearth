@@ -265,6 +265,11 @@ message ExecResult {
   // error says why the request failed or was denied; empty on success. It
   // may end with the last bytes the process wrote to stderr.
   string error = 4;
+  // output is the tail of what a command wrote, stdout and stderr interleaved
+  // as they were read: at most its last 4 KiB, cut on a UTF-8 boundary. Only a
+  // command run for an exec action sets it; never a shell session. The hub
+  // redacts credentials from it before it keeps it on the run.
+  string output = 5;
 }
 
 // Welcome acknowledges a Hello.

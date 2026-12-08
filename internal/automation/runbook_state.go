@@ -89,15 +89,19 @@ type RunbookStepState struct {
 	Kind string `json:"kind,omitempty"`
 	// Class is an action step's policy class when the run started: skipping
 	// it is as dangerous as it is (policy.RunbookSkipDangerous).
-	Class       string             `json:"class,omitempty"`
-	Description string             `json:"description,omitempty"`
-	Status      string             `json:"status"`
-	Attempts    int                `json:"attempts"`
-	Error       string             `json:"error,omitempty"`
-	StartedAt   *time.Time         `json:"started_at,omitempty"`
-	FinishedAt  *time.Time         `json:"finished_at,omitempty"`
-	Deadline    *time.Time         `json:"deadline,omitempty"`
-	Prompt      *RunbookPromptJSON `json:"prompt,omitempty"`
+	Class       string `json:"class,omitempty"`
+	Description string `json:"description,omitempty"`
+	Status      string `json:"status"`
+	Attempts    int    `json:"attempts"`
+	Error       string `json:"error,omitempty"`
+	// Output is the tail of what an exec action's command wrote on the
+	// step's latest attempt, as its agent reported it: credentials and the
+	// run's secret answers redacted, at most 4 KiB.
+	Output     string             `json:"output,omitempty"`
+	StartedAt  *time.Time         `json:"started_at,omitempty"`
+	FinishedAt *time.Time         `json:"finished_at,omitempty"`
+	Deadline   *time.Time         `json:"deadline,omitempty"`
+	Prompt     *RunbookPromptJSON `json:"prompt,omitempty"`
 	// Rollback is set on a step that declares a rollback.
 	Rollback *RunbookRollbackState `json:"rollback,omitempty"`
 }

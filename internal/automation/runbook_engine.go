@@ -1325,8 +1325,16 @@ func (r *Runbooks) runAction(ctx context.Context, rb *Runbook, run *store.Runboo
 		OnHold: func(string, time.Time) { context.AfterFunc(ctx, cancel) },
 	}
 	withAuditArgs(req.Detail, a.Impl)
+	withApprovalPlan(&req, a.Impl)
+	// The forward step keeps the output of its latest attempt; a rollback
+	// keeps none.
+	var output string
+	if s := st.step(a.ID); s != nil && phase == phaseForward {
+		s.Output = ""
+		defer func() { s.Output = tailOf(scrubText(output, secrets), maxStepOutput) }()
+	}
 	ran := false
-	err = doAction(decideCtx, ctx, r.cfg.Policy, req, a.Impl, ev, func(ctx context.Context, ev Event) error {
+	err = doAction(decideCtx, withOutput(ctx, &output), r.cfg.Policy, req, a.Impl, ev, func(ctx context.Context, ev Event) error {
 		ran = true
 		return scrubSecrets(a.Impl.Run(ctx, ev), secrets)
 	})
@@ -1352,7 +1360,14 @@ func scrubSecrets(err error, secrets map[string]string) error {
 	if err == nil {
 		return nil
 	}
-	msg := err.Error()
+	if msg := scrubText(err.Error(), secrets); msg != err.Error() {
+		return &scrubbedError{msg: msg, err: err}
+	}
+	return err
+}
+
+// scrubText takes the run's secret answers out of msg.
+func scrubText(msg string, secrets map[string]string) string {
 	values := make([]string, 0, len(secrets))
 	for _, v := range secrets {
 		values = append(values, v)
@@ -1364,8 +1379,5 @@ func scrubSecrets(err error, secrets map[string]string) error {
 			msg = strings.ReplaceAll(msg, v, "[secret]")
 		}
 	}
-	if msg == err.Error() {
-		return err
-	}
-	return &scrubbedError{msg: msg, err: err}
+	return msg
 }

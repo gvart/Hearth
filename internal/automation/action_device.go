@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/gvart/hearth/internal/ai"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
 )
@@ -104,7 +107,58 @@ type agentAction struct {
 	desc    string
 	// what names the action in errors, never with its arguments.
 	what string
+	// plan says what it runs, arguments included, for an approver only.
+	plan string
 	req  func() *agentv1.ExecRequest
+}
+
+// approvalPlan is what an approver reads before deciding: the command and
+// its arguments, or the service, with credentials redacted. It goes in the
+// approval only (policy.DetailPlan), never in the audit log, and is cleared
+// once the approval is decided.
+func (a *agentAction) approvalPlan() string { return ai.Redact(a.plan).Text }
+
+// approvalPlanner is an action that tells an approver what it would run.
+type approvalPlanner interface{ approvalPlan() string }
+
+// withApprovalPlan sets req's plan for an approver, when impl has one.
+func withApprovalPlan(req *policy.Request, impl any) {
+	if p, ok := impl.(approvalPlanner); ok {
+		req.ApprovalDetail = map[string]any{policy.DetailPlan: p.approvalPlan()}
+	}
+}
+
+// maxStepOutput bounds the output of a command kept on a run's step: the
+// agent sends at most its last 4 KiB, and redacting can lengthen it.
+const maxStepOutput = 4 << 10
+
+// outputKey is the context key of where an exec action leaves its output.
+type outputKey struct{}
+
+// withOutput returns ctx in which an exec action leaves in *out the output
+// its command reported, redacted and capped: for its run's step record only,
+// never for a log or the audit.
+func withOutput(ctx context.Context, out *string) context.Context {
+	return context.WithValue(ctx, outputKey{}, out)
+}
+
+// keepOutput leaves raw, redacted and capped, where withOutput says.
+func keepOutput(ctx context.Context, raw string) {
+	if out, ok := ctx.Value(outputKey{}).(*string); ok && raw != "" {
+		*out = tailOf(ai.Redact(raw).Text, maxStepOutput)
+	}
+}
+
+// tailOf is the end of s, at most n bytes, cut on a rune boundary.
+func tailOf(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[len(s)-n:]
+	for s != "" && !utf8.RuneStart(s[0]) {
+		s = s[1:]
+	}
+	return s
 }
 
 func (a *agentAction) Describe() string      { return a.desc }
@@ -148,10 +202,14 @@ func (a *agentAction) Run(ctx context.Context, ev Event) error {
 	if res.GetDenied() {
 		return fmt.Errorf("%s on device %s: %w", a.what, device, policy.ErrBeyondCeiling)
 	}
-	if msg := res.GetError(); agentStoppedCommand(msg) {
-		return fmt.Errorf("%s on device %s: %s: %w", a.what, device, msg, ErrOutcomeUnknown)
+	keepOutput(ctx, res.GetOutput())
+	// The agent's error may end with what the command wrote to stderr:
+	// it goes on the run record, so it is redacted like the output.
+	msg := res.GetError()
+	if agentStoppedCommand(msg) {
+		return fmt.Errorf("%s on device %s: %s: %w", a.what, device, ai.Redact(msg).Text, ErrOutcomeUnknown)
 	} else if msg != "" {
-		return fmt.Errorf("%s on device %s: %s", a.what, device, msg)
+		return fmt.Errorf("%s on device %s: %s", a.what, device, ai.Redact(msg).Text)
 	}
 	return nil
 }
@@ -218,11 +276,24 @@ func buildExec(p Params, agents Agents) (Action, error) {
 	argv := cfg.Command
 	return &agentAction{
 		agents: agents, device: device, timeout: timeout, policy: policy.AutomationExec,
-		desc: fmt.Sprintf("run %q", argv), what: "exec " + argv[0],
+		desc: fmt.Sprintf("run %q", argv), what: "exec " + argv[0], plan: commandLine(argv),
 		req: func() *agentv1.ExecRequest {
 			return &agentv1.ExecRequest{Action: &agentv1.ExecRequest_Command{Command: &agentv1.Command{Argv: argv}}}
 		},
 	}, nil
+}
+
+// commandLine is argv as one line, each argument quoted when it holds a
+// space, a quote or nothing, so an approver sees where arguments split.
+func commandLine(argv []string) string {
+	parts := make([]string, len(argv))
+	for i, arg := range argv {
+		if arg == "" || strings.ContainsAny(arg, " \t\n\"'\\") {
+			arg = strconv.Quote(arg)
+		}
+		parts[i] = arg
+	}
+	return strings.Join(parts, " ")
 }
 
 // serviceManagers are the managers a restart may name, as the agent's
@@ -253,7 +324,7 @@ func buildRestart(p Params, agents Agents) (Action, error) {
 	}
 	return &agentAction{
 		agents: agents, device: device, timeout: timeout, policy: policy.AutomationRestart,
-		desc: "restart " + cfg.Service, what: "restart " + cfg.Service,
+		desc: "restart " + cfg.Service, what: "restart " + cfg.Service, plan: "restart " + cfg.Service,
 		req: func() *agentv1.ExecRequest {
 			return &agentv1.ExecRequest{Action: &agentv1.ExecRequest_Restart{
 				Restart: &agentv1.RestartService{Manager: manager, Name: name},

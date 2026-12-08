@@ -30,6 +30,72 @@ export function approvalDetail(detail: Record<string, unknown>): ApprovalDetailP
   return typeof plan === 'string' ? { planText: plan, ...note, rest } : { planText: '', ...note, rest: others };
 }
 
+/** What an approver reads a held action's plan as: the command it runs, the service it restarts, or its plan. */
+export function planLabel(action: string): string {
+  switch (action) {
+    case 'automation.exec':
+      return 'Command';
+    case 'automation.restart':
+      return 'Service';
+  }
+  return 'Plan';
+}
+
+/** The plan of a held restart reads "restart systemd:x"; the Service row shows only the service. */
+export function planValue(action: string, plan: string): string {
+  return action === 'automation.restart' ? plan.replace(/^restart /, '') : plan;
+}
+
+/** The words for the keys of a held action's detail; keys not listed read as written. */
+const detailWords: Record<string, string> = {
+  run: 'Run',
+  step: 'Step',
+  trigger: 'Trigger',
+  phase: 'Phase',
+  attempt: 'Attempt',
+  started_by: 'Run started by',
+  file: 'File',
+  args: 'Arguments',
+};
+
+/** A held action's other details, as label and text pairs: never as JSON. */
+export function detailPairs(rest: Record<string, unknown>): { label: string; value: string }[] {
+  return Object.entries(rest)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => ({ label: detailWords[k] ?? k.replace(/_/g, ' '), value: detailText(v) }));
+}
+
+function detailText(v: unknown): string {
+  if (typeof v === 'string') {
+    return v;
+  }
+  if (typeof v === 'number' || typeof v === 'boolean') {
+    return String(v);
+  }
+  if (Array.isArray(v)) {
+    return v.map(detailText).join(', ');
+  }
+  if (typeof v === 'object' && v !== null) {
+    return Object.entries(v)
+      .map(([k, x]) => `${k}: ${detailText(x)}`)
+      .join(', ');
+  }
+  return '';
+}
+
+/**
+ * The approvals still waiting for an answer, and those listed as pending whose time ran out: the
+ * hub refuses to approve them, and its sweep closes them as expired a few minutes later.
+ */
+export function splitPending<T extends { status: string; expires_at: string }>(list: readonly T[], now: number): { waiting: T[]; lapsed: T[] } {
+  const waiting: T[] = [];
+  const lapsed: T[] = [];
+  for (const a of list) {
+    (a.status === 'pending' && Date.parse(a.expires_at) <= now ? lapsed : waiting).push(a);
+  }
+  return { waiting, lapsed };
+}
+
 /**
  * The id a new automation takes from its name, as the hub accepts ids: lowercase letters, digits,
  * - and _, at most 64, starting with a letter or digit. Empty when the name has none of them.

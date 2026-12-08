@@ -47,8 +47,8 @@ func (a *api) automationRoutes(mux *http.ServeMux) {
 }
 
 // AutomationRunJSON is one finished run of an automation, as `hearth
-// automation runs` lists it, with each step's status. A step's data, such as
-// a command's output, is left out.
+// automation runs` lists it, with each step's status. A step's data is left
+// out; an exec step's output, redacted and capped, is kept.
 type AutomationRunJSON struct {
 	ID string `json:"id"`
 	// AutomationID names the automation in the list of every automation's runs.

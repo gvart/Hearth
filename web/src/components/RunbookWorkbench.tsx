@@ -385,7 +385,7 @@ function StepCard({
           {mine.length} warning{mine.length === 1 ? '' : 's'}
         </span>
       ) : step.dangerous ? (
-        <span className="pill pill-warn">Needs a grant</span>
+        <span className="pill pill-warn" title="Risky: policy denies it unless this runbook is trusted with risky actions or they wait for approval.">Risky</span>
       ) : null}
     </button>
   );

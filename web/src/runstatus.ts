@@ -68,3 +68,65 @@ export function pillOfTone(tone: RunStatus['tone']): string {
 export function sentence(what: string): string {
   return what.charAt(0).toUpperCase() + what.slice(1);
 }
+
+/** What policy decides on a step before it runs, as the hub's plan or dry run says it. */
+export interface StepDecision {
+  /** The step as people read it: "Step 3: Run a command". */
+  label: string;
+  decision?: 'allow' | 'confirm' | 'deny';
+  reason?: string;
+}
+
+/** The steps policy will refuse, and those it will hold for approval, before anything runs. */
+export interface Preflight {
+  denied: StepDecision[];
+  held: StepDecision[];
+}
+
+/** Which steps a run would be stopped at, or held at, by policy as it stands now. */
+export function preflight(steps: readonly StepDecision[]): Preflight {
+  return {
+    denied: steps.filter((s) => s.decision === 'deny'),
+    held: steps.filter((s) => s.decision === 'confirm'),
+  };
+}
+
+/** The headline of a preflight: where a run will stop, or wait; empty when policy lets every step run. */
+export function preflightHeader(p: Preflight, what: 'automation' | 'runbook'): string {
+  if (p.denied.length > 0) {
+    return `A run of this ${what} will stop at a step policy denies`;
+  }
+  return p.held.length > 0 ? `A run of this ${what} will wait for approval` : '';
+}
+
+/**
+ * Why policy refuses a step, in words. The hub's reason for a missing grant reads "dangerous action
+ * not granted to this automation"; one beyond a device's ceiling names the ceiling.
+ */
+export function denialReason(reason: string | undefined, what: 'automation' | 'runbook'): string {
+  if (!reason || /not granted/i.test(reason)) {
+    return `policy does not let this ${what} take risky actions on its own`;
+  }
+  if (/capability ceiling/i.test(reason)) {
+    return 'the device does not allow it (its capability ceiling)';
+  }
+  return reason.replace(/: denied by policy$/, '');
+}
+
+/** An approval as far as a run needs it: its id, and the run and step it holds in its detail. */
+export interface HeldRequest {
+  id: string;
+  detail: Record<string, unknown>;
+}
+
+/** The pending approval holding each step of the run runId, by step id. */
+export function heldSteps(approvals: readonly HeldRequest[], runId: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const a of approvals) {
+    const { run, step } = a.detail;
+    if (run === runId && typeof step === 'string') {
+      out.set(step, a.id);
+    }
+  }
+  return out;
+}

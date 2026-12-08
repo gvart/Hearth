@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
 import { api, type Runbook, type RunbookPlanStep, type RunbookRun, type RunbookStep } from '../api/client.ts';
 import {
+  useApprovals,
   useRunbookPlan,
   useRunbookRun,
   useRunbookRunAction,
@@ -23,7 +24,8 @@ import { runbookTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { TemplateStart } from './TemplateSetup.tsx';
 import { ResumeDrafts } from './ResumeDrafts.tsx';
-import { indicatorOf, runStatus } from '../runstatus.ts';
+import { heldSteps, indicatorOf, runStatus } from '../runstatus.ts';
+import { CommandOutput, HeldStatus } from './RunOutput.tsx';
 import { actionDetail, explainError, sentence, stepDetail, stepTitle } from '../runbooklabels.ts';
 import { Modal } from './Modal.tsx';
 import { Alert, Button, EmptyState, PageHeader, StatusIndicator, Table } from './ui/index.tsx';
@@ -519,6 +521,9 @@ function RunDetail({ run }: { run: RunbookRun }) {
     return no > 0 ? `Step ${String(no)}: ${text}` : text;
   };
   const stopped = run.can_retry || run.can_rollback || run.can_pass_over;
+  // A step policy holds for approval reads as waiting for a person, with the way to the request.
+  const pending = useApprovals('pending').data;
+  const held = useMemo(() => heldSteps(pending ?? [], run.id), [pending, run.id]);
   return (
     <>
       <PageHeader
@@ -548,7 +553,7 @@ function RunDetail({ run }: { run: RunbookRun }) {
       <h2 className="section-title">Steps</h2>
       <ol className="runbook-steps">
         {run.steps.map((s, i) => (
-          <Step key={s.id} step={s} no={i + 1} />
+          <Step key={s.id} step={s} no={i + 1} held={s.status === 'running' && held.has(s.id)} />
         ))}
       </ol>
 
@@ -585,7 +590,7 @@ function Explained({ error }: { error: string }) {
 }
 
 /** A step of the run, named as the workbench names it, with what it does in plain words. */
-function Step({ step, no }: { step: RunbookStep; no: number }) {
+function Step({ step, no, held }: { step: RunbookStep; no: number; held?: boolean }) {
   const rollback = step.rollback;
   return (
     <li className="runbook-step">
@@ -600,10 +605,11 @@ function Step({ step, no }: { step: RunbookStep; no: number }) {
             {step.description ? <span className="muted small">{step.description}</span> : null}
           </span>
         </span>
-        <Status status={step.status} />
+        {held ? <HeldStatus /> : <Status status={step.status} />}
       </div>
       {step.attempts > 1 ? <span className="muted small">{step.attempts} attempts</span> : null}
       {step.error ? <Explained error={step.error} /> : null}
+      <CommandOutput output={step.output} />
       {rollback && rollback.status !== 'pending' ? (
         <div className="runbook-sub">
           <div className="runbook-row">

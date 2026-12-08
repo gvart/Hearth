@@ -7,10 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -85,6 +87,9 @@ const (
 	maxExecTimeout = 10 * time.Minute
 	// stderrTail is how much of stderr a failure reports.
 	stderrTail = 256
+	// outputTail is how much of a command's output, stdout and stderr
+	// together, its result carries.
+	outputTail = 4 << 10
 )
 
 // proto is the ceiling as the agent reports it to the hub.
@@ -141,9 +146,15 @@ func (c Ceiling) execute(ctx context.Context, req *agentv1.ExecRequest) *agentv1
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv[0] is in the ceiling; no shell
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	// Both tails are fixed rings: a command that writes gigabytes costs
+	// the agent 4 KiB plus the stderr ring, and nothing outlives the call.
+	stderr := newTail(stderrTail * 4)
+	out := newTail(outputTail + utf8.UTFMax) // room to cut on a rune boundary
+	cmd.Stdout, cmd.Stderr = out, io.MultiWriter(out, stderr)
 	err = cmd.Run()
+	if req.GetCommand() != nil {
+		res.Output = lastBytes(out.bytes(), outputTail)
+	}
 	if cmd.ProcessState != nil {
 		res.ExitCode = int32(cmd.ProcessState.ExitCode()) //nolint:gosec // exit statuses fit in int32
 	}
@@ -152,11 +163,55 @@ func (c Ceiling) execute(ctx context.Context, req *agentv1.ExecRequest) *agentv1
 			err = fmt.Errorf("%w after %s", ctx.Err(), timeout)
 		}
 		res.Error = err.Error()
-		if tail := lastBytes(stderr.Bytes(), stderrTail); tail != "" {
-			res.Error += ": " + tail
+		if t := lastBytes(stderr.bytes(), stderrTail); t != "" {
+			res.Error += ": " + t
 		}
 	}
 	return res
+}
+
+// tailBuffer keeps the last bytes written to it, at most its capacity, in a
+// buffer of that size allocated once. Its writes may come from two
+// goroutines: a command's stdout and stderr copiers.
+type tailBuffer struct {
+	mu   sync.Mutex
+	buf  []byte
+	next int  // where the next byte goes
+	full bool // buf wrapped: the oldest byte is at next
+}
+
+func newTail(n int) *tailBuffer { return &tailBuffer{buf: make([]byte, n)} }
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := len(p)
+	if len(p) >= len(t.buf) {
+		copy(t.buf, p[len(p)-len(t.buf):])
+		t.next, t.full = 0, true
+		return n, nil
+	}
+	c := copy(t.buf[t.next:], p)
+	if c < len(p) {
+		t.next = copy(t.buf, p[c:])
+		t.full = true
+	} else {
+		t.next += c
+		if t.next == len(t.buf) {
+			t.next, t.full = 0, true
+		}
+	}
+	return n, nil
+}
+
+// bytes returns what the tail holds, oldest first.
+func (t *tailBuffer) bytes() []byte {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.full {
+		return slices.Clone(t.buf[:t.next])
+	}
+	return append(slices.Clone(t.buf[t.next:]), t.buf[:t.next]...)
 }
 
 // lastBytes is the trimmed end of b, at most n bytes, cut on a rune boundary.

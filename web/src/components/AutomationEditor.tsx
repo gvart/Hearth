@@ -55,6 +55,9 @@ import { saveBlockedReason } from '../automations/lastrun.ts';
 import { draftKey, dropDraft, keepDraft, readDraft } from '../editordraft.ts';
 import { AutomationDraftCard } from './AutomationDraft.tsx';
 import { AutomationRuns, DeleteAutomationButton } from './AutomationRuns.tsx';
+import { PreflightBody } from './Preflight.tsx';
+import { preflight, preflightHeader } from '../runstatus.ts';
+import { flash } from './ui/flashes.ts';
 import { ChannelPicker } from './ChannelPicker.tsx';
 import { TemplateText, type TemplateTextHandle } from './TemplateText.tsx';
 import { Alert, Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx';
@@ -155,6 +158,8 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
   const [draftProblems, setDraftProblems] = useState<AutomationProblem[]>([]);
   const save = useSaveAutomation();
   const dryRun = useDryRunAutomation();
+  // After a save, what policy will decide on each action when it runs: said at once, not at the first run.
+  const preflightRun = useDryRunAutomation();
   const read = useMemo(() => readAutomation(source), [source]);
   const dirty = source !== saved;
   const editErrorBox = useRef<HTMLDivElement>(null);
@@ -242,6 +247,28 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
         setDryRunResult(null);
         dropDraft(key);
         toast('Automation saved');
+        // As the Test button does (decisions audited as dry runs); the flash outlives the page change of a first save.
+        void preflightRun
+          .mutateAsync({ id: res.id, yaml: source, revision: res.revision })
+          .then((r) => {
+            const checks = preflight(
+              r.actions.map((a) => ({
+                label: `${stepSpecs.actions[a.type]?.label ?? a.type}${a.target ? ` on ${a.target}` : ''}`,
+                decision: a.decision,
+                reason: a.reason,
+              })),
+            );
+            const header = preflightHeader(checks, 'automation');
+            if (header) {
+              flash({
+                id: 'preflight-automation',
+                type: checks.denied.length > 0 ? 'warning' : 'info',
+                header,
+                content: <PreflightBody preflight={checks} what="automation" />,
+              });
+            }
+          })
+          .catch(() => undefined);
         // What still has to happen for it to run stays on the page.
         if (!savedQuietly(res)) {
           setSavedNote(savedNotice(res));

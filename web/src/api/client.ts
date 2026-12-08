@@ -488,6 +488,8 @@ export interface RunbookStep {
   status: string;
   attempts: number;
   error?: string;
+  /** The tail of what an exec action's command wrote on its latest attempt, credentials redacted, at most 4 KiB. */
+  output?: string;
   prompt?: RunbookPrompt;
   rollback?: RunbookRollback;
 }
