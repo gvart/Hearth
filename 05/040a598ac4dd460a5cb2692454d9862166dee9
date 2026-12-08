@@ -1,0 +1,39 @@
+internal/plugins/manager.go
+  s_18b57982fdff93::t_6546d8e3ebbb68 668
+web/src/api/plugins.ts
+  s_18b57982fdff93::t_e6f31e8218423c 42
+docs/plugins.md
+  s_18b57982fdff93::t_40b9da871b97bb 970
+internal/plugins/health_test.go
+  s_18b57982fdff93::t_d6c10ce9127de8 83-98,105
+  s_18b57982fdff93::t_4c852b0adfacdd 119-134
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_73414c445a0610 261,263
+  s_18b57982fdff93::t_1e6aff5bd6ebc1 255-256,258-260,262
+  s_18b57982fdff93::t_bf3c995079f259 211-212,214-216,218
+  s_18b57982fdff93::t_7d071327722e0f 107
+  s_18b57982fdff93::t_a3843a07263e4d 76-78,80
+  s_18b57982fdff93::t_01a94d92d22f7d 213,217
+  s_18b57982fdff93::t_ac9202ff39699c 238-250
+  s_18b57982fdff93::t_39140d1c06e1b8 2
+internal/plugins/health.go
+  s_18b57982fdff93::t_e0622bd9891533 74-83
+  s_18b57982fdff93::t_6546d8e3ebbb68 6
+  s_18b57982fdff93::t_c512a9a6841756 38-43,45,47,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "05040a598ac4dd460a5cb2692454d9862166dee9",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
