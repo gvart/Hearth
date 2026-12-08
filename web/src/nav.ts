@@ -108,6 +108,23 @@ export function navPage(id: Page): NavPage {
 /** Links that open a page with something already under way. */
 export const addDeviceHash = '#/add-device';
 export const connectPlatformHash = '#/integrations/connect';
+/** The New panel wizard: a page of its own, so a reload keeps it. */
+export const newPanelHash = '#/panels/new';
+
+/** Whether a hash opens the New panel wizard. */
+export function isNewPanelHash(hash: string): boolean {
+  const path = hash.split('?')[0] ?? hash;
+  return path === newPanelHash || path === `${newPanelHash}/`;
+}
+
+/**
+ * Whether a hub plugin is listed under Platforms in the navigation: an integration, or a plugin with
+ * pages of its own, as the Platforms page counts them. A notifier or an AI model is set up from
+ * Notifications or AI instead; its page stays listed while it is open, so the open page is marked.
+ */
+export function listedUnderPlatforms(plugin: { kinds: string[]; pages: number; open: boolean }): boolean {
+  return plugin.open || plugin.kinds.includes('integration') || plugin.pages > 0;
+}
 
 /** The audit log filtered to one device: the Device filter set to it. */
 export const auditDeviceHash = (id: string): string => `#/audit?device=${encodeURIComponent(id)}`;
@@ -487,7 +504,7 @@ function runCommands(src: Pick<CommandSources, 'editable' | 'theme' | 'cluster'>
   }
   runs.push(
     { kind: 'Run', label: 'New channel', hint: 'Notifications', hash: `${connectPlatformHash}?category=notify` },
-    { kind: 'Run', label: 'New panel', hint: 'Panels', hash: '#/panels' },
+    { kind: 'Run', label: 'New panel', hint: 'Panels', hash: newPanelHash },
   );
   if (src.cluster) {
     runs.push({ kind: 'Run', label: 'Add a hub', hint: 'Cluster', hash: '#/cluster' });

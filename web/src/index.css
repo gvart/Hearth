@@ -21,9 +21,14 @@ body {
   background: var(--accent-soft);
 }
 
+/* Links are blue, as Cloudscape's: the accent is for actions, and beside danger red it read as an error */
 a {
-  color: var(--accent);
+  color: var(--link);
   text-underline-offset: var(--space-05);
+}
+
+a:hover {
+  color: var(--link-hover);
 }
 
 button,
@@ -157,8 +162,7 @@ a.btn {
 }
 
 .btn:disabled {
-  opacity: var(--opacity-disabled);
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .btn-primary {
@@ -327,7 +331,7 @@ a.btn {
 }
 
 .secure-banner a {
-  color: var(--accent);
+  color: var(--link);
   font-weight: var(--weight-bold);
   overflow-wrap: anywhere;
 }
@@ -465,7 +469,7 @@ a.btn {
   border: 0;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--accent);
+  color: var(--link);
   font-size: var(--type-13);
   font-weight: var(--weight-medium);
   letter-spacing: 0;
@@ -474,7 +478,7 @@ a.btn {
 
 .tip-mark:hover,
 .tip-mark[aria-expanded='true'] {
-  color: var(--accent-hover);
+  color: var(--link-hover);
   text-decoration: underline;
 }
 
@@ -1246,7 +1250,7 @@ dialog::backdrop {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--link);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: var(--space-05);
@@ -1782,4 +1786,28 @@ dialog::backdrop {
 /* The theme picker in Settings */
 .theme-picker {
   margin: 0;
+}
+
+/* Disabled buttons, last so no variant's hover outranks them: a flat grey fill with legible grey
+   text (4.5:1), the same for every variant, instead of a faded colour (a pale accent read as a broken
+   primary). Button disabledReason marks its button aria-disabled and .btn-disabled, which ui/forms.css
+   dims: the attribute here outranks that. */
+.btn:disabled,
+.btn:disabled:hover,
+.btn.btn-disabled[aria-disabled='true'],
+.btn.btn-disabled[aria-disabled='true']:hover {
+  opacity: 1;
+  border-color: var(--disabled-bg);
+  background: var(--disabled-bg);
+  box-shadow: none;
+  color: var(--disabled-text);
+  cursor: not-allowed;
+}
+
+.btn-ghost:disabled,
+.btn-ghost:disabled:hover,
+.btn-ghost.btn-disabled[aria-disabled='true'],
+.btn-ghost.btn-disabled[aria-disabled='true']:hover {
+  border-color: transparent;
+  background: transparent;
 }
