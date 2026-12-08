@@ -118,7 +118,7 @@ export function instanceStatus(view: PluginView | undefined, runtime: Plugin | u
     return { status: 'unreachable', error: 'It is not running on this hub.' };
   }
   if (runtime.state !== 'running') {
-    return runtime.state === 'stopped' ? { status: 'unreachable', error: runtime.error ?? '' } : { status: 'connecting', error: '' };
+    return runtime.state === 'stopped' ? { status: 'unreachable', error: runtime.error || 'It is not running on this hub.' } : { status: 'connecting', error: '' };
   }
   if (!runtime.instances || runtime.instances.length === 0) {
     return { status: 'connected', error: '' };

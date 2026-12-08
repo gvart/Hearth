@@ -12,7 +12,7 @@ const view = { name: 'pihole', version: '0.1.0', tier: 'official', kinds: ['inte
 const at = '2026-12-08T10:00:00Z';
 
 /** A fake hub: runtimes is the runtime each read of it answers in turn (the last one repeats). */
-function hub({ runtimes, readAllowed = true, read = async () => ({}), v = view }) {
+function hub({ runtimes, readAllowed = true, read = async () => ({}), v = view, hang = false }) {
   let i = 0;
   let clock = 0;
   const reads = [];
@@ -30,6 +30,7 @@ function hub({ runtimes, readAllowed = true, read = async () => ({}), v = view }
       sleep: async (ms) => {
         clock += ms;
       },
+      within: (p) => (hang ? Promise.resolve(undefined) : p),
       now: () => clock,
     },
   };
@@ -97,6 +98,11 @@ test('a plugin that never comes up is unchecked after the timeout; one that stop
   assert.equal(slow.reads.length, 0);
   const dead = hub({ runtimes: [{ name: 'pihole', state: 'stopped', error: 'exit status 1', devices: [] }] });
   assert.deepEqual(await checkConnection('home', dead.deps), { status: 'error', error: 'exit status 1' });
+});
+
+test('a read that hangs ends the check as unchecked, not the wizard', async () => {
+  const h = hub({ runtimes: [running()], hang: true });
+  assert.equal((await checkConnection('home', h.deps)).status, 'unchecked');
 });
 
 test('one status vocabulary: Not set up, Checking, Connected, Error', () => {

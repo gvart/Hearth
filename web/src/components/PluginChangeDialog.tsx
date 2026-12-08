@@ -123,7 +123,8 @@ export function PluginChangeDialog({
     (diff === undefined || !permissionsGrew(diff));
   // Hosts and start arguments: what few change on an install, behind Technical details then (open
   // once one is changed); the whole point of a settings change, so shown as they are there.
-  const technicalOpen = mode === 'settings' || added.length > 0 || dropped.length > 0 || overrideArgs;
+  // Decided once, when the dialog opens: changing a field never closes it under the user.
+  const [technicalOpen] = useState(() => (installed?.settings.add_hosts ?? []).length > 0 || (installed?.settings.drop_hosts ?? []).length > 0 || installed?.settings.args !== undefined);
 
   const addHost = () => {
     const r = checkHost(hostText);

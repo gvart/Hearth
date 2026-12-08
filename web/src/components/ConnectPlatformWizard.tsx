@@ -253,6 +253,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         // Not running yet (it restarts with the new settings), or busy: the hub sent it nothing.
         retryable: (err) => err instanceof ApiError && err.code === 'unavailable',
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+        within: (p, ms) => Promise.race([p, new Promise<undefined>((r) => setTimeout(() => { r(undefined); }, ms))]),
         now: () => Date.now(),
       });
       announce(choice.label, instance, checked);
@@ -340,7 +341,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
 
   const channelStep: WizardStep = {
     title: 'Name the channel',
-    description: useExisting
+    description: useExisting || single || savedInstance !== undefined
       ? 'Automations and runbooks send to a channel by its name.'
       : 'Automations and runbooks send to a channel by its name. The connection you set up takes the same name.',
     invalidReason: channelError,
@@ -417,7 +418,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
             reusing={useExisting}
             channel={channel}
             busy={busy}
-            checks={!notify && (view ? view.protocol >= 2 && statusCommand(view) !== undefined : false)}
+            // A plugin installed in the same go has no view yet: the check runs if it offers a status read.
+            checks={!notify && (view ? view.protocol >= 2 && statusCommand(view) !== undefined : needsInstall)}
+            namedAfterChannel={notify && !single && !useExisting && savedInstance === undefined}
           />
         )}
       />
@@ -447,7 +450,7 @@ function announce(label: string, instance: string | undefined, checked: Connecti
           <p>{problem.title}</p>
           {problem.hint ? <p>{problem.hint}</p> : null}
           <ExpandableSection header="Show details">
-            <pre className="mono small">{problem.details}</pre>
+            <pre className="mono small platform-popover-raw">{problem.details}</pre>
           </ExpandableSection>
         </>
       ),
@@ -964,6 +967,7 @@ function Summary({
   channel,
   busy,
   checks,
+  namedAfterChannel,
 }: {
   /** The steps reviewed, in order: choose, settings, then the channel's for a notifier. */
   sections: { title: string; number: number }[];
@@ -980,6 +984,8 @@ function Summary({
   busy?: string;
   /** Connecting ends with a read of it, to say whether it answers. */
   checks: boolean;
+  /** The new connection takes the channel's name. */
+  namedAfterChannel: boolean;
 }) {
   if (!choice) {
     return <p className="muted">Pick a platform first.</p>;
@@ -1016,7 +1022,7 @@ function Summary({
         <KeyValuePairs
           columns={2}
           label="Settings"
-          items={[{ label: reusing || notify ? 'Connection' : 'Name', value: id ? (notify && !reusing ? `${id} (new, named after the channel)` : id) : '' }, ...shown]}
+          items={[{ label: reusing || notify ? 'Connection' : 'Name', value: id ? (namedAfterChannel ? `${id} (new, named after the channel)` : id) : '' }, ...shown]}
         />
       </ReviewSection>
       {notify ? (

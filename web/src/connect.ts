@@ -284,6 +284,8 @@ export interface CheckDeps {
   /** The read failed because the plugin is not there yet (restarting with the new settings, busy): try again. */
   retryable: (err: unknown) => boolean;
   sleep: (ms: number) => Promise<void>;
+  /** p, or undefined once ms passed first: a read that hangs ends the check, not the wizard. */
+  within: <T>(p: Promise<T>, ms: number) => Promise<T | undefined>;
   now: () => number;
 }
 
@@ -321,7 +323,13 @@ export async function checkConnection(instance: string | undefined, deps: CheckD
     if (ready) {
       let answered = true;
       try {
-        await deps.read(command, instance);
+        const done = await deps.within(
+          deps.read(command, instance).then(() => true),
+          Math.max(0, deadline - deps.now()),
+        );
+        if (done === undefined) {
+          return unchecked;
+        }
       } catch (err) {
         answered = !deps.retryable(err);
       }
