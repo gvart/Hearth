@@ -55,6 +55,11 @@ export interface WizardStep {
   content: ReactNode;
   /** What the step still needs before Next goes on, shown when Next is pressed; undefined when complete. */
   invalidReason?: string;
+  /**
+   * Every problem of the step, when it has more than invalidReason says: the alert Next raises lists
+   * them all (Cloudscape's error summary), so no field is found missing only after another is fixed.
+   */
+  problems?: readonly string[];
   /** Marked "optional" in the list of steps. */
   optional?: boolean;
 }
@@ -182,7 +187,7 @@ export function Wizard({
         {step?.description ? <p className="muted">{step.description}</p> : null}
         <div className="ui-form-fields">{step?.content}</div>
         <div className="ui-wizard-foot">
-          {reason && blocked === step.title ? <Alert type="error">{reason}</Alert> : null}
+          {reason && blocked === step.title ? <StepProblems reason={reason} problems={step.problems} /> : null}
           {error ? <Alert type="error">{error}</Alert> : null}
           <div className="ui-form-actions">
             <Button variant="ghost" onClick={onCancel} disabled={submitting}>
@@ -212,6 +217,22 @@ export function Wizard({
         </div>
       </form>
     </div>
+  );
+}
+
+/** Why Next did not go on: the one reason, or every problem of the step as a list. */
+function StepProblems({ reason, problems = [] }: { reason: string; problems?: readonly string[] }) {
+  if (problems.length < 2) {
+    return <Alert type="error">{problems[0] ?? reason}</Alert>;
+  }
+  return (
+    <Alert type="error" header={`Fix ${String(problems.length)} problems to go on`}>
+      <ul>
+        {problems.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+    </Alert>
   );
 }
 

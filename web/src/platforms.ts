@@ -85,13 +85,18 @@ export function pluginPlatformCards(views: PluginView[], runtime: Plugin[]): Plu
  */
 export type RowStatus = 'connected' | 'error' | 'unchecked' | 'connecting' | 'unreachable' | 'unset';
 
-/** The words of a row's status. */
+/**
+ * The words of a row's status: one vocabulary for the Platforms list, a plugin's page and the
+ * Connect wizard (Not set up, Checking, Connected, Error). A plugin starting is Checking; one not
+ * running is an Error, whose reason says it does not run. Not checked yet is a connection no read
+ * was answered for and none is running now (policy holds reads, or its plugin has no status read).
+ */
 export const rowStatusLabels: Record<RowStatus, string> = {
   connected: 'Connected',
   error: 'Error',
   unchecked: 'Not checked yet',
-  connecting: 'Starting',
-  unreachable: 'Not running',
+  connecting: 'Checking',
+  unreachable: 'Error',
   unset: 'Not set up',
 };
 
@@ -113,7 +118,7 @@ export function instanceStatus(view: PluginView | undefined, runtime: Plugin | u
     return { status: 'unreachable', error: 'It is not running on this hub.' };
   }
   if (runtime.state !== 'running') {
-    return runtime.state === 'stopped' ? { status: 'unreachable', error: runtime.error ?? '' } : { status: 'connecting', error: '' };
+    return runtime.state === 'stopped' ? { status: 'unreachable', error: runtime.error || 'It is not running on this hub.' } : { status: 'connecting', error: '' };
   }
   if (!runtime.instances || runtime.instances.length === 0) {
     return { status: 'connected', error: '' };
@@ -139,6 +144,8 @@ export interface PlatformRow {
   status: RowStatus;
   /** What it reaches or reports: its hosts, else its devices. */
   detail: string;
+  /** The hosts it reaches, when detail lists them (an address, shown in monospace). */
+  hosts: string[];
   /** Why it is an error or not running: the raw text, for pluginProblem. */
   error: string;
   /** When the read its status is from was answered. */
@@ -163,12 +170,12 @@ export function platformRows(views: PluginView[], runtime: Plugin[]): PlatformRo
     const r = runtime.find((p) => p.name === card.name);
     const base = { plugin: card.name, label: card.label, tier: card.tier, removable: false };
     if (!card.setUp) {
-      rows.push({ ...base, key: card.name, instance: '', status: 'unset', error: '', detail: 'Needs its settings', hash: card.settingsHash, settingsHash: card.settingsHash });
+      rows.push({ ...base, key: card.name, instance: '', status: 'unset', error: '', detail: 'Needs its settings', hosts: [], hash: card.settingsHash, settingsHash: card.settingsHash });
       continue;
     }
     const ids = [...new Set([...Object.keys(v?.instance_hosts ?? {}), ...(r?.instances ?? []).map((i) => i.id)])].sort();
     if (!v?.settings || ids.length === 0) {
-      rows.push({ ...base, key: card.name, instance: '', ...instanceStatus(v, r), detail: card.line, hash: card.hash, settingsHash: card.settingsHash });
+      rows.push({ ...base, key: card.name, instance: '', ...instanceStatus(v, r), detail: card.line, hosts: [], hash: card.hash, settingsHash: card.settingsHash });
       continue;
     }
     for (const id of ids) {
@@ -179,6 +186,7 @@ export function platformRows(views: PluginView[], runtime: Plugin[]): PlatformRo
         instance: id,
         ...instanceStatus(v, r, id),
         detail: hosts.length > 0 ? hosts.join(', ') : card.line,
+        hosts,
         hash: pluginPageHash(card.name, id),
         settingsHash: pluginPageHash(card.name, id, 'settings'),
         removable: true,
