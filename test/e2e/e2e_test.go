@@ -138,12 +138,14 @@ func TestHeadlineDemo(t *testing.T) {
 	revokeAt := time.Now()
 	s.compose(ctx, "exec", "-T", "hub", "hearth", "device", "revoke", ids["agent-2"], "--data-dir", "/var/lib/hearth/hub")
 	// A device whose certificates are all revoked reads as "revoked" (not
-	// "offline"); the agent's exit below shows its stream ended.
+	// "offline") at once; the agent's exit shows its stream ended, within the
+	// bound the device going offline had.
 	api.waitDevice(ctx, "agent-2", revokeAt.Add(RevokedWithin), "revoked after revoke", func(d device) bool {
 		return d.Status == "revoked"
 	})
 	t.Logf("agent-2: revoke → revoked in %v", time.Since(revokeAt).Round(time.Millisecond))
-	s.waitAgentExited(ctx, "agent-2", 5*time.Second)
+	s.waitAgentExited(ctx, "agent-2", time.Until(revokeAt.Add(RevokedWithin)))
+	t.Logf("agent-2: revoke → agent exited in %v", time.Since(revokeAt).Round(time.Millisecond))
 	if logs := s.compose(ctx, "logs", "--no-color", "agent-2"); !strings.Contains(logs, "this device's certificate was revoked; re-enroll with hearth agent join") {
 		t.Errorf("agent-2 log has no revocation message:\n%s", logs)
 	}
