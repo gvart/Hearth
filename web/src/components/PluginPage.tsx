@@ -3,26 +3,33 @@
 // settings schema. A device the plugin reports has a page of its own (#/devices/plugin/<name>/<id>)
 // with the plugin's device panels. No plugin code runs here: Hearth draws it all.
 
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
 import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
 import { addHostOfQuery, hostPrefill } from '../hostplugins.ts';
-import { devicesHash } from '../nav.ts';
 import { parseUI, pluginPageHash, type PluginUI } from '../pluginui.ts';
-import { platformsHash } from '../platforms.ts';
+import { instanceStatus, platformsHash, rowStatusLabel, type RowStatus } from '../platforms.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { PluginDeviceCharts } from './DeviceCharts.tsx';
 import { TierBadge } from './PluginBits.tsx';
 import { PluginInstanceForm } from './PluginInstanceForm.tsx';
 import { PluginSections, type SectionContext } from './PluginSections.tsx';
+import { pluginProblem } from './pluginErrors.ts';
 import './PluginPage.css';
-import { Button, Card, DangerRow, DangerZone, EmptyState, PageHeader, Table, Tabs } from './ui/index.tsx';
+import { buttonClass } from './ui/classes.ts';
+import { Alert, Button, Card, DangerRow, DangerZone, EmptyState, ExpandableSection, PageHeader, StatusIndicator, Table, Tabs, type StatusType } from './ui/index.tsx';
 
 // The README renderer (react-markdown and its plugins) loads with the About tab, not with the app.
 const PluginReadme = lazy(() => import('./PluginReadme.tsx'));
 
-const stateLabel: Record<Plugin['state'], string> = { running: 'Running', starting: 'Starting', restarting: 'Restarting', stopped: 'Stopped' };
-const stateDot: Record<Plugin['state'], string> = { running: 'dot-online', starting: 'dot-unknown', restarting: 'dot-unknown', stopped: 'dot-offline' };
+const statusType: Record<RowStatus, StatusType> = {
+  connected: 'success',
+  error: 'error',
+  unchecked: 'pending',
+  connecting: 'in-progress',
+  unreachable: 'error',
+  unset: 'stopped',
+};
 
 /** The About tab's id. */
 const readmeTab = 'about';
@@ -42,20 +49,16 @@ function usePlugin(name: string) {
   };
 }
 
-/** The line under a plugin's title: its state, tier and version. */
-function PluginFacts({ view, runtime }: { view: PluginView; runtime?: Plugin }) {
+/**
+ * The line under a plugin's title: the status of the connection shown (as Platforms shows it: connected
+ * only once its plugin answered a read of it), its tier and version.
+ */
+function PluginFacts({ view, runtime, instance }: { view: PluginView; runtime?: Plugin; instance?: string }) {
+  const { status } = instanceStatus(view, runtime, instance);
   return (
     <span className="device-facts">
-      <span className="device-fact status-line">
-        {runtime ? (
-          <>
-            <span className={`dot ${stateDot[runtime.state]}`} aria-hidden="true" /> {stateLabel[runtime.state]}
-          </>
-        ) : view.revoked ? (
-          'Withdrawn: stopped'
-        ) : (
-          'Not running on this hub'
-        )}
+      <span className="device-fact">
+        <StatusIndicator type={statusType[status]}>{view.revoked !== undefined ? 'Withdrawn' : rowStatusLabel(status)}</StatusIndicator>
       </span>
       <span className="device-fact">
         <TierBadge tier={view.tier} />
@@ -67,14 +70,14 @@ function PluginFacts({ view, runtime }: { view: PluginView; runtime?: Plugin }) 
   );
 }
 
-function NotFound({ name, back, loading, error }: { name: string; back: { href: string; label: string }; loading: boolean; error?: string }) {
+function NotFound({ name, loading, error }: { name: string; loading: boolean; error?: string }) {
   return (
     <main className="content">
-      <PageHeader title={name} back={back} />
+      <PageHeader title={name} />
       {error ? (
-        <div className="error-box" role="alert">
-          Could not load the plugin: {error}
-        </div>
+        <Alert type="error" header="Could not load the plugin">
+          {error}
+        </Alert>
       ) : loading ? (
         <p className="muted">Loading…</p>
       ) : (
@@ -88,11 +91,10 @@ function NotFound({ name, back, loading, error }: { name: string; back: { href: 
 
 export function PluginPage({ name, instance, page, query = '' }: { name: string; instance?: string; page?: string; query?: string }) {
   const { views, view, ui, runtime, decisions } = usePlugin(name);
-  const back = { href: platformsHash, label: 'Platforms' };
   const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
   const readme = usePluginReadme(name, view !== undefined);
   if (!view || !ui) {
-    return <NotFound name={name} back={back} loading={views.isPending} error={views.error?.message} />;
+    return <NotFound name={name} loading={views.isPending} error={views.error?.message} />;
   }
   const list = instances.data?.list ?? [];
   const configured = list.length > 0;
@@ -107,13 +109,16 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
     needsSetup && page !== readmeTab ? 'settings' : tabs.some((t) => t.id === page) ? (page as string) : (tabs[0]?.id ?? 'settings');
   const ctx: SectionContext = { view, label: ui.nav.label, runtime, decisions, instance: view.protocol >= 2 ? current : undefined };
   const shownPage = ui.pages.find((p) => p.id === open);
+  // The connection shown cannot connect: one Alert says why, and its sections stop repeating it.
+  const health = instanceStatus(view, runtime, ctx.instance);
+  const cannotConnect = health.status === 'error' && shownPage !== undefined;
+  const settingsHref = pluginPageHash(name, current, 'settings');
 
   return (
     <main className="content pv-page">
       <PageHeader
-        back={back}
         title={ui.nav.label}
-        description={<PluginFacts view={view} runtime={runtime} />}
+        description={<PluginFacts view={view} runtime={runtime} instance={ctx.instance} />}
         actions={
           view.instances === 'many' && list.length > 1 && open !== 'settings' ? (
             <label className="pv-instance-pick">
@@ -137,22 +142,29 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
       {tabs.length > 1 ? (
         <Tabs label={ui.nav.label} items={tabs.map((t) => ({ href: pluginPageHash(name, current, t.id), label: t.label, current: t.id === open }))} />
       ) : null}
-      {runtime?.state !== 'running' && runtime?.error ? (
-        <div className="error-box" role="alert">
-          The plugin is {runtime.state}: {runtime.error}
-        </div>
-      ) : null}
       {view.revoked ? (
-        <div className="error-box" role="alert">
-          Withdrawn by its publisher: {view.revoked}
-        </div>
+        <Alert type="error" header={`${ui.nav.label} was withdrawn by its publisher`}>
+          {view.revoked}
+        </Alert>
+      ) : runtime?.state !== 'running' && runtime?.error ? (
+        <ProblemAlert header={`${ui.nav.label} is ${runtime.state}`} raw={runtime.error} label={ui.nav.label} />
+      ) : cannotConnect ? (
+        <ProblemAlert
+          raw={health.error}
+          label={ui.nav.label}
+          action={
+            <a className={buttonClass('secondary')} href={settingsHref}>
+              Configure
+            </a>
+          }
+        />
       ) : null}
 
       {open === readmeTab ? (
         readme.isError ? (
-          <div className="error-box" role="alert">
-            Could not show its README: {readme.error.message}
-          </div>
+          <Alert type="error" header="Could not show its README">
+            {readme.error.message}
+          </Alert>
         ) : readme.data ? (
           <Suspense fallback={<p className="muted">Loading…</p>}>
             <PluginReadme readme={readme.data} ctx={ctx} />
@@ -160,9 +172,9 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
         ) : null
       ) : open === 'settings' ? (
         instances.isError ? (
-          <div className="error-box" role="alert">
-            Could not load its settings: {instances.error.message}
-          </div>
+          <Alert type="error" header="Could not load its settings">
+            {instances.error.message}
+          </Alert>
         ) : instances.data ? (
           <SettingsTab
             key={query}
@@ -178,7 +190,7 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
         )
       ) : shownPage ? (
         shownPage.sections.length > 0 ? (
-          <PluginSections sections={shownPage.sections} ctx={ctx} />
+          <PluginSections sections={shownPage.sections} ctx={ctx} quiet={cannotConnect} />
         ) : (
           <p className="muted">This page has nothing on it yet.</p>
         )
@@ -187,6 +199,20 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
       )}
       <Problems ui={ui} />
     </main>
+  );
+}
+
+/** A plugin's failure as one Alert: the reason in a sentence (or header), what to do, the raw error behind Details. */
+function ProblemAlert({ header, raw, label, action }: { header?: string; raw: string; label: string; action?: ReactNode }) {
+  const problem = pluginProblem(raw, label);
+  return (
+    <Alert type="error" header={header ?? problem.title} action={action}>
+      {header ? <p>{problem.title}</p> : null}
+      {problem.hint ? <p>{problem.hint}</p> : null}
+      <ExpandableSection header="Show details">
+        <pre className="mono small pv-raw-error">{problem.details}</pre>
+      </ExpandableSection>
+    </Alert>
   );
 }
 
@@ -422,15 +448,14 @@ export function PluginDevicePage({ name, device: id }: { name: string; device: s
   const { views, view, ui, runtime, decisions } = usePlugin(name);
   const plugins = usePlugins();
   const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
-  const back = { href: devicesHash, label: 'Devices' };
   const device = runtime?.devices.find((d) => d.id === id);
   if (!view || !ui) {
-    return <NotFound name={name} back={back} loading={views.isPending} error={views.error?.message} />;
+    return <NotFound name={name} loading={views.isPending} error={views.error?.message} />;
   }
   if (!device) {
     return (
       <main className="content">
-        <PageHeader title={id} back={back} description={<PluginFacts view={view} runtime={runtime} />} />
+        <PageHeader title={id} description={<PluginFacts view={view} runtime={runtime} />} />
         {plugins.isPending ? (
           <p className="muted">Loading…</p>
         ) : (
@@ -450,7 +475,6 @@ export function PluginDevicePage({ name, device: id }: { name: string; device: s
   return (
     <main className="content pv-page">
       <PageHeader
-        back={back}
         title={device.name || device.id}
         description={
           <span className="device-facts">

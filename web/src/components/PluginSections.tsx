@@ -3,7 +3,7 @@
 // markup, and a link only to an http(s) URL (pluginui.ts checks both). Buttons run a command the
 // manifest declares through the command API, so through policy, with its declared class.
 
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { classLabel } from '../actionclass.ts';
 import { useViewCommand } from '../api/pluginviews.ts';
 import {
@@ -33,16 +33,25 @@ import { decisionOf, keyOf, useActionRunner, type Pending, type Runner, type Sec
 
 export type { SectionContext } from './pluginActions.tsx';
 
-/** A plugin's sections, one after the other. */
-export function PluginSections({ sections, ctx }: { sections: Section[]; ctx: SectionContext }) {
+/** The page above says the connection cannot connect: sections do not repeat its error. */
+const Quiet = createContext(false);
+
+/**
+ * A plugin's sections, one after the other. quiet: the page shows why the connection cannot connect,
+ * so a section that fails says only that it waits for it, and figures that are only that error go.
+ * They still run (and poll), so the page sees the connection come back.
+ */
+export function PluginSections({ sections, ctx, quiet = false }: { sections: Section[]; ctx: SectionContext; quiet?: boolean }) {
   const runner = useActionRunner(ctx);
   return (
-    <div className="pv-sections">
-      {sections.map((s, i) => (
-        <SectionView key={i} section={s} ctx={ctx} runner={runner} />
-      ))}
-      {runner.dialog}
-    </div>
+    <Quiet.Provider value={quiet}>
+      <div className="pv-sections">
+        {sections.map((s, i) => (
+          <SectionView key={i} section={s} ctx={ctx} runner={runner} />
+        ))}
+        {runner.dialog}
+      </div>
+    </Quiet.Provider>
   );
 }
 
@@ -119,7 +128,8 @@ function useData(source: ViewSource | undefined, ctx: SectionContext, poll?: num
 }
 
 function Problem({ text }: { text: string }) {
-  return <p className="muted small pv-problem">{text}</p>;
+  const quiet = useContext(Quiet);
+  return <p className="muted small pv-problem">{quiet ? 'Shown once it connects.' : text}</p>;
 }
 
 function useParsed<T>(source: ViewSource | undefined, ctx: SectionContext, parse: (d: unknown) => Answer<T>, poll?: number): { value?: T; pending: boolean; error?: string } {
@@ -133,6 +143,10 @@ function useParsed<T>(source: ViewSource | undefined, ctx: SectionContext, parse
 
 function StatsSection({ section, ctx }: { section: Extract<Section, { type: 'stats' }>; ctx: SectionContext }) {
   const s = useParsed(section.source, ctx, parseStatsData, section.poll);
+  const quiet = useContext(Quiet);
+  if (quiet && (s.error !== undefined || (s.value ?? []).some((f) => f.status === 'error'))) {
+    return null;
+  }
   return (
     <Frame title={section.title} flush={!section.title}>
       {s.error ? (

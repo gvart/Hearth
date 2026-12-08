@@ -50,3 +50,72 @@ export function changeError(err: Error): string | undefined {
   }
   return err.message;
 }
+
+/** A plugin's failure for a person: one sentence, what to do, and the raw error kept for Details. */
+export interface PluginProblem {
+  title: string;
+  hint?: string;
+  details: string;
+}
+
+// The wrappers the hub and the SDK put around a plugin's own words.
+const wrappers = [/^plugin command failed:\s*/i, /^plugin [\w.-]+ command [\w.-]+:\s*/i, /^the plugin did not answer:\s*/i, /^sdk:\s*/i];
+
+/** The host:port (or host) an error names: after "cannot reach", "dial tcp", "lookup", or in a URL. */
+function hostOf(raw: string): string | undefined {
+  const m =
+    /cannot reach ([^\s;,]+?)(?::\s|$|\s)/i.exec(raw) ??
+    /dial tcp ([^\s;,]+?):\s/i.exec(raw) ??
+    /https?:\/\/([^/\s"]+)/i.exec(raw) ??
+    /lookup ([^\s:]+)/i.exec(raw);
+  return m?.[1];
+}
+
+/**
+ * Turns a plugin's error chain into a sentence: it cannot reach the host, the host did not answer in
+ * time, its certificate is not trusted, no credential is set or the one set is refused. label is
+ * what its ui calls the plugin (Kubernetes). Anything else keeps the plugin's own words, without the
+ * hub's wrappers; the raw text is always kept as details.
+ */
+export function pluginProblem(raw: string, label = 'The plugin'): PluginProblem {
+  const details = raw.trim();
+  const m = details.toLowerCase();
+  const host = hostOf(details);
+  const at = host ? ` ${host}` : '';
+  if (/set a credential|no credential|credential is required|missing (token|password|api key)/.test(m)) {
+    return { title: `${label} has no credential set.`, hint: 'Add a token, or a client certificate and key, in its settings.', details };
+  }
+  if (/\b401\b|unauthori[sz]ed|authentication failed|invalid (token|password|api key|credentials)|wrong password/.test(m)) {
+    return { title: `${label} was refused: the credential is wrong or expired.`, hint: 'Check the token or password in its settings.', details };
+  }
+  if (/\b403\b|forbidden|permission denied/.test(m)) {
+    return { title: `${label} signed in but may not read this.`, hint: 'Give its account or token read access.', details };
+  }
+  if (/x509|certificate|tls:|handshake failure|pin mismatch|fingerprint/.test(m)) {
+    return {
+      title: `${label} does not trust the certificate of${at || ' the server'}.`,
+      hint: 'Pin its certificate or set its CA in the settings, or check the address.',
+      details,
+    };
+  }
+  if (/no such host|server misbehaving|name resolution/.test(m)) {
+    return { title: `The name${at} does not resolve.`, hint: 'Check the address in its settings, or use an IP address.', details };
+  }
+  if (/connection refused|econnrefused/.test(m)) {
+    return { title: `Cannot reach${at || ' the server'}: nothing answers there.`, hint: 'Check the address and port, and that the service runs.', details };
+  }
+  if (/timeout|timed out|deadline exceeded|no reply within|did not answer in time/.test(m)) {
+    return { title: `${host ?? 'The server'} did not answer in time.`, hint: 'Check that it is up and that the hub can reach it (firewall, VLAN).', details };
+  }
+  if (/no route to host|network is unreachable|host is down|cannot reach/.test(m)) {
+    return { title: `Cannot reach${at || ' the server'}.`, hint: 'Check that it is up and that the hub can reach it.', details };
+  }
+  let own = details;
+  for (const w of wrappers) {
+    own = own.replace(w, '');
+  }
+  // The first clause of what is left: the rest of the chain is for Details.
+  const first = own.split(/:\s/)[0] || own;
+  const title = first.charAt(0).toUpperCase() + first.slice(1);
+  return { title: /[.!?]$/.test(title) ? title : `${title}.`, details };
+}

@@ -1,6 +1,50 @@
-/* Platforms: the actions at the end of a row */
-.platform-actions {
-  display: inline-flex;
-  align-items: center;
+/* Platforms: an error status that opens why (a popover, drawn in document.body). The raw error
+   style is shared with Notifications. */
+.platform-status-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.platform-status-button .status > span {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.platform-popover {
+  position: fixed;
+  z-index: var(--z-sheet);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
+  width: min(360px, calc(100vw - var(--space-4)));
+  padding: var(--space-3) var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.platform-popover p {
+  margin: 0;
+}
+
+.platform-popover-title {
+  font-weight: var(--weight-bold);
+}
+
+.platform-popover .ui-expandable {
+  align-self: stretch;
+}
+
+.platform-popover-raw {
+  max-height: 160px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }

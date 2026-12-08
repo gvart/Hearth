@@ -3,33 +3,34 @@
 // platform is built in. Kept apart from the components so node --test can
 // check it (web/test/platforms.test.mjs).
 
-import type { Plugin } from './api/plugins.ts';
+import type { InstanceHealth, Plugin } from './api/plugins.ts';
 import type { PluginView } from './api/pluginviews.ts';
-import { parseUI, pluginPageHash } from './pluginui.ts';
+import { parseUI, plain, pluginPageHash } from './pluginui.ts';
 
-/** How a platform reads now, whatever its kind calls it. */
+/** How a plugin's process reads now, whatever its kind calls it. */
 export type PlatformState = 'connecting' | 'connected' | 'unreachable';
-
-export const stateLabel: Record<PlatformState, string> = {
-  connecting: 'Connecting',
-  connected: 'Connected',
-  unreachable: 'Unreachable',
-};
 
 /** The Platforms page, under Integrations. */
 export const platformsHash = '#/integrations';
+
+/** The default instance: a protocol 2 plugin with no settings runs as it (internal/plugins). */
+const defaultInstance = 'default';
 
 function count(n: number, one: string, many = `${one}s`): string {
   return `${String(n)} ${n === 1 ? one : many}`;
 }
 
-/** The line under the page's title. */
-export function platformSummary(cards: { state: PlatformState }[]): string {
-  if (cards.length === 0) {
+/** The line under the page's title, from the rows of the list. */
+export function platformSummary(rows: { status: RowStatus }[]): string {
+  if (rows.length === 0) {
     return 'None connected yet';
   }
-  const down = cards.filter((c) => c.state === 'unreachable').length;
-  return `${String(cards.length)} connected${down > 0 ? ` · ${String(down)} unreachable` : ''}`;
+  const ok = rows.filter((r) => r.status === 'connected').length;
+  const bad = rows.filter((r) => r.status === 'error' || r.status === 'unreachable').length;
+  const unset = rows.filter((r) => r.status === 'unset').length;
+  return [`${String(ok)} connected`, bad > 0 ? `${String(bad)} with ${bad === 1 ? 'an error' : 'errors'}` : '', unset > 0 ? `${String(unset)} not set up` : '']
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** An integration a hub plugin provides, as its card on the Platforms page shows it. */
@@ -38,6 +39,7 @@ export interface PluginPlatformCard {
   /** What its ui calls it. */
   label: string;
   tier: string;
+  /** Its process: running, starting, or not running. Not whether it reaches anything: see rowStatus. */
   state: PlatformState;
   /** Set up: it has an instance, or needs none. */
   setUp: boolean;
@@ -76,6 +78,55 @@ export function pluginPlatformCards(views: PluginView[], runtime: Plugin[]): Plu
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/**
+ * How a connection reads: connected only once its plugin answered a read of it; error when that
+ * read failed; unchecked while none was answered yet; starting or not running from the plugin's
+ * process; unset when it has no settings yet.
+ */
+export type RowStatus = 'connected' | 'error' | 'unchecked' | 'connecting' | 'unreachable' | 'unset';
+
+/** The words of a row's status. */
+export const rowStatusLabels: Record<RowStatus, string> = {
+  connected: 'Connected',
+  error: 'Error',
+  unchecked: 'Not checked yet',
+  connecting: 'Starting',
+  unreachable: 'Not running',
+  unset: 'Not set up',
+};
+
+/** The words of a row's status. */
+export function rowStatusLabel(status: RowStatus): string {
+  return rowStatusLabels[status];
+}
+
+/**
+ * The status of instance id (the default one when none) of a plugin, and why it is an error: its
+ * process first (a plugin that does not run reaches nothing), then the last read of it the hub
+ * kept. A plugin with no instances at all (protocol 1) has no health: it is Connected while it runs.
+ */
+export function instanceStatus(view: PluginView | undefined, runtime: Plugin | undefined, id?: string): { status: RowStatus; error: string; at?: string } {
+  if (view?.revoked !== undefined) {
+    return { status: 'unreachable', error: `Withdrawn by its publisher: ${view.revoked}` };
+  }
+  if (!runtime) {
+    return { status: 'unreachable', error: 'It is not running on this hub.' };
+  }
+  if (runtime.state !== 'running') {
+    return runtime.state === 'stopped' ? { status: 'unreachable', error: runtime.error ?? '' } : { status: 'connecting', error: '' };
+  }
+  if (!runtime.instances || runtime.instances.length === 0) {
+    return { status: 'connected', error: '' };
+  }
+  const health: InstanceHealth | undefined = runtime.instances.find((i) => i.id === (id || defaultInstance))?.health;
+  if (!health) {
+    return { status: 'unchecked', error: '' };
+  }
+  return health.status === 'ok'
+    ? { status: 'connected', error: '', at: health.at }
+    : { status: 'error', error: plain(health.error ?? '', 1000) || 'Its last read failed.', at: health.at };
+}
+
 /** One row of the Platforms list: a connected instance of a plugin, or a plugin not set up yet. */
 export interface PlatformRow {
   key: string;
@@ -85,12 +136,13 @@ export interface PlatformRow {
   tier: string;
   /** The instance's name; empty for a plugin that takes none, or one not set up. */
   instance: string;
-  /** Connected, connecting, unreachable, or not set up (no instance yet). */
-  status: PlatformState | 'unset';
+  status: RowStatus;
   /** What it reaches or reports: its hosts, else its devices. */
   detail: string;
-  /** Why it is unreachable. */
+  /** Why it is an error or not running: the raw text, for pluginProblem. */
   error: string;
+  /** When the read its status is from was answered. */
+  at?: string;
   /** Its page (an instance's page, or the plugin's). */
   hash: string;
   /** Where it is changed: the instance's settings tab. */
@@ -101,21 +153,22 @@ export interface PlatformRow {
 
 /**
  * The Platforms list: one row per instance of each integration, so a plugin is Connected only when an
- * instance exists. A plugin that needs settings and has no instance is one row, Not set up.
+ * instance exists and its plugin answered a read of it. A plugin that needs settings and has no
+ * instance is one row, Not set up.
  */
 export function platformRows(views: PluginView[], runtime: Plugin[]): PlatformRow[] {
   const rows: PlatformRow[] = [];
   for (const card of pluginPlatformCards(views, runtime)) {
     const v = views.find((x) => x.name === card.name);
     const r = runtime.find((p) => p.name === card.name);
-    const base = { plugin: card.name, label: card.label, tier: card.tier, error: card.error, removable: false };
+    const base = { plugin: card.name, label: card.label, tier: card.tier, removable: false };
     if (!card.setUp) {
-      rows.push({ ...base, key: card.name, instance: '', status: 'unset', detail: 'Needs its settings', hash: card.settingsHash, settingsHash: card.settingsHash });
+      rows.push({ ...base, key: card.name, instance: '', status: 'unset', error: '', detail: 'Needs its settings', hash: card.settingsHash, settingsHash: card.settingsHash });
       continue;
     }
     const ids = [...new Set([...Object.keys(v?.instance_hosts ?? {}), ...(r?.instances ?? []).map((i) => i.id)])].sort();
     if (!v?.settings || ids.length === 0) {
-      rows.push({ ...base, key: card.name, instance: '', status: card.state, detail: card.line, hash: card.hash, settingsHash: card.settingsHash });
+      rows.push({ ...base, key: card.name, instance: '', ...instanceStatus(v, r), detail: card.line, hash: card.hash, settingsHash: card.settingsHash });
       continue;
     }
     for (const id of ids) {
@@ -124,7 +177,7 @@ export function platformRows(views: PluginView[], runtime: Plugin[]): PlatformRo
         ...base,
         key: `${card.name}/${id}`,
         instance: id,
-        status: card.state,
+        ...instanceStatus(v, r, id),
         detail: hosts.length > 0 ? hosts.join(', ') : card.line,
         hash: pluginPageHash(card.name, id),
         settingsHash: pluginPageHash(card.name, id, 'settings'),
@@ -135,7 +188,19 @@ export function platformRows(views: PluginView[], runtime: Plugin[]): PlatformRo
   return rows;
 }
 
-/** The words of a row's status. */
-export function rowStatusLabel(status: PlatformRow['status']): string {
-  return status === 'unset' ? 'Not set up' : stateLabel[status];
+/**
+ * The read that tells whether a plugin's connection answers: the command of the first stats view
+ * its pages declare (a status view), else none. Platforms runs it once for a connection not checked
+ * yet, as the plugin's own page would.
+ */
+export function statusCommand(view: PluginView): string | undefined {
+  const ui = parseUI(view.ui, view.name, view.commands);
+  for (const page of ui.pages) {
+    for (const s of page.sections) {
+      if (s.type === 'stats' && s.source.kind === 'command') {
+        return s.source.command;
+      }
+    }
+  }
+  return undefined;
 }
