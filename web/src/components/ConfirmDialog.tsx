@@ -1,8 +1,9 @@
 import { classHint, classLabel } from '../actionclass.ts';
 import { useState, type ReactNode } from 'react';
-import { Modal } from './Modal.tsx';
+import { wordToType } from './confirmword.ts';
+import { DialogClose, Modal } from './Modal.tsx';
 import { Button } from './ui/Button.tsx';
-import { confirmMatches, confirmWord } from './ui/logic.ts';
+import { confirmMatches } from './ui/logic.ts';
 
 interface Props {
   title: string;
@@ -28,8 +29,8 @@ interface Props {
   /**
    * For an action that cannot be undone: the primary stays disabled, saying why, until the viewer
    * types the word, in any case: the name of what it removes when it has one (a device, token,
-   * channel, file), else true, which asks for "confirm". This is asked on top of the admin
-   * password, never instead of it.
+   * channel, file), else true, which asks for "confirm"; so does an empty name. This is asked on
+   * top of the admin password, never instead of it.
    */
   typeToConfirm?: boolean | string;
   onConfirm: () => void;
@@ -53,16 +54,17 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
 }: Props) {
-  const word = typeToConfirm === undefined || typeToConfirm === false ? undefined : typeToConfirm === true ? confirmWord : typeToConfirm;
+  const word = wordToType(typeToConfirm);
   const [typed, setTyped] = useState('');
   const unconfirmed = word !== undefined && !confirmMatches(typed, word);
+  // Where the focus starts without a word to type or a field in children: the confirm button of a
+  // safe action that can be confirmed now, else Cancel; never a dangerous action's own button.
+  const startOnCancel = word === undefined && (actionClass === 'dangerous' || confirmDisabled === true);
   return (
     <Modal className="dialog" labelledBy="confirm-title" onClose={onClose}>
       <header className="dialog-head">
         <h2 id="confirm-title">{title}</h2>
-        <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
-          ✕
-        </button>
+        <DialogClose onClose={onClose} />
       </header>
       {done ? (
         <>
@@ -70,7 +72,10 @@ export function ConfirmDialog({
             {done}
           </div>
           <div className="form-actions">
-            <button className="btn btn-primary" type="button" onClick={onClose}>
+            {/* autoFocus: this view replaces the form while the dialog is open, so React focuses it on
+                mount. data-autofocus: when the dialog opens already done, Modal's initialFocus picks it
+                (React's autoFocus runs before showModal and is lost). */}
+            <button className="btn btn-primary" type="button" onClick={onClose} autoFocus data-autofocus>
               Close
             </button>
           </div>
@@ -107,7 +112,7 @@ export function ConfirmDialog({
               <input
                 type="text"
                 value={typed}
-                autoFocus
+                data-autofocus
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
@@ -131,13 +136,14 @@ export function ConfirmDialog({
             </p>
           ) : null}
           <div className="form-actions">
-            <button className="btn btn-ghost" type="button" onClick={onClose}>
+            <button className="btn btn-ghost" type="button" onClick={onClose} data-focus-fallback={startOnCancel || undefined}>
               Cancel
             </button>
             <Button
               variant={actionClass === 'dangerous' ? 'danger' : 'primary'}
               type="submit"
               disabled={pending || confirmDisabled}
+              data-focus-fallback={word === undefined && !startOnCancel ? true : undefined}
               disabledReason={unconfirmed && !pending ? `Type "${word}" to confirm.` : undefined}
             >
               {pending ? pendingLabel : confirmLabel}
