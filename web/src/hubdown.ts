@@ -16,6 +16,21 @@ export function recheckSession(session: { status: string; fetchStatus: string } 
   return session?.status !== 'error' && session?.fetchStatus !== 'fetching';
 }
 
+/**
+ * Follows the session reads (the cache's action types) to tell when the hub is back: a read that
+ * succeeds after one failed. A success with no failure before it is no news, so a stream that breaks
+ * for another reason keeps its backoff instead of reconnecting at every recheck.
+ */
+export function watchSession(down: boolean, action: string): { down: boolean; recovered: boolean } {
+  if (action === 'error') {
+    return { down: true, recovered: false };
+  }
+  if (action === 'success') {
+    return { down: false, recovered: down };
+  }
+  return { down, recovered: false };
+}
+
 /** What to say while the session cannot be read: a header, and the line under it. */
 export interface HubDownText {
   header: string;

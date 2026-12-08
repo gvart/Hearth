@@ -18,7 +18,7 @@ import {
   type RunbookRun,
 } from './client.ts';
 import { useWithReauth } from './reauth.ts';
-import { recheckSession, retryDelayMs } from '../hubdown.ts';
+import { recheckSession, retryDelayMs, watchSession } from '../hubdown.ts';
 import { applyScanDone, scanInterrupted, scanStarted, scanTimeoutMs, type NetworkScanState } from '../networkscan.ts';
 
 export const keys = {
@@ -353,7 +353,9 @@ export function useDeviceEvents(onEvent?: (ev: DeviceEvent) => void) {
     let close: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    let waiting = false;
     const connect = () => {
+      waiting = false;
       close = subscribeEvents({
         onOpen: () => {
           failures = 0;
@@ -378,12 +380,29 @@ export function useDeviceEvents(onEvent?: (ev: DeviceEvent) => void) {
           if (recheckSession(qc.getQueryState(keys.session))) {
             void qc.invalidateQueries({ queryKey: keys.session });
           }
+          waiting = true;
           timer = setTimeout(connect, retryDelayMs(failures));
         },
       });
     };
     connect();
+    // The session read again after an outage: the hub is back, so the stream reconnects now, not at
+    // the end of its backoff.
+    let sessionDown = false;
+    const unsubscribe = qc.getQueryCache().subscribe((e) => {
+      if (e.type !== 'updated' || e.query !== qc.getQueryCache().find({ queryKey: keys.session, exact: true })) {
+        return;
+      }
+      const next = watchSession(sessionDown, e.action.type);
+      sessionDown = next.down;
+      if (next.recovered && waiting) {
+        clearTimeout(timer);
+        failures = 0;
+        connect();
+      }
+    });
     return () => {
+      unsubscribe();
       clearTimeout(timer);
       close?.();
     };

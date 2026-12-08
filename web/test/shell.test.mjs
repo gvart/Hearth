@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
-import { hubDownText, recheckSession, retryDelayMs } from '../src/hubdown.ts';
+import { hubDownText, recheckSession, retryDelayMs, watchSession } from '../src/hubdown.ts';
 
 const unreachable = { header: 'Cannot reach the hub', detail: 'Retrying…' };
 
@@ -37,6 +37,25 @@ test('the event stream reconnects on that backoff, from the 2 s it always waited
     waits.reduce((a, b) => a + b, 0),
     210_000,
   );
+});
+
+test('the stream reconnects at once only when the session is read again after failing', () => {
+  const run = (actions) => {
+    let down = false;
+    const recovered = [];
+    for (const a of actions) {
+      const next = watchSession(down, a);
+      down = next.down;
+      recovered.push(next.recovered);
+    }
+    return recovered;
+  };
+  // The hub went away and came back: the success after the failures is the news.
+  assert.deepEqual(run(['fetch', 'error', 'fetch', 'error', 'fetch', 'success']), [false, false, false, false, false, true]);
+  // A recheck that succeeds with nothing failed before (a stream broken by a proxy) is not.
+  assert.deepEqual(run(['fetch', 'success', 'fetch', 'success']), [false, false, false, false]);
+  // Once back, a later success is no news either.
+  assert.deepEqual(run(['error', 'success', 'success']), [false, true, false]);
 });
 
 test('a broken stream rechecks the session only when nothing is already retrying it', () => {
