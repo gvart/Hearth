@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   useInstallRegistryPlugin,
   useRegistryReview,
@@ -31,6 +31,7 @@ import { pluginLanding } from '../pluginui.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { changeError } from './pluginErrors.ts';
 import { CustomNotice, RiskLine, RiskPill, TierBadge } from './PluginBits.tsx';
+import { ExpandableSection } from './ui/index.tsx';
 
 /**
  * Installs, updates (to any version the index lists, a downgrade only as one), enables a drop-in or changes
@@ -110,6 +111,19 @@ export function PluginChangeDialog({
     overrideArgs || (!rv && installed?.settings.args !== undefined) ? undefined : (rv?.entry.args ?? installed?.args);
   const diff = mode === 'update' && installed && entry ? permissionDiff(installed, entry, rv.permissions_added) : undefined;
   const custom = (entry?.tier ?? installed?.tier) === 'custom';
+  // An official plugin in the sandbox, installed or updated with no new permissions, confirms with a
+  // plain primary: the red one stays for what deserves it (custom, community, unsandboxed, a
+  // downgrade, more permissions). Policy and the admin password decide it the same either way.
+  const calm =
+    mode !== 'settings' &&
+    !dropin &&
+    kind !== 'downgrade' &&
+    entry?.tier === 'official' &&
+    !isExec(entry) &&
+    (diff === undefined || !permissionsGrew(diff));
+  // Hosts and start arguments: what few change on an install, behind Technical details then (open
+  // once one is changed); the whole point of a settings change, so shown as they are there.
+  const technicalOpen = mode === 'settings' || added.length > 0 || dropped.length > 0 || overrideArgs;
 
   const addHost = () => {
     const r = checkHost(hostText);
@@ -179,7 +193,7 @@ export function PluginChangeDialog({
   return (
     <ConfirmDialog
       title={title}
-      actionClass="dangerous"
+      actionClass={calm ? 'safe' : 'dangerous'}
       badge={entry ? <RiskPill entry={entry} /> : null}
       confirmLabel={confirmLabel}
       pendingLabel="Applying…"
@@ -223,6 +237,14 @@ export function PluginChangeDialog({
       }}
       onClose={onClose}
     >
+      {/* The focus starts here, on what the dialog is about, not in a field few need. */}
+      <p className="small" tabIndex={-1} data-autofocus>
+        {mode === 'settings'
+          ? `Change which hosts ${shownName} may reach and what it starts with. It restarts with them.`
+          : mode === 'update'
+            ? `Review what ${shownName} may do once ${dropin ? 'approved' : 'updated'}.`
+            : `Review what ${shownName} may do on this hub before you ${dropin ? 'enable' : 'install'} it.`}
+      </p>
       {custom ? (
         <CustomNotice>
           {entry?.kind === 'repo'
@@ -296,11 +318,11 @@ export function PluginChangeDialog({
       ) : null}
 
       {!dropin && !(entry && isExec(entry)) && (rv !== undefined || source?.repo === undefined) ? (
-        <>
+        <Technical open={technicalOpen} plain={mode === 'settings'}>
           <fieldset className="field registry-fieldset">
             <legend>Hosts it may reach over HTTP</legend>
             {indexHosts.length === 0 ? (
-              <p className="muted small">{entry?.kind === 'index' || installed?.kind === 'index' ? 'The index grants none.' : 'It asks for none.'}</p>
+              <p className="muted small">It asks to reach none.</p>
             ) : null}
             {indexHosts.map((h) => (
               <label key={h} className="check-row small">
@@ -312,7 +334,7 @@ export function PluginChangeDialog({
                     setDropped(e.target.checked ? dropped.filter((x) => x !== n) : [...dropped, n]);
                   }}
                 />
-                <span className="mono">{h}</span> <span className="muted">from its manifest</span>
+                <span className="mono">{h}</span> <span className="muted">it asks for</span>
               </label>
             ))}
             {added.map((h) => (
@@ -357,7 +379,7 @@ export function PluginChangeDialog({
           </fieldset>
 
           <fieldset className="field registry-fieldset">
-            <legend>Args</legend>
+            <legend>Start arguments</legend>
             <label className="check-row small">
               <input
                 type="checkbox"
@@ -366,14 +388,14 @@ export function PluginChangeDialog({
                   setOverrideArgs(e.target.checked);
                 }}
               />
-              Set its args instead of its manifest’s
+              Start it with other arguments
             </label>
             {overrideArgs ? (
               <textarea
                 className="mono"
                 rows={3}
-                aria-label="Args, one per line"
-                placeholder="One arg per line"
+                aria-label="Arguments, one per line"
+                placeholder="One argument per line"
                 value={argsText}
                 onChange={(e) => {
                   setArgsText(e.target.value);
@@ -384,13 +406,13 @@ export function PluginChangeDialog({
                 {indexArgs === undefined
                   ? '…'
                   : indexArgs.length > 0
-                    ? `Its manifest’s: ${indexArgs.join(' ')}`
-                    : 'Its manifest sets none.'}
+                    ? `Its own: ${indexArgs.join(' ')}`
+                    : 'It starts with none.'}
               </p>
             )}
-            <p className="muted small">Args are audited and shown: no secrets.</p>
+            <p className="muted small">Arguments are recorded in the audit log: put no secrets in them.</p>
           </fieldset>
-        </>
+        </Technical>
       ) : null}
 
       <section className="registry-review" aria-label="What it would run with" aria-busy={review.isFetching}>
@@ -419,7 +441,7 @@ export function PluginChangeDialog({
               ))}
             </ul>
             {rv.dropped_hosts.length > 0 ? (
-              <p className="small">Not: {rv.dropped_hosts.join(', ')} (its manifest grants them; you dropped them)</p>
+              <p className="small">Not: {rv.dropped_hosts.join(', ')} (it asks for them; you dropped them)</p>
             ) : null}
             {rv.entry.args.length > 0 ? (
               <p className="small">
@@ -449,5 +471,17 @@ export function PluginChangeDialog({
         )}
       </section>
     </ConfirmDialog>
+  );
+}
+
+/** The hosts and start arguments: in Technical details on an install or update, as they are for a settings change. */
+function Technical({ open, plain, children }: { open: boolean; plain: boolean; children: ReactNode }) {
+  if (plain) {
+    return <>{children}</>;
+  }
+  return (
+    <ExpandableSection header="Technical details: hosts and start arguments" defaultExpanded={open}>
+      {children}
+    </ExpandableSection>
   );
 }

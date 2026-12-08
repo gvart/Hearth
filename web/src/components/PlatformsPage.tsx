@@ -91,7 +91,7 @@ function PlatformsList() {
         <>
           <a href={r.hash}>
             {r.label}
-            {r.instance ? <span className="mono"> · {r.instance}</span> : null}
+            {r.instance ? ` · ${r.instance}` : null}
           </a>{' '}
           <TierBadge tier={r.tier} />
         </>
@@ -110,7 +110,12 @@ function PlatformsList() {
           <StatusIndicator type={statusType[r.status]}>{rowStatusLabel(r.status)}</StatusIndicator>
         ),
     },
-    { id: 'detail', header: 'Reaches', sortingField: 'detail', cell: (r) => <span className="mono small">{r.detail}</span> },
+    {
+      id: 'detail',
+      header: 'Reaches',
+      sortingField: 'detail',
+      cell: (r) => (r.hosts.length > 0 ? <span className="mono small">{r.detail}</span> : <span className="muted">{r.detail}</span>),
+    },
   ];
 
   return (
@@ -131,7 +136,7 @@ function PlatformsList() {
         }
         actions={
           <a className={buttonClass('primary')} href={connect}>
-            <span aria-hidden="true">＋</span> Connect platform
+            Connect platform
           </a>
         }
       />

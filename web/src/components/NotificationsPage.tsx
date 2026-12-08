@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useNotifyConfig, type MovedChannel, type NotifyChannelConfig } from '../api/admin.ts';
 import type { NotifyChannel } from '../api/client.ts';
 import { useNotifyChannels, useTestNotifyChannel } from '../api/hooks.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { channelTarget, connectPlatformHash } from '../nav.ts';
+import { recordTest, subscribeTests, testResults, testWords } from '../notifytests.ts';
 import { pluginLabel } from '../pluginui.ts';
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog.tsx';
 import './PlatformsPage.css';
 import { pluginProblem } from './pluginErrors.ts';
-import { Alert, Banner, Button, ExpandableSection, PageHeader, Table, type TableColumn } from './ui/index.tsx';
+import { Alert, Banner, Button, ExpandableSection, PageHeader, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 import { flash } from './ui/flashes.ts';
 import { toast } from './ui/toasts.ts';
@@ -17,8 +18,9 @@ import { toast } from './ui/toasts.ts';
 const addChannelHash = `${connectPlatformHash}?category=notify`;
 
 /**
- * The hub's notification channels and their editor. Choose a channel to send it a test, edit or delete
- * it; a test's result is a message at the top of the page, never text in the row.
+ * The hub's notification channels and their editor. Each row sends itself a test, and says how the
+ * last one from this tab ended (the reason of a failure is a message at the top of the page); choose
+ * a channel to edit or delete it.
  */
 export function NotificationsPage() {
   const channels = useNotifyChannels();
@@ -32,18 +34,21 @@ export function NotificationsPage() {
   const [deleting, setDeleting] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const test = useTestNotifyChannel();
+  const tested = useSyncExternalStore(subscribeTests, testResults);
   const list = channels.data ?? [];
   // One way to add a channel: on a connection there is, else through the wizard, which sets one up.
   const addOnConnection = editable && hasInstance;
   const sendTest = (name: string) => {
     test.mutate(name, {
       onSuccess: () => {
+        recordTest(name, { ok: true, at: Date.now() });
         toast(`Test sent to ${name}.`);
       },
       onError: (err) => {
         const c = list.find((x) => x.name === name);
         const label = c?.plugin ? pluginLabel(views, c.plugin) : (c?.type ?? 'The notifier');
         const problem = pluginProblem(err.message, label);
+        recordTest(name, { ok: false, at: Date.now(), reason: problem.title });
         flash({
           id: `notify-test-${name}`,
           type: 'error',
@@ -68,13 +73,50 @@ export function NotificationsPage() {
       header: 'Channel',
       sortingField: 'name',
       alwaysVisible: true,
-      cell: (c) => <span className="name mono">{c.name}</span>,
+      cell: (c) => <span className="name">{c.name}</span>,
     },
     {
       id: 'through',
       header: 'Sends through',
       sortingField: (c) => (c.plugin ? channelTarget(pluginLabel(views, c.plugin), c.instance) : c.type),
       cell: (c) => <span className="muted">{c.plugin ? channelTarget(pluginLabel(views, c.plugin), c.instance) : c.type}</span>,
+    },
+    {
+      id: 'test',
+      header: 'Last test',
+      cell: (c) => {
+        const r = tested[c.name];
+        if (test.isPending && test.variables === c.name) {
+          return <StatusIndicator type="in-progress">Sending</StatusIndicator>;
+        }
+        if (!r) {
+          return <span className="muted">Not tested yet</span>;
+        }
+        return (
+          <span title={r.reason}>
+            <StatusIndicator type={r.ok ? 'success' : 'error'}>{testWords(r, Date.now())}</StatusIndicator>
+          </span>
+        );
+      },
+    },
+    {
+      id: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      label: 'Actions',
+      alwaysVisible: true,
+      align: 'end',
+      cell: (c) => (
+        <Button
+          small
+          aria-label={`Send a test to ${c.name}`}
+          disabledReason={test.isPending ? 'Sending a test now' : undefined}
+          onClick={() => {
+            sendTest(c.name);
+          }}
+        >
+          Send test
+        </Button>
+      ),
     },
   ];
 
@@ -153,14 +195,6 @@ export function NotificationsPage() {
                 }}
               >
                 Edit
-              </Button>
-              <Button
-                disabledReason={test.isPending ? 'Sending a test now' : undefined}
-                onClick={() => {
-                  sendTest(c.name);
-                }}
-              >
-                {test.isPending && test.variables === c.name ? 'Sending…' : 'Send test'}
               </Button>
             </>
           );

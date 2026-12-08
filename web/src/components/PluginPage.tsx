@@ -53,8 +53,10 @@ function usePlugin(name: string) {
  * The line under a plugin's title: the status of the connection shown (as Platforms shows it: connected
  * only once its plugin answered a read of it), its tier and version.
  */
-function PluginFacts({ view, runtime, instance }: { view: PluginView; runtime?: Plugin; instance?: string }) {
-  const { status } = instanceStatus(view, runtime, instance);
+function PluginFacts({ view, runtime, instance, reading }: { view: PluginView; runtime?: Plugin; instance?: string; reading?: boolean }) {
+  const health = instanceStatus(view, runtime, instance);
+  // Not checked yet while the page's own read runs: Checking, as Platforms says it, until it is answered.
+  const status: RowStatus = health.status === 'unchecked' && reading ? 'connecting' : health.status;
   return (
     <span className="device-facts">
       <span className="device-fact">
@@ -117,8 +119,15 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
   return (
     <main className="content pv-page">
       <PageHeader
-        title={ui.nav.label}
-        description={<PluginFacts view={view} runtime={runtime} instance={ctx.instance} />}
+        title={view.instances === 'many' && current ? `${ui.nav.label} · ${current}` : ui.nav.label}
+        description={
+          <PluginFacts
+            view={view}
+            runtime={runtime}
+            instance={ctx.instance}
+            reading={shownPage !== undefined && shownPage.sections.length > 0 && decisions?.read === 'allow' && runtime?.state === 'running'}
+          />
+        }
         actions={
           view.instances === 'many' && list.length > 1 && open !== 'settings' ? (
             <label className="pv-instance-pick">
@@ -328,7 +337,7 @@ function SettingsTab({
           rowKey={(i) => i.instance}
           preferencesKey="plugin-connections"
           columns={[
-            { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'instance', cell: (i) => <span className="mono">{i.instance}</span> },
+            { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'instance', cell: (i) => i.instance },
             {
               id: 'hosts',
               header: 'Reaches',
