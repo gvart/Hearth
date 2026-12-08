@@ -1,0 +1,51 @@
+web/src/components/AutomationsPage.tsx
+  s_18b57982fdff93::t_961ddfdf056394 88-94
+  s_18b57982fdff93::t_8e5f8acff5aca5 141,144-160
+  s_18b57982fdff93::t_ec082be5ff20bc 129-140,142-143,161-171
+  s_18b57982fdff93::t_aa4cd8972d2e45 262-264,266,276,282-283,285-288
+  s_18b57982fdff93::t_e3775c9958389c 16
+web/src/components/AuditPage.tsx
+  s_18b57982fdff93::t_2c8409117d8819 131,133-135
+  s_18b57982fdff93::t_1acfdb13a933e9 25
+  s_18b57982fdff93::t_f8609203102cac 26,97
+  s_18b57982fdff93::t_99a2fa9c784004 109,111-118
+web/src/components/DeviceCapabilities.css
+  s_18b57982fdff93::t_1e563e764db4e7 95,97-99,101,105,109-150,176
+web/src/components/ui/ui.css
+  s_18b57982fdff93::t_ee66bfee1589a8 71-81
+  s_18b57982fdff93::t_778a2a8f35b6e1 59,82,86-87
+web/src/components/AutomationRowActions.tsx
+  s_18b57982fdff93::t_db9d56085122d1 97,103
+  s_18b57982fdff93::t_6d909b1f195f17 16,31,92,100
+web/src/components/AutomationRuns.tsx
+  s_18b57982fdff93::t_ab07665fa00d21 148
+  s_18b57982fdff93::t_f216f88d658514 167
+  s_18b57982fdff93::t_fb1179424f10c4 134,139-140
+web/src/components/PanelsPage.tsx
+  s_18b57982fdff93::t_05d5fe0c5e4613 175
+  s_18b57982fdff93::t_c84a2d9d1b28da 80-111
+web/src/components/DeviceCapabilities.tsx
+  s_18b57982fdff93::t_41685d4887dd8d 384-387
+web/src/components/ApprovalsPage.tsx
+  s_18b57982fdff93::t_493ef42f4295b6 262
+web/test/tables.test.mjs
+  s_18b57982fdff93::t_d754f378e0386c 1-30
+web/src/styles/README.md
+  s_18b57982fdff93::t_04988742d360d3 26,46-47,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "35bf912903630ca280381c3fa6311a2eb875bdf1",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
