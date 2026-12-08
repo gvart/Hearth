@@ -242,6 +242,7 @@ const toneDot: Record<AttentionItem['tone'], string> = {
   danger: 'dot dot-danger',
   warn: 'dot dot-warn',
   accent: 'dot dot-accent',
+  offline: 'dot dot-offline',
 };
 
 /** What needs you, most urgent first, or a quiet line when nothing does. */

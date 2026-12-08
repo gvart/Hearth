@@ -17,8 +17,8 @@ export interface AttentionItem {
   key: string;
   kind: ItemKind;
   group: AttentionGroup;
-  /** danger: it went wrong; warn: it might; accent: it waits for you. */
-  tone: 'danger' | 'warn' | 'accent';
+  /** danger: it went wrong; warn: it might; accent: it waits for you; offline: a device is off, as Devices draws it. */
+  tone: 'danger' | 'warn' | 'accent' | 'offline';
   title: string;
   detail?: string;
   href: string;
@@ -108,7 +108,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         key: `offline/${d.id}`,
         kind: 'attention',
         group: 'offline',
-        tone: 'danger',
+        tone: 'offline',
         title: `${name(d)} is offline`,
         detail: `Last seen ${ago(d.last_seen, now)}`,
         href: deviceHash(d.id),

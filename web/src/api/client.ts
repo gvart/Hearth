@@ -1,7 +1,7 @@
 // Typed client for the hub's JSON API (/api/v1). Every network call the UI
 // makes lives in this directory.
 
-export type DeviceStatus = 'unknown' | 'online' | 'offline';
+export type DeviceStatus = 'unknown' | 'online' | 'offline' | 'revoked';
 
 export interface Disk {
   device: string;

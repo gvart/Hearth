@@ -83,6 +83,12 @@
   background: var(--accent-soft);
 }
 
+/* A fact, not an action or a warning: who vouches for a plugin */
+.pill-info {
+  color: var(--info);
+  background: var(--info-soft);
+}
+
 /* Form fields */
 .field-label {
   color: var(--text);

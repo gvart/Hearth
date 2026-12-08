@@ -5,10 +5,12 @@
 // in logic.ts.
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Modal } from '../Modal.tsx';
 import { Icon } from './Icon.tsx';
 import {
   counterText,
   defaultPageSizes,
+  filterClearsSelection,
   filterRows,
   nextSort,
   pageCount,
@@ -57,7 +59,17 @@ export interface TableProps<T> {
    * Property filters, in place of building them in: the controls to show beside the text filter, the
    * test a row must pass, whether one is set, and how to clear it. "Clear filter" clears this too.
    */
-  propertyFilter?: { controls: ReactNode; match: (row: T) => boolean; active: boolean; clear: () => void };
+  propertyFilter?: {
+    controls: ReactNode;
+    match: (row: T) => boolean;
+    active: boolean;
+    clear: () => void;
+    /**
+     * The filters set, as one key: a change clears the rows chosen. Without it, a change event of a
+     * control inside controls does.
+     */
+    value?: string;
+  };
   /** Actions at the end of the title: one primary at most, last. */
   actions?: ReactNode;
   /** Actions on the rows chosen, in the bar that replaces the counter's line while some are. */
@@ -153,6 +165,21 @@ export function Table<T>({
     setOwn(keys);
     onSelectionChange?.(keys);
   };
+  // A change of a property filter control that does not say its value (propertyFilter.value).
+  const [filterChanges, setFilterChanges] = useState(0);
+  const filterKey = JSON.stringify([text, propertyFilter?.value ?? null, filterChanges]);
+  const lastFilterKey = useRef(filterKey);
+  useEffect(() => {
+    if (filterClearsSelection(lastFilterKey.current, filterKey, chosen.length)) {
+      choose([]);
+    }
+    if (lastFilterKey.current !== filterKey) {
+      setPage(1);
+    }
+    lastFilterKey.current = filterKey;
+    // choose and chosen change with every render: the filter's key alone says when to act.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey]);
 
   const shownColumns = columns.filter((c) => c.alwaysVisible || (prefs.visible ? prefs.visible.includes(c.id) : (c.defaultVisible ?? true)));
   const sortColumn = columns.find((c) => c.id === sort?.id);
@@ -171,7 +198,7 @@ export function Table<T>({
   const noMatch = !loading && !error && items.length > 0 && matching.length === 0;
   const none = !loading && !error && items.length === 0;
   const clearFilter = () => {
-    if (text !== '' && chosen.length > 0) {
+    if (chosen.length > 0) {
       choose([]);
     }
     setText('');
@@ -218,17 +245,22 @@ export function Table<T>({
               value={text}
               placeholder={filterPlaceholder}
               onChange={(e) => {
+                // The choice made before is cleared with the filter's key (above).
                 setText(e.target.value);
-                setPage(1);
-                // A choice made before the filter would act on rows it now hides.
-                if (chosen.length > 0) {
-                  choose([]);
-                }
               }}
             />
           </label>
         ) : null}
-        {propertyFilter?.controls}
+        {propertyFilter ? (
+          <div
+            className="ui-table-filters"
+            onChange={() => {
+              setFilterChanges((n) => n + 1);
+            }}
+          >
+            {propertyFilter.controls}
+          </div>
+        ) : null}
         {filtering ? (
           <span className="ui-table-found" role="status">
             {matching.length === 1 ? '1 match' : `${String(matching.length)} matches`}
@@ -239,10 +271,9 @@ export function Table<T>({
             type="button"
             className="btn btn-ghost icon-btn"
             aria-label="Preferences"
-            aria-expanded={prefsOpen}
-            aria-controls={`${id}-prefs`}
+            aria-haspopup="dialog"
             onClick={() => {
-              setPrefsOpen(!prefsOpen);
+              setPrefsOpen(true);
             }}
           >
             <Icon name="settings" />
@@ -256,9 +287,10 @@ export function Table<T>({
           shown={shownColumns.map((c) => c.id)}
           prefs={prefs}
           sizes={pageSizes}
-          onChange={(p) => {
+          onConfirm={(p) => {
             setPrefs(p);
             setPage(1);
+            setPrefsOpen(false);
           }}
           onClose={() => {
             setPrefsOpen(false);
@@ -430,13 +462,17 @@ export function Table<T>({
   );
 }
 
+/**
+ * The preferences of a table in a dialog, as Cloudscape's collection preferences: the choices are
+ * staged and take effect on Confirm; Cancel, Escape or the backdrop leave the table as it was.
+ */
 function Preferences<T>({
   id,
   columns,
   shown,
   prefs,
   sizes,
-  onChange,
+  onConfirm,
   onClose,
 }: {
   id: string;
@@ -444,79 +480,122 @@ function Preferences<T>({
   shown: string[];
   prefs: TablePrefs;
   sizes: readonly number[];
-  onChange: (p: TablePrefs) => void;
+  onConfirm: (p: TablePrefs) => void;
   onClose: () => void;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.querySelector('input')?.focus();
-  }, []);
+  const [draft, setDraft] = useState<TablePrefs>({ ...prefs, visible: shown });
+  const visible = draft.visible ?? shown;
   const name = (c: TableColumn<T>) => c.label ?? (typeof c.header === 'string' ? c.header : c.id);
   return (
-    <div
-      id={id}
-      ref={box}
-      className="ui-table-prefs"
-      role="group"
-      aria-label="Preferences"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-    >
-      <fieldset>
-        <legend>Page size</legend>
-        {sizes.map((n) => (
-          <label key={n} className="ui-table-choice">
-            <input
-              type="radio"
-              name={`${id}-size`}
-              checked={prefs.pageSize === n}
-              onChange={() => {
-                onChange({ ...prefs, pageSize: n });
-              }}
-            />
-            {n} rows
-          </label>
+    <Modal className="dialog ui-table-prefs-dialog" labelledBy={`${id}-title`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onConfirm(draft);
+        }}
+      >
+        <h2 id={`${id}-title`}>Preferences</h2>
+        <div className="ui-table-prefs">
+          <fieldset>
+            <legend>Page size</legend>
+            {sizes.map((n, i) => (
+              <label key={n} className="ui-table-choice">
+                <input
+                  type="radio"
+                  name={`${id}-size`}
+                  checked={draft.pageSize === n}
+                  data-autofocus={i === 0 ? true : undefined}
+                  onChange={() => {
+                    setDraft({ ...draft, pageSize: n });
+                  }}
+                />
+                {n} rows
+              </label>
+            ))}
+          </fieldset>
+          <fieldset>
+            <legend>Density</legend>
+            {(['comfortable', 'compact'] as Density[]).map((d) => (
+              <label key={d} className="ui-table-choice">
+                <input
+                  type="radio"
+                  name={`${id}-density`}
+                  checked={draft.density === d}
+                  onChange={() => {
+                    setDraft({ ...draft, density: d });
+                  }}
+                />
+                {d === 'compact' ? 'Compact' : 'Comfortable'}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset>
+            <legend>Columns</legend>
+            {columns.map((c) => (
+              <label key={c.id} className="ui-table-choice">
+                <input
+                  type="checkbox"
+                  checked={c.alwaysVisible === true || visible.includes(c.id)}
+                  disabled={c.alwaysVisible}
+                  onChange={(e) => {
+                    setDraft({ ...draft, visible: e.target.checked ? [...visible, c.id] : visible.filter((x) => x !== c.id) });
+                  }}
+                />
+                {name(c)}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <div className="form-actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary">
+            Confirm
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * A property filter of a table: its name and its value in one control, a native select underneath,
+ * filled while it narrows the rows. The one filter style of every table (Devices, the audit log).
+ */
+export function TableFilter({
+  label,
+  value,
+  options,
+  onChange,
+  any = 'Any',
+  neutral = '',
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (v: string) => void;
+  /** The label of the empty value, or null when there is none to choose. */
+  any?: string | null;
+  /** The value that narrows nothing, when it is not the empty "any". */
+  neutral?: string;
+}) {
+  return (
+    <label className={`ui-table-filter${value !== neutral ? ' is-active' : ''}`}>
+      <span className="ui-table-filter-name">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      >
+        {any !== null ? <option value="">{any}</option> : null}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
         ))}
-      </fieldset>
-      <fieldset>
-        <legend>Columns</legend>
-        {columns.map((c) => (
-          <label key={c.id} className="ui-table-choice">
-            <input
-              type="checkbox"
-              checked={shown.includes(c.id)}
-              disabled={c.alwaysVisible}
-              onChange={(e) => {
-                onChange({ ...prefs, visible: e.target.checked ? [...shown, c.id] : shown.filter((x) => x !== c.id) });
-              }}
-            />
-            {name(c)}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset>
-        <legend>Density</legend>
-        {(['comfortable', 'compact'] as Density[]).map((d) => (
-          <label key={d} className="ui-table-choice">
-            <input
-              type="radio"
-              name={`${id}-density`}
-              checked={prefs.density === d}
-              onChange={() => {
-                onChange({ ...prefs, density: d });
-              }}
-            />
-            {d === 'compact' ? 'Compact' : 'Comfortable'}
-          </label>
-        ))}
-      </fieldset>
-      <button type="button" className="btn" onClick={onClose}>
-        Done
-      </button>
-    </div>
+      </select>
+    </label>
   );
 }
