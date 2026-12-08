@@ -1,0 +1,49 @@
+web/src/components/DeviceRelated.tsx
+  s_18b57982fdff93::t_4e4ed472cb0e60 8,77
+web/src/components/DevicesPage.tsx
+  s_18b57982fdff93::t_dd67b3d203ecc1 50,55,82,89,96,102-105,110-112,142,147-152,154,157,160,162-163,166-168,170,172-176,179,185,187,192,205-206,216,224,232,243,257,272-275,278,317-323,325,327-334,336-338,340-346,348-354,386,434,437,439-442,444-445,449,454-455,479-487
+  s_18b57982fdff93::t_5a72417a3bafa8 21,28-30,32,51-54,62,115,153,158-159,161,164-165,169,171,177-178,180-184,186,191,193,198-199,225,233,250,255,263,268,276,312-313,324,326,335,339,347,385,393,443
+  s_18b57982fdff93::t_f9abd37a286873 106-109
+  s_18b57982fdff93::t_41815c090e459b 355,488-489
+web/src/components/PluginDevices.tsx
+  s_18b57982fdff93::t_dbbcaeab5cf548 1-4,22,42,44-45,48-57,62-64,66-73,75-77,79,82-89,92-94,96,98,101-103,105-106,108-112,114,116-117
+  s_18b57982fdff93::t_5a72417a3bafa8 6-8,10,33,43,46,78,80-81,95,97,99,104,107,113
+  s_18b57982fdff93::t_7e737ca086d844 74
+  s_18b57982fdff93::t_107bbbec64f220 47
+web/src/components/pluginDeviceRows.ts
+  s_18b57982fdff93::t_1929a9e2f101e0 1-2,7-30,33-35,37-40,42-43,45-47,49-56
+  s_18b57982fdff93::t_5a72417a3bafa8 3-6,31-32,36,41,44,48
+web/src/components/DevicesPage.css
+  s_18b57982fdff93::t_dbe8ce8acf054e 43
+  s_18b57982fdff93::t_f5ba266ff91903 178-179
+  s_18b57982fdff93::t_ca6005fc4404c0 190,192,196-198
+web/src/devicelist.ts
+  s_18b57982fdff93::t_5d104132ca5bd5 5-11,14,16-21
+web/src/components/DevicePage.tsx
+  s_18b57982fdff93::t_73389c03dc9b75 682
+  s_18b57982fdff93::t_879e644b594961 201,204
+  s_18b57982fdff93::t_887584c697c3b0 129
+  s_18b57982fdff93::t_67f9661fd6e745 521-528
+  s_18b57982fdff93::t_1b7406e9f8e876 142,144-150,153-165
+  s_18b57982fdff93::t_83045aefeccea7 117
+  s_18b57982fdff93::t_550d0b811da4b5 5,41-42
+  s_18b57982fdff93::t_08bcbb9f79cb56 475-476,479-485
+  s_18b57982fdff93::t_38cba64f6d4575 221
+  s_18b57982fdff93::t_08a7d838475c70 567-574,581-582
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "05aa37a5e9576344d8a8499ce643f947bda6aa16",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
