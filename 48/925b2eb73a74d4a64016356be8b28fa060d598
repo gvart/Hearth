@@ -1,0 +1,31 @@
+internal/hub/api.go
+  s_18b57982fdff93::t_563f66da5bd70f 683,743
+  s_18b57982fdff93::t_c78face9bc9f0c 631-635,640-644,649-669
+  s_18b57982fdff93::t_7dc854ad031d83 670-671
+internal/store/certs.go
+  s_18b57982fdff93::t_bd87744a05d724 86-112,114-120,123,125-127,129-140
+  s_18b57982fdff93::t_0e61b508602f03 7
+  s_18b57982fdff93::t_a4abeaa466dc17 113
+  s_18b57982fdff93::t_ef3f9807d30815 121-122,124,128
+internal/store/certs_test.go
+  s_18b57982fdff93::t_2a7de353a507ef 68-109
+internal/hub/webadmin_test.go
+  s_18b57982fdff93::t_29b46165bc0bdc 8
+  s_18b57982fdff93::t_a7803d3d760075 219-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "48925b2eb73a74d4a64016356be8b28fa060d598",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
