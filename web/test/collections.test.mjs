@@ -69,6 +69,25 @@ test('a plugin device has one state, from what the plugin says, never online wit
       plugin: { state: 'stopped' },
       want: { type: 'stopped', label: 'Plugin stopped', as: 'offline' },
     },
+    // A stopped plugin or a failed read leaves the device's last status stale: it does not count.
+    {
+      name: 'status ok but the plugin stopped',
+      device: dev([{ id: 'status', kind: 'status', state: 'ok' }]),
+      plugin: { state: 'stopped' },
+      want: { type: 'stopped', label: 'Plugin stopped', as: 'offline' },
+    },
+    {
+      name: 'status ok but the instance read failed',
+      device: dev([{ id: 'status', kind: 'status', state: 'ok' }], 'home'),
+      plugin: { state: 'running', instances: [{ id: 'home', health: { status: 'error', error: 'unreachable', command: 'x', at: '' } }] },
+      want: { type: 'error', label: 'Error', error: 'unreachable', as: 'offline' },
+    },
+    {
+      name: 'ready but the plugin restarting',
+      device: dev([{ id: 'ready', kind: 'binary_sensor', state: true }]),
+      plugin: { state: 'restarting' },
+      want: { type: 'stopped', label: 'Plugin stopped', as: 'offline' },
+    },
     {
       name: 'instance read failed',
       device: dev([], 'home'),

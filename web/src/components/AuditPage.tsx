@@ -313,7 +313,6 @@ export function AuditPage() {
     {
       id: 'who',
       header: 'Who',
-      sortingField: (e) => entryActorLabel(e.actor_kind, e.actor_id, e.action, e).toLowerCase(),
       cell: (e) => (
         <span title={actorSource(e.actor_kind, e.actor_id) || `${e.actor_kind}/${e.actor_id}`}>
           {entryActorLabel(e.actor_kind, e.actor_id, e.action, e)}
@@ -323,7 +322,6 @@ export function AuditPage() {
     {
       id: 'what',
       header: 'What',
-      sortingField: (e) => (pluginEntryWords(e, plugins)?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id)).toLowerCase(),
       cell: (e) => {
         const words = pluginEntryWords(e, plugins);
         return <span title={e.action}>{words?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id)}</span>;
@@ -333,7 +331,6 @@ export function AuditPage() {
       id: 'outcome',
       header: 'Outcome',
       alwaysVisible: true,
-      sortingField: (e) => outcomeOf(e, pending).label,
       cell: (e) => {
         const outcome = outcomeOf(e, pending);
         return (
@@ -354,7 +351,6 @@ export function AuditPage() {
     {
       id: 'on',
       header: 'On',
-      sortingField: (e) => (pluginEntryWords(e, plugins)?.on ?? (e.target ? targetLabel(e.target, names) : '')).toLowerCase(),
       cell: (e) => {
         const words = pluginEntryWords(e, plugins);
         const label = words?.on ?? (e.target ? targetLabel(e.target, names) : '');
@@ -368,8 +364,6 @@ export function AuditPage() {
     {
       id: 'risk',
       header: 'Risk',
-      // Least to most risky.
-      sortingField: (e) => (e.class === '' ? undefined : ['read', 'safe', 'dangerous'].indexOf(e.class)),
       cell: (e) =>
         e.class ? (
           <span className={`pill ${classTone(e.class)}`} title={classHint(e.class)}>

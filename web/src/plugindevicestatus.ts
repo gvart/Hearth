@@ -22,25 +22,20 @@ function word(v: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** The state of a plugin's device; never Online without the plugin saying so. */
+/**
+ * The state of a plugin's device; never Online without the plugin saying so. The device's own fault
+ * comes first, then the plugin and the last read of its instance (a stopped plugin or a failed read
+ * leaves the device's last status stale), then what the device says of itself.
+ */
 export function pluginDeviceStatus(device: PluginDevice, plugin: Pick<Plugin, 'state' | 'instances'>): PluginDeviceStatus {
   const errEntity = device.entities.find((e) => e.id === 'error');
   const error = typeof errEntity?.state === 'string' && errEntity.state.trim() !== '' ? plain(errEntity.state, 500) : undefined;
   const status = device.entities.find((e) => e.id === 'status') ?? device.entities.find((e) => e.kind === 'status');
-  if (status && typeof status.state === 'string' && status.state.trim() !== '') {
-    const tone = statusOf(status.state);
-    if (error && (tone === 'ok' || tone === 'unknown')) {
-      return { type: 'error', label: 'Error', error, as: 'offline' };
-    }
-    const as = tone === 'ok' || tone === 'warn' ? 'online' : tone === 'error' || tone === 'off' ? 'offline' : undefined;
-    return { type: error ? 'error' : typeOf[tone], label: word(status.state), error, as };
-  }
-  const ready = device.entities.find((e) => e.id === 'ready' && typeof e.state === 'boolean');
-  if (ready) {
-    return ready.state ? { type: 'success', label: 'Ready', error, as: 'online' } : { type: 'error', label: 'Not ready', error, as: 'offline' };
-  }
+  const said = status && typeof status.state === 'string' && status.state.trim() !== '' ? status.state : undefined;
+  const tone = said === undefined ? undefined : statusOf(said);
   if (error) {
-    return { type: 'error', label: 'Error', error, as: 'offline' };
+    // Its own word when that names the fault (Offline), else Error.
+    return { type: 'error', label: said !== undefined && (tone === 'error' || tone === 'off') ? word(said) : 'Error', error, as: 'offline' };
   }
   if (plugin.state !== 'running') {
     return { type: 'stopped', label: 'Plugin stopped', as: 'offline' };
@@ -48,6 +43,14 @@ export function pluginDeviceStatus(device: PluginDevice, plugin: Pick<Plugin, 's
   const health = plugin.instances?.find((i) => i.id === device.instance)?.health;
   if (health?.status === 'error') {
     return { type: 'error', label: 'Error', error: health.error ? plain(health.error, 500) : undefined, as: 'offline' };
+  }
+  if (said !== undefined && tone !== undefined) {
+    const as = tone === 'ok' || tone === 'warn' ? 'online' : tone === 'error' || tone === 'off' ? 'offline' : undefined;
+    return { type: typeOf[tone], label: word(said), as };
+  }
+  const ready = device.entities.find((e) => e.id === 'ready' && typeof e.state === 'boolean');
+  if (ready) {
+    return ready.state ? { type: 'success', label: 'Ready', as: 'online' } : { type: 'error', label: 'Not ready', as: 'offline' };
   }
   return { type: 'info', label: 'No status' };
 }
