@@ -22,8 +22,8 @@ import {
   targetLabel,
 } from '../audit.ts';
 import { displayName, relativeTime } from '../format.ts';
-import { auditDeviceOfHash } from '../nav.ts';
-import { Alert, Button, PageHeader, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
+import { auditDeviceOfHash, pageOf } from '../nav.ts';
+import { Alert, Button, PageHeader, StatusIndicator, Table, TableFilter, type TableColumn } from './ui/index.tsx';
 import { Sheet } from './ui/Sheet.tsx';
 import './AuditPage.css';
 
@@ -94,7 +94,7 @@ function useNow(intervalMs: number) {
 }
 
 /**
- * A filter as a chip: its name and its value, a native select underneath. The chip is filled
+ * A filter of the audit log, as every table draws one (TableFilter): its name and its value, filled
  * while it narrows the list.
  */
 function Chip(props: {
@@ -106,24 +106,16 @@ function Chip(props: {
   /** The value that narrows nothing, when it is not the empty "any". */
   neutral?: string;
 }) {
-  const active = props.value !== (props.neutral ?? '');
+  // The one filter style of every table.
   return (
-    <label className={`chip-filter${active ? ' is-active' : ''}`}>
-      <span className="chip-filter-name">{props.label}</span>
-      <select
-        value={props.value}
-        onChange={(e) => {
-          props.onChange(e.target.value);
-        }}
-      >
-        {props.any !== undefined ? <option value="">{props.any}</option> : null}
-        {props.options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <TableFilter
+      label={props.label}
+      value={props.value}
+      neutral={props.neutral}
+      any={props.any ?? null}
+      options={props.options.map((o) => ({ value: o.id, label: o.label }))}
+      onChange={props.onChange}
+    />
   );
 }
 
@@ -136,10 +128,11 @@ export function AuditPage() {
     since: sinceFor(initial.range),
   }));
   useEffect(() => {
+    // The link says the Device filter, both ways: a bare #/audit (the navigation's) clears it.
     const follow = () => {
-      const device = auditDeviceOfHash(window.location.hash);
-      if (device) {
-        setFilters((f) => ({ ...f, device }));
+      if (pageOf(window.location.hash) === 'audit') {
+        const device = auditDeviceOfHash(window.location.hash);
+        setFilters((f) => (f.device === device ? f : { ...f, device }));
       }
     };
     window.addEventListener('hashchange', follow);

@@ -13,7 +13,7 @@ import { draftKey, keepDraft, readDraft } from '../editordraft.ts';
  * Test from the list: asks the hub, as the editor's Test does, whether it accepts the saved file and
  * what policy decides for each action. Nothing is saved or run.
  */
-export function TestAutomationDialog({ id, onClose }: { id: string; onClose: () => void }) {
+export function TestAutomationDialog({ id, name, onClose }: { id: string; name?: string; onClose: () => void }) {
   const automation = useAutomation(id);
   const dryRun = useDryRunAutomation();
   const asked = useRef(false);
@@ -28,7 +28,7 @@ export function TestAutomationDialog({ id, onClose }: { id: string; onClose: () 
   return (
     <Modal className="dialog dialog-wide" labelledBy="auto-row-test-title" onClose={onClose}>
       <h2 id="auto-row-test-title">
-        Test <span className="mono">{id}</span>
+        Test {name || <span className="mono">{id}</span>}
       </h2>
       {failure ? (
         <Alert type="error" header="The test failed">
@@ -89,18 +89,18 @@ export function DuplicateAutomation({
     }
     started.current = true;
     if ('error' in copy) {
-      flash({ type: 'error', header: `Could not duplicate ${automation.id}`, content: copy.error });
+      flash({ type: 'error', header: `Could not duplicate ${automation.description || automation.id}`, content: copy.error });
     } else {
       openCopy(copy.yaml);
     }
     onDone();
-  }, [copy, kept, automation.id, onDone]);
+  }, [copy, kept, automation.id, automation.description, onDone]);
   useEffect(() => {
     if (source.isError) {
-      flash({ type: 'error', header: `Could not duplicate ${automation.id}`, content: source.error.message });
+      flash({ type: 'error', header: `Could not duplicate ${automation.description || automation.id}`, content: source.error.message });
       onDone();
     }
-  }, [source.isError, source.error, automation.id, onDone]);
+  }, [source.isError, source.error, automation.id, automation.description, onDone]);
   if (!kept || !copy || !('yaml' in copy)) {
     return null;
   }

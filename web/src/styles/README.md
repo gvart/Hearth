@@ -23,7 +23,7 @@ come after them and may refine them.
   otherwise. One-off layout dimensions (a grid track, a max-width) may stay literal.
 - **Need a new value?** Reuse the nearest token. Add one to `tokens.css`, for both themes, only when
   nothing fits and more than one rule will use it.
-- **Colour has a job.** `accent` (ember): it acts, or it needs you. `warn`: it might go wrong.
+- **Colour has a job.** `accent` (ember): it acts, or it needs you. `focus`: the focus ring, blue so it is never read as an action or an error. `info`: a fact to know (the Official badge). `warn`: it might go wrong.
   `danger`: it went wrong, or it removes something. `online` and `ok`: it is live, it went well.
   `violet`: automation. Never colour for decoration, and never colour alone: a status is a shape and
   a word too.
@@ -43,7 +43,8 @@ come after them and may refine them.
   drawn above every page below Home, derived from the URL by `breadcrumbs()` in `src/nav.ts`: a page
   draws none and keeps no "back" link. The side navigation lists a section as one link or as three or
   more, never two (a page that would be the second is `under` another in `nav.ts`). Every page has
-  the same title row: `PageHeader` with a `counter`, an `info` link, a description and actions.
+  the same title row: `PageHeader` with an `info` link, a description and actions. A collection page
+  counts its rows in the table header only: its `PageHeader` has no `counter`.
 - **Help is a panel, not a popover.** An `info` link (or `<Tip id>`) opens the right-hand help
   panel with the text of `src/tips.ts`: focus moves in, Escape closes it and returns the focus. Page
   copy stays free of standing help text.
@@ -76,7 +77,7 @@ page that does not use them renders as before.
 | Primitive | Use it for |
 | --- | --- |
 | `PageHeader({title, counter?, info?, description?, actions?})` | The title row of every page. |
-| `Table<T>({label, items, columns, rowKey, ...})` | Every collection. Columns `{id, header, cell, sortingField?, defaultVisible?, alwaysVisible?, align?}`; `filterText(row)` turns on the text filter; `propertyFilter` adds your own filter controls; `selection: 'single' or 'multi'` with `selectionActions(rows)`; `preferencesKey` remembers page size, columns and density in the browser; `loading`, `error`, `empty` fill the body. It always shows a counter ("Devices (3/34)"), pagination (even for one page), and a "No matches" state with Clear filter. Sorting, filtering and paging are in the browser (`ui/logic.ts`). |
+| `Table<T>({label, items, columns, rowKey, ...})` | Every collection. Columns `{id, header, cell, sortingField?, defaultVisible?, alwaysVisible?, align?}`; `filterText(row)` turns on the text filter; `propertyFilter` adds your own filter controls (`TableFilter`, the one filter style; a change clears the selection); `selection: 'single' or 'multi'` with `selectionActions(rows)`; `preferencesKey` remembers page size, columns and density (set in a dialog) in the browser; `loading`, `error`, `empty` fill the body. It always shows a counter ("Devices (3/34)"), pagination (even for one page), and a "No matches" state with Clear filter. Sorting, filtering and paging are in the browser (`ui/logic.ts`). |
 | `StatusIndicator({type, children})` | A state: icon and word, always. `type` is success, error, warning, info, stopped, pending or in-progress. |
 | `KeyValuePairs({items, columns?})` | The read-only facts of a detail page. |
 | `Alert({type, header, action, onDismiss})` | A message inside the page, where it applies. An error is announced at once. |

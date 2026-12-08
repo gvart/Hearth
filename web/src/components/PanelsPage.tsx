@@ -24,7 +24,6 @@ import {
   FormField,
   KeyValuePairs,
   PageHeader,
-  SegmentedControl,
   StatusIndicator,
   Wizard,
 } from './ui/index.tsx';
@@ -78,15 +77,38 @@ export function PanelsPage() {
           ) : undefined
         }
       />
-      <SegmentedControl
-        label="Panels or dashboard tokens"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { id: 'panels', label: `Panels${panels.data ? ` (${String(list.length)})` : ''}` },
-          { id: 'tokens', label: 'Dashboard tokens' },
-        ]}
-      />
+      <div className="ui-tabs" role="tablist" aria-label="Panels or dashboard tokens">
+        {(
+          [
+            { id: 'panels', label: 'Panels' },
+            { id: 'tokens', label: 'Dashboard tokens' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`panels-tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls="panels-tabpanel"
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => {
+              setTab(t.id);
+            }}
+            onKeyDown={(e) => {
+              // Arrow keys move between the two tabs, as a tab list does.
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                const next = tab === 'panels' ? 'tokens' : 'panels';
+                setTab(next);
+                document.getElementById(`panels-tab-${next}`)?.focus();
+              }
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div id="panels-tabpanel" role="tabpanel" aria-labelledby={`panels-tab-${tab}`}>
 
       {tab === 'tokens' ? (
         <DashboardTokens />
@@ -150,6 +172,7 @@ export function PanelsPage() {
           )}
         </>
       )}
+      </div>
 
       {editing ? (
         <PanelEditor

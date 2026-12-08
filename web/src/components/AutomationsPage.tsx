@@ -13,7 +13,7 @@ import { automationTemplates, templateOf, type Template } from '../templates.ts'
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { TemplateStart } from './TemplateSetup.tsx';
 import { ResumeDrafts } from './ResumeDrafts.tsx';
-import { Menu } from './ui/Menu.tsx';
+import { toast } from './ui/toasts.ts';
 import { Alert, Button, EmptyState, PageHeader, Section, StatusIndicator, Table } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 
@@ -85,9 +85,13 @@ function AutomationList() {
   const [now] = useState(Date.now);
   // The hub's own new-device alerts do not count: with only them, the templates are still offered.
   const own = list.filter((a) => !builtInAutomations.has(a.id)).length;
-  const [testing, setTesting] = useState<string | null>(null);
-  const [duplicating, setDuplicating] = useState<AutomationSummary | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [testing, setTesting] = useState<AutomationSummary>();
+  const [duplicating, setDuplicating] = useState<AutomationSummary>();
+  const [deleting, setDeleting] = useState<AutomationSummary>();
+  const [pickedFile, setPickedFile] = useState<string | null>(null);
+  // The chosen automation, while it is still listed.
+  const picked = list.find((a) => a.file === pickedFile && a.id !== '');
+  const none = picked ? undefined : 'Choose an automation first';
   const ids = useMemo(() => list.map((a) => a.id), [list]);
 
   return (
@@ -122,6 +126,49 @@ function AutomationList() {
         }
         filterText={(a) => `${a.description} ${a.id} ${a.file}`}
         filterPlaceholder="Find an automation"
+        // Choose one, then act on it from the table's header, as on every collection.
+        selection="single"
+        selected={picked ? [picked.file] : []}
+        onSelectionChange={(keys) => {
+          setPickedFile(keys[0] ?? null);
+        }}
+        isRowSelectable={(a) => a.id !== ''}
+        actions={
+          <>
+            <Button
+              disabledReason={none}
+              onClick={() => {
+                setDeleting(picked);
+              }}
+            >
+              Delete
+            </Button>
+            <Button
+              disabledReason={none ?? (picked && picked.problems.length > 0 ? 'Fix its problems first: a copy would have them too' : undefined)}
+              title="Opens a copy in the editor, unsaved, under a new id"
+              onClick={() => {
+                setDuplicating(picked);
+              }}
+            >
+              Duplicate
+            </Button>
+            <Button
+              disabledReason={none}
+              onClick={() => {
+                setTesting(picked);
+              }}
+            >
+              Test
+            </Button>
+            {picked ? (
+              <a className={buttonClass('secondary')} href={`${editRoute}${encodeURIComponent(picked.id)}`}>
+                Edit
+              </a>
+            ) : (
+              <Button disabledReason={none}>Edit</Button>
+            )}
+          </>
+        }
         preferencesKey="automations"
         defaultSort={{ id: 'name', desc: false }}
         empty={
@@ -200,50 +247,6 @@ function AutomationList() {
               );
             },
           },
-          {
-            id: 'actions',
-            header: <span className="sr-only">Actions</span>,
-            label: 'Actions',
-            alwaysVisible: true,
-            align: 'end',
-            cell: (a) =>
-              a.id ? (
-                <span className="auto-row-actions">
-                  <a className="btn btn-small" href={`${editRoute}${encodeURIComponent(a.id)}`} aria-label={`Edit ${a.description || a.id}`}>
-                    Edit
-                  </a>
-                  <Button
-                    small
-                    aria-label={`Test ${a.description || a.id}`}
-                    onClick={() => {
-                      setTesting(a.id);
-                    }}
-                  >
-                    Test
-                  </Button>
-                  <Menu
-                    label={`More actions for ${a.description || a.id}`}
-                    items={[
-                      {
-                        label: 'Duplicate',
-                        hint: 'Opens a copy in the editor, unsaved, under a new id.',
-                        disabled: duplicating !== null || a.problems.length > 0,
-                        onSelect: () => {
-                          setDuplicating(a);
-                        },
-                      },
-                      {
-                        label: 'Delete…',
-                        hint: 'Asks for the admin password and for you to type its id.',
-                        onSelect: () => {
-                          setDeleting(a.id);
-                        },
-                      },
-                    ]}
-                  />
-                </span>
-              ) : null,
-          },
         ]}
       />
       {list.length > 0 && own === 0 ? (
@@ -256,10 +259,11 @@ function AutomationList() {
       ) : null}
       {testing ? (
         <TestAutomationDialog
-          key={testing}
-          id={testing}
+          key={testing.id}
+          id={testing.id}
+          name={testing.description}
           onClose={() => {
-            setTesting(null);
+            setTesting(undefined);
           }}
         />
       ) : null}
@@ -269,15 +273,19 @@ function AutomationList() {
           automation={duplicating}
           taken={ids}
           onDone={() => {
-            setDuplicating(null);
+            setDuplicating(undefined);
           }}
         />
       ) : null}
       {deleting ? (
         <DeleteAutomationDialog
-          id={deleting}
+          id={deleting.id}
+          name={deleting.description}
           onClose={() => {
-            setDeleting(null);
+            setDeleting(undefined);
+          }}
+          onDeleted={() => {
+            toast(`${deleting.description || deleting.id} deleted`);
           }}
         />
       ) : null}

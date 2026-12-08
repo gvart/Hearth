@@ -56,7 +56,7 @@
   scrollbar-width: none;
 }
 
-.ui-tabs a {
+.ui-tabs > :is(a, button) {
   flex: none;
   padding: var(--space-2) var(--space-3);
   margin-bottom: calc(var(--line-1) * -1);
@@ -68,11 +68,23 @@
   white-space: nowrap;
 }
 
-.ui-tabs a:hover {
+/* Tabs that switch a part of the page (role=tab) rather than open a page */
+.ui-tabs > button {
+  border-width: 0 0 var(--line-2);
+  border-style: solid;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ui-tabs > :is(a, button):hover {
   color: var(--text);
 }
 
-.ui-tabs a[aria-current='page'] {
+.ui-tabs > a[aria-current='page'],
+.ui-tabs > button[aria-selected='true'] {
   border-bottom-color: var(--text);
   color: var(--text);
 }
