@@ -14,12 +14,6 @@
   margin: 0;
 }
 
-.dev-block-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--rail) * 1.2), 100%), 1fr));
-  gap: var(--space-6);
-}
-
 .dev-block {
   display: flex;
   flex-direction: column;
@@ -216,12 +210,17 @@
   gap: var(--space-05);
 }
 
-.devices-blocks-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
+/* What went wrong with a plugin's device: one clipped line, the whole of it on hover. */
+.device-status-error {
+  display: block;
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dev-block .device-status-error {
+  max-width: 100%;
 }
 
 .ui-table .nowrap {

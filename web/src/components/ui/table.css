@@ -18,6 +18,27 @@
   font-size: var(--type-16);
 }
 
+/* The title, the count of rows chosen beside it, and the description under both. */
+.ui-table-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+
+.ui-table-selected {
+  color: var(--muted);
+  font-size: var(--type-14);
+}
+
+.ui-table-description {
+  flex-basis: 100%;
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--type-14);
+}
+
 .ui-table-counter {
   color: var(--muted);
   font-weight: var(--weight-regular);
@@ -30,24 +51,20 @@
   gap: var(--space-2);
 }
 
-.ui-table-selbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius);
-  background: var(--selected);
-  font-size: var(--type-14);
-  font-weight: var(--weight-medium);
-}
-
+/* The filters wrap on their own lines; the preferences stay at the end of the first. */
 .ui-table-tools {
   display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.ui-table-tools-main {
+  display: flex;
+  flex: 1;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
+  min-width: 0;
 }
 
 .ui-table-find {
@@ -145,6 +162,7 @@
 }
 
 .ui-table-tools-end {
+  flex: none;
   margin-left: auto;
 }
 
@@ -277,4 +295,114 @@
   text-align: center;
   font-size: var(--type-14);
   font-variant-numeric: tabular-nums;
+}
+
+/* The rows as cards (view="cards"): the same filters, counter and pages, a grid of cards. */
+.ui-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--rail) * 1.2), 100%), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-cards > li {
+  display: flex;
+  min-width: 0;
+}
+
+.ui-cards > li > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-table-cards .ui-table-state {
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+/*
+ * On a phone each row is a card: its first column the title, every other value under it with its
+ * column's name, so nothing scrolls sideways. The box of a selectable row sits beside the title.
+ */
+@media (max-width: 600px) {
+  .ui-table-wrap {
+    overflow-x: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .ui-table-wrap > table,
+  .ui-table-wrap > table > tbody {
+    display: block;
+  }
+
+  .ui-table-wrap > table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ui-table-wrap > table > tbody > tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: var(--line-1) solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .ui-table-wrap > table > tbody > tr + tr {
+    margin-top: var(--space-2);
+  }
+
+  .ui-table .ui-table-wrap > table > tbody > tr > td {
+    grid-column: 2;
+    min-width: 0;
+    padding: 0;
+    border-top: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-table .ui-table-wrap > table > tbody > tr > td.ui-table-check {
+    grid-column: 1;
+    grid-row: 1;
+    width: auto;
+  }
+
+  /* The first value is the card's title. */
+  .ui-table-wrap > table > tbody > tr > td:not([data-label], .ui-table-check, .ui-table-state) {
+    font-weight: var(--weight-medium);
+  }
+
+  .ui-table-wrap > table > tbody > tr > td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(5rem, 35%) minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: baseline;
+  }
+
+  .ui-table-wrap > table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: var(--type-12);
+  }
+
+  .ui-table .ui-table-wrap > table > tbody > tr.ui-table-state-row {
+    display: block;
+  }
+
+  .ui-table .ui-table-wrap > table > tbody > tr.ui-table-state-row > td {
+    display: block;
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+  }
 }
