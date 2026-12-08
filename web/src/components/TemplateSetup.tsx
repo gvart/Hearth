@@ -7,7 +7,6 @@ import { draftKey, dropDraft, keepDraft, readAnswers, readDraft } from '../edito
 import { Combobox } from './ui/Combobox.tsx';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import { ChannelPicker } from './ChannelPicker.tsx';
-import { leaveTo } from './ui/leave.ts';
 import { Button, Form, PageHeader } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
 import './TemplatePicker.css';
@@ -97,7 +96,7 @@ export function TemplateSetup({
     <main className="content template-setup">
       <PageHeader
         title={template.title}
-        description="A few answers first: every step that needs them gets them. You can change anything in the editor next."
+        description="Answer these first and the steps that need them are filled in. You can change anything in the editor next."
       />
       <div className="panel-card template-questions">
         <Form
@@ -110,20 +109,10 @@ export function TemplateSetup({
             </Button>
           }
           secondaryActions={
-            <>
-              {/* Back keeps the answers for this tab (the guard offers to), Cancel forgets them. */}
-              <a className={buttonClass('ghost')} href={back.href}>
-                Back to {back.label.toLowerCase()}
-              </a>
-              <Button
-                onClick={() => {
-                  dropDraft(key);
-                  leaveTo(back.href);
-                }}
-              >
-                Cancel
-              </Button>
-            </>
+            // Cancel goes back through the leave guard: with answers given it asks to keep or discard them.
+            <a className={buttonClass('ghost')} href={back.href}>
+              Cancel
+            </a>
           }
         >
           {questions.map((q) => (
@@ -224,7 +213,7 @@ function QuestionField({
       ) : null}
       {noChannel ? (
         // The picker's Set up notifications comes back here, with the channel it made picked.
-        <span className="muted small">Your answers come back with the channel: keep the draft if asked as you leave.</span>
+        <span className="muted small">You come back here once it is set up, with the new channel picked. Keep your answers if asked as you leave.</span>
       ) : null}
     </div>
   );
