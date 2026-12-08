@@ -205,6 +205,7 @@
 /* The status of a device, and under it that its agent is out of date */
 .device-status {
   display: inline-flex;
+  max-width: 100%;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-05);
@@ -213,7 +214,8 @@
 /* What went wrong with a plugin's device: one clipped line, the whole of it on hover. */
 .device-status-error {
   display: block;
-  max-width: 24rem;
+  /* A length, not a share: a table column would grow to the whole line. */
+  max-width: 14rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -223,6 +225,19 @@
   max-width: 100%;
 }
 
+/* On a phone a row is a card, laid out as a grid: the line may take the card's width. */
+@media (max-width: 600px) {
+  .ui-table .device-status-error {
+    max-width: 100%;
+  }
+}
+
 .ui-table .nowrap {
   white-space: nowrap;
+}
+
+/* A plugin device's kind goes under its name before the columns scroll. */
+.ui-table .name-cell {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
 }

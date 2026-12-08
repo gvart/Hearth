@@ -79,7 +79,10 @@ export interface TableProps<T> {
      */
     remote?: boolean;
   };
-  /** Actions at the end of the title: one primary at most, last. */
+  /**
+   * Actions at the end of the title: one primary at most, last. While a table with selection is
+   * empty they are hidden, as they act on its rows; without selection they stay (New token).
+   */
   actions?: ReactNode;
   /**
    * Actions on the rows chosen, in the header before actions. Called with no rows too: draw them
@@ -251,6 +254,7 @@ export function Table<T>({
   const tools = showsTools(items.length, { loading, filtering, remote: propertyFilter?.remote });
   const hasFilters = filterText !== undefined || propertyFilter !== undefined;
   const rowActions = tools && selection && selectionActions ? selectionActions(chosenRows) : null;
+  const headActions = tools || !selection ? actions : null;
   // With no filter to sit beside, the preferences end the header.
   const prefsInHead = tools && !hasFilters && !cards;
   const prefsButton = (
@@ -307,10 +311,10 @@ export function Table<T>({
           </span>
           {description ? <div className="ui-table-description">{description}</div> : null}
         </div>
-        {rowActions || (tools && actions) || prefsInHead ? (
+        {rowActions || headActions || prefsInHead ? (
           <div className="ui-table-actions">
             {rowActions}
-            {tools ? actions : null}
+            {headActions}
             {prefsInHead ? prefsButton : null}
           </div>
         ) : null}
