@@ -1,0 +1,27 @@
+web/src/installcalm.ts
+  s_18b57982fdff93::t_dae927feeb10ca 1-37
+web/test/connectcheck.test.mjs
+  s_18b57982fdff93::t_de0d56068525d6 148-164
+  s_18b57982fdff93::t_f81440825f1c27 9
+web/src/components/PluginChangeDialog.tsx
+  s_18b57982fdff93::t_8727377e91840a 30,118-127
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_6d2bacb51486b1 10,111-118,263-283,286-288,292-294,464-465
+  s_18b57982fdff93::t_48e299c482a080 466
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1ec9f66085b221c315491b58e3707801b83a2c69",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
