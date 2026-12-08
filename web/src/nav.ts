@@ -73,12 +73,10 @@ export const sections: Section[] = [
     id: 'activity',
     label: 'Activity',
     // The audit log first: Activity opens on what happened; the waiting approvals are counted on
-    // the section and on their page's entry. Notifications are what tells you of it: three links, as
-    // the side navigation has no section of two.
+    // the section and on their page's entry. Notifications are configuration: under Settings.
     pages: [
       { id: 'audit', label: 'Audit log', hash: '#/audit' },
       { id: 'approvals', label: 'Approvals', hash: '#/approvals' },
-      { id: 'notifications', label: 'Notifications', hash: '#/notifications' },
     ],
   },
   {
@@ -87,6 +85,8 @@ export const sections: Section[] = [
     pages: [
       { id: 'settings', label: 'General', hash: '#/settings' },
       { id: 'access', label: 'Access & tokens', hash: '#/settings/access' },
+      // Its link is older than the section it is in, and kept: docs and other pages use it.
+      { id: 'notifications', label: 'Notifications', hash: '#/notifications' },
       { id: 'policy', label: 'Policy', hash: '#/settings/policy' },
       { id: 'ai', label: 'AI', hash: '#/settings/ai' },
       { id: 'backup', label: 'Backup', hash: '#/settings/backup' },
@@ -176,8 +176,22 @@ export function pageOf(hash: string): Page {
  */
 export function isUnknownHash(hash: string): boolean {
   const h = canonicalHash(hash) ?? hash;
-  return pageOf(h) === 'home' && !['', '#', '#/'].includes(h);
+  const page = pageOf(h);
+  if (page === 'home') {
+    return !['', '#', '#/'].includes(h);
+  }
+  // The Settings pages but Plugins (which has tabs) are one link each: #/settings/cluster is no page,
+  // not General.
+  if (settingsLeaves.includes(page)) {
+    const own = navPage(page).hash;
+    const path = h.split('?')[0] ?? h;
+    return path !== own && path !== `${own}/`;
+  }
+  return false;
 }
+
+/** The pages of Settings with nothing under their link. */
+const settingsLeaves: Page[] = ['settings', 'access', 'policy', 'ai', 'backup', 'deviceplugins'];
 
 /** The section a page belongs to. */
 export function sectionOf(page: Page): Section {
@@ -187,6 +201,15 @@ export function sectionOf(page: Page): Section {
 /** Where a section's entry leads: its first page. */
 export function sectionHash(section: Section): string {
   return section.pages[0]?.hash ?? '#/';
+}
+
+/**
+ * The pages the side navigation lists under a section's own entry. The entry leads to the first page,
+ * so a first page named as its section (Automations under Automations) is the entry itself, not
+ * listed again.
+ */
+export function railPages(section: Section, shown: NavPage[]): NavPage[] {
+  return shown.filter((p, i) => !(i === 0 && p.label === section.label && p.hash === sectionHash(section)));
 }
 
 /** The page the navigation marks as open for a page: itself, or the page it is listed under. */
@@ -388,6 +411,18 @@ export function breadcrumbs(hash: string, names: Record<string, string> = {}): C
   return trail;
 }
 
+/**
+ * The browser tab's title for a trail: what is open first, then the page and its section, the app's
+ * name last ("nas-sim · Devices · Hearth"). Home is the app's name alone.
+ */
+export function documentTitle(crumbs: Crumb[], notFound = false): string {
+  if (notFound) {
+    return `Page not found · ${rootLabel}`;
+  }
+  const parts = crumbs.slice(1).map((c) => c.label).reverse();
+  return [...parts, rootLabel].join(' · ');
+}
+
 export type CommandKind = 'Go to' | 'Device' | 'Platform' | 'Runbook' | 'Automation' | 'Channel' | 'Run';
 
 /**
@@ -448,7 +483,7 @@ function runCommands(src: Pick<CommandSources, 'editable' | 'theme' | 'cluster'>
     { kind: 'Run', label: 'Connect a platform', hint: 'Kubernetes, Proxmox and more, as plugins', hash: connectPlatformHash },
   ];
   if (src.editable) {
-    runs.push({ kind: 'Run', label: 'New runbook', hint: 'Workbench', hash: '#/runbooks/new' });
+    runs.push({ kind: 'Run', label: 'New runbook', hint: 'Editor', hash: '#/runbooks/new' });
   }
   runs.push(
     { kind: 'Run', label: 'New channel', hint: 'Notifications', hash: `${connectPlatformHash}?category=notify` },

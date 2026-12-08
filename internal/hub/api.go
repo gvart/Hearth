@@ -502,6 +502,15 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		writeRetry(w, http.StatusTooManyRequests, wait, "rate_limited", "too many login attempts; try again later")
 		return
 	}
+	// As reauth: only a wrong password costs the attempt. A login the hub
+	// could not check (unavailable, busy, denied) gives its token back, so
+	// retrying against a recovering hub never locks the admin out.
+	wrong := false
+	defer func() {
+		if !wrong {
+			a.logins.refund(remoteHost(r))
+		}
+	}()
 
 	secret, err := newSessionSecret()
 	if err != nil {
@@ -524,6 +533,7 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, errWrongPassword):
+		wrong = true
 		a.log.WarnContext(ctx, "admin login failed", "remote", remoteHost(r))
 		writeError(w, http.StatusUnauthorized, "bad_credentials", "wrong password")
 		return

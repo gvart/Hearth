@@ -324,6 +324,11 @@ func (m *Manager) statusOf(p *plugin) Status {
 	m.mu.Unlock()
 	if ok && dynamic {
 		s.Instances = m.instanceStatus(full)
+		for i := range s.Instances {
+			if s.Instances[i].Here {
+				s.Instances[i].Health = p.healthOf(s.Instances[i].ID)
+			}
+		}
 	}
 	return s
 }
@@ -659,7 +664,8 @@ func CheckRequest(req CommandRequest) error {
 }
 
 // command sends req to the running plugin and waits for its result.
-func (p *plugin) command(ctx context.Context, req CommandRequest) (CommandResult, error) {
+func (p *plugin) command(ctx context.Context, req CommandRequest) (res CommandResult, err error) {
+	defer func() { p.recordHealth(ctx, req, res, err) }()
 	p.mu.Lock()
 	pr := p.proc
 	p.mu.Unlock()
@@ -695,7 +701,7 @@ func (p *plugin) command(ctx context.Context, req CommandRequest) (CommandResult
 	if !r.OK {
 		return CommandResult{}, fmt.Errorf("%w: %s", ErrCommandFailed, truncate(scrub.Scrub(r.Error), 1024))
 	}
-	res := CommandResult{Output: truncate(scrub.Scrub(r.Output), maxOutput)}
+	res = CommandResult{Output: truncate(scrub.Scrub(r.Output), maxOutput)}
 	if p.m.Protocol >= 2 {
 		switch r.Outcome {
 		case "", OutcomeDone, OutcomeUnknown, OutcomePartial:

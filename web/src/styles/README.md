@@ -41,8 +41,10 @@ come after them and may refine them.
   (`--type-12`; `--type-11` is kept for old rules and is 12px too).
 - **Page chrome comes from the shell.** Breadcrumbs (`Hearth > Section > Page > what is open`) are
   drawn above every page below Home, derived from the URL by `breadcrumbs()` in `src/nav.ts`: a page
-  draws none and keeps no "back" link. The side navigation lists a section as one link or as three or
-  more, never two (a page that would be the second is `under` another in `nav.ts`). Every page has
+  draws none and keeps no "back" link. The side navigation lists a section as one link, or as an entry
+  with its pages under it. The entry leads to the section's first page, and a first page named as its
+  section (Automations) is the entry itself, not listed again (`railPages()` in `nav.ts`). A page
+  reached only from another one is `under` it in `nav.ts`. Every page has
   the same title row: `PageHeader` with an `info` link, a description and actions. A collection page
   counts its rows in the table header only: its `PageHeader` has no `counter`.
 - **Help is a panel, not a popover.** An `info` link (or `<Tip id>`) opens the right-hand help

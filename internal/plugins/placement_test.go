@@ -346,7 +346,14 @@ func TestMergeRemote(t *testing.T) {
 		{Name: "v1", Version: "1", State: StateRunning},
 	}
 	remote := map[string][]Status{
-		"B": {{Name: "p", Version: "1", State: StateRestarting, Devices: []Device{{ID: "d1"}, {ID: "d2"}}}},
+		"B": {{
+			Name: "p", Version: "1", State: StateRestarting, Devices: []Device{{ID: "d1"}, {ID: "d2"}},
+			// B's word on b, and what it says of a (which A runs): ignored.
+			Instances: []InstanceStatus{
+				{ID: "a", Master: "A", Health: &InstanceHealth{Status: HealthOK}},
+				{ID: "b", Master: "B", Here: true, Health: &InstanceHealth{Status: HealthError, Error: "boom"}},
+			},
+		}},
 		"C": {
 			{Name: "q", Version: "1", State: StateRunning, StartedAt: &at, Devices: []Device{{ID: "q1"}}},
 			// Not placed on C: ignored.
@@ -365,6 +372,15 @@ func TestMergeRemote(t *testing.T) {
 	}
 	if out[2].State != StateRunning || len(out[2].Devices) != 0 {
 		t.Errorf("v1 = %+v: want it untouched", out[2])
+	}
+	if h := out[0].Instances[1].Health; h == nil || h.Error != "boom" {
+		t.Errorf("b's health = %+v, want B's", h)
+	}
+	if h := out[0].Instances[0].Health; h != nil {
+		t.Errorf("a's health = %+v, want none: only A says", h)
+	}
+	if local[0].Instances[1].Health != nil {
+		t.Error("MergeRemote changed the list it was given")
 	}
 }
 
