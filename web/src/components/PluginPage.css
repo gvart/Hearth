@@ -129,6 +129,15 @@
   transform: rotate(45deg) scale(0.85);
 }
 
+/* The raw error behind an Alert's Show details */
+.pv-raw-error {
+  max-height: 200px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .pv-problems {
   margin-top: var(--space-6);
 }

@@ -267,7 +267,7 @@ In the SDK: `sdk.Device{ID: "vm101", Links: map[string]string{"mac": "bc:24:11:0
 
 | | |
 | --- | --- |
-| `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`, or `elsewhere` for a protocol 2 plugin no instance of which runs on this master), the last error, restarts, its commands, devices (with `links`, `linked_device` and, for a plugin with instances, the `instance` each belongs to) and entities with their last state, `instances` (each with the `master` it runs on, and `here`), and the tail of its stderr. In a cluster, a plugin that runs elsewhere is listed with the state and devices its master reports. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
+| `GET /api/v1/plugins` | Every plugin's status: state (`starting`, `running`, `restarting`, `stopped`, or `elsewhere` for a protocol 2 plugin no instance of which runs on this master), the last error, restarts, its commands, devices (with `links`, `linked_device` and, for a plugin with instances, the `instance` each belongs to) and entities with their last state, `instances` (each with the `master` it runs on, `here`, and its `health`: `status` `ok` or `error`, the `error`, and the `command` and time `at` of the last read of that instance that was answered, absent until one was), and the tail of its stderr. In a cluster, a plugin that runs elsewhere is listed with the state and devices its master reports. `decisions` says, by class, what policy decides now for the caller's commands: `allow`, `confirm` or `deny`. Each command is decided again when it runs. |
 | `POST /api/v1/plugins/{name}/commands` | Runs a command: `{"command": "turn_on", "device": "lamp", "instance": "pve1", "args": {}}`. Answers `{"output": "..."}`, 403 when policy denies it (`reauth_required` for a dangerous command when the session has not entered the admin password again in the last 5 minutes), 503 when the plugin is not running or already runs 32 commands, 502 when the plugin reports it failed, or `outcome_unknown` when it was forwarded to another master and the answer was lost. |
 
 Both need the admin session. Plugins installed from a [plugin index](#hub-plugins-tiers-and-sources) are listed
@@ -967,6 +967,15 @@ ui:
   (one `plugin.command.read` entry per run), and forwarded to the master running the plugin. `poll`
   refreshes it, every 30 s at the fastest. Views are fetched only while policy allows the web UI's
   reads outright: one it holds for approval or denies shows a note instead.
+- **Health:** the last `read` command of an instance (with no device) that the plugin answered is
+  that instance's health, shown on Platforms and in the plugin page's header: `error` when the
+  command failed, or its `data` names an `error` at its top level (`{"state": "error", "error":
+  "cannot reach 10.0.0.2:6443"}`), else `ok`. So a `status` view that cannot reach what it connects
+  to answers with data and an `error`, not an empty figure. The hub runs no command for it, and a
+  plugin restart forgets it. A connection no read answered yet (from its page, an automation, MCP)
+  gets its status view (the first `stats` view its pages declare) run once when Platforms opens, as
+  its page would run it, while policy allows the web UI's reads outright; otherwise it shows **Not
+  checked yet**.
 - **Formats:** `text`, `number`, `bytes`, `percent`, `duration`, `time`, `status` (a dot: ok, warn,
   error, off or unknown, with its word).
 - **Actions:** each names a command the manifest declares; `args` and `device` fill only an exact

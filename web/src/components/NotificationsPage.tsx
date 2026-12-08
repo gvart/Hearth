@@ -6,13 +6,20 @@ import { usePluginViews } from '../api/pluginviews.ts';
 import { channelTarget, connectPlatformHash } from '../nav.ts';
 import { pluginLabel } from '../pluginui.ts';
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog.tsx';
-import { Alert, Banner, Button, PageHeader, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
+import './PlatformsPage.css';
+import { pluginProblem } from './pluginErrors.ts';
+import { Alert, Banner, Button, ExpandableSection, PageHeader, Table, type TableColumn } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
+import { flash } from './ui/flashes.ts';
+import { toast } from './ui/toasts.ts';
 
-/** The Connect platform wizard, opened on its notifier flow: plugin, instance and channel in one go. */
+/** The Connect platform wizard, opened on its notifier flow: plugin, connection and channel in one go. */
 const addChannelHash = `${connectPlatformHash}?category=notify`;
 
-/** The hub's notification channels, each with a test-send button, and their editor. */
+/**
+ * The hub's notification channels and their editor. Choose a channel to send it a test, edit or delete
+ * it; a test's result is a message at the top of the page, never text in the row.
+ */
 export function NotificationsPage() {
   const channels = useNotifyChannels();
   // What the editor knows of each channel: which fields are set. Absent on a
@@ -23,7 +30,37 @@ export function NotificationsPage() {
   const hasInstance = (config.data?.notifiers ?? []).some((n) => n.instances.length > 0);
   const [editing, setEditing] = useState<NotifyChannelConfig | 'new' | null>(null);
   const [deleting, setDeleting] = useState('');
+  const [chosen, setChosen] = useState<string[]>([]);
+  const test = useTestNotifyChannel();
   const list = channels.data ?? [];
+  // One way to add a channel: on a connection there is, else through the wizard, which sets one up.
+  const addOnConnection = editable && hasInstance;
+  const sendTest = (name: string) => {
+    test.mutate(name, {
+      onSuccess: () => {
+        toast(`Test sent to ${name}.`);
+      },
+      onError: (err) => {
+        const c = list.find((x) => x.name === name);
+        const label = c?.plugin ? pluginLabel(views, c.plugin) : (c?.type ?? 'The notifier');
+        const problem = pluginProblem(err.message, label);
+        flash({
+          id: `notify-test-${name}`,
+          type: 'error',
+          header: `The test to ${name} was not sent`,
+          content: (
+            <>
+              <p>{problem.title}</p>
+              {problem.hint ? <p>{problem.hint}</p> : null}
+              <ExpandableSection header="Show details">
+                <pre className="mono small platform-popover-raw">{problem.details}</pre>
+              </ExpandableSection>
+            </>
+          ),
+        });
+      },
+    });
+  };
 
   const columns: TableColumn<NotifyChannel>[] = [
     {
@@ -39,35 +76,6 @@ export function NotificationsPage() {
       sortingField: (c) => (c.plugin ? channelTarget(pluginLabel(views, c.plugin), c.instance) : c.type),
       cell: (c) => <span className="muted">{c.plugin ? channelTarget(pluginLabel(views, c.plugin), c.instance) : c.type}</span>,
     },
-    {
-      id: 'actions',
-      header: <span className="sr-only">Actions</span>,
-      label: 'Actions',
-      alwaysVisible: true,
-      align: 'end',
-      cell: (c) => {
-        const cfg = config.data?.channels.find((x) => x.name === c.name);
-        return (
-          <ChannelActions
-            channel={c}
-            onEdit={
-              cfg
-                ? () => {
-                    setEditing(cfg);
-                  }
-                : undefined
-            }
-            onDelete={
-              cfg
-                ? () => {
-                    setDeleting(c.name);
-                  }
-                : undefined
-            }
-          />
-        );
-      },
-    },
   ];
 
   return (
@@ -75,11 +83,32 @@ export function NotificationsPage() {
       <PageHeader
         title="Notifications"
         info="notifications"
-        description="Where Hearth tells you what happened. Automations send to a channel by name."
+        description={
+          <>
+            Where Hearth tells you what happened. Automations send to a channel by name.
+            {addOnConnection ? (
+              <>
+                {' '}
+                <a href={addChannelHash}>Connect another notifier</a>
+              </>
+            ) : null}
+          </>
+        }
         actions={
-          <a className={buttonClass('primary')} href={addChannelHash}>
-            Add channel
-          </a>
+          addOnConnection ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setEditing('new');
+              }}
+            >
+              Add channel
+            </Button>
+          ) : (
+            <a className={buttonClass('primary')} href={addChannelHash}>
+              Add channel
+            </a>
+          )
         }
       />
 
@@ -95,6 +124,47 @@ export function NotificationsPage() {
         defaultSort={{ id: 'name', desc: false }}
         preferencesKey="notify-channels"
         loading={channels.isPending}
+        selection="single"
+        selected={chosen}
+        onSelectionChange={setChosen}
+        selectionActions={(rows) => {
+          const c = rows[0];
+          if (!c) {
+            return null;
+          }
+          const cfg = config.data?.channels.find((x) => x.name === c.name);
+          const fileReason = 'This hub keeps its channels in a file: change them there.';
+          return (
+            <>
+              <Button
+                disabledReason={cfg ? undefined : fileReason}
+                onClick={() => {
+                  setDeleting(c.name);
+                }}
+              >
+                Delete
+              </Button>
+              <Button
+                disabledReason={cfg ? undefined : fileReason}
+                onClick={() => {
+                  if (cfg) {
+                    setEditing(cfg);
+                  }
+                }}
+              >
+                Edit
+              </Button>
+              <Button
+                disabledReason={test.isPending ? 'Sending a test now' : undefined}
+                onClick={() => {
+                  sendTest(c.name);
+                }}
+              >
+                {test.isPending && test.variables === c.name ? 'Sending…' : 'Send test'}
+              </Button>
+            </>
+          );
+        }}
         error={
           channels.isError ? (
             <Alert
@@ -128,17 +198,6 @@ export function NotificationsPage() {
             </a>
           </>
         }
-        actions={
-          editable && hasInstance ? (
-            <Button
-              onClick={() => {
-                setEditing('new');
-              }}
-            >
-              New channel on an instance
-            </Button>
-          ) : undefined
-        }
       />
       {editing ? (
         <ChannelDialog
@@ -153,48 +212,11 @@ export function NotificationsPage() {
           name={deleting}
           onClose={() => {
             setDeleting('');
+            setChosen([]);
           }}
         />
       ) : null}
     </main>
-  );
-}
-
-function ChannelActions({
-  channel,
-  onEdit,
-  onDelete,
-}: {
-  channel: NotifyChannel;
-  onEdit?: () => void;
-  onDelete?: () => void;
-}) {
-  const test = useTestNotifyChannel();
-  return (
-    <div className="notify-test">
-      {test.isSuccess ? <StatusIndicator type="success">Sent</StatusIndicator> : null}
-      {test.isError ? <StatusIndicator type="error">{test.error.message}</StatusIndicator> : null}
-      <Button
-        small
-        disabled={test.isPending}
-        aria-label={`Send a test to ${channel.name}`}
-        onClick={() => {
-          test.mutate(channel.name);
-        }}
-      >
-        {test.isPending ? 'Sending…' : 'Send test'}
-      </Button>
-      {onEdit ? (
-        <Button small aria-label={`Edit ${channel.name}`} onClick={onEdit}>
-          Edit
-        </Button>
-      ) : null}
-      {onDelete ? (
-        <Button small aria-label={`Delete ${channel.name}`} onClick={onDelete}>
-          Delete
-        </Button>
-      ) : null}
-    </div>
   );
 }
 
@@ -219,7 +241,7 @@ function MovedBanner({ moved }: { moved: MovedChannel[] }) {
         ))}{' '}
         send nothing: {moved.length === 1 ? 'its type is' : 'their types are'} now the official{' '}
         {plugins.map(label).join(' and ')} plugin{plugins.length === 1 ? '' : 's'}.{' '}
-        <a href={addChannelHash}>Set up an instance of it</a>, then add the channel again with the same name. Their old
+        <a href={addChannelHash}>Connect it</a>, then add the channel again with the same name. Their old
         settings were not kept.
       </Banner>
     </div>

@@ -139,6 +139,9 @@ type plugin struct {
 	// opened are the secrets of the instances it runs with, by instance
 	// and field: a tls.dial's client certificate is read from them.
 	opened map[string]map[string]string
+	// health is what the last read of each instance was answered, by
+	// instance, since its process started (health.go).
+	health map[string]InstanceHealth
 
 	// wasm is a WASM plugin's runtime, once it started; only run's
 	// goroutine and the module's host calls touch it.
@@ -391,6 +394,8 @@ func (p *plugin) runOnce(ctx context.Context) error {
 
 	p.mu.Lock()
 	p.proc = nil
+	// What its last process answered says nothing of the next one.
+	p.health = nil
 	p.mu.Unlock()
 	// The hub stops a plugin by killing it; closing its ends of the pipes
 	// ends the loops.

@@ -191,6 +191,15 @@ func runHelper(mode string) int {
 				}(m.ID)
 				continue
 			}
+			if m.Command == "status" {
+				// A status view: instance b cannot reach what it connects to.
+				data := map[string]any{"state": "connected"}
+				if m.Instance == "b" {
+					data = map[string]any{"state": "error", "error": "no credential"}
+				}
+				send(map[string]any{"type": "result", "id": m.ID, "ok": true, "data": data})
+				continue
+			}
 			if m.Command == "fail" {
 				send(map[string]any{"type": "result", "id": m.ID, "ok": false, "error": "boom"})
 				continue

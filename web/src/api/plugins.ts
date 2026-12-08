@@ -39,6 +39,14 @@ export interface PluginDevice {
 
 export type PluginState = 'starting' | 'running' | 'restarting' | 'stopped';
 
+/** What the last read of an instance (one with no device) was answered: error when it failed or its data named an error. */
+export interface InstanceHealth {
+  status: 'ok' | 'error';
+  error?: string;
+  command: string;
+  at: string;
+}
+
 export interface Plugin {
   name: string;
   version: string;
@@ -49,8 +57,8 @@ export interface Plugin {
   capabilities: string[];
   commands: PluginCommandSpec[];
   devices: PluginDevice[];
-  /** A protocol 2 plugin's instances, each with the master that runs it. */
-  instances?: { id: string; master?: string; here?: boolean }[];
+  /** A protocol 2 plugin's instances, each with the master that runs it, and its health once a read of it was answered. */
+  instances?: { id: string; master?: string; here?: boolean; health?: InstanceHealth }[];
   stderr: string[];
 }
 

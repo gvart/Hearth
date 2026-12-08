@@ -74,6 +74,9 @@ type InstanceStatus struct {
 	Master string `json:"master"`
 	// Here is whether this hub runs it.
 	Here bool `json:"here"`
+	// Health is what the last read of it was answered, from the master
+	// that runs it; absent until a read answered (health.go).
+	Health *InstanceHealth `json:"health,omitempty"`
 }
 
 // placed reports whether man is placed on the ring: a protocol 2 plugin of
@@ -311,6 +314,17 @@ func MergeRemote(list []Status, remote map[string][]Status) []Status {
 				}
 			}
 			s.Devices = devs
+			// Each instance's health is its own master's word.
+			s.Instances = slices.Clone(s.Instances)
+			for k := range s.Instances {
+				in := &s.Instances[k]
+				if in.Here || in.Master != master {
+					continue
+				}
+				if l := slices.IndexFunc(r.Instances, func(x InstanceStatus) bool { return x.ID == in.ID && x.Here }); l >= 0 {
+					in.Health = r.Instances[l].Health
+				}
+			}
 		}
 	}
 	return out
