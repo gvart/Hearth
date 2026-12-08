@@ -1,9 +1,9 @@
 // Status and feedback primitives: StatusIndicator (icon and word), Alert (a message inside the
-// page) and Flashbar (the page-level stack of messages that stay until dismissed). Their rules are
-// in feedback.css.
+// page) and Flashbar (the page-level stack of messages: failures stay until dismissed, successes
+// go by themselves). Their rules are in feedback.css.
 
-import { useSyncExternalStore, type ReactNode } from 'react';
-import { dismissFlash, flashes, subscribeFlashes } from './flashes.ts';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { dismissFlash, flashes, subscribeFlashes, type FlashItem } from './flashes.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import './feedback.css';
 
@@ -69,9 +69,66 @@ export function Alert({
   );
 }
 
+/** How long a success raised with toast() stays, while not hovered or focused. */
+const autoDismissAfter = 8000;
+
+function Flash({ f }: { f: FlashItem }) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!f.autoDismiss || held) {
+      return;
+    }
+    const t = setTimeout(() => {
+      dismissFlash(f.id);
+    }, autoDismissAfter);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [f.id, f.autoDismiss, held]);
+  const alert = (
+    <Alert
+      type={f.type}
+      header={f.header}
+      action={f.action}
+      onDismiss={
+        f.dismissible === false
+          ? undefined
+          : () => {
+              dismissFlash(f.id);
+            }
+      }
+    >
+      {f.content}
+    </Alert>
+  );
+  if (!f.autoDismiss) {
+    return alert;
+  }
+  // Hovered or focused, it waits: the timer starts again when the pointer and the focus leave.
+  return (
+    <div
+      onMouseEnter={() => {
+        setHeld(true);
+      }}
+      onMouseLeave={() => {
+        setHeld(false);
+      }}
+      onFocus={() => {
+        setHeld(true);
+      }}
+      onBlur={() => {
+        setHeld(false);
+      }}
+    >
+      {alert}
+    </div>
+  );
+}
+
 /**
- * The page's messages, raised with flash() from flashes.ts (a failure that must stay readable) or
- * toast() from toasts.ts (a success): each stays across pages until dismissed. Mounted once, by the
+ * The page's messages, raised with flash() from flashes.ts (a failure that must stay readable: until
+ * dismissed) or toast() from toasts.ts (a success: it goes after a few seconds, never while hovered
+ * or focused). Each stays across pages. Mounted once, by the
  * shell, at the top of the content. The region is always there, empty or not, so a screen reader
  * announces a message added to it.
  */
@@ -80,21 +137,7 @@ export function Flashbar() {
   return (
     <div className="flashbar" aria-live="polite">
       {shown.map((f) => (
-        <Alert
-          key={f.id}
-          type={f.type}
-          header={f.header}
-          action={f.action}
-          onDismiss={
-            f.dismissible === false
-              ? undefined
-              : () => {
-                  dismissFlash(f.id);
-                }
-          }
-        >
-          {f.content}
-        </Alert>
+        <Flash key={f.id} f={f} />
       ))}
     </div>
   );

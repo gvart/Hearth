@@ -11,6 +11,8 @@ export interface FlashItem {
   action?: ReactNode;
   /** Default true; false for a message only the app may remove. */
   dismissible?: boolean;
+  /** A success that goes by itself after a few seconds, not while hovered or focused (toast()). */
+  autoDismiss?: boolean;
 }
 
 let list: FlashItem[] = [];

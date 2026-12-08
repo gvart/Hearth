@@ -37,8 +37,10 @@ test('toast() shows a success message in the flashbar, in place of the last one'
       ['success', 'Saved again'],
     ],
   );
-  // Dismissible like any flash: it stays until then.
+  // A toast goes by itself (Flashbar times it) and has its ×; an error flash waits for the viewer.
+  assert.equal(shown[1].autoDismiss, true);
   assert.notEqual(shown[1].dismissible, false);
+  assert.notEqual(shown[0].autoDismiss, true);
   dismissFlash(shown[1].id);
   assert.deepEqual(
     flashes().map((f) => f.id),
