@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/gvart/hearth/internal/ai"
 	"github.com/gvart/hearth/internal/automation"
 	"github.com/gvart/hearth/internal/policy"
 	agentv1 "github.com/gvart/hearth/internal/proto/hearth/agent/v1"
@@ -357,6 +358,9 @@ func recordLocalRun(ctx context.Context, cfg *LocalRulesConfig, device string, r
 		RanOn: device, HubUnreachable: !run.GetHubConnected(),
 	}}
 	for _, st := range steps {
+		// A failed restart's error may end with what it wrote to stderr: it
+		// goes into the run history and the audit log, so it is redacted.
+		stErr := clip(ai.Redact(st.GetError()).Text)
 		action := policy.AutomationRestart
 		if st.GetType() == "check" {
 			action = policy.AutomationProbe
@@ -365,9 +369,9 @@ func recordLocalRun(ctx context.Context, cfg *LocalRulesConfig, device string, r
 		switch st.GetStatus() {
 		case "ok":
 		case "denied":
-			decision, result = policy.Deny, clip(st.GetError())
+			decision, result = policy.Deny, stErr
 		default:
-			result = "error: " + clip(st.GetError())
+			result = "error: " + stErr
 		}
 		detail, err := json.Marshal(map[string]any{
 			"run": run.GetId(), "step": clip(st.GetId()), "trigger": clip(run.GetTrigger()),
@@ -385,7 +389,7 @@ func recordLocalRun(ctx context.Context, cfg *LocalRulesConfig, device string, r
 			return fmt.Errorf("audit: %w", err)
 		}
 		results = append(results, automation.StepResult{
-			ID: clip(st.GetId()), Type: clip(st.GetType()), Status: clip(st.GetStatus()), Error: clip(st.GetError()),
+			ID: clip(st.GetId()), Type: clip(st.GetType()), Status: clip(st.GetStatus()), Error: stErr,
 		})
 	}
 	have, err := cfg.Runs.List(ctx, run.GetRule(), store.RunsKept)

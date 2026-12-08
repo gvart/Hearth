@@ -337,8 +337,9 @@ stops with the step marked `denied`. `hearth hub --automations-dry-run` also app
 The editor says before you start a run which steps policy will deny or hold for approval, from the
 same plan **Test** shows (nothing runs and nothing is audited). A step held for approval shows
 **Waiting for approval** on the run page, with a link to the request. The approval shows the device
-and the command (or service) the step runs, credentials redacted; the command is shown only to a
-signed-in approver and is cleared once the request is decided, never written to the audit log.
+and the command (or service) the step runs, with the credentials Hearth recognises redacted (a bare
+`--password hunter2` is shown as written); the command is shown only to a signed-in approver and is
+cleared once the request is decided, never written to the audit log.
 
 An `exec` step keeps the last 4 KiB of what its command wrote, redacted, on the run: see
 [command output](automations.md#command-output).

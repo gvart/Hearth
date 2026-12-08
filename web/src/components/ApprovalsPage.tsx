@@ -213,6 +213,20 @@ export function ApprovalsPage() {
     },
     { id: 'target', header: 'Target', sortingField: 'target', cell: (a) => a.target || '—' },
     {
+      id: 'what',
+      header: 'Command or plan',
+      cell: (a) => {
+        const { planText } = approvalDetail(a.detail);
+        return planText ? (
+          <span className="approval-what mono" title={planValue(a.action, planText)}>
+            {planValue(a.action, planText)}
+          </span>
+        ) : (
+          '—'
+        );
+      },
+    },
+    {
       id: 'by',
       header: 'Requested by',
       sortingField: byOf,

@@ -306,3 +306,32 @@ func TestLocalRunsRecorded(t *testing.T) {
 		t.Fatalf("audit = %+v, want one restart marked %q", entries, localRanHubsDown)
 	}
 }
+
+// TestLocalRunErrorRedacted checks the stderr tail a device reports in a
+// failed step's error is redacted before it goes into the run history and the
+// audit log.
+func TestLocalRunErrorRedacted(t *testing.T) {
+	const secret = "hunter2-local-secret"
+	h := newLocalHarness(t, allowsWatchdog, policy.Config{})
+	h.local.load(t, localWatchdog)
+	s := &AgentStream{agents: &Agents{}}
+	s.agents.SetLocalRules(*h.cfg)
+	run := localRun(1, "local-r1", "dns-watchdog", true, time.Now().Add(-time.Minute))
+	run.Steps[0].Status, run.Steps[0].Error = "failed", "exit status 1: password="+secret
+	s.recordLocalRuns(t.Context(), slog.New(slog.DiscardHandler), h.sess, &agentv1.LocalRuns{Runs: []*agentv1.LocalRun{run}})
+	runs, err := h.st.AutomationRuns().List(t.Context(), "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 {
+		t.Fatalf("runs = %+v, want 1", runs)
+	}
+	if !strings.Contains(string(runs[0].Steps), "password=[REDACTED]") || strings.Contains(string(runs[0].Steps), secret) {
+		t.Errorf("steps = %s, want the password redacted", runs[0].Steps)
+	}
+	for _, e := range h.audit(t) {
+		if strings.Contains(e.Result, secret) || strings.Contains(string(e.Detail), secret) {
+			t.Errorf("the audit log holds the secret: %+v", e)
+		}
+	}
+}

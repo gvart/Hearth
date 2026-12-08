@@ -145,8 +145,36 @@ func withOutput(ctx context.Context, out *string) context.Context {
 // keepOutput leaves raw, redacted and capped, where withOutput says.
 func keepOutput(ctx context.Context, raw string) {
 	if out, ok := ctx.Value(outputKey{}).(*string); ok && raw != "" {
-		*out = tailOf(ai.Redact(raw).Text, maxStepOutput)
+		*out = tailOf(redactTail(raw), maxStepOutput)
 	}
+}
+
+// redactTail redacts s, the tail of what a command wrote: ai.Redact, after
+// hiding what comes before an END line with no BEGIN line before it, the end
+// of a PEM block whose start was cut off, which ai.Redact cannot recognise.
+func redactTail(s string) string {
+	if end := strings.Index(s, "-----END "); end >= 0 {
+		if begin := strings.Index(s, "-----BEGIN "); begin < 0 || begin > end {
+			rest := s[end:]
+			if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+				rest = rest[nl+1:]
+			} else {
+				rest = ""
+			}
+			s = "[REDACTED PEM BLOCK]\n" + rest
+		}
+	}
+	return ai.Redact(s).Text
+}
+
+// redactAgentError redacts an agent's error, "exit status 3: <stderr tail>":
+// the tail as redactTail does, since it may begin inside a PEM block.
+func redactAgentError(msg string) string {
+	head, tail, ok := strings.Cut(msg, ": ")
+	if !ok {
+		return ai.Redact(msg).Text
+	}
+	return ai.Redact(head).Text + ": " + redactTail(tail)
 }
 
 // tailOf is the end of s, at most n bytes, cut on a rune boundary.
@@ -207,9 +235,9 @@ func (a *agentAction) Run(ctx context.Context, ev Event) error {
 	// it goes on the run record, so it is redacted like the output.
 	msg := res.GetError()
 	if agentStoppedCommand(msg) {
-		return fmt.Errorf("%s on device %s: %s: %w", a.what, device, ai.Redact(msg).Text, ErrOutcomeUnknown)
+		return fmt.Errorf("%s on device %s: %s: %w", a.what, device, redactAgentError(msg), ErrOutcomeUnknown)
 	} else if msg != "" {
-		return fmt.Errorf("%s on device %s: %s", a.what, device, ai.Redact(msg).Text)
+		return fmt.Errorf("%s on device %s: %s", a.what, device, redactAgentError(msg))
 	}
 	return nil
 }

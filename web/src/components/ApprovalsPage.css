@@ -2,3 +2,13 @@
 .approvals-history {
   margin-top: var(--space-8);
 }
+
+/* A held command in its row: one line, cut with an ellipsis; the dialog shows it whole. */
+.approval-what {
+  display: inline-block;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}

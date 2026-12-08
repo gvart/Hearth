@@ -153,7 +153,7 @@ func (c Ceiling) execute(ctx context.Context, req *agentv1.ExecRequest) *agentv1
 	cmd.Stdout, cmd.Stderr = out, io.MultiWriter(out, stderr)
 	err = cmd.Run()
 	if req.GetCommand() != nil {
-		res.Output = lastBytes(out.bytes(), outputTail)
+		res.Output = outputOf(out)
 	}
 	if cmd.ProcessState != nil {
 		res.ExitCode = int32(cmd.ProcessState.ExitCode()) //nolint:gosec // exit statuses fit in int32
@@ -178,6 +178,8 @@ type tailBuffer struct {
 	buf  []byte
 	next int  // where the next byte goes
 	full bool // buf wrapped: the oldest byte is at next
+	// written counts every byte written, kept or not.
+	written int64
 }
 
 func newTail(n int) *tailBuffer { return &tailBuffer{buf: make([]byte, n)} }
@@ -186,6 +188,7 @@ func (t *tailBuffer) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	n := len(p)
+	t.written += int64(n)
 	if len(p) >= len(t.buf) {
 		copy(t.buf, p[len(p)-len(t.buf):])
 		t.next, t.full = 0, true
@@ -212,6 +215,25 @@ func (t *tailBuffer) bytes() []byte {
 		return slices.Clone(t.buf[:t.next])
 	}
 	return append(slices.Clone(t.buf[t.next:]), t.buf[:t.next]...)
+}
+
+// outputOf is what a command's result carries of its output: the last
+// outputTail bytes. When the start was cut off, the partial line it begins
+// with goes too, so a secret's name is never cut from its value (the hub
+// redacts "password=..." but not "ord=..."); a single line longer than the
+// tail is kept as cut.
+func outputOf(t *tailBuffer) string {
+	b := t.bytes()
+	out := lastBytes(b, outputTail)
+	t.mu.Lock()
+	cut := t.written > int64(len(b)) || len(bytes.TrimSpace(b)) > outputTail
+	t.mu.Unlock()
+	if cut {
+		if i := strings.IndexByte(out, '\n'); i >= 0 {
+			out = out[i+1:]
+		}
+	}
+	return out
 }
 
 // lastBytes is the trimmed end of b, at most n bytes, cut on a rune boundary.

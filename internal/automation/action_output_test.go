@@ -81,6 +81,25 @@ func TestExecOutputOnTheRun(t *testing.T) {
 	}
 }
 
+// TestRedactTailCutPEM checks output whose tail begins inside a PEM block,
+// its BEGIN line cut off by the agent, hides the block's body.
+func TestRedactTailCutPEM(t *testing.T) {
+	const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7"
+	tests := []struct{ in, want string }{
+		{body + "\n-----END PRIVATE KEY-----\nafter", "[REDACTED PEM BLOCK]\nafter"},
+		{"ok\n-----BEGIN CERTIFICATE-----\n" + body + "\n-----END CERTIFICATE-----\nafter", "ok\n[REDACTED PEM BLOCK]\nafter"},
+		{"plain output", "plain output"},
+	}
+	for _, tt := range tests {
+		if got := redactTail(tt.in); got != tt.want {
+			t.Errorf("redactTail(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+	if got := redactAgentError("exit status 1: " + body + "\n-----END RSA PRIVATE KEY-----"); got != "exit status 1: [REDACTED PEM BLOCK]\n" {
+		t.Errorf("redactAgentError = %q", got)
+	}
+}
+
 func TestCommandLine(t *testing.T) {
 	tests := []struct {
 		argv []string

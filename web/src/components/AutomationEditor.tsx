@@ -57,7 +57,7 @@ import { AutomationDraftCard } from './AutomationDraft.tsx';
 import { AutomationRuns, DeleteAutomationButton } from './AutomationRuns.tsx';
 import { PreflightBody } from './Preflight.tsx';
 import { preflight, preflightHeader } from '../runstatus.ts';
-import { flash } from './ui/flashes.ts';
+import { dismissFlash, flash } from './ui/flashes.ts';
 import { ChannelPicker } from './ChannelPicker.tsx';
 import { TemplateText, type TemplateTextHandle } from './TemplateText.tsx';
 import { Alert, Badge, Button, DangerRow, DangerZone, PageHeader } from './ui/index.tsx';
@@ -266,6 +266,9 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
                 header,
                 content: <PreflightBody preflight={checks} what="automation" />,
               });
+            } else {
+              // An earlier save's warning no longer holds.
+              dismissFlash('preflight-automation');
             }
           })
           .catch(() => undefined);

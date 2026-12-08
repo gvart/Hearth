@@ -50,3 +50,24 @@ func TestTailOutputCutsOnRune(t *testing.T) {
 		t.Errorf("tail = %d bytes, starting %q; want at most %d bytes of whole runes", len(got), got[:2], outputTail)
 	}
 }
+
+// TestOutputOfDropsCutLine checks an output cut at its start loses the
+// partial line it begins with, and an output that fits is kept whole.
+func TestOutputOfDropsCutLine(t *testing.T) {
+	short := newTail(outputTail + 4)
+	_, _ = short.Write([]byte("one\ntwo\n"))
+	if got := outputOf(short); got != "one\ntwo" {
+		t.Errorf("short output = %q", got)
+	}
+	long := newTail(outputTail + 4)
+	_, _ = long.Write([]byte("password=hunter2\n" + strings.Repeat("x", outputTail-8) + "\nlast line\n"))
+	got := outputOf(long)
+	if strings.Contains(got, "hunter2") || strings.Contains(got, "ssword") || got != "last line" {
+		t.Errorf("cut output = %q, want only the whole lines after the cut", got)
+	}
+	oneLine := newTail(outputTail + 4)
+	_, _ = oneLine.Write([]byte(strings.Repeat("y", 3*outputTail)))
+	if got := outputOf(oneLine); len(got) != outputTail {
+		t.Errorf("one long line = %d bytes, want the last %d", len(got), outputTail)
+	}
+}

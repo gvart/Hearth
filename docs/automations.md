@@ -566,12 +566,15 @@ An `exec` action keeps what its command wrote on the run, so the web UI shows it
 (**Output**, closed until you open it):
 
 - **What:** the last 4 KiB of the command's stdout and stderr together. The agent keeps only that
-  tail while the command runs (a fixed 4 KiB buffer) and nothing once it ends. `restart` and
+  tail while the command runs (a fixed 4 KiB buffer) and nothing once it ends. When the start was
+  cut off, the partial line the tail begins with is dropped too, so a secret's name is never cut
+  from its value. `restart` and
   terminal sessions never report output; a terminal is never recorded this way.
 - **Redacted:** the hub takes credentials out before it keeps it (the same redaction as
   [AI](ai.md): passwords, tokens, API keys, PEM blocks, `Authorization` headers, URL passwords), and
-  in a runbook also the run's secret answers. The stderr tail in a failed command's error is
-  redacted the same way. Redaction is a safety net, not a guarantee: a command that prints a bare
+  in a runbook also the run's secret answers; a PEM block whose start was cut off is hidden as well.
+  The stderr tail in a failed command's error, including one a device reports for a local
+  automation, is redacted the same way. Redaction is a safety net, not a guarantee: a command that prints a bare
   secret with nothing naming it is kept as printed, so don't print secrets.
 - **Where:** on the run's step record only (a runbook step keeps its latest attempt). It is never
   logged, never in the audit log, and never in the run's error. Run records are in the hub's store,
