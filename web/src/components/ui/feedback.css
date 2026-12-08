@@ -109,3 +109,35 @@
   margin: 0 auto;
   padding: var(--space-4) var(--space-4) 0;
 }
+
+/* Empty, the container stays mounted but takes no room. */
+.flashbar:empty {
+  padding: 0;
+}
+
+/* Stays in view under the top bar on a wide screen, so a "Saved" raised from a long page's sticky
+   Save bar is seen. On a phone it scrolls with the page: the bar's height there is the shell's. */
+@media (min-width: 761px) {
+  .flashbar {
+    position: sticky;
+    top: var(--bar);
+    z-index: var(--z-bar);
+  }
+}
+
+/* A flash sits over the page when it sticks: its tint is laid on an opaque surface. */
+.flashbar .alert {
+  box-shadow: var(--shadow);
+}
+
+.flashbar .alert-success {
+  background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--surface);
+}
+
+.flashbar .alert-warning {
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--surface);
+}
+
+.flashbar .alert-error {
+  background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--surface);
+}
