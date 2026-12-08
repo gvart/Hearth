@@ -7,7 +7,7 @@ import { riskOf, riskReasons, riskTone, tierInfo, type ReachEntry } from '../plu
 /** Official, Community or Custom, with one line on hover (and for a screen reader) saying who vouches for it. */
 export function TierBadge({ tier }: { tier: string | undefined }) {
   const t = tierInfo(tier);
-  const tone = { accent: 'pill-accent', neutral: 'pill-muted', danger: 'pill-bad' }[t.tone];
+  const tone = { info: 'pill-info', neutral: 'pill-muted', danger: 'pill-bad' }[t.tone];
   return (
     <span className={`pill ${tone}`} title={t.about} aria-label={`${t.label}: ${t.about}`}>
       {t.label}

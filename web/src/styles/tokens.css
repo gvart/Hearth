@@ -37,6 +37,11 @@
   --backdrop: rgb(15 15 20 / 40%);
   --shadow: 0 12px 32px rgb(15 15 20 / 14%), 0 2px 6px rgb(15 15 20 / 6%);
   --shadow-sm: 0 1px 2px rgb(15 15 20 / 5%);
+  /* Focus is blue: never mistaken for the accent (an action) or danger (an error) */
+  --focus: #0b6bcb;
+  /* info: a fact to know, such as who vouches for a plugin; not an action, not a warning */
+  --info: #0a5aab;
+  --info-soft: rgb(11 107 203 / 10%);
 }
 
 /* Colour: dark, when the system asks for it and no theme was picked */
@@ -70,6 +75,9 @@
     --backdrop: rgb(0 0 0 / 60%);
     --shadow: 0 16px 40px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 30%);
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+    --focus: #5ba8f5;
+    --info: #7cb9f7;
+    --info-soft: rgb(91 168 245 / 14%);
   }
 }
 
@@ -103,6 +111,9 @@
   --backdrop: rgb(0 0 0 / 60%);
   --shadow: 0 16px 40px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 30%);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --focus: #5ba8f5;
+  --info: #7cb9f7;
+  --info-soft: rgb(91 168 245 / 14%);
 }
 
 :root {

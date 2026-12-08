@@ -65,6 +65,48 @@ func TestCerts(t *testing.T) {
 	}
 }
 
+// A device is revoked when it has certificates and none is live: one with a
+// live certificate, or with none at all (a Device Protocol device), is not.
+func TestCertsRevoked(t *testing.T) {
+	ctx := t.Context()
+	s := openTest(t)
+	certs := s.Certs()
+	now := time.UnixMilli(1_700_000_000_000)
+	for _, id := range []string{"pi", "nas", "lamp", "rotated"} {
+		if err := s.Devices().Upsert(ctx, Device{ID: id, FirstSeen: now, LastSeen: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ serial, dev string }{{"01", "pi"}, {"02", "pi"}, {"03", "nas"}, {"04", "rotated"}} {
+		if err := certs.Create(ctx, c.serial, c.dev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"pi", "rotated"} {
+		if _, err := certs.RevokeDevice(ctx, id, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A certificate issued after the revocation: the device is back.
+	if err := certs.Create(ctx, "05", "rotated"); err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]bool{"pi": true, "nas": false, "lamp": false, "rotated": false, "ghost": false}
+	for id, w := range want {
+		if got, err := certs.Revoked(ctx, id); err != nil || got != w {
+			t.Errorf("Revoked(%s) = %v, %v; want %v", id, got, err, w)
+		}
+	}
+	all, err := certs.RevokedDevices(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 1 || !all["pi"] {
+		t.Errorf("RevokedDevices = %v, want only pi", all)
+	}
+}
+
 // unavailableShards answers no read: no replica is reachable.
 type unavailableShards struct{ fakeShards }
 

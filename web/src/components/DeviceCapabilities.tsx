@@ -381,8 +381,10 @@ function Switch({
       disabled={disabled}
       onClick={onToggle}
     >
-      <span className="caps-switch-off">Off</span>
-      <span className="caps-switch-on">On</span>
+      <span className="caps-switch-track" aria-hidden="true">
+        <span className="caps-switch-knob" />
+      </span>
+      <span className="caps-switch-word">{on ? 'On' : 'Off'}</span>
     </button>
   );
 }
@@ -637,7 +639,7 @@ function PluginsSection({
             className="mono"
             aria-label="Plugin name"
             value={name}
-            placeholder="plugin name"
+            placeholder="Plugin name"
             autoComplete="off"
             disabled={busy}
             onChange={(e) => {

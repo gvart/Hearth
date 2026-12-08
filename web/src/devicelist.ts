@@ -2,14 +2,23 @@
 // a bulk upgrade reaches. Kept apart from the components so node --test can check it
 // (web/test/devicelist.test.mjs).
 
-/** The state of a device as the status indicator draws it: a shape and a word, never colour alone. */
-export function deviceStatusType(status: string): 'success' | 'stopped' | 'pending' {
-  return status === 'online' ? 'success' : status === 'offline' ? 'stopped' : 'pending';
+/**
+ * The state of a device as the status indicator draws it: a shape and a word, never colour alone.
+ * The one mapping of the app: Devices, a device's page and Home draw offline the same way (stopped).
+ * Revoked is an error: the device can never connect again.
+ */
+export function deviceStatusType(status: string): 'success' | 'stopped' | 'pending' | 'error' {
+  return status === 'online' ? 'success' : status === 'offline' ? 'stopped' : status === 'revoked' ? 'error' : 'pending';
 }
 
-/** The sort rank of a status: online first, then never connected, then offline. */
+/** The sort rank of a status: online first, then never connected, then offline, then revoked. */
 export function statusRank(status: string): number {
-  return status === 'online' ? 0 : status === 'unknown' ? 1 : 2;
+  return status === 'online' ? 0 : status === 'unknown' ? 1 : status === 'revoked' ? 3 : 2;
+}
+
+/** Whether a device was revoked: it cannot connect again, so nothing on it can be changed or opened. */
+export function isRevoked(d: { status: string }): boolean {
+  return d.status === 'revoked';
 }
 
 /** The text the devices filter searches: name, hostname, id, addresses, system and labels. */

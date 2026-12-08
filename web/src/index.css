@@ -89,8 +89,40 @@ pre,
   font-size: var(--type-12);
 }
 
+/*
+ * Every native <details> reads as an expandable section: a caret that turns, not the browser's
+ * triangle. Zero specificity, so a page's own summary rules still refine it.
+ */
+:where(summary) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+:where(summary)::-webkit-details-marker {
+  display: none;
+}
+
+:where(summary)::before {
+  content: '';
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-left: var(--space-05);
+  border-right: var(--line-2) solid var(--muted);
+  border-bottom: var(--line-2) solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform var(--duration-fast);
+}
+
+:where(details[open] > summary)::before {
+  transform: rotate(45deg);
+}
+
 :focus-visible {
-  outline: var(--line-2) solid var(--accent);
+  outline: var(--line-2) solid var(--focus);
   outline-offset: var(--line-2);
 }
 
@@ -226,8 +258,8 @@ a.btn {
 
 .field :is(input, select, textarea):focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 var(--space-05) var(--accent-soft);
+  border-color: var(--focus);
+  box-shadow: 0 0 0 var(--space-05) var(--info-soft);
 }
 
 .field input[aria-invalid='true'] {
@@ -1272,8 +1304,8 @@ dialog::backdrop {
 
 .field textarea:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 var(--line-2) var(--accent-soft);
+  border-color: var(--focus);
+  box-shadow: 0 0 0 var(--line-2) var(--info-soft);
 }
 
 .file-pick {

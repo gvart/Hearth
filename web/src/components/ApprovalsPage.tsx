@@ -219,7 +219,6 @@ export function ApprovalsPage() {
       <PageHeader
         title="Approvals"
         info="approvals"
-        counter={pending.data ? `(${String(list.length)} waiting)` : undefined}
         description="Actions that policy holds until someone approves them. Unanswered, they are denied when they expire."
       />
 
@@ -260,10 +259,7 @@ export function ApprovalsPage() {
             <p>
               <strong>No action is waiting</strong>
             </p>
-            <p className="muted">
-              Actions that policy holds for approval wait here until someone approves them. Unanswered, they are denied
-              when they expire.
-            </p>
+            <p className="muted">Nothing needs your answer now.</p>
           </>
         }
       />

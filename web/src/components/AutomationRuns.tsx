@@ -131,10 +131,13 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
  */
 export function DeleteAutomationDialog({
   id,
+  name,
   onClose,
   onDeleted,
 }: {
   id: string;
+  /** What the automation is called (its description), shown in place of its id when set. */
+  name?: string;
   onClose: () => void;
   /** Called once it is gone; the editor leaves for the list, the list only refreshes. */
   onDeleted?: () => void;
@@ -142,7 +145,7 @@ export function DeleteAutomationDialog({
   const del = useDeleteAutomation();
   return (
     <ConfirmDialog
-      title={`Delete ${id}`}
+      title={`Delete ${name || id}`}
       actionClass="dangerous"
       confirmLabel="Delete automation"
       pendingLabel="Deleting…"
@@ -161,7 +164,7 @@ export function DeleteAutomationDialog({
       onClose={onClose}
     >
       <p>
-        Every hub stops running <strong className="mono">{id}</strong> within seconds; its run history stays. Policy
+        Every hub stops running {name ? <strong>{name}</strong> : <strong className="mono">{id}</strong>} within seconds; its run history stays. Policy
         decides, and the audit log records it.
       </p>
     </ConfirmDialog>

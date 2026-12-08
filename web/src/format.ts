@@ -4,6 +4,7 @@ const statusLabels: Record<DeviceStatus, string> = {
   online: 'Online',
   offline: 'Offline',
   unknown: 'Never connected',
+  revoked: 'Revoked',
 };
 
 export function statusLabel(s: DeviceStatus): string {

@@ -92,23 +92,62 @@
   max-width: 340px;
 }
 
-/* On and Off side by side; the side in force is the inverse fill. */
-.caps-switch,
+/* A capability is a toggle: a track and its knob, and the word in force beside it. */
+.caps-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-14);
+  cursor: pointer;
+}
+
+.caps-switch-track {
+  position: relative;
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-5);
+  border-radius: var(--radius-full);
+  background: var(--line);
+  transition: background var(--duration-fast);
+}
+
+.caps-switch-knob {
+  position: absolute;
+  top: var(--space-05);
+  left: var(--space-05);
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast);
+}
+
+.caps-switch.is-on .caps-switch-track {
+  background: var(--accent);
+}
+
+.caps-switch.is-on .caps-switch-knob {
+  transform: translateX(var(--space-3));
+}
+
+.caps-switch-word {
+  min-width: var(--space-6);
+  text-align: left;
+}
+
+/* The segmented levels (Containers, a plugin's class); the level in force is the quiet fill. */
 .caps-levels {
   display: inline-flex;
   border: var(--line-1) solid var(--line);
   border-radius: var(--radius);
 }
 
-.caps-switch {
-  padding: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.caps-switch > span,
 .caps-levels > button {
   min-width: 52px;
   height: var(--control-sm);
@@ -119,8 +158,6 @@
   text-align: center;
 }
 
-.caps-switch:not(.is-on) .caps-switch-off,
-.caps-switch.is-on .caps-switch-on,
 .caps-levels > button.is-on {
   background: var(--selected);
   color: var(--text);
@@ -136,9 +173,8 @@
 }
 
 /* On by a flag on the device: on, and not the hub's to turn off. */
-.caps-switch.is-locked.is-on .caps-switch-on {
+.caps-switch.is-locked.is-on .caps-switch-track {
   background: var(--online);
-  color: var(--bg);
 }
 
 .caps-levels > button {
@@ -216,6 +252,17 @@
 .caps-plugin-add > input {
   flex: 1 1 12rem;
   min-width: 0;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* What is typed is a name to copy (mono); the placeholder is a label, in the text font. */
+.caps-plugin-add > input::placeholder {
+  font-family: var(--font-sans);
 }
 
 .caps-plugin-known {

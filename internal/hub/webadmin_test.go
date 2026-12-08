@@ -5,6 +5,7 @@ package hub
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -212,6 +213,72 @@ func TestWebRevokeDevice(t *testing.T) {
 	entries := auditOf(t, f, policy.DeviceRevoke)
 	if len(entries) == 0 || entries[len(entries)-1].ActorKind != policy.ActorWeb {
 		t.Errorf("audit = %+v", entries)
+	}
+}
+
+// A device every certificate of which is revoked reads as revoked in the
+// list, on its own and in events, whatever its stored status: a heartbeat
+// that lands after the revocation does not make it online again. A device
+// with a live certificate, or with none, keeps its status, and a denied
+// revocation changes nothing.
+func TestRevokedDeviceStatus(t *testing.T) {
+	statusOf := func(t *testing.T, f *apiFixture, c *http.Cookie) map[string]string {
+		t.Helper()
+		resp := f.do(t, http.MethodGet, "/api/v1/devices", "", c)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("list = %d %s", resp.StatusCode, resp.body)
+		}
+		out := map[string]string{}
+		for _, d := range decode[struct{ Devices []DeviceJSON }](t, resp).Devices {
+			out[d.ID] = d.Status
+		}
+		return out
+	}
+
+	t.Run("denied", func(t *testing.T) {
+		f := newWebAdminFixture(t, policy.Config{Actors: map[string]map[policy.Class]policy.Mode{
+			policy.ActorWeb: {policy.Dangerous: policy.ModeDeny},
+		}})
+		c := sessionCookie(t, f.login(t, testPassword))
+		if resp := f.do(t, http.MethodPost, "/api/v1/devices/pi/revoke", "", c); resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("denied revoke = %d", resp.StatusCode)
+		}
+		if got := statusOf(t, f, c)["pi"]; got != store.StatusUnknown {
+			t.Errorf("status after a denied revoke = %q, want unknown", got)
+		}
+	})
+
+	f := newWebAdminFixture(t, policy.Config{})
+	enrollDevice(t, f.st, "nas")
+	if err := f.st.Certs().Create(t.Context(), "0b", "nas"); err != nil {
+		t.Fatal(err)
+	}
+	enrollDevice(t, f.st, "lamp") // no certificate: a Device Protocol device
+	c := sessionCookie(t, f.login(t, testPassword))
+	if got := statusOf(t, f, c); got["pi"] != store.StatusUnknown {
+		t.Fatalf("before the revoke: %v", got)
+	}
+	if resp := f.do(t, http.MethodPost, "/api/v1/devices/pi/revoke", "", c); resp.StatusCode != http.StatusOK {
+		t.Fatalf("revoke = %d %s", resp.StatusCode, resp.body)
+	}
+	// A heartbeat still in flight marks it online after the revocation.
+	if _, _, err := f.st.Devices().MarkSeen(t.Context(), "pi", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"pi": statusRevoked, "nas": store.StatusUnknown, "lamp": store.StatusUnknown}
+	if got := statusOf(t, f, c); !maps.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+	resp := f.do(t, http.MethodGet, "/api/v1/devices/pi", "", c)
+	if got := decode[DeviceJSON](t, resp).Status; got != statusRevoked {
+		t.Errorf("GET pi status = %q, want revoked", got)
+	}
+	pi, err := f.st.Devices().Get(t.Context(), "pi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.api.withRevoked(t.Context(), f.api.deviceJSON(pi)).Status; got != statusRevoked {
+		t.Errorf("event status = %q, want revoked", got)
 	}
 }
 

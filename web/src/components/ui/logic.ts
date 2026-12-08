@@ -128,6 +128,15 @@ export function confirmMatches(typed: string, word: string = confirmWord): boole
   return typed.trim().toLowerCase() === word.trim().toLowerCase();
 }
 
+/**
+ * Whether a change of a table's filters clears the rows chosen, as a Cloudscape collection does: a
+ * change of the text or of a property filter does, since the choice would act on rows the filter now
+ * hides. before and after are the filters as one key each.
+ */
+export function filterClearsSelection(before: string, after: string, chosen: number): boolean {
+  return chosen > 0 && before !== after;
+}
+
 /** A wizard step moved by one, kept inside the steps. */
 export function stepAfter(current: number, count: number, delta: 1 | -1): number {
   return Math.min(Math.max(0, current + delta), Math.max(0, count - 1));

@@ -117,7 +117,7 @@
   gap: var(--space-2);
 }
 
-.chip-filters-sheet .chip-filter {
+.chip-filters-sheet :is(.chip-filter, .ui-table-filter) {
   justify-content: space-between;
   height: var(--control-lg);
 }
@@ -127,13 +127,14 @@
   gap: var(--space-2);
 }
 
-.chip-filters-sheet .chip-filter select {
+.chip-filters-sheet :is(.chip-filter, .ui-table-filter) select {
   max-width: 60%;
   text-align: right;
 }
 
 @media (max-width: 640px) {
   .chip-filter,
+  .chip-filters .ui-table-filter,
   .chip-search input {
     height: var(--control-lg);
   }

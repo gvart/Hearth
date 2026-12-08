@@ -10,7 +10,7 @@ import type { TipId } from '../../tips.ts';
 export { Button } from './Button.tsx';
 export { Alert, Flashbar, StatusIndicator, type AlertType, type StatusType } from './feedback.tsx';
 export { ExpandableSection, Form, KeyValuePairs, SegmentedControl, Wizard, type WizardStep } from './forms.tsx';
-export { Table, type TableColumn, type TableProps } from './Table.tsx';
+export { Table, TableFilter, type TableColumn, type TableProps } from './Table.tsx';
 
 /** How many primary buttons a node holds: a page header may have one. */
 function primaries(node: ReactNode): number {

@@ -77,6 +77,68 @@
   font-size: var(--type-14);
 }
 
+/* The property filters sit in the tools row as if they were its own children. */
+.ui-table-filters {
+  display: contents;
+}
+
+/* A property filter (TableFilter): its name and value in one control, as tall as the text filter. */
+.ui-table-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: var(--line-1) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--type-14);
+}
+
+.ui-table-filter:focus-within {
+  outline: var(--line-2) solid var(--focus);
+  outline-offset: var(--line-1);
+}
+
+.ui-table-filter.is-active {
+  background: var(--selected);
+}
+
+.ui-table-filter-name {
+  color: var(--muted);
+}
+
+.ui-table-filter select {
+  max-width: 14rem;
+  field-sizing: content;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.ui-table-filter select:focus,
+.ui-table-filter select:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* A row's name opens it: it reads as a link */
+.ui-table td a.name {
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.ui-table td a.name:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
 .ui-table-found {
   color: var(--muted);
   font-size: var(--type-13);
@@ -86,16 +148,13 @@
   margin-left: auto;
 }
 
+/* Preferences, in a dialog: page size and density, then the columns */
 .ui-table-prefs {
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-8);
-  padding: var(--space-4);
-  border: var(--line-1) solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  margin: var(--space-4) 0;
 }
 
 .ui-table-prefs fieldset {

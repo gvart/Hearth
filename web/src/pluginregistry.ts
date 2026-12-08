@@ -373,7 +373,7 @@ export function isExec(e: Pick<RegistryEntry, 'runtime'>): boolean {
 
 export interface TierInfo {
   label: string;
-  tone: 'accent' | 'neutral' | 'danger';
+  tone: 'info' | 'neutral' | 'danger';
   /** One line for the hover: who vouches for it. */
   about: string;
 }
@@ -381,7 +381,7 @@ export interface TierInfo {
 const tiers: Record<Tier, TierInfo> = {
   official: {
     label: 'Official',
-    tone: 'accent',
+    tone: 'info',
     about: 'Built and signed by the Hearth project, and reviewed by its maintainers.',
   },
   community: {
