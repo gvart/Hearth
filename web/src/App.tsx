@@ -8,7 +8,6 @@ import { GuestPanelPage } from './components/GuestPanelPage.tsx';
 import { Shell } from './components/Shell.tsx';
 import { Login } from './components/Login.tsx';
 import { SecureBanner } from './components/SecureBanner.tsx';
-import { ToastHost } from './components/ui/Toast.tsx';
 import { hubDownText, retryDelayMs, type HubDownText } from './hubdown.ts';
 import { isKiosk, panelToken } from './panels.ts';
 
@@ -145,12 +144,5 @@ function Main({ hash }: { hash: string }) {
       </Suspense>
     );
   }
-  return (
-    <>
-      <Shell
-        hubDown={down ? { ...hubDownText(failure), onRetry: retry } : undefined}
-      />
-      <ToastHost />
-    </>
-  );
+  return <Shell hubDown={down ? { ...hubDownText(failure), onRetry: retry } : undefined} />;
 }
