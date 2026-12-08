@@ -1,0 +1,80 @@
+web/src/createflow.ts
+  s_18b57982fdff93::t_9aedc7282e914a 1-84
+web/src/components/AutomationEditor.tsx
+  s_18b57982fdff93::t_887d4b6e896e7d 561
+  s_18b57982fdff93::t_85852aa6d2bf1d 1260,1275,1288,1331,1343
+  s_18b57982fdff93::t_c1e2d8107a8c6e 518-525
+web/src/components/ChannelPicker.tsx
+  s_18b57982fdff93::t_66a2f7f61c4b49 42-43,45-46,54
+  s_18b57982fdff93::t_0aa78f4f6d0ac2 37-41,47-53,55-67,70,73
+  s_18b57982fdff93::t_228e75438eb718 4-5,99
+  s_18b57982fdff93::t_a07b7e10856f83 69
+web/src/components/ui/forms.tsx
+  s_18b57982fdff93::t_a0e08ac9838921 55,63-65,67
+  s_18b57982fdff93::t_73cdb45408a6f1 66
+  s_18b57982fdff93::t_2944543f324c38 200
+  s_18b57982fdff93::t_2f17251b0892ef 173
+  s_18b57982fdff93::t_f0ab6c3ece6521 81,85,93-94,96-102,104-109,112-120
+  s_18b57982fdff93::t_3583cfe259a65f 155
+  s_18b57982fdff93::t_5c09817c08abef 8
+  s_18b57982fdff93::t_7c541552b5d1e7 162-165
+  s_18b57982fdff93::t_b33ebd8624c683 174-178,180-199
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_0f9e3e7d35c21f 746
+  s_18b57982fdff93::t_19d4994568d3dd 590,592-604,610
+  s_18b57982fdff93::t_9a2c69679bea61 329
+  s_18b57982fdff93::t_4e92fa6c9ef14c 95-96,140-141,144,167
+  s_18b57982fdff93::t_45b0d2cbf9741e 350-355,358-363
+  s_18b57982fdff93::t_cb7f71333b678c 298
+  s_18b57982fdff93::t_f382971b650a7e 374
+  s_18b57982fdff93::t_1002b5b91aa413 422
+  s_18b57982fdff93::t_e2cee48061870b 275-277
+  s_18b57982fdff93::t_84ccaaebf93448 672-686,688-702
+  s_18b57982fdff93::t_d6c5888af364c1 687
+  s_18b57982fdff93::t_6a9bfcfb280ad7 7,34,55
+  s_18b57982fdff93::t_e946d4547c3c73 449
+  s_18b57982fdff93::t_847e6bbb93f79e 215
+  s_18b57982fdff93::t_b8740b25871b0c 881-883
+  s_18b57982fdff93::t_08dff630ca47e9 411
+  s_18b57982fdff93::t_eb79cb72473b84 522
+  s_18b57982fdff93::t_0b0814d875a26d 548-550
+  s_18b57982fdff93::t_a1d492709e1b69 768
+  s_18b57982fdff93::t_9e016d51302fdd 831-865,868-869
+  s_18b57982fdff93::t_7987e0bec61a11 907-911,914,917-937
+  s_18b57982fdff93::t_e56d2c77e51fbb 238
+  s_18b57982fdff93::t_165d6159258c69 965-974
+  s_18b57982fdff93::t_19f1a9570137a9 568-570
+  s_18b57982fdff93::t_3d3dd84d7942c4 605-609
+web/src/components/ui/forms.css
+  s_18b57982fdff93::t_074d82c6a67037 85-95
+  s_18b57982fdff93::t_453a076c568d05 105,116
+  s_18b57982fdff93::t_35d77ab214c491 71-73,77-80,96-104,106-115,117-119
+  s_18b57982fdff93::t_d5aaede317c7f0 69-70,74-76
+  s_18b57982fdff93::t_7a86f3cbbdde49 81-84
+web/test/createflow.test.mjs
+  s_18b57982fdff93::t_68080063295592 1-72
+web/src/components/TemplateSetup.tsx
+  s_18b57982fdff93::t_906e0b85431a69 99
+  s_18b57982fdff93::t_5cf39df5b9c599 112-115
+  s_18b57982fdff93::t_46876d35a4ec63 216
+web/src/components/ConnectPlatformWizard.css
+  s_18b57982fdff93::t_12265ab812036f 109-128,130-149,151-152
+  s_18b57982fdff93::t_8dd8657a224bfe 150
+  s_18b57982fdff93::t_fe407e5e2893c5 129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "259ede729ffb94a810f5e6e7acf9b1875bd31f90",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
