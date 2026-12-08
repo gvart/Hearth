@@ -670,6 +670,11 @@ function DeviceActions({ device }: { device: Device }) {
  */
 function TerminalButton({ device }: { device: Device }) {
   if (!device.facts.ceiling?.shell && !device.facts.ceiling_locked) {
+    // Offline, a terminal could not open anyway: no header action leads to turning one on. The
+    // Configuration tab still can.
+    if (device.status !== 'online') {
+      return null;
+    }
     return (
       <a className={buttonClass('secondary')} href={deviceHash(device.id, 'settings', 'shell')}>
         Turn on terminal
