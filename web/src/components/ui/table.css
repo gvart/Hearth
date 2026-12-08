@@ -146,13 +146,13 @@
 
 /* A row's name opens it: it reads as a link */
 .ui-table td a.name {
-  color: var(--accent);
+  color: var(--link);
   font-weight: var(--weight-medium);
   text-decoration: none;
 }
 
 .ui-table td a.name:hover {
-  color: var(--accent-hover);
+  color: var(--link-hover);
   text-decoration: underline;
 }
 
