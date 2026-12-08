@@ -27,7 +27,8 @@ a {
   text-underline-offset: var(--space-05);
 }
 
-a:hover {
+/* :where keeps this as weak as the bare a: a link styled as a button keeps its button colours on hover */
+a:where(:hover) {
   color: var(--link-hover);
 }
 
