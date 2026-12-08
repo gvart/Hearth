@@ -2,7 +2,7 @@ import { classHint, classLabel, classTone } from '../actionclass.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, type Approval, type ApprovalStatus } from '../api/client.ts';
 import { useApprovals, useDecideApproval } from '../api/hooks.ts';
-import { actorLabel, entryActionLabel } from '../audit.ts';
+import { actorText, requestLabel } from '../audit.ts';
 import { approvalDetail, detailPairs, planLabel, planValue, splitPending } from '../automations/session.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
 import { Modal } from './Modal.tsx';
@@ -54,13 +54,13 @@ export function StatusPill({ status }: { status: ApprovalStatus }) {
   return <StatusIndicator type={statusType[status]}>{statusWord[status]}</StatusIndicator>;
 }
 
-/** What a held action does, in words: "Automation ran a program", "Runbook restarted a service". */
+/** What a held action asks to do, in words: "Run a program", "Restart a service". */
 function approvalLabel(a: Approval): string {
-  return entryActionLabel(a.action, a.actor_kind, a.actor_id);
+  return requestLabel(a.action);
 }
 
-/** Who asked, in the words of the audit log: "Automation disk-report", "admin". */
-const byOf = (a: Approval) => actorLabel(a.actor_kind, a.actor_id);
+/** Who asked: "Automation disk-report", "admin from 192.168.1.5". */
+const byOf = (a: Approval) => actorText(a.actor_kind, a.actor_id);
 
 /** Who decided: "admin", "Approval link from 10.0.0.4", or nobody when it ran out of time. */
 function decidedByLabel(by: string | undefined): string {
@@ -71,7 +71,7 @@ function decidedByLabel(by: string | undefined): string {
     return 'No one: it expired';
   }
   const cut = by.indexOf('/');
-  return cut < 0 ? by : actorLabel(by.slice(0, cut), by.slice(cut + 1));
+  return cut < 0 ? by : actorText(by.slice(0, cut), by.slice(cut + 1));
 }
 
 /** When a request was decided, or ran out of time. */
