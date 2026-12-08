@@ -1,0 +1,22 @@
+internal/hub/api.go
+  s_18b57982fdff93::t_f48355b7f6a602 505-513
+  s_18b57982fdff93::t_007b1ac3d6109c 536
+internal/hub/loginlimit_test.go
+  s_18b57982fdff93::t_3d2ebb9ba851a3 205-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0f0e5fec3290a09cd052960a0255593ec0e27096",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
