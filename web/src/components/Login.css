@@ -1,6 +1,6 @@
 /* The sign-in page: what index.css does not say about the primitives inside the card. */
 
-.login-card .alert pre {
+.login-card .alert .command {
   margin: var(--space-2) 0;
 }
 
@@ -11,9 +11,6 @@
 
 .login-card .alert pre {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.login-card .alert .btn {
-  margin-top: var(--space-2);
+  overflow-wrap: break-word;
+  word-break: normal;
 }

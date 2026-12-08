@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from './api/hooks.ts';
 import { Alert } from './components/ui/feedback.tsx';
 import { Button } from './components/ui/Button.tsx';
@@ -7,7 +8,7 @@ import { GuestPanelPage } from './components/GuestPanelPage.tsx';
 import { Shell } from './components/Shell.tsx';
 import { Login } from './components/Login.tsx';
 import { SecureBanner } from './components/SecureBanner.tsx';
-import { ToastHost } from './components/ui/Toast.tsx';
+import { hubDownText, retryDelayMs, type HubDownText } from './hubdown.ts';
 import { isKiosk, panelToken } from './panels.ts';
 
 /** The token of an approval link (#/approve/<token>), opened without a session. */
@@ -53,40 +54,58 @@ export function App() {
   );
 }
 
-/** How long to wait before trying the hub again after this many failures: 2 s, doubling, up to 30 s. */
-function retryDelayMs(failures: number): number {
-  return Math.min(30_000, 2_000 * 2 ** Math.max(0, failures - 1));
-}
-
-/** The hub does not answer: what it was, a Retry, and an automatic try again that backs off. */
-function Unreachable({ message, retrying, onRetry }: { message: string; retrying: boolean; onRetry: () => void }) {
+/**
+ * Tries the session again while it cannot be read, backing off from 2 s to 30 s; Retry tries at once.
+ * Once the hub answers again, every query left with an error is refetched, so its page heals by itself.
+ */
+function useHubRetry(down: boolean, refetch: () => unknown): () => void {
+  const qc = useQueryClient();
   const [failures, setFailures] = useState(1);
+  const [wasDown, setWasDown] = useState(down);
+  if (down !== wasDown) {
+    setWasDown(down);
+    setFailures(1);
+  }
   useEffect(() => {
+    if (!down) {
+      return;
+    }
     const t = setTimeout(() => {
       setFailures((n) => n + 1);
-      onRetry();
+      void refetch();
     }, retryDelayMs(failures));
     return () => {
       clearTimeout(t);
     };
-  }, [failures, onRetry]);
+  }, [down, failures, refetch]);
+  const back = useRef(false);
+  useEffect(() => {
+    if (down) {
+      back.current = true;
+    } else if (back.current) {
+      back.current = false;
+      void qc.invalidateQueries({ predicate: (q) => q.state.status === 'error' });
+    }
+  }, [down, qc]);
+  return useCallback(() => {
+    setFailures(1);
+    void refetch();
+  }, [refetch]);
+}
+
+/** The hub never answered since this page opened: there is no session to draw the app for. */
+function Unreachable({ text, onRetry }: { text: HubDownText; onRetry: () => void }) {
+  useEffect(() => {
+    document.title = 'Cannot reach the hub · Hearth';
+  }, []);
   return (
     <main className="login">
       <Alert
         type="error"
-        header="Cannot reach the hub"
-        action={
-          <Button
-            onClick={() => {
-              setFailures(1);
-              onRetry();
-            }}
-          >
-            {retrying ? 'Retrying…' : 'Retry'}
-          </Button>
-        }
+        header={text.header}
+        action={<Button onClick={onRetry}>Retry now</Button>}
       >
-        {message}. Hearth tries again by itself, and this page comes back when the hub does.
+        {text.detail} This page comes back when the hub does.
       </Alert>
     </main>
   );
@@ -94,20 +113,27 @@ function Unreachable({ message, retrying, onRetry }: { message: string; retrying
 
 function Main({ hash }: { hash: string }) {
   const session = useSession();
-  const refetch = session.refetch;
-  const retry = useCallback(() => {
-    void refetch();
-  }, [refetch]);
+  // The last failure, kept while a retry runs (a query with no data is pending again then) and
+  // dropped once the session is read.
+  const [failure, setFailure] = useState<Error | null>(null);
+  if (session.error && session.error !== failure) {
+    setFailure(session.error);
+  }
+  if (session.isSuccess && failure !== null) {
+    setFailure(null);
+  }
+  const down = failure !== null;
+  const retry = useHubRetry(down, session.refetch);
 
-  if (session.isPending) {
+  if (session.isPending && !down) {
     return null;
   }
-  if (session.isError) {
-    return (
-      <Unreachable message={session.error.message} retrying={session.isFetching} onRetry={retry} />
-    );
+  // A session read before the hub went away keeps the app on screen, with its last data, under a
+  // banner; only a page that never reached the hub has nothing to draw.
+  if (session.data === undefined) {
+    return <Unreachable text={hubDownText(failure)} onRetry={retry} />;
   }
-  if (!session.data) {
+  if (session.data === null) {
     return <Login />;
   }
   if (hash.startsWith(terminalRoute)) {
@@ -118,10 +144,5 @@ function Main({ hash }: { hash: string }) {
       </Suspense>
     );
   }
-  return (
-    <>
-      <Shell />
-      <ToastHost />
-    </>
-  );
+  return <Shell hubDown={down ? { ...hubDownText(failure), onRetry: retry } : undefined} />;
 }

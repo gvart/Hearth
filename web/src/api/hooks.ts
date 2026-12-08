@@ -18,6 +18,7 @@ import {
   type RunbookRun,
 } from './client.ts';
 import { useWithReauth } from './reauth.ts';
+import { recheckSession, retryDelayMs, watchSession } from '../hubdown.ts';
 import { applyScanDone, scanInterrupted, scanStarted, scanTimeoutMs, type NetworkScanState } from '../networkscan.ts';
 
 export const keys = {
@@ -338,7 +339,9 @@ export function applyEvent(devices: Device[] | undefined, ev: DeviceEvent): Devi
 /**
  * Streams device events into the query cache while mounted. Whenever the
  * stream (re)opens the list is refetched, so nothing missed while it was down
- * stays stale; when it breaks, the session is rechecked and it reconnects.
+ * stays stale; when it breaks, the session is rechecked (unless it is already
+ * failing: the app retries that itself) and it reconnects, backing off from
+ * 2 s to 30 s while the hub stays away.
  */
 export function useDeviceEvents(onEvent?: (ev: DeviceEvent) => void) {
   const qc = useQueryClient();
@@ -349,9 +352,13 @@ export function useDeviceEvents(onEvent?: (ev: DeviceEvent) => void) {
   useEffect(() => {
     let close: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let waiting = false;
     const connect = () => {
+      waiting = false;
       close = subscribeEvents({
         onOpen: () => {
+          failures = 0;
           // A scan's done event may have been sent while the stream was down.
           qc.setQueryData<NetworkScanState>(keys.networkScan, (old) => old && scanInterrupted(old));
           void qc.invalidateQueries({ queryKey: keys.devices });
@@ -369,13 +376,33 @@ export function useDeviceEvents(onEvent?: (ev: DeviceEvent) => void) {
           onEventRef.current?.(ev);
         },
         onError: () => {
-          void qc.invalidateQueries({ queryKey: keys.session });
-          timer = setTimeout(connect, reconnectDelayMs);
+          failures += 1;
+          if (recheckSession(qc.getQueryState(keys.session))) {
+            void qc.invalidateQueries({ queryKey: keys.session });
+          }
+          waiting = true;
+          timer = setTimeout(connect, retryDelayMs(failures));
         },
       });
     };
     connect();
+    // The session read again after an outage: the hub is back, so the stream reconnects now, not at
+    // the end of its backoff.
+    let sessionDown = false;
+    const unsubscribe = qc.getQueryCache().subscribe((e) => {
+      if (e.type !== 'updated' || e.query !== qc.getQueryCache().find({ queryKey: keys.session, exact: true })) {
+        return;
+      }
+      const next = watchSession(sessionDown, e.action.type);
+      sessionDown = next.down;
+      if (next.recovered && waiting) {
+        clearTimeout(timer);
+        failures = 0;
+        connect();
+      }
+    });
     return () => {
+      unsubscribe();
       clearTimeout(timer);
       close?.();
     };

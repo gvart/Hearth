@@ -42,3 +42,14 @@
     width: 100vw;
   }
 }
+
+/* Wide screens: the panel takes a column of its own, and the page narrows beside it instead of under it */
+@media (min-width: 1280px) {
+  .app[data-help] .shell-main {
+    margin-right: var(--measure);
+  }
+
+  .app[data-help] .help-panel {
+    box-shadow: none;
+  }
+}
