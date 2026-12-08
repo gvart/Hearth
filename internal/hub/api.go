@@ -628,13 +628,45 @@ func (a *api) listDevices(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "cannot list devices")
 		return
 	}
+	revoked, err := a.store.Certs().RevokedDevices(r.Context())
+	if err != nil {
+		// The status is for display: the list still answers, without it.
+		a.log.WarnContext(r.Context(), "list revoked devices", "err", err)
+	}
 	out := struct {
 		Devices []DeviceJSON `json:"devices"`
 	}{Devices: make([]DeviceJSON, 0, len(devs))}
 	for _, d := range devs {
-		out.Devices = append(out.Devices, a.deviceJSON(d))
+		dj := a.deviceJSON(d)
+		if revoked[d.ID] {
+			dj.Status = statusRevoked
+		}
+		out.Devices = append(out.Devices, dj)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// statusRevoked is the status the API gives a device every certificate of
+// which is revoked: it cannot connect again, whatever its stored status
+// says. It is never stored, and nothing on the hub decides by it: the
+// certificate check does.
+const statusRevoked = "revoked"
+
+// withRevoked is d as the API shows it: revoked, if every certificate of
+// the device is. A failed read leaves d as it is.
+func (a *api) withRevoked(ctx context.Context, d DeviceJSON) DeviceJSON {
+	if d.ID == "" {
+		return d
+	}
+	revoked, err := a.store.Certs().Revoked(ctx, d.ID)
+	if err != nil {
+		a.log.WarnContext(ctx, "read whether a device is revoked", "device_id", d.ID, "err", err)
+		return d
+	}
+	if revoked {
+		d.Status = statusRevoked
+	}
+	return d
 }
 
 func (a *api) getDevice(w http.ResponseWriter, r *http.Request) {
@@ -648,7 +680,7 @@ func (a *api) getDevice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "cannot get device")
 		return
 	}
-	out := a.deviceJSON(d)
+	out := a.withRevoked(r.Context(), a.deviceJSON(d))
 	if v := out.AgentVersion; v != nil && !v.RemoteUpgrade && v.NoRemoteUpgrade == "" {
 		// An agent older than remote upgrades: the installer's command
 		// upgrades it once (#347).
@@ -708,7 +740,7 @@ func (a *api) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			// Clients get one message per host of a network discovery event.
-			bodies := []any{EventJSON{Type: ev.Type, Device: a.deviceJSON(ev.Device)}}
+			bodies := []any{EventJSON{Type: ev.Type, Device: a.withRevoked(ctx, a.deviceJSON(ev.Device))}}
 			switch {
 			case ev.Scan != nil:
 				bodies = []any{ev.Scan}
