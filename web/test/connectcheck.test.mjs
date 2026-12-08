@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { checkConnection, instanceForChannel, notificationsHash, problemLines, wizardEnd } from '../src/connect.ts';
 import { rowStatusLabel } from '../src/platforms.ts';
 import { recordTest, testResults, testWords } from '../src/notifytests.ts';
+import { calmChange } from '../src/installcalm.ts';
 
 const ui = { nav: { label: 'Pi-hole' }, pages: [{ id: 'o', title: 'Overview', sections: [{ type: 'stats', view: 'summary' }] }] };
 const view = { name: 'pihole', version: '0.1.0', tier: 'official', kinds: ['integration'], protocol: 2, instances: 'many', settings: true, configured: 1, commands: [{ name: 'summary', class: 'read' }], ui };
@@ -143,4 +144,21 @@ test('a channel test result is kept per channel and said in words', () => {
   assert.equal(testWords(testResults().phone, 31_000), 'Failed just now');
   assert.equal(testWords({ ok: true, at: 0 }, 5 * 60_000), 'Sent 5 min ago');
   assert.equal(testWords({ ok: true, at: 0 }, 2 * 3_600_000), 'Sent 2 h ago');
+});
+
+test('the install dialog is calm only for an official sandboxed change exactly as its release asks', () => {
+  const plain = { mode: 'install', dropin: false, downgrade: false, tier: 'official', exec: false, added: [], overrideArgs: false, permissionsGrew: false };
+  assert.equal(calmChange(plain), true, 'plain official install');
+  assert.equal(calmChange({ ...plain, mode: 'update' }), true, 'plain official update');
+  assert.equal(calmChange({ ...plain, added: ['192.168.1.5:80'] }), false, 'install with a host added');
+  assert.equal(calmChange({ ...plain, overrideArgs: true }), false, 'install with start arguments');
+  assert.equal(calmChange({ ...plain, mode: 'update', overrideArgs: true }), false, 'update with start arguments');
+  assert.equal(calmChange({ ...plain, mode: 'update', added: ['nas:443'] }), false, 'update with a host added');
+  assert.equal(calmChange({ ...plain, mode: 'update', permissionsGrew: true }), false, 'update with more permissions');
+  assert.equal(calmChange({ ...plain, tier: 'community' }), false);
+  assert.equal(calmChange({ ...plain, tier: undefined }), false, 'not reviewed yet');
+  assert.equal(calmChange({ ...plain, exec: true }), false);
+  assert.equal(calmChange({ ...plain, downgrade: true }), false);
+  assert.equal(calmChange({ ...plain, dropin: true }), false);
+  assert.equal(calmChange({ ...plain, mode: 'settings' }), false);
 });

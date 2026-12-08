@@ -27,6 +27,7 @@ import {
   sameSettings,
   sourceLabel,
 } from '../pluginregistry.ts';
+import { calmChange } from '../installcalm.ts';
 import { pluginLanding } from '../pluginui.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { changeError } from './pluginErrors.ts';
@@ -114,13 +115,16 @@ export function PluginChangeDialog({
   // An official plugin in the sandbox, installed or updated with no new permissions, confirms with a
   // plain primary: the red one stays for what deserves it (custom, community, unsandboxed, a
   // downgrade, more permissions). Policy and the admin password decide it the same either way.
-  const calm =
-    mode !== 'settings' &&
-    !dropin &&
-    kind !== 'downgrade' &&
-    entry?.tier === 'official' &&
-    !isExec(entry) &&
-    (diff === undefined || !permissionsGrew(diff));
+  const calm = calmChange({
+    mode,
+    dropin,
+    downgrade: kind === 'downgrade',
+    tier: entry?.tier,
+    exec: entry !== undefined && isExec(entry),
+    added: [...added, ...(rv?.added_hosts ?? [])],
+    overrideArgs,
+    permissionsGrew: diff !== undefined && permissionsGrew(diff),
+  });
   // Hosts and start arguments: what few change on an install, behind Technical details then (open
   // once one is changed); the whole point of a settings change, so shown as they are there.
   // Decided once, when the dialog opens: changing a field never closes it under the user.

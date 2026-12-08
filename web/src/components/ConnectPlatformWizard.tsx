@@ -7,7 +7,7 @@
 // once, as its page would read it (a plugin command, decided by policy and audited), so the wizard
 // says whether it answers instead of calling it connected.
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifyConfig, useSaveNotifyChannel } from '../api/admin.ts';
 import { ApiError } from '../api/client.ts';
@@ -108,6 +108,14 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const progress = useRef<Progress>({ plugin: '', installed: false });
+  // False once the wizard is gone (Cancel, a link, Back): a check still running stops, and says and opens nothing.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   // Plugins this wizard installed: what the render reads of the ref's progress.
   const [installedHere, setInstalledHere] = useState<string[]>([]);
   // Instances this wizard saved, by plugin: what was saved is not saved again, so its step is locked.
@@ -252,13 +260,38 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         read: (command, at) => reader.mutateAsync({ command, instance: at, class: 'read' }),
         // Not running yet (it restarts with the new settings), or busy: the hub sent it nothing.
         retryable: (err) => err instanceof ApiError && err.code === 'unavailable',
-        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-        within: (p, ms) => Promise.race([p, new Promise<undefined>((r) => setTimeout(() => { r(undefined); }, ms))]),
+        sleep: (ms) =>
+          new Promise((resolve, reject) => {
+            setTimeout(() => {
+              if (alive.current) {
+                resolve();
+              } else {
+                reject(new Gone());
+              }
+            }, ms);
+          }),
+        within: (p, ms) => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const late = new Promise<undefined>((r) => {
+            timer = setTimeout(() => {
+              r(undefined);
+            }, ms);
+          });
+          return Promise.race([p, late]).finally(() => {
+            clearTimeout(timer);
+          });
+        },
         now: () => Date.now(),
       });
+      if (!alive.current) {
+        return;
+      }
       announce(choice.label, instance, checked);
       leave(pluginPageHash(selected, instance));
     } catch (err) {
+      if (!alive.current) {
+        return;
+      }
       setError(failure(err, schema));
       setBusy(undefined);
     }
@@ -427,6 +460,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
     </main>
   );
 }
+
+/** The wizard was left while its check ran: the check stops there. */
+class Gone extends Error {}
 
 /**
  * Says how connecting ended, on the page the wizard opens next: connected only once the plugin
