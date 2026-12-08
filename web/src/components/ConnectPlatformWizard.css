@@ -106,3 +106,47 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+
+/* The settings of a grouped plugin: Connection, Authentication, then Additional settings. */
+.connect-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.connect-section legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--type-16);
+  font-weight: var(--weight-bold);
+}
+
+.connect-section > .field-constraint {
+  margin: 0;
+}
+
+/* A section of the review: its step's title, Edit, and what was filled in there. */
+.connect-review-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--line-1) solid var(--border);
+}
+
+.connect-review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.connect-review-head h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--type-16);
+}

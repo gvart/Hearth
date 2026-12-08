@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Alert } from './feedback.tsx';
 import { Button } from './Button.tsx';
 import { stepAfter } from './logic.ts';
+import { stepIndex } from '../../createflow.ts';
 import './forms.css';
 
 /**
@@ -51,7 +52,7 @@ export interface WizardStep {
   title: string;
   description?: ReactNode;
   content: ReactNode;
-  /** Why Next is disabled while this step is not complete; undefined when it is. */
+  /** What the step still needs before Next goes on, shown when Next is pressed; undefined when complete. */
   invalidReason?: string;
   /** Marked "optional" in the list of steps. */
   optional?: boolean;
@@ -59,8 +60,11 @@ export interface WizardStep {
 
 /**
  * A multi-step create: a numbered list of the steps, the open step's form, and Cancel, Back, Next.
- * The last step is the review: pass what the user is about to create as review, and the primary
- * there (submitLabel) submits. What a step needs before Next goes in invalidReason. The wizard
+ * The last step is the review: pass what the user is about to create as review (or a function of
+ * edit, which opens a step by its title, for an Edit link per section), and the primary there
+ * (submitLabel) submits. Next is always live: pressed on a step with an invalidReason it stays and
+ * says why (the browser's own checks are off), and onNextBlocked lets the caller show its fields' errors. The open step is kept by its
+ * title, so a step that drops out of the list (one done already) never moves the user. The wizard
  * holds no data: the caller does, and submits through the same calls as a single form would.
  */
 export function Wizard({
@@ -74,10 +78,11 @@ export function Wizard({
   onSubmit,
   onCancel,
   onStepChange,
+  onNextBlocked,
 }: {
   label: string;
   steps: readonly WizardStep[];
-  review: ReactNode;
+  review: ReactNode | ((edit: (title: string) => void) => ReactNode);
   reviewTitle?: string;
   submitLabel?: string;
   submitting?: boolean;
@@ -85,17 +90,34 @@ export function Wizard({
   onSubmit: () => void;
   onCancel: () => void;
   onStepChange?: (index: number) => void;
+  /** Next was pressed on the step of this title while it had an invalidReason. */
+  onNextBlocked?: (title: string) => void;
 }) {
-  const all: WizardStep[] = [...steps, { title: reviewTitle, content: review }];
-  const [index, setIndex] = useState(0);
-  const [reached, setReached] = useState(0);
-  const step = all[index] ?? all[0];
-  const last = index === all.length - 1;
+  const titles = [...steps.map((s) => s.title), reviewTitle];
+  // The open step and the furthest reached, by title; each index only places a step that is gone.
+  const [open, setOpen] = useState({ title: titles[0] ?? reviewTitle, index: 0 });
+  const [far, setFar] = useState({ title: titles[0] ?? reviewTitle, index: 0 });
+  const [blocked, setBlocked] = useState<string>();
+  const index = stepIndex(titles, open.title, open.index);
+  const reached = Math.max(index, stepIndex(titles, far.title, far.index));
   const go = (to: number) => {
-    setIndex(to);
-    setReached(Math.max(reached, to));
+    const title = titles[to] ?? reviewTitle;
+    setOpen({ title, index: to });
+    if (to > reached) {
+      setFar({ title, index: to });
+    }
+    setBlocked(undefined);
     onStepChange?.(to);
   };
+  const edit = (title: string) => {
+    const to = titles.indexOf(title);
+    if (to >= 0 && !submitting) {
+      go(to);
+    }
+  };
+  const all: WizardStep[] = [...steps, { title: reviewTitle, content: typeof review === 'function' ? review(edit) : review }];
+  const step = all[index];
+  const last = index === all.length - 1;
   const reason = step?.invalidReason;
   return (
     <div className="ui-wizard" role="group" aria-label={label}>
@@ -130,13 +152,17 @@ export function Wizard({
       </nav>
       <form
         className="ui-wizard-body"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           if (last) {
             if (!submitting) {
               onSubmit();
             }
-          } else if (!reason) {
+          } else if (reason) {
+            setBlocked(step.title);
+            onNextBlocked?.(step.title);
+          } else {
             go(stepAfter(index, all.length, 1));
           }
         }}
@@ -144,30 +170,34 @@ export function Wizard({
         <h2>{step?.title}</h2>
         {step?.description ? <p className="muted">{step.description}</p> : null}
         <div className="ui-form-fields">{step?.content}</div>
-        {error ? <Alert type="error">{error}</Alert> : null}
-        <div className="ui-form-actions">
-          <Button variant="ghost" onClick={onCancel} disabled={submitting}>
-            Cancel
-          </Button>
-          {index > 0 ? (
-            <Button
-              disabled={submitting}
-              onClick={() => {
-                go(stepAfter(index, all.length, -1));
-              }}
-            >
-              Back
+        <div className="ui-wizard-foot">
+          {reason && blocked === step.title ? <Alert type="error">{reason}</Alert> : null}
+          {error ? <Alert type="error">{error}</Alert> : null}
+          <div className="ui-form-actions">
+            <Button variant="ghost" onClick={onCancel} disabled={submitting}>
+              Cancel
             </Button>
-          ) : null}
-          {last ? (
-            <Button type="submit" variant="primary" disabled={submitting}>
-              {submitting ? `${submitLabel}…` : submitLabel}
-            </Button>
-          ) : (
-            <Button type="submit" variant="primary" disabledReason={reason}>
-              Next
-            </Button>
-          )}
+            {index > 0 ? (
+              <Button
+                disabled={submitting}
+                onClick={() => {
+                  go(stepAfter(index, all.length, -1));
+                }}
+              >
+                Back
+              </Button>
+            ) : null}
+            {last ? (
+              <Button type="submit" variant="primary" disabled={submitting} aria-busy={submitting || undefined}>
+                {submitting ? <span className="ui-spinner" aria-hidden="true" /> : null}
+                {submitLabel}
+              </Button>
+            ) : (
+              <Button type="submit" variant="primary">
+                Next
+              </Button>
+            )}
+          </div>
         </div>
       </form>
     </div>

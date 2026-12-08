@@ -4,7 +4,7 @@
 // the password is asked by the first of them (the session then holds it for the rest): install
 // (plugin.install), instance save (plugin.instance.create), channel save (notify.channel.save).
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifyConfig, useSaveNotifyChannel } from '../api/admin.ts';
 import { ApiError } from '../api/client.ts';
@@ -31,6 +31,7 @@ import {
   type ConnectChoice,
   type ConnectQuery,
 } from '../connect.ts';
+import { credentialProblem, fieldGroups, groupOf, type FieldGroups } from '../createflow.ts';
 import { configKinds, type ConfigResult } from '../kubeconfig.ts';
 import { pluginsHash } from '../nav.ts';
 import { platformsHash } from '../platforms.ts';
@@ -51,7 +52,7 @@ import { pluginPageHash } from '../pluginui.ts';
 import { changeError } from './pluginErrors.ts';
 import { FieldInput } from './PluginInstanceForm.tsx';
 import { CustomNotice, RiskPill, TierBadge } from './PluginBits.tsx';
-import { Alert, Button, KeyValuePairs, PageHeader, Wizard, type WizardStep } from './ui/index.tsx';
+import { Alert, Button, ExpandableSection, KeyValuePairs, PageHeader, Wizard, type WizardStep } from './ui/index.tsx';
 import { toast } from './ui/toasts.ts';
 import './ConnectPlatformWizard.css';
 
@@ -91,6 +92,8 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const [forms, setForms] = useState<Record<string, FormState>>({});
   const [ids, setIds] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  // Next was pressed on the settings step: every field says what it lacks.
+  const [showAll, setShowAll] = useState(false);
   const [reuse, setReuse] = useState<string>();
   const [channelText, setChannelText] = useState<string>();
   const [busy, setBusy] = useState<string>();
@@ -134,9 +137,11 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const idError = !single && !useExisting && !idRE.test(id) ? 'A name is 1-64 letters, digits, ".", "_" and "-".' : undefined;
   const idTaken = !useExisting && existing.some((i) => i.instance === id);
   const savedInstance = savedHere[selected];
+  const groups = hasSettings ? fieldGroups[selected] : undefined;
+  const credential = groups && !useExisting ? credentialProblem(groups, (n) => filled(form, n), (n) => schema?.properties[n]?.title ?? n) : undefined;
   const settingsReason = useExisting || savedInstance !== undefined
     ? undefined
-    : idError ?? (idTaken ? `${id} is taken: name this connection another way.` : undefined) ?? firstProblem(errors, schema);
+    : idError ?? (idTaken ? `${id} is taken: name this connection another way.` : undefined) ?? firstProblem(errors, schema) ?? credential;
 
   const taken = (config.data?.channels ?? []).map((c) => c.name);
   const sendInstance = useExisting ? reuse : id;
@@ -159,6 +164,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
     setSelected(name);
     setReuse(undefined);
     setError(undefined);
+    setShowAll(false);
   };
 
   const run = async () => {
@@ -206,9 +212,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
       }
       toast(`${choice.label} is connected.`);
       go(pluginPageHash(selected, instance));
+      // Busy until the page changes: the review stays, its button loading, with nothing to press twice.
     } catch (err) {
       setError(failure(err, schema));
-    } finally {
       setBusy(undefined);
     }
   };
@@ -229,6 +235,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         choices={filterChoices(all, search)}
         total={all.length}
         search={search}
+        placeholder={notify ? 'ntfy, Telegram…' : 'Kubernetes, Pi-hole, Proxmox…'}
         onSearch={setSearch}
         selected={selected}
         onPick={pick}
@@ -265,6 +272,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         form={form}
         errors={errors}
         touched={touched}
+        showAll={showAll}
+        groups={groups}
+        credential={credential}
         onTouch={(n) => {
           setTouched({ ...touched, [n]: true });
         }}
@@ -285,7 +295,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
 
   const channelStep: WizardStep = {
     title: 'Name the channel',
-    description: 'Automations and runbooks send to a channel by its name. It sends through the instance you just set up.',
+    description: 'Automations and runbooks send to a channel by its name. It sends through the connection you just set up.',
     invalidReason: channelError,
     content: (
       <label className="field">
@@ -316,7 +326,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
 
   return (
     <main className="content">
-      <PageHeader title={notify ? 'Connect a notifier' : 'Connect a platform'} info="platforms" />
+      <PageHeader title={notify ? 'Connect a notifier' : 'Connect a platform'} info={notify ? 'notifications' : 'platforms'} />
       {denied ? (
         <Alert type="error" header="Policy does not allow installing plugins.">
           {choice.label} is not installed on this hub. Ask an admin, or pick one that is.
@@ -337,9 +347,20 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
           void run();
         }}
         onCancel={back}
-        review={
+        onNextBlocked={(title) => {
+          if (title === settingsStep.title) {
+            setShowAll(true);
+          }
+        }}
+        review={(editStep) => (
           <Summary
             notify={notify}
+            sections={[
+              { title: chooseStep.title, number: steps.indexOf(chooseStep) + 1 },
+              { title: settingsStep.title, number: steps.indexOf(settingsStep) + 1 },
+              ...(notify ? [{ title: channelStep.title, number: steps.indexOf(channelStep) + 1 }] : []),
+            ]}
+            onEdit={busy === undefined ? editStep : undefined}
             choice={choice}
             entry={rv?.entry ?? entry}
             needsInstall={needsInstall}
@@ -350,7 +371,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
             channel={channel}
             busy={busy}
           />
-        }
+        )}
       />
     </main>
   );
@@ -387,6 +408,7 @@ function Choose({
   choices,
   total,
   search,
+  placeholder,
   onSearch,
   selected,
   onPick,
@@ -397,6 +419,7 @@ function Choose({
   choices: ConnectChoice[];
   total: number;
   search: string;
+  placeholder: string;
   onSearch: (q: string) => void;
   selected: string;
   onPick: (name: string) => void;
@@ -423,7 +446,7 @@ function Choose({
         <input
           type="search"
           value={search}
-          placeholder="Kubernetes, Pi-hole, ntfy…"
+          placeholder={placeholder}
           autoComplete="off"
           onChange={(e) => {
             onSearch(e.target.value);
@@ -496,7 +519,7 @@ function Access({
       <p>
         {isExec(entry)
           ? `Runs third-party code on this hub, with nothing fencing it in. Once connected, ${label} may:`
-          : `Runs third-party code in the hub’s WASM sandbox. Once connected, ${label} may only:`}
+          : `Runs in a sandbox on the hub. Once connected, ${label} may only:`}
       </p>
       <ul className="registry-access">
         {accessLines(entry, added).map((l) => (
@@ -522,6 +545,9 @@ function Settings({
   form,
   errors,
   touched,
+  showAll,
+  groups,
+  credential,
   onTouch,
   onChange,
   showName,
@@ -539,6 +565,9 @@ function Settings({
   form: FormState;
   errors: Record<string, string>;
   touched: Record<string, boolean>;
+  showAll: boolean;
+  groups?: FieldGroups;
+  credential?: string;
   onTouch: (name: string) => void;
   onChange: (s: FormState) => void;
   showName: boolean;
@@ -558,8 +587,27 @@ function Settings({
       </Alert>
     );
   }
-  const fields = formFields(schema);
+  const fields = formFields(schema).filter((f) => visible(f, form));
   const reusing = reuse !== undefined && reuse !== '';
+  const draw = (list: typeof fields) =>
+    list.map((f) => (
+      <div
+        key={f.name}
+        onBlurCapture={() => {
+          onTouch(f.name);
+        }}
+      >
+        <FieldInput f={f} state={form} error={showAll || touched[f.name] || form.values[f.name] ? errors[f.name] : undefined} onChange={onChange} />
+      </div>
+    ));
+  const of = (group: string) => fields.filter((f) => groups !== undefined && groupOf(groups, f.name) === group);
+  const additional = of('additional');
+  // The credentials in the order the rule names them, none "optional": one set of them is needed.
+  const authOrder = groups?.authentication.flat() ?? [];
+  const credentials = of('authentication')
+    .sort((a, b) => authOrder.indexOf(a.name) - authOrder.indexOf(b.name))
+    .map((f) => ({ ...f, required: true }));
+  const authTouched = groups?.authentication.some((set) => set.some((n) => touched[n])) ?? false;
   return (
     <>
       {existing.length > 0 ? (
@@ -621,18 +669,37 @@ function Settings({
               <span className="field-constraint">1-64 letters, digits, ".", "_" and "-".</span>
             </label>
           ) : null}
-          {fields
-            .filter((f) => visible(f, form))
-            .map((f) => (
-              <div
-                key={f.name}
-                onBlurCapture={() => {
-                  onTouch(f.name);
-                }}
-              >
-                <FieldInput f={f} state={form} error={touched[f.name] || form.values[f.name] ? errors[f.name] : undefined} onChange={onChange} />
-              </div>
-            ))}
+          {groups ? (
+            <>
+              <fieldset className="connect-section">
+                <legend>Connection</legend>
+                {draw(of('connection'))}
+              </fieldset>
+              <fieldset className="connect-section" aria-describedby="connect-auth-rule">
+                <legend>Authentication</legend>
+                <p id="connect-auth-rule" className="field-constraint">
+                  One of:{' '}
+                  {groups.authentication
+                    .map((set) => set.map((n) => (schema?.properties[n]?.title ?? n).toLowerCase()).join(' and '))
+                    .join(', or ')}
+                  .
+                </p>
+                {draw(credentials)}
+                {credential && (showAll || authTouched) ? (
+                  <span className="error" role="alert">
+                    {credential}
+                  </span>
+                ) : null}
+              </fieldset>
+              {additional.length > 0 ? (
+                <ExpandableSection header="Additional settings" defaultExpanded={additional.some((f) => filled(form, f.name))}>
+                  <div className="ui-form-fields">{draw(additional)}</div>
+                </ExpandableSection>
+              ) : null}
+            </>
+          ) : (
+            draw(fields)
+          )}
         </>
       )}
     </>
@@ -676,7 +743,7 @@ function PasteConfig({
           Paste a {kind.label}
         </Button>
         <span className="muted small">
-          {filled ?? `Fills the fields below from your ${kind.label}, in this browser. Or fill them in yourself.`}
+          {filled ?? `Fill in the fields below from your ${kind.label}, or type them yourself. It is read in this browser only.`}
         </span>
       </div>
     );
@@ -698,7 +765,7 @@ function PasteConfig({
           }}
         />
         <span id="connect-paste-note" className="field-constraint">
-          Read in this browser only: never sent anywhere until you save the instance, and then only the fields below, sealed. Run{' '}
+          Read in this browser only: nothing is sent until you connect, and then only the fields below, sealed. Run{' '}
           <code>{kind.command}</code> and paste what it prints.
         </span>
       </label>
@@ -761,8 +828,45 @@ function PasteConfig({
   );
 }
 
+/** A section of the review: the step it comes from, and Edit, which opens that step. */
+function ReviewSection({
+  step,
+  onEdit,
+  children,
+}: {
+  step?: { title: string; number: number };
+  onEdit?: (title: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="connect-review-section" aria-label={step?.title}>
+      {step ? (
+        <header className="connect-review-head">
+          <h3>
+            Step {step.number}: {step.title}
+          </h3>
+          {onEdit ? (
+            <Button
+              small
+              aria-label={`Edit ${step.title}`}
+              onClick={() => {
+                onEdit(step.title);
+              }}
+            >
+              Edit
+            </Button>
+          ) : null}
+        </header>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
 /** The last step: what will happen when the user confirms, and with what. */
 function Summary({
+  sections,
+  onEdit,
   notify,
   choice,
   entry,
@@ -774,6 +878,9 @@ function Summary({
   channel,
   busy,
 }: {
+  /** The steps reviewed, in order: choose, settings, then the channel's for a notifier. */
+  sections: { title: string; number: number }[];
+  onEdit?: (title: string) => void;
   notify: boolean;
   choice?: ConnectChoice;
   entry?: RegistryEntry;
@@ -797,21 +904,37 @@ function Summary({
           return { label: f.label, value: s?.mode === 'replace' && s.value !== '' ? <span className="muted">Set, sealed on the hub</span> : '' };
         }
         const v = form.values[f.name];
-        return { label: f.label, value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : typeof v === 'string' ? <span className="mono connect-value">{v}</span> : '' };
+        // An empty value is left empty, so the list shows "-" for it as for any other.
+        return {
+          label: f.label,
+          value: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : typeof v === 'string' && v.trim() !== '' ? <span className="mono connect-value">{v}</span> : '',
+        };
       });
   const plain = reusing ? [] : plainHTTPFields(formValues(form), schema);
+  const [chooseSec, settingsSec, channelSec] = sections;
   return (
     <div className="connect-summary">
-      <KeyValuePairs
-        columns={2}
-        items={[
-          { label: 'Platform', value: <>{choice.label} {entry ? <RiskPill entry={entry} /> : null}</> },
-          { label: 'On this hub', value: needsInstall ? 'Will be installed' : 'Installed' },
-          { label: reusing ? 'Connection' : 'Name', value: <span className="mono">{id}</span> },
-          ...(notify ? [{ label: 'Channel', value: <span className="mono">{channel}</span> }] : []),
-        ]}
-      />
-      {shown.length > 0 ? <KeyValuePairs columns={2} label="Settings" items={shown} /> : null}
+      <ReviewSection step={chooseSec} onEdit={onEdit}>
+        <KeyValuePairs
+          columns={2}
+          items={[
+            { label: notify ? 'Notifier' : 'Platform', value: <>{choice.label} {entry ? <RiskPill entry={entry} /> : null}</> },
+            { label: 'On this hub', value: needsInstall ? 'Will be installed' : 'Installed' },
+          ]}
+        />
+      </ReviewSection>
+      <ReviewSection step={settingsSec} onEdit={onEdit}>
+        <KeyValuePairs
+          columns={2}
+          label="Settings"
+          items={[{ label: reusing ? 'Connection' : 'Name', value: id ? <span className="mono">{id}</span> : '' }, ...shown]}
+        />
+      </ReviewSection>
+      {notify ? (
+        <ReviewSection step={channelSec} onEdit={onEdit}>
+          <KeyValuePairs columns={2} items={[{ label: 'Channel', value: channel ? <span className="mono">{channel}</span> : '' }]} />
+        </ReviewSection>
+      ) : null}
       {plain.length > 0 ? (
         <Alert type="warning" header="Plain HTTP">
           {plain.join(', ')} {plain.length === 1 ? 'is' : 'are'} http://: what the plugin sends there, its tokens too, crosses the network
@@ -837,6 +960,16 @@ function Summary({
       ) : null}
     </div>
   );
+}
+
+/** Whether a field has a value: a secret typed in, or a plain value not blank. */
+function filled(form: FormState, name: string): boolean {
+  const s = form.secrets[name];
+  if (s) {
+    return s.mode === 'replace' && s.value.trim() !== '';
+  }
+  const v = form.values[name];
+  return typeof v === 'string' ? v.trim() !== '' : v === true;
 }
 
 /** The plain values of a form, for the checks that read what the settings say. */
