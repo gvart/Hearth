@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNotifyChannels } from '../api/hooks.ts';
-import { channelFromHash, knownChannel, setUpChannelHref } from '../automations/channelreturn.ts';
+import { channelFromHash, setUpChannelHref } from '../automations/channelreturn.ts';
+import { channelReturnStep } from '../createflow.ts';
 import { ChannelDialog } from './ChannelDialog.tsx';
 import './ChannelPicker.css';
 
@@ -33,24 +34,43 @@ export function ChannelPicker({
   const [added, setAdded] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
   const names = [...new Set([...(channels.data ?? []).map((c) => c.name), ...added])].sort();
-  // Back from the wizard with the channel it made: pick it once.
-  const back = useRef(channelFromHash(window.location.hash));
+  // Back from the wizard with the channel it made: pick it once the hub lists it. Hubs apply a new
+  // channel within seconds, so a list fetched before then is fetched again, a few times, not read
+  // as "no such channel".
+  const [back, setBack] = useState(() => channelFromHash(window.location.hash));
+  const tries = useRef(0);
+  // The latest onChange, so a parent's new function each render does not restart the wait.
+  const pick = useRef(onChange);
   useEffect(() => {
-    if (back.current && value === '' && channels.isSuccess) {
-      const name = back.current;
-      back.current = '';
-      const known = knownChannel(
-        name,
-        channels.data.map((c) => c.name),
-      );
-      if (known) {
-        onChange(known);
-      }
+    pick.current = onChange;
+  }, [onChange]);
+  const { isSuccess, isFetching, data, refetch } = channels;
+  useEffect(() => {
+    if (back === '' || !isSuccess) {
+      return;
     }
-  }, [channels.isSuccess, channels.data, value, onChange]);
+    const step = value !== '' ? 'drop' : channelReturnStep(back, data.map((c) => c.name), isFetching, tries.current);
+    if (step === 'pick') {
+      pick.current(back);
+    }
+    if (step === 'pick' || step === 'drop') {
+      setBack('');
+      return;
+    }
+    if (step === 'refetch') {
+      const t = setTimeout(() => {
+        tries.current += 1;
+        void refetch();
+      }, 1500);
+      return () => {
+        clearTimeout(t);
+      };
+    }
+  }, [back, isSuccess, isFetching, data, value, refetch]);
+  const waiting = back !== '' && value === '';
   const unknown = value !== '' && !names.includes(value) && channels.isSuccess;
   // Nothing to pick from and nothing picked: the way to get a channel is the one control.
-  if (channels.isSuccess && names.length === 0 && value === '') {
+  if (channels.isSuccess && names.length === 0 && value === '' && !waiting) {
     return (
       <span className="channel-none" aria-describedby={describedBy}>
         <span className="muted small">No channel yet.</span>
@@ -76,7 +96,7 @@ export function ChannelPicker({
           onChange(e.target.value);
         }}
       >
-        <option value="">{channels.isPending ? 'Loading channels…' : names.length === 0 ? 'No channels yet' : 'Choose a channel…'}</option>
+        <option value="">{channels.isPending ? 'Loading channels…' : waiting ? `Waiting for ${back}…` : names.length === 0 ? 'No channels yet' : 'Choose a channel…'}</option>
         {unknown ? <option value={value}>{value} (not on this hub)</option> : null}
         {names.map((n) => (
           <option key={n} value={n}>

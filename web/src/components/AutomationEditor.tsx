@@ -515,6 +515,14 @@ const sectionInfo: Record<Section, { title: string; hint: string; noun: string; 
   },
 };
 
+/**
+ * A section with no step types and nothing in the file: Only if, until the hub has a condition type.
+ * It is not shown, so the editor offers nothing the hub cannot do.
+ */
+function unused(section: Section, model: AutomationModel): boolean {
+  return Object.keys(stepSpecs[section]).length === 0 && model.blocks[section].length === 0 && !model.rawSections[section];
+}
+
 /** The one step card that is open, if any. */
 type OpenStep = { section: Section; index: number } | null;
 
@@ -550,7 +558,7 @@ function VisualView({
     <div className="auto-visual">
       <AboutCard model={model} isNew={isNew} edit={edit} problems={placement?.about ?? []} />
       <ol className="auto-flow">
-        {sections.map((section) => (
+        {sections.filter((section) => !unused(section, model)).map((section) => (
           <li key={section}>
             <SectionView
               section={section}
@@ -722,16 +730,6 @@ function SectionView({
       focus.current = null;
     }
   });
-
-  // No condition types and none in the file: one quiet line, not an empty box.
-  if (types.length === 0 && blocks.length === 0 && !raw) {
-    return (
-      <section className="auto-section auto-section-quiet" aria-labelledby={`auto-${section}`}>
-        <h2 id={`auto-${section}`}>{info.title}</h2>
-        <p className="muted small">No conditions: every start runs the actions.</p>
-      </section>
-    );
-  }
 
   return (
     <section className="auto-section" aria-labelledby={`auto-${section}`}>
@@ -1259,7 +1257,7 @@ function PluginCommandFields({
       )}
       {shadowed('instance') || !pickInstance ? null : (
         <div className="field">
-          <label htmlFor={ids.instance}>Instance</label>
+          <label htmlFor={ids.instance}>Connection</label>
           <select
             id={ids.instance}
             value={instance}
@@ -1274,7 +1272,7 @@ function PluginCommandFields({
             }}
           >
             <option value="" disabled>
-              Choose an instance…
+              Choose a connection…
             </option>
             {instance !== '' && !instances.includes(instance) ? (
               <option value={instance}>{loading ? instance : `${instance} (not found)`}</option>
@@ -1287,7 +1285,7 @@ function PluginCommandFields({
           </select>
           <Hint
             id={`${ids.instance}-hint`}
-            help="The plugin runs several: the command goes to this one."
+            help="The plugin has several connections: the command goes to this one."
             missing={instance === ''}
             error={errorOf('instance')}
           />
@@ -1330,7 +1328,7 @@ function PluginCommandFields({
                   </option>
                 ))
               ) : (
-                <optgroup key={g.instance} label={`Instance ${g.instance}`}>
+                <optgroup key={g.instance} label={`Connection ${g.instance}`}>
                   {g.devices.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name || d.id}
@@ -1342,7 +1340,7 @@ function PluginCommandFields({
           </select>
           <Hint
             id={`${ids.device}-hint`}
-            help={groups.length > 1 ? 'Grouped by the instance that reports them.' : 'If the command is for one of its devices.'}
+            help={groups.length > 1 ? 'Grouped by the connection that reports them.' : 'If the command is for one of its devices.'}
             missing={false}
             error={errorOf('device')}
           />

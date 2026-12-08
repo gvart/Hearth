@@ -44,7 +44,10 @@ include: turning it on needs no download and works on a hub with no internet acc
 
 The plugin needs a client certificate or a token. `exec` and `auth-provider` credential plugins (cloud
 CLIs, OIDC helpers), username and password, and files named by path have no field: make a
-ServiceAccount token or a client certificate for Hearth instead.
+ServiceAccount token or a client certificate for Hearth instead. The Connect platform wizard does
+not go on without one: a token, or a client certificate with its key. A cluster that allows
+anonymous access is added from the plugin's own settings form (**Settings → Plugins → Kubernetes**),
+which does not ask for a credential.
 
 Give Hearth a credential of its own. The plugin can do what it allows, and no more:
 
