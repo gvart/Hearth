@@ -8,6 +8,7 @@ import {
   auditDeviceOfHash,
   breadcrumbs,
   canonicalHash,
+  documentTitle,
   isUnknownHash,
   connectPlatformHash,
   deviceFocusOfHash,
@@ -25,6 +26,7 @@ import {
   pagesOf,
   planHash,
   planOfHash,
+  railPages,
   sectionHash,
   sectionOf,
   sections,
@@ -128,6 +130,15 @@ test('a link to no page is told apart from Home', () => {
   }
   for (const hash of ['#/nothing-here', '#/settingsx', '#/activityx']) {
     assert.equal(isUnknownHash(hash), true, hash);
+  }
+  // A Settings page of one link has nothing under it: #/settings/cluster is not General.
+  for (const hash of ['#/settings/cluster', '#/settings/nope', '#/settings/access/x', '#/settings/ai/1', '#/settings/device-plugins/x']) {
+    assert.equal(isUnknownHash(hash), true, hash);
+    assert.equal(breadcrumbs(hash).length, 0, hash);
+  }
+  // Plugins has tabs, and a query belongs to its page.
+  for (const hash of ['#/settings/plugins/browse', '#/settings/plugins/nope', '#/settings?x=1', '#/settings/', '#/settings/access?focus=1']) {
+    assert.equal(isUnknownHash(hash), false, hash);
   }
   // Every page, and the links that moved, are pages.
   for (const hash of ['#/activity', '#/platforms', '#/add-device', '#/devices/d1', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
@@ -357,11 +368,37 @@ test('findCommands finds hub plugins’ pages and devices by name', () => {
 
 const trail = (hash, names) => breadcrumbs(hash, names).map((c) => c.label).join(' > ');
 
-test('the side navigation has no section of two links', () => {
+test("a section's entry is not listed again under it", () => {
+  const listed = (id) => railPages(sectionOf(id), pagesOf(sectionOf(id), { cluster: true, current: id })).map((p) => p.label);
+  // The Automations entry is the Automations page: not "Automations > Automations".
+  assert.deepEqual(listed('automations'), ['Runbooks', 'Panels']);
+  // A first page named otherwise stays listed: the Activity entry opens on the audit log.
+  assert.deepEqual(listed('audit'), ['Audit log', 'Approvals']);
+  assert.equal(listed('settings')[0], 'General');
   for (const s of sections) {
-    const n = pagesOf(s, { cluster: true, current: 'home' }).length;
-    assert.notEqual(n, 2, `${s.id} lists ${n} links`);
+    const pages = railPages(s, pagesOf(s, { cluster: true, current: 'home' }));
+    assert.ok(!pages.some((p) => p.label === s.label), s.id);
   }
+});
+
+test('Notifications is configuration: a page of Settings, at the link it always had', () => {
+  assert.equal(sectionOf('notifications').id, 'settings');
+  assert.equal(navPage('notifications').hash, '#/notifications');
+  assert.ok(!sectionOf('audit').pages.some((p) => p.id === 'notifications'));
+});
+
+test('the browser tab names the open page', () => {
+  const title = (hash, names) => documentTitle(breadcrumbs(hash, names), isUnknownHash(hash));
+  assert.equal(title('#/'), 'Hearth');
+  assert.equal(title('#/devices'), 'Devices · Hearth');
+  assert.equal(title('#/devices/d1', { d1: 'nas-sim' }), 'nas-sim · Devices · Hearth');
+  assert.equal(title('#/devices/d1/logs', { d1: 'nas-sim' }), 'nas-sim · Devices · Hearth');
+  assert.equal(title('#/automations'), 'Automations · Hearth');
+  assert.equal(title('#/runbooks'), 'Runbooks · Automations · Hearth');
+  assert.equal(title('#/settings/access'), 'Access & tokens · Settings · Hearth');
+  assert.equal(title('#/notifications'), 'Notifications · Settings · Hearth');
+  assert.equal(title('#/nowhere'), 'Page not found · Hearth');
+  assert.equal(title('#/settings/cluster'), 'Page not found · Hearth');
 });
 
 test('breadcrumbs mirror the navigation, with the app as root and the open page last', () => {
@@ -371,7 +408,8 @@ test('breadcrumbs mirror the navigation, with the app as root and the open page 
   assert.equal(trail('#/settings/policy'), 'Hearth > Settings > Policy');
   assert.equal(trail('#/settings'), 'Hearth > Settings > General');
   assert.equal(trail('#/audit'), 'Hearth > Activity > Audit log');
-  assert.equal(trail('#/notifications'), 'Hearth > Activity > Notifications');
+  assert.equal(trail('#/notifications'), 'Hearth > Settings > Notifications');
+  assert.equal(trail('#/automations'), 'Hearth > Automations');
   assert.equal(trail('#/settings/device-plugins'), 'Hearth > Settings > Plugins > Device plugins');
   assert.equal(trail('#/integrations/all'), 'Hearth > Platforms > All integrations');
   assert.equal(trail('#/settings/plugins/browse'), 'Hearth > Settings > Plugins');

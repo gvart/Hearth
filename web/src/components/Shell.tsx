@@ -5,12 +5,14 @@ import { ApprovalsPage } from './ApprovalsPage.tsx';
 import { AuditPage } from './AuditPage.tsx';
 import {
   breadcrumbs,
+  documentTitle,
   deviceOfHash,
   deviceTabOfHash,
   isUnknownHash,
   pluginTabOfHash,
   pageOf,
   pagesOf,
+  railPages,
   sectionHash,
   sectionOf,
   sections,
@@ -44,7 +46,8 @@ import { RunbooksPage } from './RunbooksPage.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
 import { TelemetryStatus } from './TelemetryPrompt.tsx';
 import { Breadcrumbs } from './ui/Breadcrumbs.tsx';
-import { Flashbar } from './ui/feedback.tsx';
+import { Alert, Flashbar } from './ui/feedback.tsx';
+import { Button } from './ui/Button.tsx';
 import { HelpPanel } from './ui/HelpPanel.tsx';
 import { HelpContext, type HelpApi } from './ui/helpcontext.ts';
 import { Icon, PluginIcon, type IconName } from './ui/Icon.tsx';
@@ -133,6 +136,32 @@ function UncomparedBanner() {
         password change made on a master it cannot reach may not be in force here until that master is back.
       </p>
     </aside>
+  );
+}
+
+/** What the shell shows while the hub does not answer: the line to say, and a way to try at once. */
+export interface HubDown {
+  header: string;
+  detail: string;
+  onRetry: () => void;
+}
+
+/** The hub went away after the app opened: said above the page, which keeps its last data. */
+function HubDownBanner({ down }: { down: HubDown }) {
+  return (
+    <div className="hub-down">
+      <Alert
+        type="error"
+        header={down.header}
+        action={
+          <Button small onClick={down.onRetry}>
+            Retry now
+          </Button>
+        }
+      >
+        {down.detail} What you see is from before the hub stopped answering.
+      </Alert>
+    </div>
   );
 }
 
@@ -305,7 +334,7 @@ function NotFound() {
  * On a phone the sections are a tab bar at the bottom with More for the rest,
  * and the command bar opens from a button in the top bar.
  */
-export function Shell() {
+export function Shell({ hubDown }: { hubDown?: HubDown }) {
   useDeviceEvents();
   const logout = useLogout();
   const hash = useHash();
@@ -364,13 +393,18 @@ export function Shell() {
     }
     return breadcrumbs(hash, names);
   }, [hash, deviceList, views.data]);
+  const notFound = isUnknownHash(hash);
+  const title = documentTitle(crumbs, notFound);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   const signOut = () => {
     logout.mutate();
   };
 
   return (
     <HelpContext.Provider value={help}>
-    <div className="app">
+    <div className="app" data-help={helpOn ? 'open' : undefined}>
       <a
         className="skip-link"
         href={hash || '#/'}
@@ -435,7 +469,9 @@ export function Shell() {
           {sections.map((s) => {
             const open = s.id === section.id;
             const own = open ? shown : pagesOf(s, { cluster: apCluster, current: page });
-            const pages = own.length > 1 ? own : [];
+            const pages = own.length > 1 ? railPages(s, own) : [];
+            // The entry is a page of its own when its first page is not listed under it again.
+            const entryIsPage = own.length > 1 && pages.length < own.length;
             // The open section is expanded and the others are not, until the viewer flips one.
             const expanded = pages.length > 0 && !collapsed && open !== flipped.includes(s.id);
             return (
@@ -445,7 +481,7 @@ export function Shell() {
                     className="rail-link"
                     href={sectionHash(s)}
                     title={collapsed ? s.label : undefined}
-                    aria-current={open ? 'true' : undefined}
+                    aria-current={open ? (entryIsPage && marked === own[0]?.id && openPlugin === undefined ? 'page' : 'true') : undefined}
                   >
                     <Icon name={icons[s.id]} />
                     <span className="rail-label">{s.label}</span>
@@ -498,14 +534,17 @@ export function Shell() {
           })}
         </nav>
         <div className="shell-main">
+          {hubDown ? <HubDownBanner down={hubDown} /> : null}
           <ConfigDriftBanner />
           <UncomparedBanner />
-          <Flashbar />
           <Breadcrumbs crumbs={crumbs} />
+          <Flashbar />
           <div className="shell-pages">
             <SectionPages section={section} shown={shown} current={marked} waiting={waiting} plugins={pluginNav} plugin={openPlugin} />
           </div>
-          {page === 'approvals' ? (
+          {notFound ? (
+            <NotFound />
+          ) : page === 'approvals' ? (
             <ApprovalsPage />
           ) : page === 'network' ? (
             <NetworkPage />
@@ -543,8 +582,6 @@ export function Shell() {
             <DevicePage key={deviceId} id={deviceId} tab={deviceTabOfHash(hash)} />
           ) : page === 'devices' ? (
             <DevicesPage />
-          ) : isUnknownHash(hash) ? (
-            <NotFound />
           ) : (
             <HomePage />
           )}

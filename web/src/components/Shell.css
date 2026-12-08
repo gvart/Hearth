@@ -185,6 +185,19 @@
   min-width: 0;
 }
 
+/* A section's entry that is its first page as well (Automations): selected while that page is open */
+.rail-head .rail-link[aria-current='page'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+/* The hub stopped answering: above the page, which keeps its last data, in line with the content */
+.hub-down {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
 /* Command bar */
 .cmd {
   position: relative;
