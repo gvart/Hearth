@@ -249,3 +249,13 @@ test('an outcome tone is shown as a status with a word', () => {
   assert.equal(outcomeStatus('danger'), 'error');
   assert.equal(outcomeStatus('neutral'), 'stopped');
 });
+
+test('an approval request reads as what it asks to do, and who asked in one vocabulary', async () => {
+  const { requestLabel, actorText } = await import('../src/audit.ts');
+  assert.equal(requestLabel('automation.exec'), 'Run a program');
+  assert.equal(requestLabel('device.restart'), 'Restart a service');
+  assert.equal(requestLabel('network.topology'), 'Viewed the network map');
+  assert.equal(actorText('web', '127.0.0.1'), 'admin from 127.0.0.1');
+  assert.equal(actorText('automation', 'runbook/disk-check'), 'Runbook disk-check');
+  assert.equal(actorText('automation', 'disk-report'), 'Automation disk-report');
+});

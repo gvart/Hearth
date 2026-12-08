@@ -57,7 +57,7 @@ export interface CapInfo {
 export const capInfo: CapInfo[] = [
   { key: 'logs', label: 'Logs', what: 'Stream systemd and container logs here, and Windows event log channels you name.', kind: 'list', risky: false, placeholder: 'systemd:nginx.service, docker:web, eventlog:System' },
   { key: 'docker', label: 'Containers', what: 'List Docker or Podman containers and read their logs; with control, start, stop and restart them.', kind: 'docker', risky: true },
-  { key: 'net_edges', label: 'Neighbors', what: 'Report its neighbours and TCP connections for the network map (Linux).', kind: 'switch', risky: false },
+  { key: 'net_edges', label: 'Neighbors', what: 'Report its neighbors and TCP connections for the network map (Linux).', kind: 'switch', risky: false },
   { key: 'probe', label: 'Checks', what: 'Run HTTP, TCP and DNS checks from this device.', kind: 'switch', risky: false },
   { key: 'scan', label: 'Network scan', what: 'Sweep a subnet for discovery from here.', kind: 'list', risky: false, placeholder: '192.168.20.0/24' },
   { key: 'restart', label: 'Restart services', what: 'Restart systemd units and containers, from automations and runbooks.', kind: 'list', risky: true, placeholder: 'systemd:pihole-FTL.service, docker:jellyfin' },

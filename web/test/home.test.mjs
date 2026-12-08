@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, returningHome } from '../src/home.ts';
+import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, returningHome, runErrorText } from '../src/home.ts';
 import { pluginPlatformCards } from '../src/platforms.ts';
 
 const now = Date.parse('2026-11-29T12:00:00Z');
@@ -62,7 +62,7 @@ test('the inbox lists what needs a look, then updates, and the health line count
           updated_at: ago(day),
           finished_at: ago(day),
         },
-        { id: 'r4', runbook_id: 'ask', status: 'waiting', awaiting: 'go', started_at: ago(min), updated_at: ago(min) },
+        { id: 'r4', runbook_id: 'ask', status: 'waiting', awaiting: 'go', started_at: ago(min), updated_at: ago(min), started_by: 'web/127.0.0.1' },
         // Stopped for good by an operator: finished, nothing to look at.
         {
           id: 'r6',
@@ -124,7 +124,14 @@ test('the inbox lists what needs a look, then updates, and the health line count
   );
   assert.equal(items[1].href, '#/devices/nas');
   assert.match(items[1].detail, /3 h ago/);
-  assert.match(items[3].detail, /node busy/);
+  // Raw errors go behind Show details; the line says it in plain words.
+  assert.equal(items[3].detail, '2 days ago: A step failed.');
+  assert.equal(items[3].raw, 'node busy');
+  // An approval reads as what it asks to do, on the device's name, asked by whom.
+  assert.equal(items[0].title, 'Run a program on pi: waiting for approval');
+  assert.equal(items[0].detail, 'Asked by Automation x 5 min ago');
+  assert.equal(items[2].detail, 'Started just now by admin');
+  assert.equal(items.find((i) => i.key === 'plugin-error/broken').raw, 'no memory');
   const h = health(items, devices);
   assert.deepEqual(h, {
     attention: 8,
@@ -206,4 +213,20 @@ test('the notify step is done once a channel exists, and sends the viewer to the
   assert.equal(some.done, true);
   // A link with a query gets "&", one without gets "?".
   assert.equal(returningHome('#/x'), '#/x?return=%23%2F');
+});
+
+test('a run error reads in plain words, never as policy ids or Go wrapping', () => {
+  for (const [raw, want] of [
+    [
+      'run: automation.exec by automation/disk-report: dangerous action not granted to this automation: denied by policy',
+      'Policy denied a risky step: trust this automation on the Policy page, or have it ask for approval.',
+    ],
+    ['run: device.restart: denied by policy', 'Policy denied a step.'],
+    ['exec on pi: agent not connected', 'The device was not connected.'],
+    ['context deadline exceeded', 'A step took too long.'],
+    ['exit status 1', 'A step failed.'],
+  ]) {
+    assert.equal(runErrorText(raw), want, raw);
+    assert.doesNotMatch(runErrorText(raw), /automation\.exec|automation\/|:\s*denied by policy/);
+  }
 });

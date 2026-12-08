@@ -202,3 +202,31 @@
   display: flex;
   gap: var(--space-2);
 }
+
+/* A failed run's raw error, behind Show details */
+.home-item-raw {
+  max-height: 160px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* A row with Show details keeps its dot and action on the title line, the details inline under it */
+.home-item:has(.ui-expandable) {
+  align-items: flex-start;
+}
+
+.home-item:has(.ui-expandable) > .dot {
+  margin-top: calc((1lh - var(--dot)) / 2);
+}
+
+.home-item .ui-expandable {
+  border-top: 0;
+  padding: 0;
+  font-size: var(--type-12);
+}
+
+.home-item .ui-expandable-body {
+  padding-top: var(--space-1);
+}

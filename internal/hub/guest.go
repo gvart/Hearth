@@ -218,31 +218,84 @@ func (a *api) writeGuestLinkError(w http.ResponseWriter, r *http.Request, err er
 	writeError(w, http.StatusInternalServerError, "internal", "cannot open the panel")
 }
 
-// guestPage serves the web UI for a usable share link, a plain 503 while
-// this master cannot check links yet, and a plain 404 otherwise.
+// guestPage serves the web UI for a usable share link, a styled 503 page
+// while this master cannot check links yet, and a styled 404 page otherwise.
 func (a *api) guestPage(ui http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, _, _, err := a.checkGuestLink(r.Context(), r.PathValue("token")); err != nil {
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-store")
 			if errors.Is(err, store.ErrUnavailable) {
 				// A master still comparing links with the others (#384):
 				// the link may well be valid.
-				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = fmt.Fprintln(w, "This panel cannot be opened right now; try again shortly.")
+				writeGuestPage(w, http.StatusServiceUnavailable, guestPageBusy)
 				return
 			}
 			if !isGuestLinkGone(err) {
 				a.log.ErrorContext(r.Context(), "check panel link", "err", err)
 			}
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = fmt.Fprintln(w, "This panel link is invalid, revoked or expired.")
+			writeGuestPage(w, http.StatusNotFound, guestPageGone)
 			return
 		}
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		ui.ServeHTTP(w, r)
 	})
+}
+
+// The guest error pages. They are constant: they never echo the link, and
+// an unknown, revoked or expired link, or one whose panel is gone, gets the
+// same bytes, so the page tells a guest nothing about which it was.
+var (
+	guestPageGone = guestErrorPage("This panel link does not work",
+		"It may be mistyped, or it was revoked or has expired. Ask whoever shared it for a new link.")
+	guestPageBusy = guestErrorPage("This panel cannot be opened right now",
+		"The hub is still starting up. Try again in a moment.")
+)
+
+// guestErrorPage is a self-contained page in the guest panel's look: inline
+// styles, no script, no request for anything else, light and dark.
+func guestErrorPage(title, text string) []byte {
+	return []byte(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>` + title + ` · Hearth</title>
+<style>
+:root { color-scheme: light dark; --bg: #f7f7f8; --surface: #fff; --border: #e3e3e8; --text: #1b1b1f; --muted: #5e5e6a; --tile: #c2410c; --flame: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111114; --surface: #18181c; --border: #2a2a31; --text: #ececf1; --muted: #9d9daa; --tile: #fb8c4b; --flame: #111114; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+header svg rect { fill: var(--tile); }
+header svg path { fill: var(--flame); }
+main { max-width: 520px; margin: 64px auto; padding: 0 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 24px; }
+h1 { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
+p { margin: 0; color: var(--muted); }
+</style>
+</head>
+<body>
+<header><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4"/><path transform="translate(5.6 6.2) scale(0.65)" d="M16 3c3 5 9 8 9 15a9 9 0 0 1-18 0c0-4 2-7 4-9 0 3 1 5 3 6-1-5 0-9 2-12z"/></svg>Hearth panel</header>
+<main><div class="card"><h1>` + title + `</h1><p>` + text + `</p></div></main>
+</body>
+</html>
+`)
+}
+
+// writeGuestPage writes a guest error page, uncached, under a policy that
+// lets it load nothing and run nothing.
+func writeGuestPage(w http.ResponseWriter, status int, page []byte) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+	w.WriteHeader(status)
+	_, _ = w.Write(page)
 }
 
 func (a *api) guestPanel(w http.ResponseWriter, r *http.Request) {

@@ -31,9 +31,9 @@ export function NetworkScanButton({ scan, primary = false }: { scan: Scan; prima
 
 /**
  * How the last scan asked for from this UI went, or why it could not start; before any scan found a
- * host, what a scan does.
+ * host, what a scan does, unless the page says it already (explain false).
  */
-export function NetworkScanResult({ scan }: { scan: Scan }) {
+export function NetworkScanResult({ scan, explain = true }: { scan: Scan; explain?: boolean }) {
   const { state, start } = scan;
   const neverFound = useNetworkHosts().data?.length === 0;
   let text: string | undefined;
@@ -43,7 +43,7 @@ export function NetworkScanResult({ scan }: { scan: Scan }) {
     text = 'Scanning your network…';
   } else if (state.done) {
     text = scanSummary(state.done);
-  } else if (neverFound) {
+  } else if (neverFound && explain) {
     return (
       <p className="muted" role="status">
         Scans the hub&apos;s own subnet, or the ones set with <code>--discover-subnet</code>: an ARP sweep, then mDNS and
