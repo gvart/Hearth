@@ -57,7 +57,7 @@ export function App() {
 
 /**
  * Tries the session again while it cannot be read, backing off from 2 s to 30 s; Retry tries at once.
- * Once the hub answers again, every query is refetched, so a page left with an error heals by itself.
+ * Once the hub answers again, every query left with an error is refetched, so its page heals by itself.
  */
 function useHubRetry(down: boolean, refetch: () => unknown): () => void {
   const qc = useQueryClient();
@@ -85,7 +85,7 @@ function useHubRetry(down: boolean, refetch: () => unknown): () => void {
       back.current = true;
     } else if (back.current) {
       back.current = false;
-      void qc.invalidateQueries();
+      void qc.invalidateQueries({ predicate: (q) => q.state.status === 'error' });
     }
   }, [down, qc]);
   return useCallback(() => {
@@ -114,16 +114,25 @@ function Unreachable({ text, onRetry }: { text: HubDownText; onRetry: () => void
 
 function Main({ hash }: { hash: string }) {
   const session = useSession();
-  const down = session.isError;
+  // The last failure, kept while a retry runs (a query with no data is pending again then) and
+  // dropped once the session is read.
+  const [failure, setFailure] = useState<Error | null>(null);
+  if (session.error && session.error !== failure) {
+    setFailure(session.error);
+  }
+  if (session.isSuccess && failure !== null) {
+    setFailure(null);
+  }
+  const down = failure !== null;
   const retry = useHubRetry(down, session.refetch);
 
-  if (session.isPending) {
+  if (session.isPending && !down) {
     return null;
   }
   // A session read before the hub went away keeps the app on screen, with its last data, under a
   // banner; only a page that never reached the hub has nothing to draw.
   if (session.data === undefined) {
-    return <Unreachable text={hubDownText(session.error)} onRetry={retry} />;
+    return <Unreachable text={hubDownText(failure)} onRetry={retry} />;
   }
   if (session.data === null) {
     return <Login />;
@@ -139,7 +148,7 @@ function Main({ hash }: { hash: string }) {
   return (
     <>
       <Shell
-        hubDown={down ? { ...hubDownText(session.error), onRetry: retry } : undefined}
+        hubDown={down ? { ...hubDownText(failure), onRetry: retry } : undefined}
       />
       <ToastHost />
     </>
