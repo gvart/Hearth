@@ -1,0 +1,31 @@
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_af41ad650f0b7b 170-178
+  s_18b57982fdff93::t_1a3e115af3a50a 219,223
+docs/kubernetes.md
+  s_18b57982fdff93::t_2c3a6b6c0c1b8c 47-50
+web/test/createflow.test.mjs
+  s_18b57982fdff93::t_1bf03edaa942b5 26-38
+  s_18b57982fdff93::t_3397bfacdbca7f 7
+web/src/createflow.ts
+  s_18b57982fdff93::t_d3be8c03a76e42 20-27
+web/src/components/ui/forms.tsx
+  s_18b57982fdff93::t_d9ccd3674a9ee4 8
+  s_18b57982fdff93::t_88235cec997699 52
+  s_18b57982fdff93::t_9942f05f2ebbba 160-161,163-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f69eb0979a21b8da3f070451dc8dd8410c36fb90",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
