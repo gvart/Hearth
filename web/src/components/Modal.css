@@ -16,3 +16,8 @@
 dialog:focus {
   outline: none;
 }
+
+/* A dialog's buttons wrap on a narrow screen rather than run off its edge (the leave guard's three). */
+dialog .form-actions {
+  flex-wrap: wrap;
+}

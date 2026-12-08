@@ -42,7 +42,12 @@ export function Modal({ onClose, className, labelledBy, children }: ModalProps) 
     const d = ref.current;
     if (d && !d.open) {
       d.showModal();
-      initialFocus(d).focus();
+      const target = initialFocus(d);
+      target.focus();
+      // A target that cannot take the focus (disabled) leaves it on the browser's choice, the "×".
+      if (document.activeElement !== target) {
+        d.focus();
+      }
     }
     return () => d?.close();
   }, []);
