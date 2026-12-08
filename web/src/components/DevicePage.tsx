@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { diskUse, latest, notAllowed } from '../devices.ts';
 import { mainDisks, mainInterfaces } from '../devicepage.ts';
 import { Meter } from './Meter.tsx';
-import { deviceStatusType } from '../devicelist.ts';
+import { deviceStatusType, isRevoked } from '../devicelist.ts';
 import './DevicesPage.css';
 import './PanelsPage.css';
 import './DevicePage.css';
@@ -38,7 +38,8 @@ import { DeviceRecordings, RecordTerminalButton } from './RecordingRunbook.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Alert, Banner, Button, DangerRow, DangerZone, KeyValuePairs, PageHeader, StatusIndicator, Tabs } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
-import { deviceFocusOfHash, deviceHash, type DeviceTab } from '../nav.ts';
+import { addDeviceHash, deviceFocusOfHash, deviceHash, devicesHash, type DeviceTab } from '../nav.ts';
+import { toast } from './ui/toasts.ts';
 import { protocolFacts } from '../deviceprotocol.ts';
 import { ProtocolDevicePage } from './ProtocolDevicePage.tsx';
 
@@ -113,6 +114,7 @@ function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab;
   // A link to a tab this device does not have opens Overview.
   const open: DeviceTab = shown.includes(tab) || (tab === 'plugins' && plugins.isPending) ? tab : 'overview';
   const on = device.status === 'online';
+  const revoked = isRevoked(device);
   const ip = primaryIP(device);
 
   return (
@@ -124,7 +126,7 @@ function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab;
             <span className="device-fact">
               <StatusIndicator type={deviceStatusType(device.status)}>{statusLabel(device.status)}</StatusIndicator>
             </span>
-            {device.agent_version?.upgrade_available ? (
+            {device.agent_version?.upgrade_available && !revoked ? (
               <span className="device-fact">
                 <StatusIndicator type="warning">Out of date</StatusIndicator>
               </span>
@@ -137,14 +139,30 @@ function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab;
             ) : null}
           </span>
         }
+        // A revoked device can never connect again: nothing to open or change on it.
         actions={
-          <>
-            <RecordTerminalButton device={device} />
-            <DeviceActions device={device} />
-            <TerminalButton device={device} />
-          </>
+          revoked ? undefined : (
+            <>
+              <RecordTerminalButton device={device} />
+              <DeviceActions device={device} />
+              <TerminalButton device={device} />
+            </>
+          )
         }
       />
+      {revoked ? (
+        <Alert
+          type="info"
+          header={`${displayName(device)} is revoked`}
+          action={
+            <a className={buttonClass('secondary')} href={addDeviceHash}>
+              Add device
+            </a>
+          }
+        >
+          It is cut off and cannot connect again. What the hub knew of it stays here for reference. To bring it back, add it again.
+        </Alert>
+      ) : null}
       <Tabs
         label="Device"
         items={shown.map((t) => ({ href: deviceHash(device.id, t), label: tabLabels[t], current: t === open }))}
@@ -180,9 +198,10 @@ function Overview({ device, now }: { device: Device; now: number }) {
   const charts = sparklines.data?.devices[device.id];
   const on = device.status === 'online';
   const v = device.agent_version;
+  const revoked = isRevoked(device);
   return (
     <>
-      {v?.upgrade_available || v?.rolled_back_from ? (
+      {!revoked && (v?.upgrade_available || v?.rolled_back_from) ? (
         <div className="device-banner">
           <Banner
             label="Agent version"
@@ -199,7 +218,7 @@ function Overview({ device, now }: { device: Device; now: number }) {
           </Banner>
         </div>
       ) : null}
-      {device.facts.ceiling?.shell && !terminalTransportAllowed() ? (
+      {!revoked && device.facts.ceiling?.shell && !terminalTransportAllowed() ? (
         <p className="small muted device-note">
           The terminal needs HTTPS, or a browser on the hub itself.{' '}
           <a href={terminalHttpsDocs} target="_blank" rel="noreferrer">
@@ -453,11 +472,17 @@ function DeviceSettings({ device }: { device: Device }) {
   const caps = f.capabilities ?? [];
   const ref = useRef<HTMLDivElement>(null);
   useFocusRow(ref);
+  // A revoked device keeps its details for reference; what the hub may do there no longer applies.
+  const revoked = isRevoked(device);
   return (
     <div className="device-settings" ref={ref}>
-      <DeviceCapabilities device={device} />
-      <DeviceUpgrade device={device} />
-      <details className="panel-card device-details">
+      {revoked ? null : (
+        <>
+          <DeviceCapabilities device={device} />
+          <DeviceUpgrade device={device} />
+        </>
+      )}
+      <details className="panel-card device-details" open={revoked || undefined}>
         <summary>Device details</summary>
         <KeyValuePairs
           columns={2}
@@ -493,10 +518,14 @@ function DeviceSettings({ device }: { device: Device }) {
           ]}
         />
       </details>
-      <DeviceHubSection device={device} />
-      <DangerZone>
-        <RevokeDevice device={device} />
-      </DangerZone>
+      {revoked ? null : (
+        <>
+          <DeviceHubSection device={device} />
+          <DangerZone>
+            <RevokeDevice device={device} />
+          </DangerZone>
+        </>
+      )}
     </div>
   );
 }
@@ -532,27 +561,25 @@ function RevokeDevice({ device }: { device: Device }) {
           pendingLabel="Revoking…"
           pending={revoke.isPending}
           error={revoke.isError ? revoke.error.message : undefined}
-          done={
-            revoke.isSuccess ? (
-              <>
-                Revoked {revoke.data.revoked} certificate{revoke.data.revoked === 1 ? '' : 's'}. The agent is cut
-                off within 10 seconds; enroll it again with <code>hearth agent join</code> to bring it back.
-              </>
-            ) : undefined
-          }
           asksPassword
           typeToConfirm={displayName(device)}
           onConfirm={() => {
-            revoke.mutate(device.id);
+            revoke.mutate(device.id, {
+              // The device is gone for good: back to the list, which says so.
+              onSuccess: () => {
+                setOpen(false);
+                toast(`${displayName(device)} revoked`);
+                window.location.hash = devicesHash;
+              },
+            });
           }}
           onClose={() => {
             setOpen(false);
           }}
         >
           <p>
-            Every certificate of <strong>{displayName(device)}</strong> (<span className="mono">{device.id}</span>) is
-            revoked. Its agent stops and does not reconnect. This cannot be undone: the device has to be enrolled
-            again.
+            <strong>{displayName(device)}</strong> (<span className="mono">{device.id}</span>) is cut off within 10 seconds and
+            cannot connect again. Its agent stops. This cannot be undone: to bring the device back, add it again.
           </p>
         </ConfirmDialog>
       ) : null}
@@ -652,7 +679,7 @@ function TerminalButton({ device }: { device: Device }) {
           : '';
   if (why) {
     return (
-      <Button variant="primary" disabled title={why}>
+      <Button variant="primary" disabledReason={why}>
         Open terminal
       </Button>
     );

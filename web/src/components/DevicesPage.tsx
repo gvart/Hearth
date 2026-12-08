@@ -18,20 +18,18 @@ import type { Device } from '../api/client.ts';
 import { adoptedHosts } from '../adopt.ts';
 import { useDevices, useMetricsSparklines, useNetworkHosts, useNetworkScan } from '../api/hooks.ts';
 import { displayName, formatUptime, osArch, primaryIP, relativeTime, statusLabel } from '../format.ts';
+import { pluginDeviceHash } from '../pluginui.ts';
 import { AddDeviceDialog } from './AddDeviceDialog.tsx';
 import { AddToPanelDialog, BulkUpgradeDialog } from './DevicesBulk.tsx';
 import { DeviceSparklines } from './DeviceSparklines.tsx';
 import { Meter } from './Meter.tsx';
 import { NetworkDevices } from './NetworkDevices.tsx';
 import { NetworkScanButton, NetworkScanResult } from './NetworkScan.tsx';
-import { PluginDevices } from './PluginDevices.tsx';
+import { PluginCommandDialog } from './PluginCommandDialog.tsx';
+import { DeviceState, PluginDeviceCommands, PluginDeviceNotes } from './PluginDevices.tsx';
+import { usePluginDevices, type PickedCommand, type PluginDeviceRow } from './pluginDeviceRows.ts';
 import './DevicesPage.css';
-import { Alert, Button, EmptyState, PageHeader, SegmentedControl, StatusIndicator, Table, type TableColumn } from './ui/index.tsx';
-
-/** Opens a device's page. */
-function open(id: string) {
-  window.location.hash = deviceHash(id);
-}
+import { Alert, Button, EmptyState, PageHeader, SegmentedControl, StatusIndicator, Table, TableFilter, type TableColumn } from './ui/index.tsx';
 
 /** The current time, re-read every interval so relative times stay fresh. */
 function useNow(intervalMs: number) {
@@ -49,13 +47,19 @@ function useNow(intervalMs: number) {
 
 const sourceOf = (d: Device): DeviceSource => (protocolFacts(d) ? 'protocol' : 'agent');
 
+/** A row of the Devices table: a device the hub knows (an agent, a Device Protocol device), or one a plugin reports. */
+type Row = { key: string; device: Device; plugin?: undefined } | { key: string; device?: undefined; plugin: PluginDeviceRow };
+
+const rowName = (r: Row) => (r.device ? displayName(r.device) : r.plugin.device.name || r.plugin.device.id);
+const rowHref = (r: Row) => (r.device ? deviceHash(r.device.id) : pluginDeviceHash(r.plugin.plugin.name, r.plugin.device.id));
+
 /** The state of a device, and a second line when its agent is behind the hub. */
 function DeviceStatus({ device }: { device: Device }) {
   const v = device.agent_version;
   return (
     <span className="device-status">
       <StatusIndicator type={deviceStatusType(device.status)}>{statusLabel(device.status)}</StatusIndicator>
-      {v?.upgrade_available ? (
+      {v?.upgrade_available && device.status !== 'revoked' ? (
         <span title={`The agent runs ${v.agent}; the hub runs ${v.hub}`}>
           <StatusIndicator type="warning">Out of date</StatusIndicator>
         </span>
@@ -75,56 +79,40 @@ function Pin({ label, value }: { label: string; value: string }) {
   );
 }
 
-function FilterSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label className="devices-filter">
-      <span className="sr-only">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-        }}
-      >
-        <option value="">{label}: any</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
+const none = <span className="muted">—</span>;
 
 export function DevicesPage() {
   const devices = useDevices();
   const sparklines = useMetricsSparklines();
   const scan = useNetworkScan();
   const hosts = useNetworkHosts();
+  const fromPlugins = usePluginDevices();
   const now = useNow(1_000); // uptime ticks in seconds
   // An add-device link (#/add-device, as the command bar makes) opens the dialog.
   const [adding, setAdding] = useState(() => window.location.hash === addDeviceHash);
   const [view, setView] = useState<DevicesView>(storedView);
   const [filter, setFilter] = useState<DeviceFilter>(noDeviceFilter);
   const [bulk, setBulk] = useState<{ what: 'upgrade' | 'panel'; rows: Device[] } | undefined>();
+  const [picked, setPicked] = useState<PickedCommand>();
 
   const list = useMemo(
     () => (devices.data ?? []).slice().sort((a, b) => statusRank(a.status) - statusRank(b.status) || displayName(a).localeCompare(displayName(b))),
     [devices.data],
   );
+  // The devices plugins report are rows of the same table, after the hub's own.
+  const rows = useMemo<Row[]>(
+    () => [
+      ...list.map((d) => ({ key: d.id, device: d })),
+      ...fromPlugins.rows.map((p) => ({
+        key: `plugin/${p.plugin.name}/${p.device.id}`,
+        plugin: p,
+      })),
+    ],
+    [list, fromPlugins.rows],
+  );
   // Adopted network hosts are devices too: with one, the page is not empty.
   const adopted = adoptedHosts(hosts.data ?? []);
-  const empty = list.length === 0 && adopted.length === 0 && !hosts.isPending;
+  const empty = devices.isSuccess && rows.length === 0 && adopted.length === 0 && !hosts.isPending;
   // Hosts discovery found that are not devices: listed, with what to do with them, on Network.
   const found = (hosts.data ?? []).filter((h) => h.device_id === '' && h.state === '').length;
   const choices = useMemo(() => filterChoices(list), [list]);
@@ -151,41 +139,71 @@ export function DevicesPage() {
     };
   }, []);
 
-  const columns: TableColumn<Device>[] = [
+  const columns: TableColumn<Row>[] = [
     {
       id: 'name',
       header: 'Name',
       alwaysVisible: true,
-      sortingField: (d) => displayName(d).toLowerCase(),
-      cell: (d) => (
-        <a className="name nowrap" href={deviceHash(d.id)}>
-          {displayName(d)}
-        </a>
+      sortingField: (r) => rowName(r).toLowerCase(),
+      cell: (r) => (
+        <span className="name-cell">
+          <a className="name nowrap" href={rowHref(r)}>
+            {rowName(r)}
+          </a>
+          {r.plugin?.device.kind ? <span className="badge badge-quiet">{r.plugin.device.kind}</span> : null}
+        </span>
       ),
     },
-    { id: 'status', header: 'Status', sortingField: (d) => statusRank(d.status), cell: (d) => <DeviceStatus device={d} /> },
-    { id: 'os', header: 'OS / arch', sortingField: (d) => osArch(d), cell: (d) => <span className="nowrap">{osArch(d)}</span> },
-    { id: 'ip', header: 'IP', sortingField: (d) => primaryIP(d), cell: (d) => <span className="mono">{primaryIP(d) ?? '—'}</span> },
+    {
+      id: 'status',
+      header: 'Status',
+      sortingField: (r) => (r.device ? statusRank(r.device.status) : 4),
+      cell: (r) => (r.device ? <DeviceStatus device={r.device} /> : <DeviceState device={r.plugin.device} />),
+    },
+    {
+      id: 'source',
+      header: 'Source',
+      sortingField: (r) => (r.device ? sourceOf(r.device) : r.plugin.label),
+      cell: (r) =>
+        r.device ? (
+          <span className="nowrap">{sourceOf(r.device) === 'protocol' ? 'Device Protocol' : 'Agent'}</span>
+        ) : (
+          <span className="nowrap" title={`${r.plugin.plugin.name} ${r.plugin.plugin.version}`}>
+            {r.plugin.label}
+          </span>
+        ),
+    },
+    {
+      id: 'os',
+      header: 'OS / arch',
+      sortingField: (r) => (r.device ? osArch(r.device) : undefined),
+      cell: (r) => (r.device ? <span className="nowrap">{osArch(r.device)}</span> : none),
+    },
+    {
+      id: 'ip',
+      header: 'IP',
+      sortingField: (r) => (r.device ? primaryIP(r.device) : undefined),
+      cell: (r) => (r.device ? <span className="mono">{primaryIP(r.device) ?? '—'}</span> : none),
+    },
     {
       id: 'last_seen',
       header: 'Last seen',
-      sortingField: (d) => (d.status === 'unknown' ? undefined : d.last_seen),
-      cell: (d) => (
-        <span className="muted">{d.status === 'online' ? 'now' : d.status === 'unknown' ? '—' : relativeTime(d.last_seen, now)}</span>
-      ),
+      sortingField: (r) => (r.device && r.device.status !== 'unknown' ? r.device.last_seen : undefined),
+      cell: ({ device: d }) =>
+        d ? <span className="muted">{d.status === 'online' ? 'now' : d.status === 'unknown' ? '—' : relativeTime(d.last_seen, now)}</span> : none,
     },
     {
       id: 'uptime',
       header: 'Uptime',
-      sortingField: (d) => (d.status === 'online' && d.boot_time ? -Date.parse(d.boot_time) : undefined),
-      cell: (d) => <span className="muted uptime">{formatUptime(d, now)}</span>,
+      sortingField: ({ device: d }) => (d?.status === 'online' && d.boot_time ? -Date.parse(d.boot_time) : undefined),
+      cell: ({ device: d }) => (d ? <span className="muted uptime">{formatUptime(d, now)}</span> : none),
     },
     {
       id: 'labels',
       header: 'Labels',
       defaultVisible: false,
-      cell: (d) => {
-        const l = Object.entries(d.labels);
+      cell: ({ device: d }) => {
+        const l = Object.entries(d?.labels ?? {});
         return l.length ? (
           <span className="chips">
             {l.map(([k, v]) => (
@@ -195,7 +213,7 @@ export function DevicesPage() {
             ))}
           </span>
         ) : (
-          <span className="muted">—</span>
+          none
         );
       },
     },
@@ -203,17 +221,16 @@ export function DevicesPage() {
       id: 'agent',
       header: 'Agent',
       defaultVisible: false,
-      sortingField: (d) => d.facts.agent_version,
-      cell: (d) => <span className="mono">{d.facts.agent_version ?? '—'}</span>,
+      sortingField: ({ device: d }) => d?.facts.agent_version,
+      cell: ({ device: d }) => <span className="mono">{d?.facts.agent_version ?? '—'}</span>,
     },
     {
       id: 'spark',
       defaultVisible: false,
       header: 'Last hour',
       label: 'Last hour (sparklines)',
-      cell: (d) => (
-        <DeviceSparklines charts={sparklines.data?.devices[d.id]} start={sparklines.data?.start ?? 0} end={sparklines.data?.end ?? 0} />
-      ),
+      cell: ({ device: d }) =>
+        d ? <DeviceSparklines charts={sparklines.data?.devices[d.id]} start={sparklines.data?.start ?? 0} end={sparklines.data?.end ?? 0} /> : null,
     },
   ];
 
@@ -223,35 +240,42 @@ export function DevicesPage() {
   const propertyFilter = {
     controls: (
       <>
-        <FilterSelect
+        <TableFilter
           label="Status"
           value={filter.status}
           options={[
             { value: 'online', label: 'Online' },
             { value: 'offline', label: 'Offline' },
             { value: 'unknown', label: 'Never connected' },
+            { value: 'revoked', label: 'Revoked' },
           ]}
           onChange={set('status')}
         />
         {choices.os.length > 1 ? (
-          <FilterSelect label="OS" value={filter.os} options={choices.os.map((o) => ({ value: o, label: o }))} onChange={set('os')} />
+          <TableFilter label="OS" value={filter.os} options={choices.os.map((o) => ({ value: o, label: o }))} onChange={set('os')} />
         ) : null}
-        <FilterSelect
+        <TableFilter
           label="Source"
           value={filter.source}
           options={[
             { value: 'agent', label: 'Agent' },
             { value: 'protocol', label: 'Device Protocol' },
+            ...(fromPlugins.rows.length > 0 ? [{ value: 'plugin', label: 'Plugins' }] : []),
           ]}
           onChange={set('source')}
         />
         {choices.labels.length > 0 ? (
-          <FilterSelect label="Label" value={filter.label} options={choices.labels.map((l) => ({ value: l, label: l }))} onChange={set('label')} />
+          <TableFilter label="Label" value={filter.label} options={choices.labels.map((l) => ({ value: l, label: l }))} onChange={set('label')} />
         ) : null}
       </>
     ),
-    match: (d: Device) => matchesDeviceFilter(d, sourceOf(d), filter),
+    match: (r: Row) =>
+      r.device
+        ? matchesDeviceFilter(r.device, sourceOf(r.device), filter)
+        : // A plugin's device has no status, system or labels of the hub's: only the Source filter reaches it.
+          (filter.source === '' || filter.source === 'plugin') && filter.status === '' && filter.os === '' && filter.label === '',
     active: deviceFilterActive(filter),
+    value: JSON.stringify(filter),
     clear: () => {
       setFilter(noDeviceFilter);
     },
@@ -285,17 +309,55 @@ export function DevicesPage() {
         </>
       }
     >
-      Run one command on a Raspberry Pi, a NAS, a laptop or a cluster node: it shows up here within seconds. Or scan your
-      network to see what is already on it.
+      Run one command on a Raspberry Pi, a NAS, a laptop or a cluster node: it shows up here within seconds. Or scan your network to see what is
+      already on it.
     </EmptyState>
   );
+
+  /** The selection bar: bulk actions on the hub's devices, or the commands of one plugin's device. */
+  const selectionActions = (chosen: Row[]) => {
+    const hubDevices = chosen.flatMap((r) => (r.device ? [r.device] : []));
+    const pluginRows = chosen.flatMap((r) => (r.plugin ? [r.plugin] : []));
+    if (pluginRows.length > 0) {
+      const [one] = pluginRows;
+      return pluginRows.length === 1 && hubDevices.length === 0 && one ? (
+        <PluginDeviceCommands row={one} ui={fromPlugins.uis.get(one.plugin.name)} decisions={fromPlugins.decisions} onPick={setPicked} />
+      ) : (
+        <span className="muted small">Choose one plugin device for its commands, or only the hub&apos;s devices for bulk actions</span>
+      );
+    }
+    return (
+      <>
+        <Button
+          small
+          disabledReason={
+            upgradeTargets(hubDevices).upgradable.length === 0
+              ? 'None of the chosen devices is online with an agent behind the hub that upgrades itself'
+              : undefined
+          }
+          onClick={() => {
+            setBulk({ what: 'upgrade', rows: hubDevices });
+          }}
+        >
+          Upgrade
+        </Button>
+        <Button
+          small
+          onClick={() => {
+            setBulk({ what: 'panel', rows: hubDevices });
+          }}
+        >
+          Add to panel
+        </Button>
+      </>
+    );
+  };
 
   return (
     <>
       <main className="content">
         <PageHeader
           title="Devices"
-          counter={devices.data ? `(${String(list.length + adopted.length)})` : undefined}
           info="devices"
           description={
             devices.data ? (
@@ -320,15 +382,15 @@ export function DevicesPage() {
           }
         />
 
+        <PluginDeviceNotes unset={fromPlugins.unset} failing={fromPlugins.failing} error={fromPlugins.error} />
+
         {devices.isError ? (
           <Alert type="error" header="Could not load devices">
             {devices.error.message}
           </Alert>
-        ) : devices.isPending ? (
-          <p className="muted">Loading devices…</p>
         ) : empty ? (
           emptyState
-        ) : list.length === 0 ? null : view === 'blocks' ? (
+        ) : rows.length === 0 && !devices.isPending ? null : view === 'blocks' ? (
           <>
             <div className="devices-blocks-tools">
               <span className="muted small">
@@ -369,52 +431,32 @@ export function DevicesPage() {
             </div>
           </>
         ) : (
-          <Table
+          <Table<Row>
             label="Devices"
             title="All devices"
-            items={list}
+            items={rows}
             columns={columns}
-            rowKey={(d) => d.id}
-            filterText={(d) => deviceFilterText(d, (d.facts.interfaces ?? []).flatMap((i) => i.ips).join(' '))}
+            rowKey={(r) => r.key}
+            loading={devices.isPending}
+            filterText={(r) =>
+              r.device
+                ? deviceFilterText(r.device, (r.device.facts.interfaces ?? []).flatMap((i) => i.ips).join(' '))
+                : `${rowName(r)} ${r.plugin.device.id} ${r.plugin.label} ${r.plugin.plugin.name}`
+            }
             filterPlaceholder="Find a device by name, address or label"
             propertyFilter={propertyFilter}
             selection="multi"
-            selectionActions={(rows) => (
-              <>
-                <Button
-                  small
-                  disabledReason={
-                    upgradeTargets(rows).upgradable.length === 0
-                      ? 'None of the chosen devices is online with an agent behind the hub that upgrades itself'
-                      : undefined
-                  }
-                  onClick={() => {
-                    setBulk({ what: 'upgrade', rows });
-                  }}
-                >
-                  Upgrade
-                </Button>
-                <Button
-                  small
-                  onClick={() => {
-                    setBulk({ what: 'panel', rows });
-                  }}
-                >
-                  Add to panel
-                </Button>
-              </>
-            )}
+            selectionActions={selectionActions}
             preferencesKey="devices"
             pageSizes={[10, 20, 50]}
             defaultPageSize={20}
             actions={showView}
-            onRowOpen={(d) => {
-              open(d.id);
+            onRowOpen={(r) => {
+              window.location.hash = rowHref(r);
             }}
           />
         )}
         <NetworkDevices now={now} />
-        <PluginDevices />
       </main>
 
       {adding ? <AddDeviceDialog onClose={closeAdd} /> : null}
@@ -431,6 +473,17 @@ export function DevicesPage() {
           devices={bulk.rows}
           onClose={() => {
             setBulk(undefined);
+          }}
+        />
+      ) : null}
+      {picked && fromPlugins.decisions ? (
+        <PluginCommandDialog
+          plugin={picked.plugin}
+          device={picked.device}
+          command={picked.command}
+          decision={fromPlugins.decisions[picked.command.class]}
+          onClose={() => {
+            setPicked(undefined);
           }}
         />
       ) : null}

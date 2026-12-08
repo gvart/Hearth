@@ -40,7 +40,7 @@
 }
 
 .dev-block:focus-visible {
-  outline: var(--line-2) solid var(--accent);
+  outline: var(--line-2) solid var(--focus);
 }
 
 /* A device that is not online is drawn dashed, like a part not yet built */
@@ -175,7 +175,8 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--rail) * 1.5), 100%), 1fr));
   gap: var(--space-4);
-  align-items: start;
+  /* The cards of a row share its height: no hole beside a short one */
+  align-items: stretch;
 }
 
 .device-grid .panel-card {
@@ -186,15 +187,15 @@
   grid-column: 1 / -1;
 }
 
-/* A card named by a small label, not a title: the card's content is the subject */
+/* A card's title: a heading, as the cards of Settings have */
 .panel-card .card-label {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-11);
-  font-weight: var(--weight-regular);
+  margin: 0 0 var(--space-2);
 }
 
 .panel-card h3.card-label {
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-weight: var(--weight-medium);
   margin-top: var(--space-3);
 }
 
@@ -213,11 +214,6 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-05);
-}
-
-.devices-filter select {
-  height: var(--control-md);
-  max-width: 100%;
 }
 
 .devices-blocks-tools {

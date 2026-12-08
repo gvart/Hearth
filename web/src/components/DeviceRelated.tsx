@@ -5,6 +5,7 @@
 import type { AuditEntry, Device } from '../api/client.ts';
 import { useAudit } from '../api/hooks.ts';
 import { useAutomations, useAutomationSources } from '../api/automations.ts';
+import { actionLabel } from '../audit.ts';
 import { automationMentions } from '../devicelist.ts';
 import { relativeTime } from '../format.ts';
 import { auditDeviceHash } from '../nav.ts';
@@ -73,7 +74,7 @@ export function DeviceRelated({ device, now }: { device: Device; now: number }) 
               const o = outcome(e);
               return (
                 <li key={e.id}>
-                  <span className="mono">{e.action}</span> <span className="muted small">{relativeTime(e.ts, now)}</span>{' '}
+                  <span>{actionLabel(e.action)}</span> <span className="muted small">{relativeTime(e.ts, now)}</span>{' '}
                   <StatusIndicator type={o.type}>{o.text}</StatusIndicator>
                 </li>
               );
