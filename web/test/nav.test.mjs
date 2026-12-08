@@ -9,7 +9,10 @@ import {
   breadcrumbs,
   canonicalHash,
   documentTitle,
+  isNewPanelHash,
   isUnknownHash,
+  listedUnderPlatforms,
+  newPanelHash,
   connectPlatformHash,
   deviceFocusOfHash,
   deviceHash,
@@ -454,4 +457,28 @@ test('a device page links to the audit log filtered to the device', () => {
   assert.equal(auditDeviceOfHash('#/audit'), '');
   assert.equal(auditDeviceOfHash('#/approvals?device=x'), '');
   assert.equal(pageOf('#/notifications?x=1'), 'notifications');
+});
+
+test('New panel is a page of its own: a reload keeps it, and the trail names it', () => {
+  assert.equal(newPanelHash, '#/panels/new');
+  assert.ok(isNewPanelHash('#/panels/new'));
+  assert.ok(isNewPanelHash('#/panels/new/'));
+  assert.ok(!isNewPanelHash('#/panels'));
+  assert.ok(!isNewPanelHash('#/panels/newer'));
+  assert.equal(pageOf(newPanelHash), 'panels');
+  assert.ok(!isUnknownHash(newPanelHash));
+  assert.equal(trail(newPanelHash), 'Hearth > Automations > Panels > New');
+  const [run] = findCommands('new panel', { devices: [], cluster: false });
+  assert.equal(run?.hash, newPanelHash);
+});
+
+test('Platforms lists integrations and plugins with pages, not notifiers or AI models', () => {
+  const listed = (kinds, pages = 0, open = false) => listedUnderPlatforms({ kinds, pages, open });
+  assert.ok(listed(['integration']));
+  assert.ok(listed(['integration', 'discovery-source']));
+  assert.ok(listed(['notifier'], 1), 'a plugin with pages of its own is on the Platforms page too');
+  assert.ok(!listed(['notifier']));
+  assert.ok(!listed(['llm']));
+  assert.ok(!listed([]));
+  assert.ok(listed(['llm'], 0, true), 'its page stays listed while it is open');
 });
