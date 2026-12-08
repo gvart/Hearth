@@ -665,7 +665,7 @@ func CheckRequest(req CommandRequest) error {
 
 // command sends req to the running plugin and waits for its result.
 func (p *plugin) command(ctx context.Context, req CommandRequest) (res CommandResult, err error) {
-	defer func() { p.recordHealth(req, res, err) }()
+	defer func() { p.recordHealth(ctx, req, res, err) }()
 	p.mu.Lock()
 	pr := p.proc
 	p.mu.Unlock()

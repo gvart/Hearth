@@ -39,7 +39,7 @@ export interface PluginDevice {
 
 export type PluginState = 'starting' | 'running' | 'restarting' | 'stopped';
 
-/** What the last read of an instance (one with no device) was answered: error when it failed or its data named an error. */
+/** What the last read of an instance (one with no device and no args) was answered: error when it failed or its data named an error. */
 export interface InstanceHealth {
   status: 'ok' | 'error';
   error?: string;

@@ -967,7 +967,7 @@ ui:
   (one `plugin.command.read` entry per run), and forwarded to the master running the plugin. `poll`
   refreshes it, every 30 s at the fastest. Views are fetched only while policy allows the web UI's
   reads outright: one it holds for approval or denies shows a note instead.
-- **Health:** the last `read` command of an instance (with no device) that the plugin answered is
+- **Health:** the last `read` command of an instance (with no device and no args) that the plugin answered is
   that instance's health, shown on Platforms and in the plugin page's header: `error` when the
   command failed, or its `data` names an `error` at its top level (`{"state": "error", "error":
   "cannot reach 10.0.0.2:6443"}`), else `ok`. So a `status` view that cannot reach what it connects

@@ -80,13 +80,29 @@ func TestRecordHealth(t *testing.T) {
 		{"busy says nothing", CommandRequest{Command: "status", Instance: "a"}, CommandResult{}, fmt.Errorf("%w: 8 in flight", ErrBusy), "a", nil},
 		{"not running says nothing", CommandRequest{Command: "status", Instance: "a"}, CommandResult{}, ErrUnavailable, "a", nil},
 		{"a caller gone says nothing", CommandRequest{Command: "status", Instance: "a"}, CommandResult{}, fmt.Errorf("plugin p command status: %w", context.Canceled), "a", nil},
+		{"a read with args says nothing", CommandRequest{Command: "status", Instance: "a", Args: json.RawMessage(`{"node":"n1"}`)}, CommandResult{}, failed, "a", nil},
+		{"a read with args answered says nothing", CommandRequest{Command: "status", Instance: "a", Args: json.RawMessage(`{"pod":"gone"}`)}, CommandResult{Output: "ok"}, nil, "a", nil},
+		{
+			"empty args are no args",
+			CommandRequest{Command: "status", Instance: "a", Args: json.RawMessage(` {} `)},
+			CommandResult{},
+			failed,
+			"a", &InstanceHealth{Status: HealthError, Error: failed.Error(), Command: "status", At: at},
+		},
+		{
+			"null args are no args",
+			CommandRequest{Command: "status", Instance: "a", Args: json.RawMessage(`null`)},
+			CommandResult{},
+			nil,
+			"a", &InstanceHealth{Status: HealthOK, Command: "status", At: at},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := &plugin{
 				m:   Manifest{Name: "p", Commands: []CommandSpec{{Name: "status", Class: policy.Read}, {Name: "toggle", Class: policy.Safe}}},
 				now: func() time.Time { return at },
 			}
-			p.recordHealth(tc.req, tc.res, tc.err)
+			p.recordHealth(t.Context(), tc.req, tc.res, tc.err)
 			got := p.healthOf(tc.id)
 			switch {
 			case tc.want == nil && got != nil:
@@ -97,6 +113,22 @@ func TestRecordHealth(t *testing.T) {
 				t.Errorf("health = %+v, want %+v", *got, *tc.want)
 			}
 		})
+	}
+}
+
+// A read whose caller's ctx ended (cancelled, or past its deadline) says
+// nothing of the instance, whatever error it came back with.
+func TestRecordHealthCallerCtxEnded(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	expired, stop := context.WithDeadline(t.Context(), time.Unix(1, 0))
+	defer stop()
+	for name, ctx := range map[string]context.Context{"cancelled": canceled, "deadline": expired} {
+		p := &plugin{m: Manifest{Name: "p", Commands: []CommandSpec{{Name: "status", Class: policy.Read}}}, now: time.Now}
+		p.recordHealth(ctx, CommandRequest{Command: "status", Instance: "a"}, CommandResult{}, fmt.Errorf("plugin p command status: no reply within 30s"))
+		if got := p.healthOf("a"); got != nil {
+			t.Errorf("%s: health = %+v, want none", name, *got)
+		}
 	}
 }
 

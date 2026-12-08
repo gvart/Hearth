@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { usePlugins } from '../api/plugins.ts';
 import { useRemoveInstance, usePluginViews, useViewCommand, type PluginView } from '../api/pluginviews.ts';
@@ -73,8 +73,11 @@ function PlatformsList() {
   const readAllowed = runtime.data?.decisions.read === 'allow';
   const connect = connectHash();
   const all = navPage('integrations');
+  // The rows whose status read ran and settled: each is probed once per visit.
+  const [probed, setProbed] = useState<ReadonlySet<string>>(() => new Set());
+  const checking = (r: PlatformRow) => !probed.has(r.key) && probeOf(r, viewList, readAllowed) !== undefined;
   const probes = rows.flatMap((r) => {
-    const command = probeOf(r, viewList, readAllowed);
+    const command = checking(r) ? probeOf(r, viewList, readAllowed) : undefined;
     return command ? [{ key: r.key, plugin: r.plugin, instance: r.instance, command }] : [];
   });
 
@@ -101,7 +104,7 @@ function PlatformsList() {
       cell: (r) =>
         (r.status === 'error' || r.status === 'unreachable') && r.error ? (
           <StatusPopover row={r} />
-        ) : r.status === 'unchecked' && probeOf(r, viewList, readAllowed) ? (
+        ) : r.status === 'unchecked' && checking(r) ? (
           <StatusIndicator type="in-progress">Checking</StatusIndicator>
         ) : (
           <StatusIndicator type={statusType[r.status]}>{rowStatusLabel(r.status)}</StatusIndicator>
@@ -205,7 +208,14 @@ function PlatformsList() {
       />
 
       {probes.map((p) => (
-        <StatusProbe key={p.key} plugin={p.plugin} instance={p.instance} command={p.command} />
+        <StatusProbe
+          key={p.key}
+          rowKey={p.key}
+          plugin={p.plugin}
+          instance={p.instance}
+          command={p.command}
+          setProbed={setProbed}
+        />
       ))}
 
       {leaving ? (
@@ -225,15 +235,32 @@ function PlatformsList() {
  * Runs a connection's status read once, as its plugin's page would (a decided, audited read), so the
  * hub learns whether it answers; the list then reads that from the hub.
  */
-function StatusProbe({ plugin, instance, command }: { plugin: string; instance: string; command: string }) {
+function StatusProbe({
+  rowKey,
+  plugin,
+  instance,
+  command,
+  setProbed,
+}: {
+  rowKey: string;
+  plugin: string;
+  instance: string;
+  command: string;
+  setProbed: Dispatch<SetStateAction<ReadonlySet<string>>>;
+}) {
   const qc = useQueryClient();
   const q = useViewCommand(plugin, command, { instance, enabled: true });
   const settled = !q.isPending;
   useEffect(() => {
-    if (settled) {
-      void qc.invalidateQueries({ queryKey: ['plugins'] });
+    if (!settled) {
+      return;
     }
-  }, [settled, qc]);
+    // Once the hub was read again: the row shows what it learned, or Not checked yet when the read
+    // taught it nothing (busy, refused, the caller gone).
+    void qc.invalidateQueries({ queryKey: ['plugins'] }).finally(() => {
+      setProbed((s) => new Set(s).add(rowKey));
+    });
+  }, [settled, qc, rowKey, setProbed]);
   return null;
 }
 

@@ -3,6 +3,7 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,17 +35,19 @@ type InstanceHealth struct {
 }
 
 // recordHealth keeps what the plugin answered req, a command of it, as the
-// health of req's instance: only a read of the whole instance (no device)
-// counts, so a write refused or a device not found never marks a connection
-// down. err is the command's error, nil if it was answered; a command the
-// hub never sent (busy, not running), or its caller gave up on, says
+// health of req's instance: only a read of the whole instance (no device,
+// no args) counts, so a write refused, a device not found, or a read of one
+// thing that is gone (the logs of a deleted pod, a node checked during a
+// drain) never marks a connection down. err is the command's error, nil if
+// it was answered; a command the hub never sent (busy, not running), or
+// whose caller's ctx ended (it gave up, or its deadline passed), says
 // nothing of the instance.
-func (p *plugin) recordHealth(req CommandRequest, res CommandResult, err error) {
+func (p *plugin) recordHealth(ctx context.Context, req CommandRequest, res CommandResult, err error) {
 	spec, ok := p.m.command(req.Command)
-	if !ok || spec.Class != policy.Read || req.Device != "" || req.DryRun {
+	if !ok || spec.Class != policy.Read || req.Device != "" || req.DryRun || !noArgs(req.Args) {
 		return
 	}
-	if errors.Is(err, ErrBusy) || errors.Is(err, ErrUnavailable) || errors.Is(err, context.Canceled) {
+	if ctx.Err() != nil || errors.Is(err, ErrBusy) || errors.Is(err, ErrUnavailable) || errors.Is(err, context.Canceled) {
 		return
 	}
 	h := InstanceHealth{Status: HealthOK, Command: req.Command, At: p.now()}
@@ -66,6 +69,16 @@ func (p *plugin) recordHealth(req CommandRequest, res CommandResult, err error) 
 		p.health = map[string]InstanceHealth{}
 	}
 	p.health[id] = h
+}
+
+// noArgs reports whether args name nothing: absent, null or {}.
+func noArgs(args json.RawMessage) bool {
+	switch string(bytes.TrimSpace(args)) {
+	case "", "null", "{}":
+		return true
+	}
+	var m map[string]json.RawMessage
+	return json.Unmarshal(args, &m) == nil && len(m) == 0
 }
 
 // dataError is the error a protocol 2 result's data names at its top level
