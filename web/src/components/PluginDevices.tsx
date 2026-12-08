@@ -1,43 +1,15 @@
 // The devices the hub's plugins report, as rows of the Devices table (its Source filter says
-// "Plugin"), with the commands each plugin declares for the selection bar, and the notes above the
-// table: a plugin not set up yet, a plugin that failed.
+// "Plugin"), with the commands each plugin declares for the table's row actions, and the notes above
+// the table: a plugin not set up yet, a plugin that failed. A device's state is plugindevicestatus.ts;
+// its readings are on its own page.
 
 import { classLabel } from '../actionclass.ts';
-import type { PluginDevice, PolicyClass, PolicyDecision } from '../api/plugins.ts';
-import { actionApplies, commandLabels, deviceFields, deviceRows, show, type PluginUI } from '../pluginui.ts';
+import type { PolicyClass, PolicyDecision } from '../api/plugins.ts';
+import { actionApplies, commandLabels, deviceRows, type PluginUI } from '../pluginui.ts';
 import type { PickedCommand, PluginDeviceRow, PluginDevices } from './pluginDeviceRows.ts';
 import { connectHash } from '../connect.ts';
 import { Alert, Button } from './ui/index.tsx';
 import './PluginDevices.css';
-
-const toneDot = {
-  ok: 'dot-online',
-  warn: 'dot-warn',
-  error: 'dot-error',
-  off: 'dot-off',
-  unknown: 'dot-unknown',
-} as const;
-
-/** A device's entities as it reads: "State ● Off · Switched 29/11/2026, 14:04", times in local time. */
-export function DeviceState({ device }: { device: PluginDevice }) {
-  const fields = deviceFields(device);
-  if (fields.length === 0) {
-    return <span className="muted">—</span>;
-  }
-  return (
-    <span className="plugin-device-state">
-      {fields.map((f, i) => {
-        const shown = show(f.value, f.format);
-        return (
-          <span key={i} className="plugin-device-field">
-            <span className="muted">{f.label}</span> {shown.tone ? <span className={`dot ${toneDot[shown.tone]}`} aria-hidden="true" /> : null}
-            {shown.text}
-          </span>
-        );
-      })}
-    </span>
-  );
-}
 
 /** The lines above the Devices table about plugins: one not set up yet, one that failed, one that cannot be read. */
 export function PluginDeviceNotes({ unset, failing, error }: Pick<PluginDevices, 'unset' | 'failing' | 'error'>) {
@@ -59,7 +31,7 @@ export function PluginDeviceNotes({ unset, failing, error }: Pick<PluginDevices,
 }
 
 /**
- * The commands of a plugin's device, as buttons of the table's selection bar. The command's own
+ * The commands of a plugin's device, as buttons of the table's row actions. The command's own
  * when, from the ui, applies (Turn on only on a lamp that is off); a plugin whose ui names its
  * actions shows those only.
  */

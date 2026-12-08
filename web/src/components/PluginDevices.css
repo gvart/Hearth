@@ -6,20 +6,6 @@
   gap: var(--space-1);
 }
 
-/* A device's entities, each a label and its value */
-.plugin-device-state {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-}
-
-.plugin-device-field {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  white-space: nowrap;
-}
-
 /*
  * On a phone: the name beside its state, and the actions under the state, so nothing scrolls
  * sideways; the plugin gives way, and a name breaks only where a word cannot fit.
@@ -56,14 +42,6 @@
 
   .plugin-devices .name-cell .badge {
     display: none;
-  }
-
-  .plugin-devices .plugin-device-state {
-    flex-direction: column;
-  }
-
-  .plugin-devices .plugin-device-field {
-    white-space: normal;
   }
 }
 

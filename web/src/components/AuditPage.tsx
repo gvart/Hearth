@@ -24,6 +24,7 @@ import {
 import { displayName, relativeTime } from '../format.ts';
 import { auditDeviceOfHash, pageOf } from '../nav.ts';
 import { Alert, Button, PageHeader, StatusIndicator, Table, TableFilter, type TableColumn } from './ui/index.tsx';
+import { Icon } from './ui/Icon.tsx';
 import { Sheet } from './ui/Sheet.tsx';
 import './AuditPage.css';
 
@@ -255,11 +256,12 @@ export function AuditPage() {
     </>
   );
 
+  // The search first, as every table's text filter, then the filters; the hub does the filtering.
   const filterControls = (
     <div className="chip-filters" role="search" aria-label="Audit log filters">
-      <div className="chip-filters-wide">{chips}</div>
-      <label className="chip-search">
+      <label className="ui-table-find chip-search">
         <span className="sr-only">Search who</span>
+        <Icon name="search" size={16} />
         <input
           type="search"
           placeholder="Search who: name or address"
@@ -269,9 +271,10 @@ export function AuditPage() {
           }}
         />
       </label>
+      <div className="chip-filters-wide">{chips}</div>
       <button
         type="button"
-        className={`chip-filter chip-filters-open${narrowing > 0 || filters.views ? ' is-active' : ''}`}
+        className={`ui-table-filter chip-filters-open${narrowing > 0 || filters.views ? ' is-active' : ''}`}
         aria-haspopup="dialog"
         onClick={() => {
           setSheet(true);
@@ -461,7 +464,7 @@ export function AuditPage() {
             ) : null}
           </>
         }
-        propertyFilter={{ controls: filterControls, match: () => true, active: filtered, clear }}
+        propertyFilter={{ controls: filterControls, match: () => true, active: filtered, clear, remote: true }}
         onRowOpen={setOpen}
       />
       {audit.hasNextPage ? (

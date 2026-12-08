@@ -18,7 +18,8 @@ import type { Device } from '../api/client.ts';
 import { adoptedHosts } from '../adopt.ts';
 import { useDevices, useMetricsSparklines, useNetworkHosts, useNetworkScan } from '../api/hooks.ts';
 import { displayName, formatUptime, osArch, primaryIP, relativeTime, statusLabel } from '../format.ts';
-import { pluginDeviceHash } from '../pluginui.ts';
+import { pluginDeviceStatus, type PluginDeviceStatus } from '../plugindevicestatus.ts';
+import { deviceFields, pluginDeviceHash, show } from '../pluginui.ts';
 import { AddDeviceDialog } from './AddDeviceDialog.tsx';
 import { AddToPanelDialog, BulkUpgradeDialog } from './DevicesBulk.tsx';
 import { DeviceSparklines } from './DeviceSparklines.tsx';
@@ -26,7 +27,7 @@ import { Meter } from './Meter.tsx';
 import { NetworkDevices } from './NetworkDevices.tsx';
 import { NetworkScanButton, NetworkScanResult } from './NetworkScan.tsx';
 import { PluginCommandDialog } from './PluginCommandDialog.tsx';
-import { DeviceState, PluginDeviceCommands, PluginDeviceNotes } from './PluginDevices.tsx';
+import { PluginDeviceCommands, PluginDeviceNotes } from './PluginDevices.tsx';
 import { usePluginDevices, type PickedCommand, type PluginDeviceRow } from './pluginDeviceRows.ts';
 import './DevicesPage.css';
 import { Alert, Button, EmptyState, PageHeader, SegmentedControl, StatusIndicator, Table, TableFilter, type TableColumn } from './ui/index.tsx';
@@ -48,7 +49,9 @@ function useNow(intervalMs: number) {
 const sourceOf = (d: Device): DeviceSource => (protocolFacts(d) ? 'protocol' : 'agent');
 
 /** A row of the Devices table: a device the hub knows (an agent, a Device Protocol device), or one a plugin reports. */
-type Row = { key: string; device: Device; plugin?: undefined } | { key: string; device?: undefined; plugin: PluginDeviceRow };
+type Row =
+  | { key: string; device: Device; plugin?: undefined; status?: undefined }
+  | { key: string; device?: undefined; plugin: PluginDeviceRow; status: PluginDeviceStatus };
 
 const rowName = (r: Row) => (r.device ? displayName(r.device) : r.plugin.device.name || r.plugin.device.id);
 const rowHref = (r: Row) => (r.device ? deviceHash(r.device.id) : pluginDeviceHash(r.plugin.plugin.name, r.plugin.device.id));
@@ -62,6 +65,20 @@ function DeviceStatus({ device }: { device: Device }) {
       {v?.upgrade_available && device.status !== 'revoked' ? (
         <span title={`The agent runs ${v.agent}; the hub runs ${v.hub}`}>
           <StatusIndicator type="warning">Out of date</StatusIndicator>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** The one state of a plugin's device, and what went wrong on a line under it, clipped, in full on hover. */
+function PluginStatus({ status }: { status: PluginDeviceStatus }) {
+  return (
+    <span className="device-status">
+      <StatusIndicator type={status.type}>{status.label}</StatusIndicator>
+      {status.error ? (
+        <span className="device-status-error muted small" title={status.error}>
+          {status.error}
         </span>
       ) : null}
     </span>
@@ -106,6 +123,7 @@ export function DevicesPage() {
       ...fromPlugins.rows.map((p) => ({
         key: `plugin/${p.plugin.name}/${p.device.id}`,
         plugin: p,
+        status: pluginDeviceStatus(p.device, p.plugin),
       })),
     ],
     [list, fromPlugins.rows],
@@ -116,7 +134,6 @@ export function DevicesPage() {
   // Hosts discovery found that are not devices: listed, with what to do with them, on Network.
   const found = (hosts.data ?? []).filter((h) => h.device_id === '' && h.state === '').length;
   const choices = useMemo(() => filterChoices(list), [list]);
-  const online = list.filter((d) => d.status === 'online').length;
 
   const openAdd = () => {
     setAdding(true);
@@ -157,8 +174,8 @@ export function DevicesPage() {
     {
       id: 'status',
       header: 'Status',
-      sortingField: (r) => (r.device ? statusRank(r.device.status) : 4),
-      cell: (r) => (r.device ? <DeviceStatus device={r.device} /> : <DeviceState device={r.plugin.device} />),
+      sortingField: (r) => statusRank(r.device ? r.device.status : (r.status.as ?? 'unknown')),
+      cell: (r) => (r.device ? <DeviceStatus device={r.device} /> : <PluginStatus status={r.status} />),
     },
     {
       id: 'source',
@@ -272,8 +289,11 @@ export function DevicesPage() {
     match: (r: Row) =>
       r.device
         ? matchesDeviceFilter(r.device, sourceOf(r.device), filter)
-        : // A plugin's device has no status, system or labels of the hub's: only the Source filter reaches it.
-          (filter.source === '' || filter.source === 'plugin') && filter.status === '' && filter.os === '' && filter.label === '',
+        : // A plugin's device has no system or labels of the hub's: Status and Source reach it.
+          (filter.source === '' || filter.source === 'plugin') &&
+          (filter.status === '' || filter.status === r.status.as) &&
+          filter.os === '' &&
+          filter.label === '',
     active: deviceFilterActive(filter),
     value: JSON.stringify(filter),
     clear: () => {
@@ -314,9 +334,13 @@ export function DevicesPage() {
     </EmptyState>
   );
 
-  /** The selection bar: bulk actions on the hub's devices, or the commands of one plugin's device. */
+  /**
+   * The actions on the rows chosen, in the table's header: bulk actions on the hub's devices, or the
+   * commands of one plugin's device. With none chosen they stay, disabled.
+   */
   const selectionActions = (chosen: Row[]) => {
     const hubDevices = chosen.flatMap((r) => (r.device ? [r.device] : []));
+    const choose = chosen.length === 0 ? 'Choose devices in the table first' : undefined;
     const pluginRows = chosen.flatMap((r) => (r.plugin ? [r.plugin] : []));
     if (pluginRows.length > 0) {
       const [one] = pluginRows;
@@ -331,9 +355,10 @@ export function DevicesPage() {
         <Button
           small
           disabledReason={
-            upgradeTargets(hubDevices).upgradable.length === 0
+            choose ??
+            (upgradeTargets(hubDevices).upgradable.length === 0
               ? 'None of the chosen devices is online with an agent behind the hub that upgrades itself'
-              : undefined
+              : undefined)
           }
           onClick={() => {
             setBulk({ what: 'upgrade', rows: hubDevices });
@@ -343,6 +368,7 @@ export function DevicesPage() {
         </Button>
         <Button
           small
+          disabledReason={choose}
           onClick={() => {
             setBulk({ what: 'panel', rows: hubDevices });
           }}
@@ -390,47 +416,7 @@ export function DevicesPage() {
           </Alert>
         ) : empty ? (
           emptyState
-        ) : rows.length === 0 && !devices.isPending ? null : view === 'blocks' ? (
-          <>
-            <div className="devices-blocks-tools">
-              <span className="muted small">
-                {String(online)} online of {String(list.length)}
-              </span>
-              {showView}
-            </div>
-            <div className="dev-block-grid">
-              {list.map((d) => {
-                const charts = sparklines.data?.devices[d.id];
-                const on = d.status === 'online';
-                return (
-                  <a
-                    key={d.id}
-                    href={deviceHash(d.id)}
-                    className={on ? 'dev-block' : 'dev-block dev-block-off'}
-                    aria-label={`${displayName(d)}, ${statusLabel(d.status)}`}
-                  >
-                    <span className="dev-block-head">
-                      <DeviceStatus device={d} />
-                    </span>
-                    <span className="dev-block-name">{displayName(d)}</span>
-                    <span className="pins">
-                      <Pin label="Addr" value={primaryIP(d) ?? '—'} />
-                      <Pin label="OS" value={osArch(d)} />
-                      {on ? (
-                        <Pin label="Up" value={formatUptime(d, now)} />
-                      ) : (
-                        <Pin label="Seen" value={d.status === 'unknown' ? '—' : relativeTime(d.last_seen, now)} />
-                      )}
-                    </span>
-                    <Meter label="CPU" percent={on ? latest(charts, 'cpu') : undefined} plain />
-                    <Meter label="Mem" percent={on ? latest(charts, 'memory') : undefined} />
-                    <Meter label="Disk" percent={on ? latest(charts, 'disk') : undefined} />
-                  </a>
-                );
-              })}
-            </div>
-          </>
-        ) : (
+        ) : rows.length === 0 && !devices.isPending ? null : (
           <Table<Row>
             label="Devices"
             title="All devices"
@@ -454,6 +440,8 @@ export function DevicesPage() {
             onRowOpen={(r) => {
               window.location.hash = rowHref(r);
             }}
+            view={view === 'blocks' ? 'cards' : 'table'}
+            card={(r) => (r.device ? <HubBlock device={r.device} now={now} charts={sparklines.data?.devices[r.device.id]} /> : <PluginBlock row={r.plugin} status={r.status} />)}
           />
         )}
         <NetworkDevices now={now} />
@@ -488,5 +476,56 @@ export function DevicesPage() {
         />
       ) : null}
     </>
+  );
+}
+
+/** A device of the hub as a block: its state, name, facts on leaders and levels on meters. */
+function HubBlock({ device: d, now, charts }: { device: Device; now: number; charts: Parameters<typeof latest>[0] }) {
+  const on = d.status === 'online';
+  return (
+    <a href={deviceHash(d.id)} className={on ? 'dev-block' : 'dev-block dev-block-off'} aria-label={`${displayName(d)}, ${statusLabel(d.status)}`}>
+      <span className="dev-block-head">
+        <DeviceStatus device={d} />
+      </span>
+      <span className="dev-block-name">{displayName(d)}</span>
+      <span className="pins">
+        <Pin label="Addr" value={primaryIP(d) ?? '—'} />
+        <Pin label="OS" value={osArch(d)} />
+        {on ? <Pin label="Up" value={formatUptime(d, now)} /> : <Pin label="Seen" value={d.status === 'unknown' ? '—' : relativeTime(d.last_seen, now)} />}
+      </span>
+      <Meter label="CPU" percent={on ? latest(charts, 'cpu') : undefined} plain />
+      <Meter label="Mem" percent={on ? latest(charts, 'memory') : undefined} />
+      <Meter label="Disk" percent={on ? latest(charts, 'disk') : undefined} />
+    </a>
+  );
+}
+
+/** How many of a plugin device's readings its block shows; the rest are on its page. */
+const blockReadings = 3;
+
+/** A device a plugin reports as a block: its state, name, the plugin, and its first readings. */
+function PluginBlock({ row, status }: { row: PluginDeviceRow; status: PluginDeviceStatus }) {
+  const name = row.device.name || row.device.id;
+  const readings = deviceFields({ ...row.device, entities: row.device.entities.filter((e) => e.id !== 'status' && e.id !== 'error') }).slice(
+    0,
+    blockReadings,
+  );
+  return (
+    <a
+      href={pluginDeviceHash(row.plugin.name, row.device.id)}
+      className={status.as === 'online' ? 'dev-block' : 'dev-block dev-block-off'}
+      aria-label={`${name}, ${status.label}`}
+    >
+      <span className="dev-block-head">
+        <PluginStatus status={status} />
+      </span>
+      <span className="dev-block-name">{name}</span>
+      <span className="pins">
+        <Pin label="From" value={row.label} />
+        {readings.map((f, i) => (
+          <Pin key={i} label={f.label} value={show(f.value, f.format).text} />
+        ))}
+      </span>
+    </a>
   );
 }

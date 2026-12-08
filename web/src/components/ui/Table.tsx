@@ -1,8 +1,9 @@
-// The collection table, after Cloudscape's: a title with a counter and actions, a text filter,
-// sortable columns, selection with an action bar, pagination, preferences (visible columns, page
-// size, density) that a browser remembers, and a state for loading, error, empty and no match.
-// Filtering, sorting and paging run in the browser over the rows it is given. Its pure parts are
-// in logic.ts.
+// The collection table, after Cloudscape's: a title with a counter, a description and actions, a
+// text filter, sortable columns, selection whose actions stay in the header, pagination, preferences
+// (visible columns, page size, density) that a browser remembers, and a state for loading, error,
+// empty and no match. While it is empty it shows the empty state only. The same rows can be drawn as
+// cards (view="cards"), and on a phone each row is a card of its own. Filtering, sorting and paging
+// run in the browser over the rows it is given. Its pure parts are in logic.ts.
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '../Modal.tsx';
@@ -17,6 +18,7 @@ import {
   paginate,
   parsePrefs,
   rangeText,
+  showsTools,
   sortRows,
   type Density,
   type SortState,
@@ -49,6 +51,8 @@ export interface TableProps<T> {
   label: string;
   /** The title above the table; the counter follows it. Defaults to label. */
   title?: ReactNode;
+  /** A line under the title: what the collection holds. */
+  description?: ReactNode;
   items: readonly T[];
   columns: readonly TableColumn<T>[];
   rowKey: (row: T) => string;
@@ -69,10 +73,21 @@ export interface TableProps<T> {
      * control inside controls does.
      */
     value?: string;
+    /**
+     * The filters run on the hub: the rows given are already narrowed, so the filters stay on screen
+     * when none come back, even with none set (the audit log hides views by default).
+     */
+    remote?: boolean;
   };
-  /** Actions at the end of the title: one primary at most, last. */
+  /**
+   * Actions at the end of the title: one primary at most, last. While a table with selection is
+   * empty they are hidden, as they act on its rows; without selection they stay (New token).
+   */
   actions?: ReactNode;
-  /** Actions on the rows chosen, in the bar that replaces the counter's line while some are. */
+  /**
+   * Actions on the rows chosen, in the header before actions. Called with no rows too: draw them
+   * disabled (Button disabledReason), or return null to show them only once rows are chosen.
+   */
   selectionActions?: (rows: T[]) => ReactNode;
   selection?: 'single' | 'multi';
   /** The chosen rows' keys; without it the table keeps the choice itself. */
@@ -92,6 +107,10 @@ export interface TableProps<T> {
   empty?: ReactNode;
   /** Called when a row is opened (Enter or a press on it), besides the links in its cells. */
   onRowOpen?: (row: T) => void;
+  /** A row drawn as a card, for view="cards". */
+  card?: (row: T) => ReactNode;
+  /** The rows as a table (default) or as cards (needs card); cards have no selection. */
+  view?: 'table' | 'cards';
 }
 
 const storagePrefix = 'hearth.table.';
@@ -121,6 +140,11 @@ function usePrefs(key: string | undefined, sizes: readonly number[], fallback: T
   return [prefs, set] as const;
 }
 
+/** A column's name in preferences and on a phone's card. */
+function nameOf<T>(c: TableColumn<T>): string {
+  return c.label ?? (typeof c.header === 'string' ? c.header : c.id);
+}
+
 function valueOf<T>(col: TableColumn<T> | undefined, row: T): unknown {
   const f = col?.sortingField;
   return typeof f === 'function' ? f(row) : f === undefined ? undefined : row[f];
@@ -129,6 +153,7 @@ function valueOf<T>(col: TableColumn<T> | undefined, row: T): unknown {
 export function Table<T>({
   label,
   title,
+  description,
   items,
   columns,
   rowKey,
@@ -137,7 +162,7 @@ export function Table<T>({
   propertyFilter,
   actions,
   selectionActions,
-  selection,
+  selection: selectionProp,
   selected,
   onSelectionChange,
   isRowSelectable,
@@ -149,8 +174,13 @@ export function Table<T>({
   error,
   empty,
   onRowOpen,
+  card,
+  view = 'table',
 }: TableProps<T>) {
   const id = useId();
+  const cards = view === 'cards' && card !== undefined;
+  // Cards are links to what they show: nothing to choose.
+  const selection = cards ? undefined : selectionProp;
   const [prefs, setPrefs] = usePrefs(preferencesKey, pageSizes, {
     pageSize: defaultPageSize ?? pageSizes[0] ?? 10,
     density: 'comfortable',
@@ -220,22 +250,78 @@ export function Table<T>({
 
   const colSpan = shownColumns.length + (selection ? 1 : 0);
   const heading = title ?? label;
+  // Empty, the collection is its empty state alone: no filter, preferences, pages or row actions.
+  const tools = showsTools(items.length, { loading, filtering, remote: propertyFilter?.remote });
+  const hasFilters = filterText !== undefined || propertyFilter !== undefined;
+  const rowActions = tools && selection && selectionActions ? selectionActions(chosenRows) : null;
+  const headActions = tools || !selection ? actions : null;
+  // With no filter to sit beside, the preferences end the header.
+  const prefsInHead = tools && !hasFilters && !cards;
+  const prefsButton = (
+    <button
+      type="button"
+      className="btn btn-ghost icon-btn"
+      aria-label="Preferences"
+      aria-haspopup="dialog"
+      onClick={() => {
+        setPrefsOpen(true);
+      }}
+    >
+      <Icon name="settings" />
+    </button>
+  );
+  const stateRows = (cell: (content: ReactNode, status?: boolean) => ReactNode) => (
+    <>
+      {loading
+        ? cell(
+            <>
+              <Icon name="progress" size={16} /> Loading {label.toLowerCase()}…
+            </>,
+            true,
+          )
+        : null}
+      {error ? cell(error) : null}
+      {none ? cell(empty ?? <p className="muted">No {label.toLowerCase()} yet.</p>) : null}
+      {noMatch
+        ? cell(
+            <>
+              <p>
+                <strong>No matches</strong>
+              </p>
+              <p className="muted">Nothing in {label.toLowerCase()} matches the filter.</p>
+              <button type="button" className="btn" onClick={clearFilter}>
+                Clear filter
+              </button>
+            </>,
+          )
+        : null}
+    </>
+  );
 
   return (
-    <section className="ui-table" aria-labelledby={`${id}-title`} data-density={prefs.density}>
+    <section className="ui-table" aria-labelledby={`${id}-title`} data-density={prefs.density} data-view={cards ? 'cards' : 'table'}>
       <div className="ui-table-head">
-        <h2 id={`${id}-title`}>
-          {heading} <span className="ui-table-counter">{counterText(matching.length, items.length)}</span>
-        </h2>
-        {actions ? <div className="ui-table-actions">{actions}</div> : null}
-      </div>
-      {selection && chosenRows.length > 0 && selectionActions ? (
-        <div className="ui-table-selbar" role="region" aria-label="Actions for the selected rows">
-          <span>{String(chosenRows.length)} selected</span>
-          <div className="ui-table-actions">{selectionActions(chosenRows)}</div>
+        <div className="ui-table-title">
+          <h2 id={`${id}-title`}>
+            {heading} <span className="ui-table-counter">{counterText(matching.length, items.length)}</span>
+          </h2>
+          {/* Polite, and present while empty, so a screen reader hears each change of the choice. */}
+          <span className="ui-table-selected" role="status">
+            {selection && chosenRows.length > 0 ? `${String(chosenRows.length)} selected` : ''}
+          </span>
+          {description ? <div className="ui-table-description">{description}</div> : null}
         </div>
-      ) : null}
-      <div className="ui-table-tools">
+        {rowActions || headActions || prefsInHead ? (
+          <div className="ui-table-actions">
+            {rowActions}
+            {headActions}
+            {prefsInHead ? prefsButton : null}
+          </div>
+        ) : null}
+      </div>
+      {tools && hasFilters ? (
+        <div className="ui-table-tools">
+          <div className="ui-table-tools-main">
         {filterText ? (
           <label className="ui-table-find">
             <span className="sr-only">Filter {label}</span>
@@ -261,25 +347,16 @@ export function Table<T>({
             {propertyFilter.controls}
           </div>
         ) : null}
-        {filtering ? (
+        {filtering && !propertyFilter?.remote ? (
           <span className="ui-table-found" role="status">
             {matching.length === 1 ? '1 match' : `${String(matching.length)} matches`}
           </span>
         ) : null}
-        <div className="ui-table-tools-end">
-          <button
-            type="button"
-            className="btn btn-ghost icon-btn"
-            aria-label="Preferences"
-            aria-haspopup="dialog"
-            onClick={() => {
-              setPrefsOpen(true);
-            }}
-          >
-            <Icon name="settings" />
-          </button>
+          </div>
+          {/* The preferences end the filter row, on its first line however the filters wrap. */}
+          {cards ? null : <div className="ui-table-tools-end">{prefsButton}</div>}
         </div>
-      </div>
+      ) : null}
       {prefsOpen ? (
         <Preferences
           id={`${id}-prefs`}
@@ -297,12 +374,29 @@ export function Table<T>({
           }}
         />
       ) : null}
+      {cards ? (
+        <div className="ui-table-cards" aria-busy={loading}>
+          {visible.length > 0 ? (
+            <ul className="ui-cards" aria-label={label}>
+              {visible.map((row) => (
+                <li key={rowKey(row)}>{card(row)}</li>
+              ))}
+            </ul>
+          ) : null}
+          {stateRows((content, status) => (
+            <div className="ui-table-state" role={status ? 'status' : undefined}>
+              {content}
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="table-wrap ui-table-wrap">
-        <table aria-label={label} aria-busy={loading}>
-          <thead>
-            <tr>
+        {/* Explicit roles: on a phone the rows are cards, and a change of display drops a table's own. */}
+        <table role="table" aria-label={label} aria-busy={loading}>
+          <thead role="rowgroup">
+            <tr role="row">
               {selection ? (
-                <th className="ui-table-check" scope="col">
+                <th className="ui-table-check" scope="col" role="columnheader">
                   {selection === 'multi' ? (
                     <input
                       type="checkbox"
@@ -325,6 +419,7 @@ export function Table<T>({
                   <th
                     key={c.id}
                     scope="col"
+                    role="columnheader"
                     className={c.align === 'end' ? 'ui-table-end' : undefined}
                     aria-sort={c.sortingField === undefined ? undefined : (sorted ?? 'none')}
                   >
@@ -347,7 +442,7 @@ export function Table<T>({
               })}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {visible.map((row) => {
               const k = rowKey(row);
               const can = selection !== undefined && (isRowSelectable?.(row) ?? true);
@@ -355,6 +450,7 @@ export function Table<T>({
               return (
                 <tr
                   key={k}
+                  role="row"
                   data-selected={on || undefined}
                   className={onRowOpen ? 'ui-table-open' : undefined}
                   onClick={
@@ -369,7 +465,7 @@ export function Table<T>({
                   }
                 >
                   {selection ? (
-                    <td className="ui-table-check">
+                    <td className="ui-table-check" role="cell">
                       {can ? (
                         <input
                           type={selection === 'multi' ? 'checkbox' : 'radio'}
@@ -383,51 +479,32 @@ export function Table<T>({
                       ) : null}
                     </td>
                   ) : null}
-                  {shownColumns.map((c) => (
-                    <td key={c.id} className={c.align === 'end' ? 'ui-table-end' : undefined}>
+                  {shownColumns.map((c, i) => (
+                    <td
+                      key={c.id}
+                      role="cell"
+                      className={c.align === 'end' ? 'ui-table-end' : undefined}
+                      // A phone's card names each value but the first, its title.
+                      data-label={i === 0 ? undefined : nameOf(c)}
+                    >
                       {c.cell(row)}
                     </td>
                   ))}
                 </tr>
               );
             })}
-            {loading ? (
-              <tr>
-                <td colSpan={colSpan} className="ui-table-state" role="status">
-                  <Icon name="progress" size={16} /> Loading {label.toLowerCase()}…
+            {stateRows((content, status) => (
+              <tr role="row" className="ui-table-state-row">
+                <td colSpan={colSpan} className="ui-table-state" role={status ? 'status' : 'cell'}>
+                  {content}
                 </td>
               </tr>
-            ) : null}
-            {error ? (
-              <tr>
-                <td colSpan={colSpan} className="ui-table-state">
-                  {error}
-                </td>
-              </tr>
-            ) : null}
-            {none ? (
-              <tr>
-                <td colSpan={colSpan} className="ui-table-state">
-                  {empty ?? <p className="muted">No {label.toLowerCase()} yet.</p>}
-                </td>
-              </tr>
-            ) : null}
-            {noMatch ? (
-              <tr>
-                <td colSpan={colSpan} className="ui-table-state">
-                  <p>
-                    <strong>No matches</strong>
-                  </p>
-                  <p className="muted">Nothing in {label.toLowerCase()} matches the filter.</p>
-                  <button type="button" className="btn" onClick={clearFilter}>
-                    Clear filter
-                  </button>
-                </td>
-              </tr>
-            ) : null}
+            ))}
           </tbody>
         </table>
       </div>
+      )}
+      {tools ? (
       <nav className="ui-table-pager" aria-label={`${label} pages`}>
         <span className="muted small" aria-live="polite">
           {rangeText(current, prefs.pageSize, matching.length)}
@@ -458,6 +535,7 @@ export function Table<T>({
           <Icon name="chevron-right" size={16} />
         </button>
       </nav>
+      ) : null}
     </section>
   );
 }
@@ -485,7 +563,6 @@ function Preferences<T>({
 }) {
   const [draft, setDraft] = useState<TablePrefs>({ ...prefs, visible: shown });
   const visible = draft.visible ?? shown;
-  const name = (c: TableColumn<T>) => c.label ?? (typeof c.header === 'string' ? c.header : c.id);
   return (
     <Modal className="dialog ui-table-prefs-dialog" labelledBy={`${id}-title`} onClose={onClose}>
       <form
@@ -541,7 +618,7 @@ function Preferences<T>({
                     setDraft({ ...draft, visible: e.target.checked ? [...visible, c.id] : visible.filter((x) => x !== c.id) });
                   }}
                 />
-                {name(c)}
+                {nameOf(c)}
               </label>
             ))}
           </fieldset>

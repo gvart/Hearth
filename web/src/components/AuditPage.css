@@ -1,4 +1,4 @@
-/* The audit log: its filters as chips (in a sheet on a phone), the seal line and an entry's raw fields. */
+/* The audit log: its search and filters (in a sheet on a phone), the seal line and an entry's raw fields. */
 
 .audit-sealed {
   display: flex;
@@ -14,63 +14,6 @@
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
-}
-
-/* A chip: the filter's name and value in one rounded control; the native select does the picking. */
-.chip-filter {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  height: var(--control-sm);
-  padding: 0 var(--space-3);
-  border: var(--line-1) solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  font-size: var(--type-13);
-}
-
-.chip-filter:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 var(--line-2) var(--accent-soft);
-}
-
-.chip-filter.is-active {
-  background: var(--selected);
-}
-
-.chip-filter-name {
-  color: var(--muted);
-}
-
-.chip-filter select {
-  max-width: 14rem;
-  field-sizing: content;
-  height: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-}
-
-.chip-filter select:focus {
-  outline: none;
-  box-shadow: none;
-}
-
-.chip-search input {
-  height: var(--control-sm);
-  min-width: 14rem;
-  padding: 0 var(--space-3);
-  border: var(--line-1) solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--type-13);
 }
 
 .audit-raw {
@@ -97,6 +40,8 @@
 .chip-filters-open {
   display: none;
   color: var(--text);
+  font: inherit;
+  font-size: var(--type-14);
   font-weight: var(--weight-medium);
   cursor: pointer;
 }
@@ -117,7 +62,7 @@
   gap: var(--space-2);
 }
 
-.chip-filters-sheet :is(.chip-filter, .ui-table-filter) {
+.chip-filters-sheet .ui-table-filter {
   justify-content: space-between;
   height: var(--control-lg);
 }
@@ -127,13 +72,12 @@
   gap: var(--space-2);
 }
 
-.chip-filters-sheet :is(.chip-filter, .ui-table-filter) select {
+.chip-filters-sheet .ui-table-filter select {
   max-width: 60%;
   text-align: right;
 }
 
 @media (max-width: 640px) {
-  .chip-filter,
   .chip-filters .ui-table-filter,
   .chip-search input {
     height: var(--control-lg);
@@ -154,7 +98,6 @@
   }
 
   .chip-search input {
-    width: 100%;
     min-width: 0;
   }
 
@@ -195,6 +138,8 @@
 
 /* The filters inside the table's tool row, and the button that opens an entry. */
 .ui-table-tools .chip-filters {
+  flex: 1;
+  min-width: 0;
   margin-bottom: 0;
 }
 

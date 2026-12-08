@@ -137,6 +137,15 @@ export function filterClearsSelection(before: string, after: string, chosen: num
   return chosen > 0 && before !== after;
 }
 
+/**
+ * Whether a table shows its tools (filters, preferences, pagination and actions on rows): not while it
+ * is empty, as a Cloudscape collection's empty state, unless a filter is what emptied it. remote says
+ * the filters run on the hub, so the rows given may be empty because of filters that read as unset.
+ */
+export function showsTools(count: number, opts: { loading: boolean; filtering: boolean; remote?: boolean }): boolean {
+  return count > 0 || opts.loading || opts.filtering || opts.remote === true;
+}
+
 /** A wizard step moved by one, kept inside the steps. */
 export function stepAfter(current: number, count: number, delta: 1 | -1): number {
   return Math.min(Math.max(0, current + delta), Math.max(0, count - 1));
