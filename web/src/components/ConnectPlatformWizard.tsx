@@ -56,7 +56,7 @@ import {
   type FormState,
   type SettingsSchema,
 } from '../pluginsettingsform.ts';
-import { pluginPageHash } from '../pluginui.ts';
+import { parseUI, pluginPageHash } from '../pluginui.ts';
 import { changeError, pluginProblem } from './pluginErrors.ts';
 import { FieldInput } from './PluginInstanceForm.tsx';
 import { CustomNotice, RiskPill, TierBadge } from './PluginBits.tsx';
@@ -286,7 +286,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
       if (!alive.current) {
         return;
       }
-      announce(choice.label, instance, checked);
+      // A plugin with pages of its own opens on one, under an alert that says why a check failed.
+      const alertShown = view ? parseUI(view.ui, view.name, view.commands).pages.length > 0 : false;
+      announce(choice.label, instance, checked, alertShown);
       leave(pluginPageHash(selected, instance));
     } catch (err) {
       if (!alive.current) {
@@ -467,12 +469,21 @@ class Gone extends Error {}
 /**
  * Says how connecting ended, on the page the wizard opens next: connected only once the plugin
  * answered a read of it; a warning, with the reason in a sentence and the raw error behind Show
- * details, when that read failed; else that it was saved and is not checked yet.
+ * details, when that read failed; else that it was saved and is not checked yet. When the page it
+ * opens says why the read failed (`alertShown`), the flash only says it is set up and points there.
  */
-function announce(label: string, instance: string | undefined, checked: ConnectionCheck) {
+function announce(label: string, instance: string | undefined, checked: ConnectionCheck, alertShown: boolean) {
   const name = instance && instance !== onlyInstance ? `${label} ${instance}` : label;
   if (checked.status === 'connected') {
     toast(`${name} is connected.`);
+    return;
+  }
+  if (checked.status === 'error' && alertShown) {
+    flash({
+      id: 'connect-result',
+      type: 'info',
+      content: `${name} is set up, but its first check failed. The reason, and what to do, is below.`,
+    });
     return;
   }
   if (checked.status === 'error') {

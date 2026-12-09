@@ -56,12 +56,21 @@ type Row =
 const rowName = (r: Row) => (r.device ? displayName(r.device) : r.plugin.device.name || r.plugin.device.id);
 const rowHref = (r: Row) => (r.device ? deviceHash(r.device.id) : pluginDeviceHash(r.plugin.plugin.name, r.plugin.device.id));
 
+/** A state the hub reported before it stopped answering: said as the last one known, in muted text. */
+function LastKnown({ label }: { label: string }) {
+  return <span className="muted nowrap">Last known: {label}</span>;
+}
+
 /** The state of a device, and a second line when its agent is behind the hub. */
-function DeviceStatus({ device }: { device: Device }) {
+function DeviceStatus({ device, stale = false }: { device: Device; stale?: boolean }) {
   const v = device.agent_version;
   return (
     <span className="device-status">
-      <StatusIndicator type={deviceStatusType(device.status)}>{statusLabel(device.status)}</StatusIndicator>
+      {stale ? (
+        <LastKnown label={statusLabel(device.status)} />
+      ) : (
+        <StatusIndicator type={deviceStatusType(device.status)}>{statusLabel(device.status)}</StatusIndicator>
+      )}
       {v?.upgrade_available && device.status !== 'revoked' ? (
         <span title={`The agent runs ${v.agent}; the hub runs ${v.hub}`}>
           <StatusIndicator type="warning">Out of date</StatusIndicator>
@@ -72,10 +81,10 @@ function DeviceStatus({ device }: { device: Device }) {
 }
 
 /** The one state of a plugin's device, and what went wrong on a line under it, clipped, in full on hover. */
-function PluginStatus({ status }: { status: PluginDeviceStatus }) {
+function PluginStatus({ status, stale = false }: { status: PluginDeviceStatus; stale?: boolean }) {
   return (
     <span className="device-status">
-      <StatusIndicator type={status.type}>{status.label}</StatusIndicator>
+      {stale ? <LastKnown label={status.label} /> : <StatusIndicator type={status.type}>{status.label}</StatusIndicator>}
       {status.error ? (
         <span className="device-status-error muted small" title={status.error}>
           {status.error}
@@ -98,7 +107,11 @@ function Pin({ label, value }: { label: string; value: string }) {
 
 const none = <span className="muted">—</span>;
 
-export function DevicesPage() {
+/**
+ * Every device, the hub's and the ones plugins report. While the hub does not answer (`hubDown`, the
+ * shell's banner says so) the rows keep their last data, their states said as the last known.
+ */
+export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
   const devices = useDevices();
   const sparklines = useMetricsSparklines();
   const scan = useNetworkScan();
@@ -175,7 +188,7 @@ export function DevicesPage() {
       id: 'status',
       header: 'Status',
       sortingField: (r) => statusRank(r.device ? r.device.status : (r.status.as ?? 'unknown')),
-      cell: (r) => (r.device ? <DeviceStatus device={r.device} /> : <PluginStatus status={r.status} />),
+      cell: (r) => (r.device ? <DeviceStatus device={r.device} stale={hubDown} /> : <PluginStatus status={r.status} stale={hubDown} />),
     },
     {
       id: 'source',
@@ -207,7 +220,13 @@ export function DevicesPage() {
       header: 'Last seen',
       sortingField: (r) => (r.device && r.device.status !== 'unknown' ? r.device.last_seen : undefined),
       cell: ({ device: d }) =>
-        d ? <span className="muted">{d.status === 'online' ? 'now' : d.status === 'unknown' ? '—' : relativeTime(d.last_seen, now)}</span> : none,
+        d ? (
+          <span className="muted">
+            {d.status === 'unknown' ? '—' : d.status === 'online' && !hubDown ? 'now' : relativeTime(d.last_seen, now)}
+          </span>
+        ) : (
+          none
+        ),
     },
     {
       id: 'uptime',
@@ -388,7 +407,7 @@ export function DevicesPage() {
           description={
             devices.data ? (
               <span className="devices-summary">
-                {devicesSummary(list, adopted)}
+                {hubDown ? `Last known: ${devicesSummary(list, adopted)}` : devicesSummary(list, adopted)}
                 {found > 0 ? (
                   <>
                     {' · '}
@@ -408,9 +427,10 @@ export function DevicesPage() {
           }
         />
 
-        <PluginDeviceNotes unset={fromPlugins.unset} failing={fromPlugins.failing} error={fromPlugins.error} />
+        {/* While the hub does not answer, the shell's banner says so once: no second alert for the same cause. */}
+        <PluginDeviceNotes unset={fromPlugins.unset} failing={fromPlugins.failing} error={hubDown ? undefined : fromPlugins.error} />
 
-        {devices.isError ? (
+        {devices.isError && !(hubDown && devices.data) ? (
           <Alert type="error" header="Could not load devices">
             {devices.error.message}
           </Alert>
@@ -441,7 +461,13 @@ export function DevicesPage() {
               window.location.hash = rowHref(r);
             }}
             view={view === 'blocks' ? 'cards' : 'table'}
-            card={(r) => (r.device ? <HubBlock device={r.device} now={now} charts={sparklines.data?.devices[r.device.id]} /> : <PluginBlock row={r.plugin} status={r.status} />)}
+            card={(r) =>
+              r.device ? (
+                <HubBlock device={r.device} now={now} charts={sparklines.data?.devices[r.device.id]} stale={hubDown} />
+              ) : (
+                <PluginBlock row={r.plugin} status={r.status} stale={hubDown} />
+              )
+            }
           />
         )}
         <NetworkDevices now={now} />
@@ -480,12 +506,12 @@ export function DevicesPage() {
 }
 
 /** A device of the hub as a block: its state, name, facts on leaders and levels on meters. */
-function HubBlock({ device: d, now, charts }: { device: Device; now: number; charts: Parameters<typeof latest>[0] }) {
+function HubBlock({ device: d, now, charts, stale }: { device: Device; now: number; charts: Parameters<typeof latest>[0]; stale: boolean }) {
   const on = d.status === 'online';
   return (
-    <a href={deviceHash(d.id)} className={on ? 'dev-block' : 'dev-block dev-block-off'} aria-label={`${displayName(d)}, ${statusLabel(d.status)}`}>
+    <a href={deviceHash(d.id)} className={on ? 'dev-block' : 'dev-block dev-block-off'} aria-label={`${displayName(d)}, ${stale ? 'last known ' : ''}${statusLabel(d.status)}`}>
       <span className="dev-block-head">
-        <DeviceStatus device={d} />
+        <DeviceStatus device={d} stale={stale} />
       </span>
       <span className="dev-block-name">{displayName(d)}</span>
       <span className="pins">
@@ -504,7 +530,7 @@ function HubBlock({ device: d, now, charts }: { device: Device; now: number; cha
 const blockReadings = 3;
 
 /** A device a plugin reports as a block: its state, name, the plugin, and its first readings. */
-function PluginBlock({ row, status }: { row: PluginDeviceRow; status: PluginDeviceStatus }) {
+function PluginBlock({ row, status, stale }: { row: PluginDeviceRow; status: PluginDeviceStatus; stale: boolean }) {
   const name = row.device.name || row.device.id;
   const readings = deviceFields({ ...row.device, entities: row.device.entities.filter((e) => e.id !== 'status' && e.id !== 'error') }).slice(
     0,
@@ -514,10 +540,10 @@ function PluginBlock({ row, status }: { row: PluginDeviceRow; status: PluginDevi
     <a
       href={pluginDeviceHash(row.plugin.name, row.device.id)}
       className={status.as === 'online' ? 'dev-block' : 'dev-block dev-block-off'}
-      aria-label={`${name}, ${status.label}`}
+      aria-label={`${name}, ${stale ? 'last known ' : ''}${status.label}`}
     >
       <span className="dev-block-head">
-        <PluginStatus status={status} />
+        <PluginStatus status={status} stale={stale} />
       </span>
       <span className="dev-block-name">{name}</span>
       <span className="pins">
