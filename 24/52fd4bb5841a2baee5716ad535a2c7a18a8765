@@ -1,0 +1,30 @@
+web/src/components/AutomationRuns.tsx
+  s_18b57982fdff93::t_d30b5299f064cd 229-240
+  s_18b57982fdff93::t_6e159f4c335fe5 225,228,242-248
+  s_18b57982fdff93::t_2073933c5ba02b 251
+  s_f4b1e661cd0d1b::t_a10aca30a3af81 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2452fd4bb5841a2baee5716ad535a2c7a18a8765",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    },
+    "s_f4b1e661cd0d1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "31c1096b-5b85-4deb-8c1f-4b5eda9b5395",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
