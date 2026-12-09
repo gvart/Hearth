@@ -37,14 +37,15 @@ actions:
 
 // fakeLocal is the runtime's local automations.
 type fakeLocal struct {
-	mu  sync.Mutex
-	set []*automation.Automation
+	mu       sync.Mutex
+	set      []*automation.Automation
+	unloaded bool // no set loaded yet
 }
 
-func (f *fakeLocal) Local() []*automation.Automation {
+func (f *fakeLocal) Local() ([]*automation.Automation, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.set
+	return f.set, !f.unloaded
 }
 
 func (f *fakeLocal) load(t *testing.T, srcs ...string) {
@@ -61,7 +62,7 @@ func (f *fakeLocal) load(t *testing.T, srcs ...string) {
 		set = append(set, a)
 	}
 	f.mu.Lock()
-	f.set = set
+	f.set, f.unloaded = set, false
 	f.mu.Unlock()
 }
 
@@ -213,6 +214,28 @@ func TestLocalRulesNotPushed(t *testing.T) {
 				t.Fatalf("audit = %+v, want a denial with %q", h.audit(t), tt.reason)
 			}
 		})
+	}
+}
+
+// TestLocalRulesNotLoaded: until the hub has loaded its automations it
+// pushes nothing, not an empty set: the device keeps its local rules, as it
+// must while no hub can tell it otherwise.
+func TestLocalRulesNotLoaded(t *testing.T) {
+	h := newLocalHarness(t, allowsWatchdog, policy.Config{})
+	h.local.unloaded = true
+	h.sync(t)
+	if p := h.pushes(); len(p) != 0 {
+		t.Fatalf("pushes before any set was loaded = %v, want none", p)
+	}
+	// Loaded, the set goes out; a set loaded empty then empties it.
+	h.local.load(t, localWatchdog)
+	h.sync(t)
+	h.local.load(t)
+	h.ver.v = 11
+	h.sync(t)
+	p := h.pushes()
+	if len(p) != 2 || len(p[0].GetRules()) != 1 || len(p[1].GetRules()) != 0 {
+		t.Fatalf("pushes = %v, want the rule, then an empty set", p)
 	}
 }
 

@@ -65,7 +65,7 @@ const (
 // LocalAutomations are the local automations a hub loaded:
 // *automation.Runtime.
 type LocalAutomations interface {
-	Local() []*automation.Automation
+	Local() (local []*automation.Automation, loaded bool)
 }
 
 // LocalRulePolicy decides on the steps of the rules pushed: *policy.Engine.
@@ -151,8 +151,9 @@ func (s *agentSession) syncLocalRules(ctx context.Context, cfg *LocalRulesConfig
 	if err != nil {
 		return fmt.Errorf("read the automations' version: %w", err)
 	}
-	cands, err := s.localCandidates(ctx, cfg)
-	if err != nil {
+	cands, loaded, err := s.localCandidates(ctx, cfg)
+	if err != nil || !loaded {
+		// Nothing loaded yet is not an empty set: the device keeps its rules.
 		return err
 	}
 	// What the decisions would be, cheaply: unaudited, so that the audited
@@ -185,14 +186,14 @@ func (s *agentSession) syncLocalRules(ctx context.Context, cfg *LocalRulesConfig
 
 // localCandidates are the local automations whose checks run from the
 // session's device, by id.
-func (s *agentSession) localCandidates(ctx context.Context, cfg *LocalRulesConfig) ([]candidate, error) {
-	local := cfg.Automations.Local()
+func (s *agentSession) localCandidates(ctx context.Context, cfg *LocalRulesConfig) ([]candidate, bool, error) {
+	local, loaded := cfg.Automations.Local()
 	if len(local) == 0 {
-		return nil, nil
+		return nil, loaded, nil
 	}
 	devs, err := cfg.Devices.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list devices: %w", err)
+		return nil, true, fmt.Errorf("list devices: %w", err)
 	}
 	var out []candidate
 	for _, a := range local {
@@ -207,7 +208,7 @@ func (s *agentSession) localCandidates(ctx context.Context, cfg *LocalRulesConfi
 		out = append(out, candidate{a: a, rule: r, steps: localSteps(r, ref, s.device)})
 	}
 	slices.SortFunc(out, func(x, y candidate) int { return strings.Compare(x.a.ID, y.a.ID) })
-	return out, nil
+	return out, true, nil
 }
 
 // refersTo reports whether ref, a device id, name or hostname, names the
@@ -293,10 +294,13 @@ func (s *AgentStream) recordLocalRuns(ctx context.Context, log *slog.Logger, ses
 	if n := msg.GetDropped(); n > 0 {
 		log.WarnContext(ctx, "the device's log of local rule runs was full: older runs were not reported", "dropped", n)
 	}
-	cands, err := sess.localCandidates(ctx, cfg)
+	cands, loaded, err := sess.localCandidates(ctx, cfg)
 	if err != nil {
 		log.WarnContext(ctx, "record the device's local rule runs", "err", err)
 		return
+	}
+	if !loaded {
+		return // not acknowledged: sent again once the automations are loaded
 	}
 	ours := map[string]bool{}
 	for _, c := range cands {

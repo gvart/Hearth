@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gvart/hearth/internal/policy"
@@ -102,6 +103,10 @@ type Runtime struct {
 
 	mu   sync.Mutex
 	live map[string]*instance
+	// local is the local automations of the latest set loaded, for Local,
+	// nil until one is: read on every agent heartbeat, it never waits on mu,
+	// which a reload holds while runs stop (#579).
+	local atomic.Pointer[[]*Automation]
 }
 
 // New returns a runtime. Run starts it.
@@ -141,6 +146,10 @@ func (r *Runtime) Run(ctx context.Context) error {
 			} else {
 				r.warn(ctx, set)
 				loaded = withBuiltin(set, r.cfg.Builtin)
+				if loaded == nil {
+					// Loaded, and empty: unlike nil, which is no set loaded.
+					loaded = []*Automation{}
+				}
 				r.reconcile(ctx, loaded)
 			}
 		}
@@ -235,10 +244,22 @@ func fingerprint(dir string) (string, error) {
 	return b.String(), nil
 }
 
-// reconcile makes set the running automations. A nil set stops them all.
+// reconcile makes set the running automations. A nil set stops them all,
+// as when the runtime stops or has loaded nothing yet: it then leaves Local
+// as it was, so devices keep their local rules; an empty set is a set
+// loaded, and empties it.
 func (r *Runtime) reconcile(ctx context.Context, set []*Automation) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if set != nil {
+		local := []*Automation{}
+		for _, a := range set {
+			if a.Local {
+				local = append(local, a)
+			}
+		}
+		r.local.Store(&local)
+	}
 	next := map[string]*instance{}
 	var start []*Automation
 	for _, a := range set {
