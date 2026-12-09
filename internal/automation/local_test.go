@@ -230,7 +230,7 @@ func TestCheckActionPrecheck(t *testing.T) {
 func TestRuntimeDoesNotWatchLocal(t *testing.T) {
 	pr := &fakeProbers{answer: down}
 	h := newHarness(t, localDNSWatchdog, localKinds(pr))
-	local := h.rt.Local()
+	local, _ := h.rt.Local()
 	if len(local) != 1 || local[0].ID != "dns-watchdog" {
 		t.Fatalf("Local = %v, want dns-watchdog", local)
 	}

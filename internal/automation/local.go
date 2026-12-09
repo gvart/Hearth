@@ -121,12 +121,14 @@ func (a *Automation) LocalRule() (*agentv1.LocalRule, error) {
 	return r, nil
 }
 
-// Local returns the local automations this runtime loaded: the hub pushes
-// them to their devices' agents and watches none of their triggers.
-func (r *Runtime) Local() []*Automation {
+// Local returns the local automations this runtime loaded, and whether it
+// has loaded a set yet: until it has, it knows nothing of them, and they
+// must not read as none. The hub pushes them to their devices' agents and
+// watches none of their triggers.
+func (r *Runtime) Local() ([]*Automation, bool) {
 	p := r.local.Load()
 	if p == nil {
-		return nil
+		return nil, false
 	}
-	return slices.Clone(*p)
+	return slices.Clone(*p), true
 }

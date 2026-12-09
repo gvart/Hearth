@@ -4,6 +4,8 @@ package automation
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -77,7 +79,7 @@ func TestLocalAnswersDuringAReload(t *testing.T) {
 			}
 			<-act.started
 
-			var set []*Automation // the stuck automation deleted
+			set := []*Automation{} // the stuck automation deleted
 			if tt.keepLocal {
 				set = append(set, local)
 			}
@@ -94,7 +96,7 @@ func TestLocalAnswersDuringAReload(t *testing.T) {
 			}
 
 			var got []*Automation
-			within(t, "the local automations (heartbeat path)", 100*time.Millisecond, func() { got = rt.Local() })
+			within(t, "the local automations (heartbeat path)", 100*time.Millisecond, func() { got, _ = rt.Local() })
 			if want := len(set); len(got) != want {
 				t.Fatalf("Local = %d automations, want %d", len(got), want)
 			}
@@ -104,8 +106,52 @@ func TestLocalAnswersDuringAReload(t *testing.T) {
 
 			release.Do(func() { close(act.release) })
 			within(t, "the reload", 5*time.Second, func() { <-reloaded })
-			if got := rt.Local(); len(got) != len(set) {
+			if got, _ := rt.Local(); len(got) != len(set) {
 				t.Fatalf("Local after the reload = %d automations, want %d", len(got), len(set))
+			}
+		})
+	}
+}
+
+// TestLocalKeptWithoutASet: a runtime that has loaded no set, or stops,
+// never reports its local automations as none, which would empty every
+// device's local rules; a set loaded empty does.
+func TestLocalKeptWithoutASet(t *testing.T) {
+	kinds := localKinds(&fakeProbers{answer: down})
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  int // local automations while it runs
+	}{
+		{name: "a local automation", files: map[string]string{"dns.yaml": localDNSWatchdog}, want: 1},
+		{name: "a set loaded empty", files: nil, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, src := range tt.files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rt := New(Config{Dir: dir, Kinds: kinds, Policy: policy.New(&auditLog{}), Runs: &recorder{}, ReloadEvery: time.Hour})
+			if got, loaded := rt.Local(); loaded || len(got) != 0 {
+				t.Fatalf("Local before any load = %v, %t; want nothing, not loaded", got, loaded)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+			go func() { done <- rt.Run(ctx) }()
+			eventually(t, "the set loaded", func() bool { _, loaded := rt.Local(); return loaded })
+			if got, _ := rt.Local(); len(got) != tt.want {
+				t.Fatalf("Local = %d automations, want %d", len(got), tt.want)
+			}
+			// Stopping (Run's reconcile with no set) leaves them as they were.
+			cancel()
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if got, loaded := rt.Local(); !loaded || len(got) != tt.want {
+				t.Fatalf("Local after stopping = %d automations, loaded %t; want %d, loaded", len(got), loaded, tt.want)
 			}
 		})
 	}
