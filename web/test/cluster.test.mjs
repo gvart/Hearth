@@ -6,6 +6,7 @@ import {
   actionEffect,
   autoRemoval,
   caRefusalMessage,
+  clusterUnavailableText,
   caStepEffect,
   caSteps,
   hubProgress,
@@ -255,4 +256,41 @@ test('runsAlone: one hub with nothing under way gets the calm card', () => {
   assert.equal(runsAlone([member({})], true), false, 'a CA rotation stays in view');
   assert.equal(runsAlone([member({ draining: true, progress: 10 })], false), false);
   assert.equal(runsAlone([member({ syncing: true })], false), false);
+});
+
+test('survivesAStop never says Yes while this hub is not safe to stop', () => {
+  const ha = { node_id: 'hub-a', storage_members: 2, replicas: 2, highly_available: true };
+  const up = [member({ id: 'hub-a' }), member()];
+  const behind = { safe: false, reasons: [{ kind: 'replica_behind', member: 'hub-b', buckets: 3, message: 'replica hub-b is behind' }] };
+  const syncing = survivesAStop({ ...ha, members: up, safe_to_stop: behind });
+  assert.deepEqual([syncing.ok, syncing.title, syncing.syncing], [false, 'Syncing', true]);
+  const lone = survivesAStop({ ...ha, members: up, safe_to_stop: { safe: false, reasons: [{ kind: 'no_other_master', message: '' }] } });
+  assert.deepEqual([lone.ok, lone.title], [false, 'Not yet']);
+  assert.equal(survivesAStop({ ...ha, members: up, safe_to_stop: { safe: true } }).title, 'Yes');
+  // A member down still says so first.
+  assert.equal(survivesAStop({ ...ha, members: [up[0], member({ state: 'dead' })], safe_to_stop: behind }).title, 'Not now');
+});
+
+test('clusterUnavailableText names the hub down and what was done', () => {
+  const up = member({ id: 'hub-a' });
+  const nothing = clusterUnavailableText([up, member({ state: 'dead' })], { label: 'Pi-hole', installed: false, setUp: false });
+  assert.equal(nothing.header, 'Hub hub-b is unreachable');
+  assert.match(nothing.text, /^The cluster cannot install plugins right now\. Nothing was installed\./);
+  const installed = clusterUnavailableText([up, member({ state: 'suspect' })], { label: 'Pi-hole', installed: true, setUp: false });
+  assert.equal(installed.header, 'Hub hub-b is not answering');
+  assert.match(installed.text, /Pi-hole is installed; its settings were not saved\./);
+  const channel = clusterUnavailableText(undefined, { label: 'ntfy', installed: true, setUp: true });
+  assert.equal(channel.header, 'Another hub of the cluster cannot be reached');
+  assert.match(channel.text, /the channel was not created/);
+  const two = clusterUnavailableText([up, member({ state: 'dead' }), member({ id: 'hub-c', state: 'dead' })], { label: 'x', installed: false, setUp: false });
+  assert.equal(two.header, 'Hubs hub-b and hub-c are unreachable');
+});
+
+test('safeToStopLine: a hub that is up and behind is syncing, one that is down is down', () => {
+  const reasons = [{ kind: 'replica_behind', member: 'hub-b', buckets: 3, message: 'replica hub-b is behind' }];
+  const line = (state) =>
+    safeToStopLine({ node_id: 'hub-a', members: [member({ id: 'hub-a' }), member({ state })], safe_to_stop: { safe: false, reasons } }).reasons[0];
+  assert.match(line('alive'), /^Hub hub-b is still syncing:/);
+  assert.match(line('dead'), /^Hub hub-b is down, so/);
+  assert.match(line('suspect'), /^Hub hub-b is not answering, so/);
 });

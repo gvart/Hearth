@@ -57,17 +57,26 @@ export function runsAlone(members: ClusterMember[], rotating: boolean): boolean 
 }
 
 /** A reason this hub cannot stop yet, in plain words; the hub's own text when the kind is new. */
-export function safeToStopReason(r: SafeToStopReason): string {
+export function safeToStopReason(r: SafeToStopReason, members: ClusterMember[] = []): string {
   const n = r.buckets ?? 0;
   switch (r.kind) {
     case 'no_other_master':
       return 'No other hub serves this page and the agents. Add a hub, or promote one to master.';
     case 'only_copy':
       return `Some records are stored only on this hub${n ? ` (${String(n)} group${n === 1 ? '' : 's'})` : ''}. Add a hub that stores data.`;
-    case 'replica_behind':
+    case 'replica_behind': {
+      // A member that is up is catching up (just joined, or back): syncing, not down.
+      const m = members.find((x) => x.id === r.member);
+      if (m && m.state === 'alive') {
+        return `Hub ${m.id} is still syncing: until it has copied every record, this hub holds the only up-to-date copy of some.`;
+      }
+      if (m && m.state !== 'left') {
+        return `Hub ${m.id} is ${downWord(m)}, so this hub holds the only up-to-date copy of some records.`;
+      }
       return r.member
         ? `Hub ${r.member} is down or behind, so this hub holds the only up-to-date copy of some records.`
         : 'Another hub is down or behind, so this hub holds the only up-to-date copy of some records.';
+    }
     case 'hand_off':
       return 'This hub is still handing records over to the hubs that now keep them.';
     case 'writes_in_flight':
@@ -92,7 +101,7 @@ export function safeToStopLine(s: ClusterStatus): { ok: boolean; title: string; 
       reasons: ['Every record it keeps is also on another running hub, and another hub serves this page.'],
     };
   }
-  return { ok: false, title: 'Not safe to stop this hub yet', reasons: (ss.reasons ?? []).map(safeToStopReason) };
+  return { ok: false, title: 'Not safe to stop this hub yet', reasons: (ss.reasons ?? []).map((r) => safeToStopReason(r, s.members)) };
 }
 
 export type ClusterOp = 'promote' | 'demote' | 'remove';
@@ -200,13 +209,16 @@ export function membersDown(members: ClusterMember[]): ClusterMember[] {
   return members.filter((m) => m.state !== 'alive' && m.state !== 'left');
 }
 
+/** The reasons a hub cannot stop that pass by themselves: records still on their way to the others. */
+const catchingUp = new Set(['replica_behind', 'only_copy', 'hand_off', 'writes_in_flight']);
+
 /**
  * Whether the cluster keeps working if a hub stops, from the members' live state. The hub's own
  * answer (2 hubs storing data, 2 copies of each record) counts a member that is down; it holds only
  * while every member is up. With one down, some records already have a copy fewer, so another hub
  * stopping could lose them.
  */
-export function survivesAStop(s: ClusterStatus): { ok: boolean; title: string; text: string; summary: string } {
+export function survivesAStop(s: ClusterStatus): { ok: boolean; title: string; text: string; summary: string; syncing?: boolean } {
   if (!s.highly_available) {
     return { ok: false, title: 'Not yet', text: 'It needs 2 hubs that store data, and 2 copies of each record.', summary: 'not yet protected against a hub stopping' };
   }
@@ -219,6 +231,25 @@ export function survivesAStop(s: ClusterStatus): { ok: boolean; title: string; t
       title: 'Not now',
       summary: `${String(down.length)} ${one ? 'hub' : 'hubs'} ${words.length === 1 ? (words[0] ?? '') : 'down or not answering'}`,
       text: `Hub ${down.map((m) => `${m.id} is ${downWord(m)}`).join(' and hub ')}: until ${one ? 'it is' : 'they are'} back or removed, another hub stopping could lose records.`,
+    };
+  }
+  // Every hub is up, yet the hub says this one cannot stop: never "Yes" beside "Not safe to stop".
+  const reasons = s.safe_to_stop && !s.safe_to_stop.safe ? (s.safe_to_stop.reasons ?? []) : [];
+  if (reasons.some((r) => catchingUp.has(r.kind))) {
+    return {
+      ok: false,
+      syncing: true,
+      title: 'Syncing',
+      text: 'The hubs are still copying records to each other. Once they are done, any one hub can stop and nothing is lost.',
+      summary: 'hubs syncing records',
+    };
+  }
+  if (reasons.some((r) => r.kind === 'no_other_master')) {
+    return {
+      ok: false,
+      title: 'Not yet',
+      text: 'Only this hub serves this page and the agents: promote another hub to master.',
+      summary: 'not yet protected against a hub stopping',
     };
   }
   return { ok: true, title: 'Yes', text: 'Any one hub can stop and nothing is lost.', summary: 'keeps working if a hub stops' };
@@ -414,4 +445,36 @@ export function refusalMessage(code: string, message: string): string {
       return `The member does not allow this role (its --allow-roles): ${message}`;
   }
   return message;
+}
+
+/** What a connect flow had done when the cluster could not take a write (cluster_unavailable). */
+export interface DoneSoFar {
+  label: string;
+  installed: boolean;
+  /** Its connection is saved. */
+  setUp: boolean;
+}
+
+/**
+ * The cluster could not take a write: which hub is down, from the members (a hub that cannot be
+ * named is "another hub"), and what was and was not done, so connecting again is safe to try.
+ */
+export function clusterUnavailableText(members: ClusterMember[] | undefined, done: DoneSoFar): { header: string; text: string } {
+  const down = membersDown(members ?? []);
+  const first = down[0];
+  const header =
+    down.length === 1 && first
+      ? `Hub ${first.id} is ${first.state === 'suspect' ? 'not answering' : 'unreachable'}`
+      : down.length > 1
+        ? `Hubs ${down.map((m) => m.id).join(' and ')} are unreachable`
+        : 'Another hub of the cluster cannot be reached';
+  const what = !done.installed
+    ? 'The cluster cannot install plugins right now. Nothing was installed.'
+    : !done.setUp
+      ? `The cluster cannot save settings right now. ${done.label} is installed; its settings were not saved.`
+      : `The cluster cannot save the channel right now. ${done.label} is set up; the channel was not created.`;
+  return {
+    header,
+    text: `${what} Connect again once the hub is back, or after removing it on the Cluster page: what is done already is not done twice.`,
+  };
 }

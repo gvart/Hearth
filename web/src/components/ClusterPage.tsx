@@ -80,7 +80,9 @@ export function ClusterPage() {
         <div className="cluster-fact">
           <dt>Keeps working if a hub stops</dt>
           <dd>
-            <StatusIndicator type={survives?.ok ? 'success' : 'warning'}>{survives?.title ?? 'Not yet'}</StatusIndicator>
+            <StatusIndicator type={survives?.ok ? 'success' : survives?.syncing ? 'in-progress' : 'warning'}>
+              {survives?.title ?? 'Not yet'}
+            </StatusIndicator>
           </dd>
           <dd className="muted small">{survives?.text}</dd>
         </div>
@@ -108,7 +110,7 @@ export function ClusterPage() {
         description={
           data && !alone
             ? `${String(members.length)} hubs · each record is stored on ${String(replicas)} · ${survives?.summary ?? ''}`
-            : undefined
+            : 'The hubs that run Hearth together: each master serves this page and the agents, and each storage hub keeps a share of the records.'
         }
         actions={alone ? undefined : addHub}
       />

@@ -7,6 +7,7 @@ import { connectPlatformHash } from "../nav.ts";
 import { pluginPageHash } from "../pluginui.ts";
 import { ProblemList } from "./SettingsPage.tsx";
 import { Alert, Banner, Button, EmptyState, Form, FormField, StatusIndicator } from "./ui/index.tsx";
+import { useLeaveGuard } from "./ui/useLeaveGuard.tsx";
 
 /** The llm plugin instance the hub asks, as `hearth ai set` sets it: saving asks for the password again. */
 export function AISettingsCard() {
@@ -37,7 +38,11 @@ export function AISettingsCard() {
 
 function AIForm({ stored }: { stored: AIConfig }) {
   const [pick, setPick] = useState(() => choiceKey(stored));
+  // What the hub holds now: the stored pick, or the one just saved (until the reload brings it).
+  const [savedPick, setSavedPick] = useState(() => choiceKey(stored));
   const save = useSaveAIConfig();
+  const dirty = pick !== savedPick;
+  const leaveGuard = useLeaveGuard(dirty, () => undefined, false);
   const problems = save.error instanceof ApiError ? problemsOf(save.error) : [];
   const chosen = stored.choices.find((c) => choiceKey(c) === pick);
   // The stored instance, gone: still listed so the form shows what is saved.
@@ -96,14 +101,25 @@ function AIForm({ stored }: { stored: AIConfig }) {
         label="AI model"
         error={problems.length > 0 ? <ProblemList problems={problems} /> : save.isError ? save.error.message : undefined}
         onSubmit={() => {
-          save.mutate(aiEditBody(pick, stored, stored.revision));
+          save.mutate(aiEditBody(pick, stored, stored.revision), {
+            onSuccess: () => {
+              setSavedPick(pick);
+            },
+          });
         }}
         actions={
           <Button
             variant="primary"
             type="submit"
             disabled={save.isPending}
-            disabledReason={missing ? "That instance is not set up: pick another, or Off." : undefined}
+            disabledReason={
+              missing
+                ? "That instance is not set up: pick another, or Off."
+                : // A legacy ai.yaml is replaced by any save, even of the pick shown.
+                  !dirty && !stored.legacy
+                  ? "Nothing to save: pick another instance, or Off."
+                  : undefined
+            }
           >
             {save.isPending ? "Saving…" : "Save"}
           </Button>
@@ -146,6 +162,7 @@ function AIForm({ stored }: { stored: AIConfig }) {
           <StatusIndicator type="success">Saved</StatusIndicator>
         ) : null}
       </Form>
+      {leaveGuard}
     </section>
   );
 }

@@ -11,6 +11,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifyConfig, useSaveNotifyChannel } from '../api/admin.ts';
 import { ApiError, NetworkError } from '../api/client.ts';
+import { useClusterMembers } from '../api/cluster.ts';
+import { clusterUnavailableText, type DoneSoFar } from '../cluster.ts';
 import { usePluginCommand, usePlugins, type Plugins } from '../api/plugins.ts';
 import {
   useInstallRegistryPlugin,
@@ -109,7 +111,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   const [reuse, setReuse] = useState<string>();
   const [channelText, setChannelText] = useState<string>();
   const [busy, setBusy] = useState<string>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<ReactNode>();
   const progress = useRef<Progress>({ plugin: '', installed: false });
   // False once the wizard is gone (Cancel, a link, Back): a check still running stops, and says and opens nothing.
   const alive = useRef(true);
@@ -312,7 +314,13 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
       if (!alive.current) {
         return;
       }
-      setError(failure(err, schema));
+      // A hub of the cluster is down: which, and what was done, in an Alert that links to Cluster.
+      if (err instanceof ApiError && err.code === 'cluster_unavailable') {
+        const done = { label: choice.label, installed: progress.current.installed, setUp: useExisting || progress.current.instance !== undefined };
+        setError(<ClusterUnavailable done={done} />);
+      } else {
+        setError(failure(err, schema));
+      }
       setBusy(undefined);
     }
   };
@@ -529,6 +537,19 @@ function announce(label: string, instance: string | undefined, checked: Connecti
     type: 'info',
     content: `${name} is set up. Hearth has not read it yet: its status shows here once it does.`,
   });
+}
+
+/** The cluster could not take a write: the hub that is down, what was done, and a way to Cluster. */
+function ClusterUnavailable({ done }: { done: DoneSoFar }) {
+  const members = useClusterMembers();
+  const { header, text } = clusterUnavailableText(members.data?.members, done);
+  return (
+    <>
+      <strong>{header}</strong>
+      <p>{text}</p>
+      <a href="#/cluster">Open Cluster</a>
+    </>
+  );
 }
 
 /** What a failed call says. */
