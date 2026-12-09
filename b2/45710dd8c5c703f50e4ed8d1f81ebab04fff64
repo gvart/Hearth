@@ -1,0 +1,36 @@
+web/src/tips.ts
+  s_18b57982fdff93::t_83d032dd4e710b 148
+  s_18b57982fdff93::t_8407fe324f4222 19,144-147,149-150
+  s_18b57982fdff93::t_3bacf91f2960e3 151
+web/src/components/RecordingRunbook.tsx
+  s_18b57982fdff93::t_83d032dd4e710b 260-263
+web/src/components/SettingsPage.tsx
+  s_18b57982fdff93::t_8407fe324f4222 41
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_017342232c8208 557
+docs/design/plugin-ecosystem.md
+  s_18b57982fdff93::t_9f6527c0df799a 593
+web/src/nav.ts
+  s_18b57982fdff93::t_9f6527c0df799a 167-176
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_9f6527c0df799a 102-105,130
+  s_18b57982fdff93::t_f755ad021c866e 101
+web/src/components/RunbookWorkbench.tsx
+  s_18b57982fdff93::t_83d032dd4e710b 532-533
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b245710dd8c5c703f50e4ed8d1f81ebab04fff64",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
