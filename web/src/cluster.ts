@@ -479,8 +479,11 @@ export function clusterUnavailableText(
 ): { header: string; text: string } {
   const down = membersDown(members ?? []);
   const first = down[0];
+  // Isolated, the fault may be this hub's own link: it is cut off, whoever else is up.
   const header =
-    down.length === 1 && first
+    kind === 'isolated'
+      ? 'This hub is cut off from the cluster'
+      : down.length === 1 && first
       ? `Hub ${first.id} is ${first.state === 'suspect' ? 'not answering' : 'unreachable'}`
       : down.length > 1
         ? `Hubs ${down.map((m) => m.id).join(' and ')} are unreachable`

@@ -286,6 +286,8 @@ test('clusterUnavailableText names the hub down and what was done', () => {
   const two = clusterUnavailableText([up, member({ state: 'dead' }), member({ id: 'hub-c', state: 'dead' })], { label: 'x', installed: false, setUp: false });
   assert.equal(two.header, 'Hubs hub-b and hub-c are unreachable');
   const isolated = clusterUnavailableText([up, member({ state: 'dead' })], { label: 'x', installed: false, setUp: false }, 'isolated');
+  assert.equal(isolated.header, 'This hub is cut off from the cluster');
+  assert.equal(clusterUnavailableText(undefined, { label: 'x', installed: false, setUp: false }, 'isolated').header, 'This hub is cut off from the cluster');
   assert.match(isolated.text, /^This hub has reached no other hub of the cluster for a while.*Nothing was installed\./);
 });
 
