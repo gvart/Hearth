@@ -43,6 +43,9 @@ func (a *api) automationRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/automations/{id}", a.auth(a.getAutomation))
 	mux.Handle("PUT /api/v1/automations/{id}", a.auth(a.updateAutomation))
 	mux.Handle("GET /api/v1/automations/{id}/runs", a.auth(a.listAutomationRuns))
+	if a.runNow != nil {
+		mux.Handle("POST /api/v1/automations/{id}/run", a.auth(a.runAutomation))
+	}
 	mux.Handle("GET /api/v1/automation-runs", a.auth(a.listAllAutomationRuns))
 }
 
@@ -166,6 +169,8 @@ type AutomationJSON struct {
 	Mode        string `json:"mode"`
 	Triggers    int    `json:"triggers"`
 	Actions     int    `json:"actions"`
+	// Manual says it has a manual trigger: it can be run by hand.
+	Manual bool `json:"manual"`
 	// Problems say why the hub cannot load the file.
 	Problems []automation.Problem `json:"problems"`
 }
@@ -189,6 +194,7 @@ func (a *api) listAutomations(w http.ResponseWriter, r *http.Request) {
 		} else {
 			item.Description, item.Mode = f.Automation.Description, string(f.Automation.Mode)
 			item.Triggers, item.Actions = len(f.Automation.Triggers), len(f.Automation.Actions)
+			item.Manual = automation.HasManualTrigger(f.Automation)
 		}
 		out = append(out, item)
 	}
@@ -201,10 +207,13 @@ func (a *api) listAutomations(w http.ResponseWriter, r *http.Request) {
 // secrets, such as a webhook's URL: it goes to the signed-in admin only, and
 // never into a log or the audit log.
 type AutomationSourceJSON struct {
-	ID       string               `json:"id"`
-	File     string               `json:"file"`
-	YAML     string               `json:"yaml"`
-	Revision string               `json:"revision"`
+	ID       string `json:"id"`
+	File     string `json:"file"`
+	YAML     string `json:"yaml"`
+	Revision string `json:"revision"`
+	// Manual says the file, as saved, has a manual trigger: it can be run
+	// by hand.
+	Manual   bool                 `json:"manual"`
 	Problems []automation.Problem `json:"problems"`
 }
 
@@ -225,8 +234,96 @@ func (a *api) getAutomation(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.Err != nil {
 		out.Problems = automation.Problems(f.Err)
+	} else if f.Automation != nil {
+		out.Manual = automation.HasManualTrigger(f.Automation)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// AutomationRunStartedJSON answers a run by hand: the run is under way, and
+// shows in the automation's runs once it has finished.
+type AutomationRunStartedJSON struct {
+	// ID is the run's id in run history.
+	ID           string `json:"id"`
+	AutomationID string `json:"automation_id"`
+	// TriggerID is the manual trigger that fired.
+	TriggerID string `json:"trigger_id"`
+	// Warning is what the person running it should know about a run that
+	// started.
+	Warning string `json:"warning,omitempty"`
+}
+
+// runAutomation runs an automation by hand, as `hearth automation run`
+// does: the policy action automation.run, decided and audited, fires its
+// manual trigger on this hub. The run is the one that trigger starts: its
+// conditions are checked and each action is decided by policy as the
+// automation, as when any trigger fires. It answers once the run is under
+// way; a request policy holds for approval starts nothing until approved.
+func (a *api) runAutomation(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.PathValue("id")
+	if !automation.ValidID(id) {
+		writeError(w, http.StatusBadRequest, "bad_id", "not an automation id")
+		return
+	}
+	// Refused now, a run that cannot start is not held for approval first.
+	f, err := a.automations.Get(ctx, id)
+	if err != nil {
+		a.writeAutomationError(w, r, "run automation", err)
+		return
+	}
+	if f.Err != nil || f.Automation == nil {
+		writeError(w, http.StatusConflict, "invalid", "the hub cannot load this automation: fix its problems first")
+		return
+	}
+	if !automation.HasManualTrigger(f.Automation) {
+		writeError(w, http.StatusConflict, "no_manual_trigger", automationRunRefusal(automation.ErrNoManualTrigger))
+		return
+	}
+	runID := automation.NewRunID()
+	req := policy.Request{
+		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.AutomationRun, Target: id,
+		Detail:         map[string]any{"run": runID},
+		ApprovalDetail: map[string]any{policy.DetailPlan: automationPlan(f.Automation)},
+	}
+	trigger := ""
+	err = a.policy.Do(ctx, req, func(context.Context) error {
+		var err error
+		trigger, err = a.runNow(id, runID)
+		return err
+	})
+	out := AutomationRunStartedJSON{ID: runID, AutomationID: id, TriggerID: trigger}
+	if trigger != "" && errors.Is(err, policy.ErrOutcomeNotRecorded) {
+		// The run is under way and the audit log shows it as started.
+		a.log.WarnContext(ctx, "automation run started, but its audit outcome was not recorded", "automation", id, "err", err)
+		out.Warning = "The audit log did not record how this request ended."
+		err = nil
+	}
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusAccepted, out)
+	case errors.Is(err, automation.ErrNotRunning):
+		writeError(w, http.StatusConflict, "not_running", automationRunRefusal(err))
+	case errors.Is(err, automation.ErrBusy):
+		writeError(w, http.StatusConflict, "busy", automationRunRefusal(err))
+	case errors.Is(err, automation.ErrNoManualTrigger):
+		writeError(w, http.StatusConflict, "no_manual_trigger", automationRunRefusal(err))
+	default:
+		a.writeActionError(w, r, "run the automation", err)
+	}
+}
+
+// automationRunRefusal says why a run by hand did not start.
+func automationRunRefusal(err error) string {
+	switch {
+	case errors.Is(err, automation.ErrNotRunning):
+		return "this hub is not running the automation right now: if you just saved it, wait a few seconds and try again"
+	case errors.Is(err, automation.ErrBusy):
+		return "it is running already, and its mode starts no other run meanwhile: try again once it finishes"
+	case errors.Is(err, automation.ErrNoManualTrigger):
+		return `it has no "Run by hand" (manual) trigger: add one to run it now`
+	}
+	return err.Error()
 }
 
 // automationBody is the body of a save or a dry run.

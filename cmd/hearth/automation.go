@@ -3,11 +3,14 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"maps"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"text/tabwriter"
@@ -16,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gvart/hearth/internal/automation"
+	"github.com/gvart/hearth/internal/hub"
 )
 
 func newAutomationCmd() *cobra.Command {
@@ -26,8 +30,56 @@ func newAutomationCmd() *cobra.Command {
 			"default <data-dir>/automations). The hub reloads them when they change and runs them on the\n" +
 			"cluster leader only.",
 	}
-	cmd.AddCommand(newAutomationPlanCmd(), newAutomationRunsCmd())
+	cmd.AddCommand(newAutomationPlanCmd(), newAutomationRunsCmd(), newAutomationRunCmd())
 	return cmd
+}
+
+func newAutomationRunCmd() *cobra.Command {
+	var hubURL string
+	cmd := &cobra.Command{
+		Use:   "run <automation-id>",
+		Short: "Run an automation now, by its manual trigger, as the web UI's Run now does",
+		Long: "Fires the automation's manual (\"Run by hand\") trigger on the hub. Policy decides the request\n" +
+			"(automation.run) and may hold it for approval; each action of the run is then decided as the\n" +
+			"automation, as when any trigger fires. It uses the hub's API with a signed-in session: the\n" +
+			"admin password comes from HEARTH_ADMIN_PASSWORD or is asked for. See docs/automations.md.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			lines := &lineReader{in: cmd.InOrStdin(), buf: bufio.NewReader(cmd.InOrStdin()), prompt: cmd.ErrOrStderr()}
+			c, err := loginRunbookClient(cmd.Context(), hubURL, lines)
+			if err != nil {
+				return err
+			}
+			// Policy may hold the request until someone approves it.
+			c.http.Timeout = automationRunTimeout
+			return c.runAutomation(cmd.Context(), args[0], cmd.OutOrStdout())
+		},
+	}
+	cmd.Flags().StringVar(&hubURL, "hub-url", envOr("HEARTH_HUB_URL", "http://127.0.0.1:"+defaultHTTPPort),
+		"the hub's web address (env HEARTH_HUB_URL)")
+	return cmd
+}
+
+// automationRunTimeout bounds a run request, which policy may hold for
+// approval: longer than a hold waits by default (policy.DefaultApprovalTimeout).
+const automationRunTimeout = 15 * time.Minute
+
+// runAutomation starts a run of automation id and says how to follow it.
+func (c *runbookClient) runAutomation(ctx context.Context, id string, out io.Writer) error {
+	var started hub.AutomationRunStartedJSON
+	if err := c.do(ctx, http.MethodPost, "/api/v1/automations/"+url.PathEscape(id)+"/run", nil, &started); err != nil {
+		return fmt.Errorf("run %s: %w", id, err)
+	}
+	if _, err := fmt.Fprintf(out, "Run %s of %s started (trigger %s).\nSee how it went with `hearth automation runs %s`.\n",
+		started.ID, started.AutomationID, started.TriggerID, started.AutomationID); err != nil {
+		return fmt.Errorf("write run: %w", err)
+	}
+	if started.Warning != "" {
+		if _, err := fmt.Fprintln(out, "Warning:", started.Warning); err != nil {
+			return fmt.Errorf("write run: %w", err)
+		}
+	}
+	return nil
 }
 
 func newAutomationPlanCmd() *cobra.Command {

@@ -18,6 +18,8 @@ export interface AutomationSummary {
   mode: string;
   triggers: number;
   actions: number;
+  /** It has a manual ("Run by hand") trigger: Run now starts it. */
+  manual: boolean;
   /** Why the hub cannot load the file; empty when it can. */
   problems: AutomationProblem[];
 }
@@ -27,7 +29,19 @@ export interface AutomationSource {
   file: string;
   yaml: string;
   revision: string;
+  /** The file, as saved, has a manual ("Run by hand") trigger. */
+  manual: boolean;
   problems: AutomationProblem[];
+}
+
+/** A run started by hand: it shows in the automation's runs once it has finished. */
+export interface AutomationRunStarted {
+  id: string;
+  automation_id: string;
+  /** The manual trigger that fired. */
+  trigger_id: string;
+  /** What to know about a run that started. */
+  warning?: string;
 }
 
 export type PolicyDecision = 'allow' | 'confirm' | 'deny';
@@ -83,6 +97,7 @@ const automationsApi = {
       ? request<SavedAutomation>('POST', '/automations', { yaml, revision })
       : request<SavedAutomation>('PUT', `/automations/${encodeURIComponent(id)}`, { yaml, revision }),
   dryRun: (body: SaveAutomation) => request<AutomationDryRun>('POST', '/automations/dry-run', body),
+  run: (id: string) => request<AutomationRunStarted>('POST', `/automations/${encodeURIComponent(id)}/run`),
 };
 
 const keys = {
@@ -137,4 +152,30 @@ export function useSaveAutomation() {
 /** Validates a file and asks policy about it. Nothing is written or run. */
 export function useDryRunAutomation() {
   return useMutation({ mutationFn: automationsApi.dryRun });
+}
+
+/** How long after a run by hand starts its runs are read again: most runs are over by then. */
+const runSettles = 2_000;
+
+/**
+ * Runs an automation now, by its manual trigger, as `hearth automation run` does. Policy decides
+ * (automation.run) and may hold it for approval, which answers once it is decided; the password
+ * is asked for again only if policy wants it.
+ */
+export function useRunAutomation() {
+  const withReauth = useWithReauth();
+  const qc = useQueryClient();
+  // A run is in its history once it has finished: its runs and every automation's are read again.
+  const refresh = (id: string) =>
+    qc.invalidateQueries({
+      predicate: (q) =>
+        q.queryKey[0] === 'automations' && (q.queryKey[1] === 'all-runs' || (q.queryKey[1] === 'runs' && q.queryKey[2] === id)),
+    });
+  return useMutation({
+    mutationFn: (id: string) => withReauth(() => automationsApi.run(id)),
+    onSuccess: (_, id) => {
+      void refresh(id);
+      setTimeout(() => void refresh(id), runSettles);
+    },
+  });
 }

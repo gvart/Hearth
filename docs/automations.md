@@ -38,7 +38,7 @@ type is rejected when the file is loaded.
 
 | type       | fires when                                                    |
 |------------|---------------------------------------------------------------|
-| `manual`   | run by hand (there is no command or button for it yet)        |
+| `manual`   | run by hand: **Run now** in the web UI, or `hearth automation run` ([Run by hand](#run-by-hand)) |
 | `device`   | a device goes online or offline                               |
 | `network`  | network discovery finds a new host, or one back after an hour |
 | `metric`   | a metric has been above or below a threshold for a duration   |
@@ -240,6 +240,29 @@ Standard five-field cron, or `@hourly`, `@daily`, `@weekly`, `@monthly`, `@every
 the hub's local time unless the spec starts with a zone: `CRON_TZ=Europe/Berlin 0 3 * * *`. Times
 missed while no hub was leading are not made up.
 
+### Run by hand
+
+An automation with a `manual` trigger (**Run by hand** in the editor) runs when you ask:
+
+- **Run now** in the web UI: in the **Automations** list (select one, or the button on its row) and
+  at the top of its editor. A message says when the run has started and links to its runs.
+- `hearth automation run <automation-id>` on any machine that reaches the hub's web address
+  (`--hub-url`, env `HEARTH_HUB_URL`), signed in with the admin password (env
+  `HEARTH_ADMIN_PASSWORD`, or asked for).
+
+The request goes through policy as `automation.run` (class `safe`) with actor `web/<address>`, and is
+in the audit log with the run's id. With `safe: confirm` for the web actor it waits for approval on
+the **Approvals** page, and nothing runs until someone approves it; with `deny` nothing runs. The run
+it starts is the one the manual trigger starts, as any trigger's: its conditions are checked, the
+automation's `mode` applies, and each action is decided by policy as `automation/<id>`, so running by
+hand never lets an action through that the automation itself may not take.
+
+A run uses the automation as saved: save your changes first (the hub loads them within 2 s). The hub
+refuses to start a run, before asking policy, when the automation has no manual trigger (its other
+triggers pass data its actions may read), when the hub cannot load it, and when its mode turns the run
+away (a `single` automation that is running, a `queued` one with 10 waiting). The run shows in its
+history once it has finished.
+
 ## Checking a file
 
 ```sh
@@ -329,7 +352,8 @@ The MCP `apply_automation` tool writes the same store.
 - In a cluster, each automation's schedule, check and metric triggers run on the master that owns it
   on a hash ring over the live masters, and move to another master when it goes away. Device and
   network-discovery triggers fire on the master where the event happens, so an event fires an
-  automation once (see [cluster mode](cluster.md#masters)).
+  automation once (see [cluster mode](cluster.md#masters)). A run by hand runs on the master that was
+  asked.
 - Every action goes through policy with actor `automation/<id>`, and is in the audit log.
   `hearth hub --automations-dry-run` sends every action to policy as a dry run: the decisions are
   audited (result `dry-run`) and nothing runs.

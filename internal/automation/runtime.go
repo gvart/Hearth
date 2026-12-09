@@ -40,6 +40,15 @@ const writeTimeout = 10 * time.Second
 // run: unknown, invalid, or this hub is not the cluster leader.
 var ErrNotRunning = errors.New("automation is not running on this hub")
 
+// ErrBusy is returned by RunNow when the automation's mode turns the run
+// away: a single automation is running already, or a queued one's queue is
+// full.
+var ErrBusy = errors.New("automation is busy")
+
+// ErrNoManualTrigger is returned by RunNow for an automation without a
+// manual trigger: its other triggers pass data its actions may read.
+var ErrNoManualTrigger = errors.New("automation has no manual trigger")
+
 // Policy decides on every action a run takes: *policy.Engine.
 type Policy interface {
 	Do(ctx context.Context, req policy.Request, fn func(context.Context) error) error
@@ -258,11 +267,53 @@ func (r *Runtime) Fire(automationID, triggerID string) error {
 	}
 	for _, t := range in.a.Triggers {
 		if _, ok := t.Impl.(manualTrigger); ok && t.ID == triggerID {
-			in.fire(t, map[string]any{})
+			in.fire(t, map[string]any{}, "")
 			return nil
 		}
 	}
 	return fmt.Errorf("fire %s: no manual trigger %q", automationID, triggerID)
+}
+
+// HasManualTrigger reports whether a can be run by hand (RunNow).
+func HasManualTrigger(a *Automation) bool {
+	_, ok := manualTriggerOf(a)
+	return ok
+}
+
+// manualTriggerOf is a's first manual trigger.
+func manualTriggerOf(a *Automation) (Step[Trigger], bool) {
+	for _, t := range a.Triggers {
+		if _, ok := t.Impl.(manualTrigger); ok {
+			return t, true
+		}
+	}
+	return Step[Trigger]{}, false
+}
+
+// NewRunID returns the id of a run to come.
+func NewRunID() string { return strings.ToLower(rand.Text()) }
+
+// RunNow fires the first manual trigger of automation automationID, as a
+// person asked: the run is the one that trigger starts, its conditions and
+// every action decided by policy as the automation, exactly as any other
+// run. The run gets id runID. It returns the trigger fired, or
+// ErrNotRunning, ErrNoManualTrigger, or ErrBusy when the automation's mode
+// turns the run away.
+func (r *Runtime) RunNow(automationID, runID string) (string, error) {
+	r.mu.Lock()
+	in := r.live[automationID]
+	r.mu.Unlock()
+	if in == nil || in.a.Local {
+		return "", fmt.Errorf("run %s: %w", automationID, ErrNotRunning)
+	}
+	t, ok := manualTriggerOf(in.a)
+	if !ok {
+		return "", fmt.Errorf("run %s: %w", automationID, ErrNoManualTrigger)
+	}
+	if !in.fire(t, map[string]any{}, runID) {
+		return "", fmt.Errorf("run %s: %w", automationID, ErrBusy)
+	}
+	return t.ID, nil
 }
 
 // instance is one running automation: its triggers' watchers and the worker
@@ -294,7 +345,7 @@ func (r *Runtime) start(ctx context.Context, a *Automation) *instance {
 			continue
 		}
 		in.wg.Go(func() {
-			if err := t.Impl.Watch(withTrigger(ictx, a.ID, t.ID), func(data map[string]any) { in.fire(t, data) }); err != nil && ictx.Err() == nil {
+			if err := t.Impl.Watch(withTrigger(ictx, a.ID, t.ID), func(data map[string]any) { in.fire(t, data, "") }); err != nil && ictx.Err() == nil {
 				r.cfg.Log.ErrorContext(ictx, "automation trigger stopped", "automation", a.ID, "trigger", t.ID, "err", err)
 			}
 		})
@@ -308,9 +359,10 @@ func (in *instance) close() {
 	in.wg.Wait()
 }
 
-// fire starts a run, or not, as the automation's mode says.
-func (in *instance) fire(t Step[Trigger], data map[string]any) {
-	ev := Event{TriggerID: t.ID, TriggerType: t.Type, At: in.r.cfg.Now(), Data: data}
+// fire starts a run, or not, as the automation's mode says, and reports
+// which. runID, if set, is the run's id.
+func (in *instance) fire(t Step[Trigger], data map[string]any, runID string) bool {
+	ev := Event{TriggerID: t.ID, TriggerType: t.Type, At: in.r.cfg.Now(), Data: data, runID: runID}
 	log := in.r.cfg.Log.With("automation", in.a.ID, "trigger", t.ID)
 	in.mu.Lock()
 	switch in.a.Mode {
@@ -318,13 +370,13 @@ func (in *instance) fire(t Step[Trigger], data map[string]any) {
 		if in.running || len(in.pending) > 0 {
 			in.mu.Unlock()
 			log.Info("automation already running; trigger ignored")
-			return
+			return false
 		}
 	case ModeQueued:
 		if len(in.pending) >= MaxQueued {
 			in.mu.Unlock()
 			log.Warn("automation queue full; trigger dropped", "max_queued", MaxQueued)
-			return
+			return false
 		}
 	case ModeRestart:
 		if in.cancelRun != nil {
@@ -338,6 +390,7 @@ func (in *instance) fire(t Step[Trigger], data map[string]any) {
 	case in.wake <- struct{}{}:
 	default:
 	}
+	return true
 }
 
 // work executes pending runs one at a time until ctx is done.
@@ -404,8 +457,12 @@ const (
 // execute runs a once: its conditions, then its actions through policy, and
 // records the outcome. It returns the run's status.
 func (r *Runtime) execute(ctx context.Context, a *Automation, ev Event) string {
+	id := ev.runID
+	if id == "" {
+		id = NewRunID()
+	}
 	run := store.AutomationRun{
-		ID: strings.ToLower(rand.Text()), AutomationID: a.ID, TriggerID: ev.TriggerID,
+		ID: id, AutomationID: a.ID, TriggerID: ev.TriggerID,
 		StartedAt: r.cfg.Now(), Status: StatusSucceeded,
 	}
 	steps := []StepResult{{ID: ev.TriggerID, Type: ev.TriggerType, Status: stepFired, Data: ev.Data}}

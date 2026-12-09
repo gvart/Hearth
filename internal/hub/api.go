@@ -103,6 +103,7 @@ func newAPI(cfg Config) *api {
 		clusterCA:        cfg.ClusterCA,
 		automations:      automation.Files{Dir: cfg.AutomationsDir, Docs: cfg.AutomationDocs, Kinds: cfg.AutomationKinds},
 		automationsMu:    automationsLock(cfg.AutomationsLock),
+		runNow:           cfg.AutomationRunNow,
 		agents:           cfg.Agents,
 		scans:            cfg.NetworkScans,
 		discoverInterval: cfg.DiscoverInterval,
@@ -323,6 +324,9 @@ type api struct {
 	automations automation.Files
 	// automationsMu makes each save's check and write one step.
 	automationsMu sync.Locker
+	// runNow is Config.AutomationRunNow; nil when automations cannot be run
+	// by hand here.
+	runNow func(id, runID string) (string, error)
 	// dryRuns limits how often a client may ask for a dry run.
 	dryRuns *loginLimiter
 	// agents is Config.Agents; nil when device logs and terminals are not served.

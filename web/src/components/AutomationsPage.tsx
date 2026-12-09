@@ -3,10 +3,11 @@ import { useAllAutomationRuns } from '../api/admin.ts';
 import { useAutomations, type AutomationSummary } from '../api/automations.ts';
 import { AutomationEditor } from './AutomationEditor.tsx';
 import { DuplicateAutomation, TestAutomationDialog } from './AutomationRowActions.tsx';
-import { DeleteAutomationDialog } from './AutomationRuns.tsx';
+import { DeleteAutomationDialog, RunNowButton } from './AutomationRuns.tsx';
 import './AutomationsPage.css';
 import { builtInAutomations } from '../home.ts';
 import { newestRuns } from '../automations/lastrun.ts';
+import { runNowBlockedReason } from '../automations/runnow.ts';
 import { relativeTime } from '../format.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
 import { automationTemplates, templateOf, type Template } from '../templates.ts';
@@ -69,6 +70,9 @@ export default function AutomationsPage() {
   }
   return <AutomationList />;
 }
+
+/** Why Run now is off for an automation of the list, if it is. */
+const runReason = (a: AutomationSummary) => runNowBlockedReason({ saved: true, invalid: a.problems.length > 0, manual: a.manual });
 
 /** What a row says about an automation's problems, or how many triggers and actions it has. */
 const shape = (a: AutomationSummary) =>
@@ -135,6 +139,11 @@ function AutomationList() {
         isRowSelectable={(a) => a.id !== ''}
         actions={
           <>
+            {picked ? (
+              <RunNowButton key={picked.id} id={picked.id} name={picked.description} disabledReason={runReason(picked)} />
+            ) : (
+              <Button disabledReason={none}>Run now</Button>
+            )}
             <Button
               disabledReason={none}
               onClick={() => {
@@ -246,6 +255,17 @@ function AutomationList() {
                 <span className="muted small">Never run</span>
               );
             },
+          },
+          {
+            id: 'run',
+            header: 'Run by hand',
+            // Only one with a "Run by hand" trigger has the button; the others run by their triggers.
+            cell: (a) =>
+              a.id && a.manual && a.problems.length === 0 ? (
+                <RunNowButton id={a.id} name={a.description} small />
+              ) : (
+                <span className="muted small">—</span>
+              ),
           },
         ]}
       />

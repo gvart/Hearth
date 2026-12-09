@@ -54,7 +54,8 @@ import { firstMissing, listWords, missingFields, stepSummary } from '../automati
 import { saveBlockedReason } from '../automations/lastrun.ts';
 import { draftKey, dropDraft, keepDraft, readDraft } from '../editordraft.ts';
 import { AutomationDraftCard } from './AutomationDraft.tsx';
-import { AutomationRuns, DeleteAutomationButton } from './AutomationRuns.tsx';
+import { AutomationRuns, DeleteAutomationButton, RunNowButton } from './AutomationRuns.tsx';
+import { runNowBlockedReason } from '../automations/runnow.ts';
 import { PreflightBody } from './Preflight.tsx';
 import { preflight, preflightHeader } from '../runstatus.ts';
 import { dismissFlash, flash } from './ui/flashes.ts';
@@ -312,6 +313,14 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
   // Called by its name; its id is the small print.
   const name = read.ok ? read.model.description : '';
   const shownId = read.ok ? read.model.id : id;
+  // A run uses the file as saved; unsaved, it is what is on screen.
+  const runReason = runNowBlockedReason({
+    saved: id !== undefined,
+    dirty: dirty || typing,
+    busy,
+    invalid: loadProblems.length > 0,
+    manual: read.ok ? read.model.blocks.triggers.some((b) => b.kind === 'step' && b.type === 'manual') : undefined,
+  });
   return (
     <main
       className="content auto-editor"
@@ -330,22 +339,34 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
           </span>
         }
         actions={
-          <div className="range-picker auto-view" role="group" aria-label="Editor view">
-            {(['visual', 'yaml'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                className="range-option"
-                aria-pressed={shownView === v}
-                disabled={v === 'visual' && yamlOnly !== undefined}
-                onClick={() => {
-                  setView(v);
+          <>
+            {id !== undefined ? (
+              <RunNowButton
+                id={id}
+                name={name}
+                disabledReason={runReason}
+                onViewRuns={() => {
+                  document.getElementById('automation-runs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }}
-              >
-                {v === 'visual' ? 'Visual' : 'YAML'}
-              </button>
-            ))}
-          </div>
+              />
+            ) : null}
+            <div className="range-picker auto-view" role="group" aria-label="Editor view">
+              {(['visual', 'yaml'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="range-option"
+                  aria-pressed={shownView === v}
+                  disabled={v === 'visual' && yamlOnly !== undefined}
+                  onClick={() => {
+                    setView(v);
+                  }}
+                >
+                  {v === 'visual' ? 'Visual' : 'YAML'}
+                </button>
+              ))}
+            </div>
+          </>
         }
       />
 

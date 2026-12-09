@@ -415,6 +415,8 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// automations is the automation runtime, built once the web API is.
+	var automations *automation.Runtime
 	// The scanner scans when an admin asks (POST /api/v1/network/scan) on
 	// any hub, and on its schedule only with --discover-subnet.
 	scanner := discovery.New(discovery.Config{
@@ -467,9 +469,16 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		NetworkScans:      networkScans,
 		Version:           opts.version,
 		Runbooks:          runbooks,
-		TelemetryOff:      telemetryOff,
-		ShellIdleTimeout:  opts.shellIdle,
-		ShellMaxDuration:  opts.shellMax,
+		// The runtime is built below, before the web server serves a request.
+		AutomationRunNow: func(id, runID string) (string, error) {
+			if automations == nil {
+				return "", automation.ErrNotRunning
+			}
+			return automations.RunNow(id, runID)
+		},
+		TelemetryOff:     telemetryOff,
+		ShellIdleTimeout: opts.shellIdle,
+		ShellMaxDuration: opts.shellMax,
 	}
 	if exe, err := os.Executable(); err == nil {
 		cfg.VerifyPassword = hub.ChildVerifier(exe)
@@ -637,7 +646,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	c, unsubscribe := node.Masters().Subscribe()
 	defer unsubscribe()
 	ringChanged = c
-	automations := automation.New(automation.Config{
+	automations = automation.New(automation.Config{
 		Dir:     automationsDir,
 		Source:  automationSource,
 		Builtin: builtin,
