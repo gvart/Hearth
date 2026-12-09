@@ -41,6 +41,7 @@ import { buttonClass } from './ui/classes.ts';
 import { addDeviceHash, deviceFocusOfHash, deviceHash, devicesHash, type DeviceTab } from '../nav.ts';
 import { toast } from './ui/toasts.ts';
 import { protocolFacts } from '../deviceprotocol.ts';
+import { shortWhen } from '../devicedetail.ts';
 import { ProtocolDevicePage } from './ProtocolDevicePage.tsx';
 
 /** The current time, re-read every interval so the uptime ticks. */
@@ -116,6 +117,7 @@ function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab;
   const on = device.status === 'online';
   const revoked = isRevoked(device);
   const ip = primaryIP(device);
+  const offlineSince = device.status === 'offline' ? shortWhen(device.last_seen, now) : '';
 
   return (
     <main className="content device-page">
@@ -165,6 +167,16 @@ function AgentDevicePage({ device, tab, now }: { device: Device; tab: DeviceTab;
             again.
           </Alert>
         </div>
+      ) : device.status === 'offline' ? (
+        <div className="device-banner">
+          <Alert
+            type="info"
+            header={offlineSince ? `${displayName(device)} has been offline since ${offlineSince}` : `${displayName(device)} is offline`}
+          >
+            Its agent stopped reporting, so what this page shows is as of its last report. Check that the device is powered
+            on and on the network, and that <span className="mono">hearth agent</span> runs on it.
+          </Alert>
+        </div>
       ) : null}
       <Tabs
         label="Device"
@@ -202,6 +214,9 @@ function Overview({ device, now }: { device: Device; now: number }) {
   const on = device.status === 'online';
   const v = device.agent_version;
   const revoked = isRevoked(device);
+  // Offline, the volumes and addresses are the last report's: each card says when that was.
+  const since = device.status === 'offline' ? shortWhen(device.last_seen, now) : '';
+  const asOf = since ? `As of ${since}` : undefined;
   return (
     <>
       {!revoked && (v?.upgrade_available || v?.rolled_back_from) ? (
@@ -262,8 +277,8 @@ function Overview({ device, now }: { device: Device; now: number }) {
           />
         </Section>
 
-        <Disks disks={f.disks ?? []} stale={revoked} />
-        <Interfaces ifaces={f.interfaces ?? []} />
+        <Disks disks={f.disks ?? []} stale={revoked} asOf={asOf} />
+        <Interfaces ifaces={f.interfaces ?? []} asOf={asOf} />
 
         {notAllowed(device).netEdges ? null : (
           <Section title="Neighbors and connections" wide>
@@ -281,13 +296,14 @@ function Overview({ device, now }: { device: Device; now: number }) {
 /**
  * The disks that matter, the system's own volumes behind Show all. On a revoked device (stale) the
  * volumes stay for reference, but how full they were is old news: no bar, as CPU and Memory have none.
+ * On an offline device (asOf) the bars stay, under the time of the report they come from.
  */
-function Disks({ disks, stale = false }: { disks: Disk[]; stale?: boolean }) {
+function Disks({ disks, stale = false, asOf }: { disks: Disk[]; stale?: boolean; asOf?: string }) {
   const [all, setAll] = useState(false);
   const { shown, hidden } = mainDisks(disks);
   const list = all ? disks : shown;
   return (
-    <Section title="Storage">
+    <Section title="Storage" note={asOf}>
       {disks.length ? (
         <>
           <table className="mini">
@@ -327,12 +343,12 @@ function Disks({ disks, stale = false }: { disks: Disk[]; stale?: boolean }) {
 }
 
 /** The interfaces with a reachable address, the rest behind Show all. */
-function Interfaces({ ifaces }: { ifaces: NetInterface[] }) {
+function Interfaces({ ifaces, asOf }: { ifaces: NetInterface[]; asOf?: string }) {
   const [all, setAll] = useState(false);
   const { shown, hidden } = mainInterfaces(ifaces);
   const list = all ? ifaces : shown;
   return (
-    <Section title="Network">
+    <Section title="Network" note={asOf}>
       {ifaces.length ? (
         <>
           {list.length ? (
@@ -536,10 +552,9 @@ function DeviceSettings({ device }: { device: Device }) {
   );
 }
 
-/** Revokes the device's certificates, as `hearth device revoke` does. */
+/** The Danger zone's row: revokes the device through the one dialog the header menu opens too. */
 function RevokeDevice({ device }: { device: Device }) {
   const [open, setOpen] = useState(false);
-  const revoke = useRevokeDevice();
   return (
     <>
       <DangerRow
@@ -549,7 +564,6 @@ function RevokeDevice({ device }: { device: Device }) {
             variant="danger"
             small
             onClick={() => {
-              revoke.reset();
               setOpen(true);
             }}
           >
@@ -560,51 +574,66 @@ function RevokeDevice({ device }: { device: Device }) {
         Cuts the device off within 10 seconds. To bring it back, add it again.
       </DangerRow>
       {open ? (
-        <ConfirmDialog
-          title={`Revoke ${displayName(device)}`}
-          actionClass="dangerous"
-          confirmLabel="Revoke"
-          pendingLabel="Revoking…"
-          pending={revoke.isPending}
-          error={revoke.isError ? revoke.error.message : undefined}
-          asksPassword
-          typeToConfirm={displayName(device)}
-          onConfirm={() => {
-            // The device is gone for good: back to the list, which says so. A promise, not mutate's
-            // onSuccess: the refetch that shows it revoked unmounts this row before that would run.
-            revoke.mutateAsync(device.id).then(
-              () => {
-                setOpen(false);
-                toast(`${displayName(device)} revoked`);
-                window.location.hash = devicesHash;
-              },
-              () => {
-                // The dialog shows the error (revoke.error).
-              },
-            );
-          }}
+        <RevokeDialog
+          device={device}
           onClose={() => {
             setOpen(false);
           }}
-        >
-          <p>
-            <strong>{displayName(device)}</strong> (<span className="mono">{device.id}</span>) is cut off within 10 seconds and
-            cannot connect again. Its agent stops. This cannot be undone: to bring the device back, add it again.
-          </p>
-        </ConfirmDialog>
+        />
       ) : null}
     </>
   );
 }
 
 /**
+ * Revokes the device's certificates, as `hearth device revoke` does: its name typed, the password
+ * again, then policy decides. The one way to revoke here, from the Danger zone or the header menu;
+ * mounted on open, so each opening starts without the last one's error.
+ */
+function RevokeDialog({ device, onClose }: { device: Device; onClose: () => void }) {
+  const revoke = useRevokeDevice();
+  return (
+    <ConfirmDialog
+      title={`Revoke ${displayName(device)}`}
+      actionClass="dangerous"
+      confirmLabel="Revoke"
+      pendingLabel="Revoking…"
+      pending={revoke.isPending}
+      error={revoke.isError ? revoke.error.message : undefined}
+      asksPassword
+      typeToConfirm={displayName(device)}
+      onConfirm={() => {
+        // The device is gone for good: back to the list, which says so. A promise, not mutate's
+        // onSuccess: the refetch that shows it revoked unmounts this dialog before that would run.
+        revoke.mutateAsync(device.id).then(
+          () => {
+            onClose();
+            toast(`${displayName(device)} revoked`);
+            window.location.hash = devicesHash;
+          },
+          () => {
+            // The dialog shows the error (revoke.error).
+          },
+        );
+      }}
+      onClose={onClose}
+    >
+      <p>
+        <strong>{displayName(device)}</strong> (<span className="mono">{device.id}</span>) is cut off within 10 seconds and
+        cannot connect again. Its agent stops. This cannot be undone: to bring the device back, add it again.
+      </p>
+    </ConfirmDialog>
+  );
+}
+
+/**
  * The device's other actions, each an existing one: upgrading its agent (the dialog of the
- * Configuration tab), adding it to a panel, and its containers' actions when Containers is on. Each
- * keeps its own confirmation and password prompt. There is no generic restart: services are restarted
- * by runbooks and panels.
+ * Configuration tab), adding it to a panel, its containers' actions when Containers is on and, last,
+ * revoking it (the Danger zone's dialog). Each keeps its own confirmation and password prompt. There
+ * is no generic restart: services are restarted by runbooks and panels.
  */
 function DeviceActions({ device }: { device: Device }) {
-  const [dialog, setDialog] = useState<'upgrade' | 'panel' | undefined>();
+  const [dialog, setDialog] = useState<'upgrade' | 'panel' | 'revoke' | undefined>();
   const v = device.agent_version;
   const containers = Boolean(device.facts.ceiling?.docker || device.facts.ceiling?.docker_read);
   const canUpgrade = v?.upgrade_available === true;
@@ -643,8 +672,23 @@ function DeviceActions({ device }: { device: Device }) {
                 },
               ]
             : []),
+          {
+            label: 'Revoke device…',
+            hint: 'Cut it off for good',
+            onSelect: () => {
+              setDialog('revoke');
+            },
+          },
         ]}
       />
+      {dialog === 'revoke' ? (
+        <RevokeDialog
+          device={device}
+          onClose={() => {
+            setDialog(undefined);
+          }}
+        />
+      ) : null}
       {dialog === 'upgrade' && v ? (
         <UpgradeDialog
           device={device}
@@ -718,10 +762,14 @@ function TerminalButton({ device }: { device: Device }) {
   );
 }
 
-function Section({ title, wide = false, children }: { title: string; wide?: boolean; children: ReactNode }) {
+/** A card of the Overview; note, when set, sits quietly beside the title ("As of 16:20"). */
+function Section({ title, wide = false, note, children }: { title: string; wide?: boolean; note?: string; children: ReactNode }) {
   return (
     <section className={wide ? 'panel-card card-wide' : 'panel-card'}>
-      <h2 className="card-label">{title}</h2>
+      <h2 className="card-label">
+        {title}
+        {note ? <span className="card-note">{note}</span> : null}
+      </h2>
       {children}
     </section>
   );

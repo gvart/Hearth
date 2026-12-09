@@ -51,6 +51,11 @@
   color: var(--danger);
 }
 
+/* The way back to the device's page, beside the buttons. */
+.terminal-back {
+  white-space: nowrap;
+}
+
 /* On a phone the name and status keep their own row, readable whole (the
    password notice too); the record toggle and the buttons wrap below. */
 @media (max-width: 640px) {
