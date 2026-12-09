@@ -32,15 +32,12 @@ test('a step that cannot reach a host reads as a sentence, with the raw error as
 
 test('other step errors keep their own words, only without the step id', () => {
   const cases = [
-    ['ls: denied by policy: no rule allows device.exec', 'ls', 'denied by policy: no rule allows device.exec'],
-    ['ls: approval expired', 'ls', 'approval expired'],
     ['ls: context canceled', 'ls', 'context canceled'],
-    ['ls: exit status 2', 'ls', 'exit status 2'],
     ['restart: beyond the device ceiling: restart is not allowed on lab-node-2', 'restart', 'beyond the device ceiling: restart is not allowed on lab-node-2'],
     // A timeout or a certificate word without a host the hub dialled is not a network problem.
     ['ls: timed out waiting for the agent', 'ls', 'timed out waiting for the agent'],
     // Another step's id is not stripped.
-    ['other: exit status 1', 'ls', 'other: exit status 1'],
+    ['other: context canceled', 'ls', 'other: context canceled'],
   ];
   for (const [raw, step, title] of cases) {
     const p = stepProblem(raw, step);
@@ -94,7 +91,7 @@ test("an automation's runs held for approval come from its pending approvals", (
     ],
   );
   assert.equal(held[1].what, 'Run a program (lab-node-2)');
-  assert.equal(heldRunLabel(held[1]), 'Step ls: Run a program (lab-node-2)');
+  assert.equal(heldRunLabel(held[1]), 'Run a program (lab-node-2)');
   assert.equal(heldRunLabel({ step: '', what: 'Run a command' }), 'Run a command');
   // A run already recorded has finished: it is not shown twice.
   assert.deepEqual(

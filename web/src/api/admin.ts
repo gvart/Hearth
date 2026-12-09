@@ -149,8 +149,9 @@ export const adminApi = {
   saveRunbook: (file: string, yaml: string, revision: string) =>
     request<ConfigDoc>('PUT', `/runbook-files/${e(file)}`, { yaml, revision }),
   deleteRunbook: (file: string) => request<undefined>('DELETE', `/runbook-files/${e(file)}`),
-  automationRuns: async (id: string) =>
-    (await request<{ runs: AutomationRun[] }>('GET', `/automations/${e(id)}/runs`)).runs,
+  /** The newest runs of automation id, newest first: the hub's default (20), or limit (1 to 100). */
+  automationRuns: async (id: string, limit?: number) =>
+    (await request<{ runs: AutomationRun[] }>('GET', `/automations/${e(id)}/runs${limit ? `?limit=${String(limit)}` : ''}`)).runs,
   allAutomationRuns: async () => (await request<{ runs: AutomationRun[] }>('GET', '/automation-runs?limit=100')).runs,
   deleteAutomation: (id: string) => request<undefined>('DELETE', `/automations/${e(id)}`),
   /** The encrypted backup archive, as a file to save. */

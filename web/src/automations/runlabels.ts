@@ -3,10 +3,12 @@
 // trigger saw to itself, so the words come from the automation as written now. No React here:
 // web/test/runstatus.test.mjs runs this under Node.
 
-import { pluginEntryWords, type PluginNames } from '../audit.ts';
+import { pluginEntryWords, startedByLabel, type PluginNames } from '../audit.ts';
 import { runStatus, type RunStatus } from '../runstatus.ts';
 import { approvalTitle } from '../approvals.ts';
 import type { Approval } from '../api/client.ts';
+import type { AutomationRun } from '../api/admin.ts';
+import { stepProblem, type PluginProblem } from '../components/pluginErrors.ts';
 
 /** A step of a recorded run, as the hub lists it. */
 export interface RunStepIn {
@@ -85,28 +87,34 @@ function pluginCommandLabel(v: Partial<Record<string, unknown>>, plugins: Plugin
   return words.what ? `${words.what} ${words.on}` : `Ran ${command} on ${words.on}`;
 }
 
-/** What an action did, in the past tense, with the channel or service it names. */
-function actionLabel(type: string, a: StepIn | undefined, typeLabel: (type: string) => string, plugins?: PluginNames): string {
+/**
+ * What an action did, in the past tense, with the channel or service it names; one that was not run
+ * (policy denied it) says what it would have done: "Run a command", not "Ran a command".
+ */
+function actionLabel(type: string, a: StepIn | undefined, typeLabel: (type: string) => string, plugins?: PluginNames, ran = true): string {
   const v = a?.values ?? {};
   switch (type) {
     case 'plugin_command':
-      return pluginCommandLabel(v, plugins) ?? typeLabel(type);
+      return (ran ? pluginCommandLabel(v, plugins) : undefined) ?? typeLabel(type);
     case 'notify':
-      return str(v.channel) ? `Sent to ${str(v.channel)}` : 'Sent a notification';
+      return str(v.channel) ? `${ran ? 'Sent' : 'Send'} to ${str(v.channel)}` : ran ? 'Sent a notification' : 'Send a notification';
     case 'restart':
-      return str(v.service) ? `Restarted ${str(v.service)}` : 'Restarted a service';
+      return `${ran ? 'Restarted' : 'Restart'} ${str(v.service) || 'a service'}`;
     case 'exec':
-      return 'Ran a command';
+      return ran ? 'Ran a command' : 'Run a command';
     case 'webhook':
-      return 'Called a webhook';
+      return ran ? 'Called a webhook' : 'Call a webhook';
     case 'log':
-      return 'Wrote a log line';
+      return ran ? 'Wrote a log line' : 'Write a log line';
     case 'script':
-      return 'Ran a script';
+      return ran ? 'Ran a script' : 'Run a script';
     default:
       return typeLabel(type);
   }
 }
+
+/** A step policy refused: it never ran, whatever the run's word for it. */
+const notRun: RunStatus = { label: 'Denied, not run', tone: 'danger' };
 
 /**
  * Each step of a run as a label: its trigger by what happened, each action by what it did (its
@@ -124,12 +132,13 @@ export function runStepLabels(
   const triggers = index(written.triggers);
   const byId = index(written.actions);
   return steps.map((s, i) => {
-    const st = runStatus(s.status);
+    const denied = s.status === 'denied';
+    const st = denied ? notRun : runStatus(s.status);
     const plain = s.status === 'ok' || s.status === 'fired';
     const label =
       i === 0 && s.status === 'fired'
         ? triggerLabel(s, triggers.get(s.id), typeLabel)
-        : actionLabel(s.type, byId.get(s.id), typeLabel, plugins);
+        : actionLabel(s.type, byId.get(s.id), typeLabel, plugins, !denied);
     return { label, tone: st.tone, status: plain ? undefined : st };
   });
 }
@@ -190,7 +199,48 @@ export function heldRunRequest(pending: readonly HeldRequest[], id: string, aske
   return pending.find((a) => a.action === 'automation.run' && a.target === id && Date.parse(a.created_at) >= asked - clockSkew);
 }
 
-/** The step a held run waits on, as a line: "Step ls: Run a program (lab-node-2)". */
-export function heldRunLabel(h: Pick<HeldRun, 'step' | 'what'>): string {
-  return h.step ? `Step ${h.step}: ${h.what}` : h.what;
+/**
+ * What a held run waits on, as a line: "Run a program (lab-node-2)". The step's id is the hub's
+ * (often made up: exec-1), so it is left out.
+ */
+export function heldRunLabel(h: Pick<HeldRun, 'what'>): string {
+  return h.what;
+}
+
+/** A finished run as far as its outcome needs: how it ended, and why. */
+export type RunEnd = Pick<AutomationRun, 'status' | 'error'> & { steps: readonly { id: string; error?: string }[] };
+
+/** How a run by hand ended, for the message that follows it. */
+export interface RunOutcome {
+  type: 'success' | 'error' | 'warning' | 'info';
+  header: string;
+  /** Why it did not succeed, in words, with the raw error as details. */
+  problem?: PluginProblem;
+  /** Policy refused a risky step of an automation not trusted with it: the fix is on the Policy page. */
+  policy: boolean;
+}
+
+/**
+ * The message for a run by hand that ended: done, denied (by policy, an approver or an expired
+ * approval: each says which), failed (an exit status in words), stopped, or a step that did not
+ * answer. called is what the automation is called.
+ */
+export function runOutcome(run: RunEnd, called: string): RunOutcome {
+  const failing = run.steps.find((s) => s.error)?.id;
+  const why = run.error ? stepProblem(run.error, failing, 'The hub', startedByLabel) : undefined;
+  const policy = !!run.error && /dangerous action not granted/.test(run.error);
+  switch (run.status) {
+    case 'succeeded':
+      return { type: 'success', header: `Run finished: ${called}`, policy };
+    case 'denied':
+      return { type: 'error', header: `${called} was denied`, problem: why, policy };
+    case 'failed':
+      return { type: 'error', header: `Run failed: ${called}`, problem: why, policy };
+    case 'unknown':
+      return { type: 'warning', header: `Outcome unknown: ${called}`, problem: why, policy };
+    case 'cancelled':
+      return { type: 'info', header: `Run stopped: ${called}`, problem: why, policy };
+    default:
+      return { type: 'info', header: `Run ended: ${called} (${runStatus(run.status).label})`, problem: why, policy };
+  }
 }

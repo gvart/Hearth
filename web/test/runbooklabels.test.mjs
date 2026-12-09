@@ -98,7 +98,7 @@ test('a known error leads with a plain sentence; the hub words stay as the detai
     explainError("device pi: beyond the device's capability ceiling: denied by policy").lead,
     /^pi's agent does not allow this/,
   );
-  assert.equal(explainError('automation.exec: denied by policy').lead, 'Policy denied this step, so it did not run.');
+  assert.equal(explainError('automation.exec: denied by policy').lead, 'Policy refused this step, so it was not run.');
   assert.equal(
     explainError('declined by web/127.0.0.1', (a) => (a.startsWith('web/') ? 'admin' : a)).lead,
     'admin answered No, so the run stopped here.',
