@@ -378,6 +378,9 @@ function tailLabel(h: string, page: Page, names: Record<string, string>): string
       return 'New';
     case 'connect':
       return 'Connect';
+    case 'run':
+      // #/runbooks/run/<id>: a run of a runbook, not its id.
+      return 'Run';
     case 'plugin':
       // #/devices/plugin/<name>/<device>: the device.
       return named(segs.at(-1));

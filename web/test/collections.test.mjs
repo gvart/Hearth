@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { showsTools } from '../src/components/ui/logic.ts';
 import { pluginDeviceStatus } from '../src/plugindevicestatus.ts';
+import { pluginCannotAct } from '../src/pluginactionguard.ts';
+import { actionApplies } from '../src/pluginui.ts';
 
 test('an empty table shows its empty state alone, unless a filter emptied it', () => {
   const cases = [
@@ -103,4 +105,24 @@ test('a plugin device has one state, from what the plugin says, never online wit
   const st = pluginDeviceStatus(dev([{ id: 'error', kind: 'text', state: longErr }]), running);
   assert.equal(st.type, 'error');
   assert.ok(st.error.length <= 500);
+});
+
+test('a command is off only when the plugin cannot act, never because of what its row or device says of itself', () => {
+  const running = { state: 'running', instances: [{ id: 'lab', health: { status: 'ok' } }] };
+  // A stopped Proxmox guest: Start shows (its when) and stays enabled; the command goes to Proxmox, not the guest.
+  const start = { command: 'start', label: 'Start', args: {}, when: { field: 'status', is: 'stopped' } };
+  const guest = { id: 'vm-101', name: 'web', status: 'stopped' };
+  assert.equal(actionApplies(start, guest), true);
+  assert.equal(pluginCannotAct(running, 'lab', 'Proxmox'), undefined);
+  // A plug that reports off: its device status reads stopped, and Turn on is still sendable.
+  const plug = { id: 'plug', name: 'plug', entities: [{ id: 'status', kind: 'status', state: 'off' }], instance: 'lab' };
+  assert.equal(pluginDeviceStatus(plug, running).type, 'stopped');
+  assert.equal(pluginCannotAct(running, plug.instance, 'Shelly'), undefined);
+  // The plugin not running: every command is off, and says why.
+  assert.match(pluginCannotAct({ state: 'stopped' }, 'lab', 'Proxmox'), /Proxmox is stopped/);
+  assert.match(pluginCannotAct(undefined, 'lab', 'Proxmox'), /Proxmox is not running/);
+  // Its connection failing (the last read of that instance): off for that connection only.
+  const failing = { state: 'running', instances: [{ id: 'home', health: { status: 'error', error: 'dial tcp' } }, { id: 'lab', health: { status: 'ok' } }] };
+  assert.match(pluginCannotAct(failing, 'home', 'Pi-hole'), /Pi-hole cannot reach home/);
+  assert.equal(pluginCannotAct(failing, 'lab', 'Pi-hole'), undefined);
 });

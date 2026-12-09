@@ -482,3 +482,7 @@ test('Platforms lists integrations and plugins with pages, not notifiers or AI m
   assert.ok(!listed([]));
   assert.ok(listed(['llm'], 0, true), 'its page stays listed while it is open');
 });
+
+test('a runbook run is named Run in the breadcrumbs, never its id or a lowercase word', () => {
+  assert.equal(trail('#/runbooks/run/42'), 'Hearth > Automations > Runbooks > Run');
+});

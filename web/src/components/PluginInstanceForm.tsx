@@ -3,7 +3,7 @@
 // value is never shown, nor sent back). Saving shows what the instance will reach, then asks for the
 // password again: it stores credentials and grants hosts (plugin.instance.create / .update).
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client.ts";
 import { usePluginRegistry } from "../api/pluginregistry.ts";
 import {
@@ -34,6 +34,7 @@ import type { HostPrefill } from "../hostplugins.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { RiskPill } from "./PluginBits.tsx";
 import { Badge, Button, FormField as Field } from "./ui/index.tsx";
+import { fieldIds } from "./ui/fieldids.ts";
 import { toast } from "./ui/toasts.ts";
 import { useLeaveGuard } from "./ui/useLeaveGuard.tsx";
 
@@ -124,29 +125,22 @@ export function PluginInstanceForm({
         }}
       >
         {!instance && data.instances === "many" ? (
-          <label className="field">
-            <span className="field-label">Name</span>
+          <Field
+            label="Name"
+            hint="Tells this connection from the others, such as home or lab."
+            error={idError}
+          >
             <input
               className="mono"
               value={id}
               required
               autoComplete="off"
-              aria-invalid={idError ? "true" : undefined}
               onChange={(e) => {
                 setId(e.target.value);
                 setDirty(true);
               }}
             />
-            {idError ? (
-              <span className="error" role="alert">
-                {idError}
-              </span>
-            ) : (
-              <span className="muted small">
-                Tells this connection from the others, such as home or lab.
-              </span>
-            )}
-          </label>
+          </Field>
         ) : null}
 
         {fields
@@ -357,27 +351,7 @@ export function FieldInput({
     );
   }
   if (field.type === "boolean") {
-    return (
-      <label className="field field-check">
-        <span className="check-row">
-          <input
-            type="checkbox"
-            checked={state.values[f.name] === true}
-            onChange={(e) => {
-              setValue(e.target.checked);
-            }}
-          />
-          {f.label}
-        </span>
-        {error ? (
-          <span className="error" role="alert">
-            {error}
-          </span>
-        ) : f.hint ? (
-          <span className="muted small">{f.hint}</span>
-        ) : null}
-      </label>
-    );
+    return <CheckField f={f} state={state} error={error} onChange={setValue} />;
   }
   const value =
     typeof state.values[f.name] === "string"
@@ -467,9 +441,23 @@ function SecretInput({
     });
   };
   const typing = !s.set || s.mode === "replace";
+  const base = useId();
+  const controlId = `${base}-control`;
+  const ids = fieldIds(base, { hint: Boolean(f.hint), error: Boolean(error), constraint: Boolean(constraint) });
   return (
     <div className="field">
-      <span className="field-label">{label}</span>
+      {typing ? (
+        <label className="field-label" htmlFor={controlId}>
+          {label}
+        </label>
+      ) : (
+        <span className="field-label">{label}</span>
+      )}
+      {ids.hint ? (
+        <span id={ids.hint} className="field-description">
+          {f.hint}
+        </span>
+      ) : null}
       {typing ? (
         <span className="pv-secret-row">
           {isLongField(f.field) ? (
@@ -481,7 +469,8 @@ function SecretInput({
               autoComplete="off"
               spellCheck={false}
               value={s.value}
-              aria-label={f.label}
+              id={controlId}
+              aria-describedby={ids.describedBy}
               aria-invalid={invalid}
               placeholder={s.set ? "A new value" : undefined}
               onChange={(e) => {
@@ -494,7 +483,8 @@ function SecretInput({
               autoComplete="new-password"
               spellCheck={false}
               value={s.value}
-              aria-label={f.label}
+              id={controlId}
+              aria-describedby={ids.describedBy}
               aria-invalid={invalid}
               placeholder={s.set ? "A new value" : undefined}
               onChange={(e) => {
@@ -559,14 +549,58 @@ function SecretInput({
           </span>
         </span>
       )}
-      {error ? (
-        <span className="error" role="alert">
+      {ids.error ? (
+        <span id={ids.error} className="error" role="alert">
           {error}
         </span>
-      ) : f.hint ? (
-        <span className="muted small">{f.hint}</span>
       ) : null}
-      {constraint ? <span className="field-constraint">{constraint}</span> : null}
+      {ids.constraint ? (
+        <span id={ids.constraint} className="field-constraint">
+          {constraint}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** A yes/no setting: the box and its name in one label, the description under it, never in its name. */
+function CheckField({
+  f,
+  state,
+  error,
+  onChange,
+}: {
+  f: FormField;
+  state: FormState;
+  error?: string;
+  onChange: (v: boolean) => void;
+}) {
+  const base = useId();
+  const ids = fieldIds(base, { hint: Boolean(f.hint), error: Boolean(error), constraint: false });
+  return (
+    <div className="field field-check">
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={state.values[f.name] === true}
+          aria-describedby={ids.describedBy}
+          aria-invalid={error ? "true" : undefined}
+          onChange={(e) => {
+            onChange(e.target.checked);
+          }}
+        />
+        {f.label}
+      </label>
+      {ids.hint ? (
+        <span id={ids.hint} className="field-description">
+          {f.hint}
+        </span>
+      ) : null}
+      {ids.error ? (
+        <span id={ids.error} className="error" role="alert">
+          {error}
+        </span>
+      ) : null}
     </div>
   );
 }

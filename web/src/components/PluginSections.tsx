@@ -28,7 +28,8 @@ import {
   commandInstance,
   viewBlocked,
 } from '../pluginui.ts';
-import { Button, DataTable } from './ui/index.tsx';
+import { pluginCannotAct } from '../pluginactionguard.ts';
+import { Button, DataTable, StatusIndicator } from './ui/index.tsx';
 import { decisionOf, keyOf, useActionRunner, type Pending, type Runner, type SectionContext } from './pluginActions.tsx';
 
 export type { SectionContext } from './pluginActions.tsx';
@@ -188,6 +189,7 @@ function StatsSection({ section, ctx }: { section: Extract<Section, { type: 'sta
 }
 
 const toneDot = { ok: 'dot-online', warn: 'dot-warn', error: 'dot-error', off: 'dot-off', unknown: 'dot-unknown' } as const;
+const toneType = { ok: 'success', warn: 'warning', error: 'error', off: 'stopped', unknown: 'info' } as const;
 
 function Value({ value, format, link, row, ctx }: { value: unknown; format: Column['format']; link?: Column['link']; row?: Row; ctx: SectionContext }) {
   const shown = show(value, format);
@@ -204,11 +206,12 @@ function Value({ value, format, link, row, ctx }: { value: unknown; format: Colu
       );
     }
   }
-  if (shown.tone) {
+  // A value the plugin left blank ("—") is no state: plain, not an Unknown icon.
+  if (shown.tone && !(shown.tone === 'unknown' && shown.text === '—')) {
+    // The app's one status style: an icon and the word, capitalised as everywhere else.
     return (
-      <span className="status-line pv-status">
-        <span className={`dot ${toneDot[shown.tone]}`} aria-hidden="true" />
-        {shown.text}
+      <span className="pv-status">
+        <StatusIndicator type={toneType[shown.tone]}>{shown.text.charAt(0).toUpperCase() + shown.text.slice(1)}</StatusIndicator>
       </span>
     );
   }
@@ -408,6 +411,8 @@ function ActionButtons({
         const revoked = ctx.view.revoked !== undefined && ctx.view.revoked !== '';
         const p: Pending = { action: a, spec, req, target, instance: at.instance };
         const busy = runner.busy === keyOf(p);
+        // Off only when the plugin itself cannot act: never because of the row's own status (Start a stopped guest).
+        const cannot = stopped ? undefined : pluginCannotAct(ctx.runtime, at.instance, ctx.label ?? ctx.view.name);
         const title =
           revoked
             ? 'Withdrawn by its publisher: its commands are off'
@@ -424,6 +429,7 @@ function ActionButtons({
             title={title}
             aria-label={`${target ? `${a.label}: ${target}` : a.label}${decision === 'confirm' ? ' (needs approval)' : ''}`}
             disabled={revoked || decision === 'deny' || stopped || busy}
+            disabledReason={!revoked && decision !== 'deny' ? cannot : undefined}
             onClick={() => {
               runner.run(p);
             }}

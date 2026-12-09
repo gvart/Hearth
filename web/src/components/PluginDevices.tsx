@@ -8,6 +8,7 @@ import type { PolicyClass, PolicyDecision } from '../api/plugins.ts';
 import { actionApplies, commandLabels, deviceRows, type PluginUI } from '../pluginui.ts';
 import type { PickedCommand, PluginDeviceRow, PluginDevices } from './pluginDeviceRows.ts';
 import { connectHash } from '../connect.ts';
+import { pluginCannotAct } from '../pluginactionguard.ts';
 import { Alert, Button } from './ui/index.tsx';
 import './PluginDevices.css';
 
@@ -61,6 +62,9 @@ export function PluginDeviceCommands({
   if (shown.length === 0) {
     return null;
   }
+  // Off only when the plugin itself cannot act (not running, its connection failing): never because of
+  // the device's own state, as Turn on is for a plug that is off.
+  const cannot = pluginCannotAct(plugin, device.instance, row.label);
   return (
     <>
       {shown.map((c) => {
@@ -76,7 +80,7 @@ export function PluginDeviceCommands({
             className={c.class === 'dangerous' ? 'btn-danger-ghost' : undefined}
             title={title}
             aria-label={`${labels[c.name] ?? c.name}: ${device.name || device.id}. ${title}`}
-            disabledReason={decision === 'deny' ? title : undefined}
+            disabledReason={decision === 'deny' ? title : cannot}
             onClick={() => {
               onPick({ plugin, device, command: c });
             }}

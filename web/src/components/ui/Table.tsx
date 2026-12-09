@@ -17,13 +17,13 @@ import {
   pageCount,
   paginate,
   parsePrefs,
-  rangeText,
   showsTools,
   sortRows,
   type Density,
   type SortState,
   type TablePrefs,
 } from './logic.ts';
+import { isActionColumn, pagerText } from './tablelogic.ts';
 import './table.css';
 
 export interface TableColumn<T> {
@@ -44,6 +44,11 @@ export interface TableColumn<T> {
   /** Cannot be hidden in preferences. */
   alwaysVisible?: boolean;
   align?: 'start' | 'end';
+  /**
+   * The column holds the row's actions: on a phone's card they go to its foot, unlabelled. Default:
+   * a column whose header is only for a screen reader (sr-only) is one.
+   */
+  actions?: boolean;
 }
 
 export interface TableProps<T> {
@@ -484,8 +489,9 @@ export function Table<T>({
                       key={c.id}
                       role="cell"
                       className={c.align === 'end' ? 'ui-table-end' : undefined}
-                      // A phone's card names each value but the first, its title.
-                      data-label={i === 0 ? undefined : nameOf(c)}
+                      // A phone's card names each value but the first, its title, and the actions, at its foot.
+                      data-label={i === 0 || isActionColumn(c) ? undefined : nameOf(c)}
+                      data-actions={i > 0 && isActionColumn(c) ? true : undefined}
                     >
                       {c.cell(row)}
                     </td>
@@ -507,7 +513,7 @@ export function Table<T>({
       {tools ? (
       <nav className="ui-table-pager" aria-label={`${label} pages`}>
         <span className="muted small" aria-live="polite">
-          {rangeText(current, prefs.pageSize, matching.length)}
+          {pagerText(current, prefs.pageSize, matching.length, items.length)}
         </span>
         <button
           type="button"

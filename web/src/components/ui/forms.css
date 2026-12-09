@@ -242,3 +242,10 @@ button.ui-wizard-link:hover {
 .ui-expandable-body {
   padding-top: var(--space-3);
 }
+
+/* A field's description: under its label, above the control (Cloudscape's form field) */
+.field-description {
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-weight: var(--weight-regular);
+}

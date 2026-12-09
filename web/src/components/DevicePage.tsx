@@ -262,7 +262,7 @@ function Overview({ device, now }: { device: Device; now: number }) {
           />
         </Section>
 
-        <Disks disks={f.disks ?? []} />
+        <Disks disks={f.disks ?? []} stale={revoked} />
         <Interfaces ifaces={f.interfaces ?? []} />
 
         {notAllowed(device).netEdges ? null : (
@@ -278,8 +278,11 @@ function Overview({ device, now }: { device: Device; now: number }) {
   );
 }
 
-/** The disks that matter, the system's own volumes behind Show all. */
-function Disks({ disks }: { disks: Disk[] }) {
+/**
+ * The disks that matter, the system's own volumes behind Show all. On a revoked device (stale) the
+ * volumes stay for reference, but how full they were is old news: no bar, as CPU and Memory have none.
+ */
+function Disks({ disks, stale = false }: { disks: Disk[]; stale?: boolean }) {
   const [all, setAll] = useState(false);
   const { shown, hidden } = mainDisks(disks);
   const list = all ? disks : shown;
@@ -308,7 +311,7 @@ function Disks({ disks }: { disks: Disk[] }) {
                   </td>
                   <td className="num">{formatBytes(d.total_bytes)}</td>
                   <td className="disk-use">
-                    <Meter label={`${d.mountpoint} used`} percent={diskUse(d)} />
+                    <Meter label={`${d.mountpoint} used`} percent={stale ? undefined : diskUse(d)} />
                   </td>
                 </tr>
               ))}

@@ -437,7 +437,8 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
         Skip to content
       </a>
       <header className="topbar">
-        <a className="brand" href="#/">
+        {/* Named on a phone too, where the word is hidden and only the logo shows. */}
+        <a className="brand" href="#/" aria-label="Hearth home">
           <Logo size={24} />
           <span>Hearth</span>
         </a>
