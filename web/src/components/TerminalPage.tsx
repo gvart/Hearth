@@ -21,7 +21,8 @@ import { Logo } from './Logo.tsx';
 import { MakeRunbook } from './RecordingRunbook.tsx';
 import { StatusIndicator } from './ui/index.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
-import { token } from '../theme.ts';
+import { currentTheme, token } from '../theme.ts';
+import { darkAnsi, lightAnsi } from '../terminaltheme.ts';
 import { devicesHash } from '../nav.ts';
 import './TerminalPage.css';
 import './RecordingRunbook.css';
@@ -30,7 +31,7 @@ type Status =
   | { kind: 'connecting' }
   | { kind: 'pending'; expires: string }
   | { kind: 'open'; shell: string; idle: number }
-  | { kind: 'ended'; message: string; error: boolean };
+  | { kind: 'ended'; message: string; error: boolean; lost?: boolean };
 
 /** A connection the user asked for: each one is a new session. */
 interface Session {
@@ -87,7 +88,7 @@ function statusOf(ev: Exclude<TerminalEvent, { type: 'recording_full' }>): Statu
                   : `Cannot open a terminal: ${ev.reason}`,
       };
     case 'disconnected':
-      return { kind: 'ended', message: 'Connection to the hub lost.', error: true };
+      return { kind: 'ended', message: 'Connection to the hub lost.', error: true, lost: true };
   }
 }
 
@@ -114,6 +115,8 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   const aiOn = ai.data?.enabled === true;
   const name = device ? displayName(device) : deviceId;
   const ended = status.kind === 'ended';
+  // With the hub gone, the hint to turn AI on would lead nowhere: it shows again once the hub is back.
+  const lost = status.kind === 'ended' && status.lost === true;
   const recs = useRecordings(deviceId, ended && recording !== null);
   const rec = recording ? recs.data?.find((r) => r.id === recording.id && r.ended) : undefined;
   const waiting = armed && status.kind === 'pending';
@@ -165,6 +168,7 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
         foreground: token('text'),
         cursor: token('accent'),
         selectionBackground: token('border'),
+        ...(currentTheme() === 'light' ? lightAnsi : darkAnsi),
       },
       scrollback: 5000,
     });
@@ -233,7 +237,7 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
         />
         Record for a runbook
       </label>
-    ) : (
+    ) : lost ? null : (
       <span className="small muted">
         Recording for a runbook needs AI: <a href="#/settings/ai">Settings, AI</a>
       </span>

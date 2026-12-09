@@ -12,6 +12,8 @@ import {
   isNewPanelHash,
   isUnknownHash,
   listedUnderPlatforms,
+  runNameKey,
+  runOfHash,
   newPanelHash,
   connectPlatformHash,
   deviceFocusOfHash,
@@ -485,4 +487,59 @@ test('Platforms lists integrations and plugins with pages, not notifiers or AI m
 
 test('a runbook run is named Run in the breadcrumbs, never its id or a lowercase word', () => {
   assert.equal(trail('#/runbooks/run/42'), 'Hearth > Automations > Runbooks > Run');
+});
+
+test('a link under a page that draws nothing there is no page, not the page above it', () => {
+  for (const hash of [
+    '#/automations/offline-alert',
+    '#/automations/edit',
+    '#/automations/edit/a/b',
+    '#/automations/new/t/x',
+    '#/runbooks/restart',
+    '#/runbooks/run',
+    '#/panels/abc',
+    '#/panels/new/x',
+    '#/integrations/nope',
+    '#/integrations/connect/x',
+    '#/integrations/plugins',
+    '#/integrations/all/x',
+    '#/audit/x',
+    '#/approvals/x',
+    '#/network/x',
+    '#/notifications/x',
+    '#/cluster/x',
+  ]) {
+    assert.equal(isUnknownHash(hash), true, hash);
+    assert.equal(trail(hash), '', hash);
+  }
+  for (const hash of [
+    '#/automations/',
+    '#/automations/new',
+    '#/automations/new/offline-alert',
+    '#/automations/new?channel=c',
+    '#/automations/edit/offline%2Falert',
+    '#/runbooks/new',
+    '#/runbooks/new/maintenance-window',
+    '#/runbooks/edit/x.yaml',
+    '#/runbooks/plan/x',
+    '#/runbooks/run/r1',
+    '#/panels/new',
+    '#/integrations/connect?category=notify',
+    '#/integrations/plugins/ntfy',
+    '#/integrations/plugins/ntfy/main/topics',
+    '#/audit?device=x',
+    '#/devices/d1/logs',
+    '#/devices/plugin/lamps/l1',
+  ]) {
+    assert.equal(isUnknownHash(hash), false, hash);
+  }
+});
+
+test("a runbook run's crumb says when it started, once known", () => {
+  assert.equal(runOfHash('#/runbooks/run/r%201'), 'r 1');
+  assert.equal(runOfHash('#/runbooks/run/r1?x=1'), 'r1');
+  assert.equal(runOfHash('#/runbooks/plan/r1'), '');
+  assert.equal(runOfHash('#/runbooks/run/r1/x'), '');
+  assert.equal(trail('#/runbooks/run/r1'), 'Hearth > Automations > Runbooks > Run');
+  assert.equal(trail('#/runbooks/run/r1', { [runNameKey('r1')]: 'Run of 9 Dec 2026, 14:32' }), 'Hearth > Automations > Runbooks > Run of 9 Dec 2026, 14:32');
 });

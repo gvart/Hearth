@@ -55,6 +55,7 @@ import { saveBlockedReason } from '../automations/lastrun.ts';
 import { draftKey, dropDraft, keepDraft, readDraft } from '../editordraft.ts';
 import { AutomationDraftCard } from './AutomationDraft.tsx';
 import { AutomationRuns, DeleteAutomationButton, RunNowButton } from './AutomationRuns.tsx';
+import { EditorFormBar } from './EditorFormBar.tsx';
 import { runNowBlockedReason } from '../automations/runnow.ts';
 import { PreflightBody } from './Preflight.tsx';
 import { preflight, preflightHeader } from '../runstatus.ts';
@@ -313,13 +314,14 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
   // Called by its name; its id is the small print.
   const name = read.ok ? read.model.description : '';
   const shownId = read.ok ? read.model.id : id;
+  const manual = read.ok ? read.model.blocks.triggers.some((b) => b.kind === 'step' && b.type === 'manual') : undefined;
   // A run uses the file as saved; unsaved, it is what is on screen.
   const runReason = runNowBlockedReason({
     saved: id !== undefined,
     dirty: dirty || typing,
     busy,
     invalid: loadProblems.length > 0,
-    manual: read.ok ? read.model.blocks.triggers.some((b) => b.kind === 'step' && b.type === 'manual') : undefined,
+    manual,
   });
   return (
     <main
@@ -350,6 +352,17 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
                   document.getElementById('automation-runs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }}
               />
+            ) : null}
+            {id !== undefined && manual === false ? (
+              <Button
+                disabledReason={busy ? 'Wait for the save or the test to finish.' : undefined}
+                title="Adds the trigger to the triggers below. Save, and Run now starts it."
+                onClick={() => {
+                  edit((s) => addStep(s, 'triggers', 'manual'));
+                }}
+              >
+                Add a Run by hand trigger
+              </Button>
             ) : null}
             <div className="range-picker auto-view" role="group" aria-label="Editor view">
               {(['visual', 'yaml'] as const).map((v) => (
@@ -450,26 +463,18 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
           </DangerRow>
         </DangerZone>
       ) : null}
-      <div className="auto-formbar" role="group" aria-label="Save, test or leave this automation">
-        <a className="btn btn-ghost" href={listRoute}>
-          Cancel
-        </a>
-        <Button
-          disabledReason={busy ? 'Wait for the save or the test to finish.' : undefined}
-          title="Asks the hub whether it accepts this automation and what policy decides. Nothing is saved or run."
-          onClick={runTest}
-        >
-          {dryRun.isPending ? 'Testing…' : 'Test'}
-        </Button>
-        {saveReason && !busy ? (
-          <span className="muted small formbar-why">{saveReason}</span>
-        ) : missingWarning ? (
-          <span className="muted small formbar-why">{missingWarning}. The hub will check it on Save.</span>
-        ) : null}
-        <Button variant="primary" disabledReason={saveReason} onClick={runSave}>
-          {save.isPending ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
+      <EditorFormBar
+        label="Save, test or leave this automation"
+        cancelHref={listRoute}
+        onTest={runTest}
+        testTitle="Asks the hub whether it accepts this automation and what policy decides. Nothing is saved or run."
+        testReason={busy ? 'Wait for the save or the test to finish.' : undefined}
+        testing={dryRun.isPending}
+        note={saveReason && !busy ? saveReason : missingWarning ? `${missingWarning}. The hub will check it on Save.` : undefined}
+        onSave={runSave}
+        saveReason={saveReason}
+        saving={save.isPending}
+      />
       {leaveGuard}
     </main>
   );
@@ -920,7 +925,12 @@ function StepView({
   const position = `${sectionInfo[section].noun} ${String(index + 1)}`;
   const title = block.kind === 'step' ? block.spec.label : 'Read-only step';
   const plugins = usePluginSummaries(block.kind === 'step' && block.type === 'plugin_command');
-  const summary = block.kind === 'step' ? stepSummary(block, plugins) : 'Kept as written; change it in the YAML view.';
+  const summary =
+    block.kind !== 'step'
+      ? 'Kept as written; change it in the YAML view.'
+      : block.type === 'manual'
+        ? 'Starts only when run by hand: Run now, at the top of this page, once saved'
+        : stepSummary(block, plugins);
   const missing = block.kind === 'step' ? missingFields(block) : [];
   const buttonId = (dir: string, i: number) => `auto-${section}-${String(i)}-${dir}`;
   const bodyId = `auto-${section}-${String(index)}-body`;

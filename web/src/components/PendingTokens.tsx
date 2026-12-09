@@ -79,9 +79,6 @@ export function PendingTokens() {
   ];
   return (
     <section className="settings-table" aria-label="Enrollment tokens">
-      <p className="muted small">
-        Each install command Add device makes holds a single-use token. Until a device uses it, it is listed here.
-      </p>
       <Table
         label="Enrollment tokens"
         title={
@@ -89,6 +86,7 @@ export function PendingTokens() {
             Enrollment tokens <Tip id="tokens" />
           </>
         }
+        description="Each install command Add device makes holds a single-use token. Until a device uses it, it is listed here."
         items={list}
         columns={columns}
         rowKey={(t) => t.id}

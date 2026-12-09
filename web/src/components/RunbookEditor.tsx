@@ -12,6 +12,7 @@ import type { RunbookPlanStep } from '../api/client.ts';
 import { draftKey, dropDraft, keepDraft, readDraft } from '../editordraft.ts';
 import { clearRunbookDraft, readRunbookDraft, runbookDraftNotice, type StashedRunbookDraft } from '../runbookdraft.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { EditorFormBar } from './EditorFormBar.tsx';
 import type { RunbookView } from './RunbookWorkbench.tsx';
 import { Alert, Button, DangerRow, DangerZone, PageHeader, StatusIndicator } from './ui/index.tsx';
 import { saveBlockedReason } from '../automations/lastrun.ts';
@@ -450,22 +451,24 @@ function Editor({
           </p>
         </ConfirmDialog>
       ) : null}
-      <div className="rb-formbar" role="group" aria-label="Save, test or leave this runbook">
-        <a className="btn btn-ghost" href={listRoute}>
-          Cancel
-        </a>
-        <Button
-          disabledReason={target === '' ? 'Give it an id first: lowercase letters, digits, - and _.' : busy ? 'Wait for the save or the test to finish.' : undefined}
-          title="Asks the hub whether it accepts this runbook, and what a run would do. Nothing is saved or run."
-          onClick={test}
-        >
-          {validate.isPending && !save.isPending ? 'Testing…' : 'Test'}
-        </Button>
-        {saveReason && !busy ? <span className="muted small formbar-why">{saveReason}</span> : null}
-        <Button variant="primary" disabledReason={saveReason} onClick={runSave}>
-          {save.isPending ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
+      <EditorFormBar
+        label="Save, test or leave this runbook"
+        cancelHref={listRoute}
+        onTest={test}
+        testTitle="Asks the hub whether it accepts this runbook, and what a run would do. Nothing is saved or run."
+        testReason={
+          target === ''
+            ? 'Give it an id first: lowercase letters, digits, - and _.'
+            : busy
+              ? 'Wait for the save or the test to finish.'
+              : undefined
+        }
+        testing={validate.isPending && !save.isPending}
+        note={saveReason && !busy ? saveReason : undefined}
+        onSave={runSave}
+        saveReason={saveReason}
+        saving={save.isPending}
+      />
       {leaveGuard}
     </main>
   );
