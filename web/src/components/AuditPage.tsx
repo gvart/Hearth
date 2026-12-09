@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AuditEntry, AuditFilter, AuditReport, AuditVerification, Decision } from '../api/client.ts';
-import { useApprovals, useAudit, useAuditVerify, useDevices } from '../api/hooks.ts';
+import { useApprovals, useAudit, useAuditVerify, useDevices, usePanels } from '../api/hooks.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginNames } from '../pluginui.ts';
@@ -17,6 +17,8 @@ import {
   outcomeOf,
   outcomeStatus,
   pluginEntryWords,
+  type PluginNames,
+  resultText,
   runLabel,
   signInSource,
   targetLabel,
@@ -145,7 +147,12 @@ export function AuditPage() {
   const [sheet, setSheet] = useState(false);
   const actor = useDeferredValue(filters.actor.trim());
   const devices = useDevices();
-  const names = new Map((devices.data ?? []).map((d) => [d.id, displayName(d)]));
+  const panels = usePanels();
+  // A target as people know it: a device or a panel by its name, not its id.
+  const names = new Map([
+    ...(devices.data ?? []).map((d): [string, string] => [d.id, displayName(d)]),
+    ...(panels.data ?? []).map((p): [string, string] => [p.id, p.name]),
+  ]);
   // Plugin entries read as their pages do: "Turned on", on "Desk (Lamps)".
   const views = usePluginViews().data?.plugins;
   const runtime = usePlugins().data?.plugins;
@@ -301,7 +308,7 @@ export function AuditPage() {
           type="button"
           className="audit-open"
           title={new Date(e.ts).toLocaleString()}
-          aria-label={`Details of the entry from ${new Date(e.ts).toLocaleString()}`}
+          aria-label={`${relativeTime(e.ts, now)}: details of the entry from ${new Date(e.ts).toLocaleString()}`}
           onClick={() => {
             setOpen(e);
           }}
@@ -343,7 +350,7 @@ export function AuditPage() {
                 </span>
               ) : null}
             </span>
-            <Result result={e.result} />
+            <Result entry={e} plugins={plugins} />
           </span>
         );
       },
@@ -573,7 +580,8 @@ function Detail({ entry: e }: { entry: AuditEntry }) {
 }
 
 /** Why an action failed or was refused, under its outcome; nothing when the outcome says it all. */
-function Result({ result }: { result: string }) {
+function Result({ entry, plugins }: { entry: AuditEntry; plugins: PluginNames }) {
+  const result = entry.result;
   if (
     result === 'started' ||
     result === 'read allowed' ||
@@ -584,7 +592,7 @@ function Result({ result }: { result: string }) {
   ) {
     return null;
   }
-  const text = result.startsWith('error:') ? result.slice('error:'.length).trim() : result;
+  const text = resultText(entry, plugins);
   return (
     <span className="muted audit-outcome-text" title={result}>
       {text}
