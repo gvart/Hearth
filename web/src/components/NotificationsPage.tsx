@@ -108,7 +108,7 @@ export function NotificationsPage() {
       cell: (c) => (
         <Button
           small
-          aria-label={`Send a test to ${c.name}`}
+          aria-label={`Send test to ${c.name}`}
           disabledReason={test.isPending ? 'Sending a test now' : undefined}
           onClick={() => {
             sendTest(c.name);
