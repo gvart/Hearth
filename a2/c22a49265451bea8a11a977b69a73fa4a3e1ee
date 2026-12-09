@@ -1,0 +1,61 @@
+web/test/runs-approvals.test.mjs
+  s_18b57982fdff93::t_d6389c07ef620d 8-71
+web/test/reauthgaps.test.mjs
+  s_18b57982fdff93::t_0946d955a1aa3d 47-48
+web/src/format.ts
+  s_18b57982fdff93::t_5213b6fcc3cd7c 104,110-115
+web/src/approvals.ts
+  s_18b57982fdff93::t_2c07b60e72c3be 51,75-76,96-97,107-111
+  s_18b57982fdff93::t_b97253861c53d2 1-50,52-74,77-95,98-106,112-114
+web/src/home.ts
+  s_18b57982fdff93::t_83f6fa555d21fb 118
+internal/hub/approvals_test.go
+  s_18b57982fdff93::t_e770ecfba2b8dd 114-118
+  s_18b57982fdff93::t_5cb17cef0a1ee4 160-219
+web/src/components/TerminalPage.tsx
+  s_18b57982fdff93::t_476720fc6b54c1 53,55-57,59,352
+  s_18b57982fdff93::t_da2c0ed613ecc6 19,22,31,46-52,54,58,60-65,69,110-111,119-120,124,261-262,271,343-351,353-375
+internal/policy/engine.go
+  s_18b57982fdff93::t_5c10b2a1766d02 558-559,569-570,621-625
+  s_18b57982fdff93::t_668a72e37bcd47 626-627
+internal/policy/guardrails_test.go
+  s_18b57982fdff93::t_0e2882880db2c7 504,508,512,515,517,552-553
+web/src/components/TerminalPage.css
+  s_18b57982fdff93::t_d0a3688b581d47 92
+  s_18b57982fdff93::t_da2c0ed613ecc6 79-91,93-109
+docs/guardrails.md
+  s_18b57982fdff93::t_5acd8235ffeab0 105-108
+internal/store/approvals_test.go
+  s_18b57982fdff93::t_e4e5652edc757c 294-347
+internal/store/approvals.go
+  s_18b57982fdff93::t_d344ca60cd1dd4 34-37,57-58,92-95,98,243-244,277
+web/src/api/client.ts
+  s_18b57982fdff93::t_5213b6fcc3cd7c 534-535,547-548,552
+web/src/components/ApproveLinkPage.tsx
+  s_18b57982fdff93::t_3eed05091c2d3f 4,23-35,111-112
+  s_18b57982fdff93::t_83f6fa555d21fb 2
+internal/hub/approvals.go
+  s_18b57982fdff93::t_b1a61ea1a00023 25-32,37-40
+  s_18b57982fdff93::t_29fcd955543364 6,13,33-36,63,66-68,73-121
+  s_18b57982fdff93::t_5c10b2a1766d02 51,54
+  s_18b57982fdff93::t_781b151dd0e610 122
+web/src/components/ApprovalsPage.tsx
+  s_18b57982fdff93::t_8b8e1f9dd87602 5,7,9,25,46,54,70-74,76-77,100,114-115,153,156-157,184,186-187,194,204,243-244,246,251-252,312,328-367,389,405-407
+  s_18b57982fdff93::t_0ed64c28a47e13 408
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a2c22a49265451bea8a11a977b69a73fa4a3e1ee",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
