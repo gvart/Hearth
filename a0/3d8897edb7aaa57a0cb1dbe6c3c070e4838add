@@ -1,0 +1,67 @@
+cmd/hearth/automation.go
+  s_18b57982fdff93::t_4948468caf7b88 38,45-48,58,63-64,72-78,80
+docs/automations.md
+  s_18b57982fdff93::t_e8de7fe0fe0099 268-269
+  s_18b57982fdff93::t_a638f999ae6187 362-363
+  s_18b57982fdff93::t_8e08931262fa0b 251-255
+internal/automation/runtime_test.go
+  s_18b57982fdff93::t_4538e206907564 173
+  s_18b57982fdff93::t_8a404def07ead6 203-220
+web/src/components/AutomationsPage.tsx
+  s_18b57982fdff93::t_df1ca51c4a77da 143-145,147-149
+  s_18b57982fdff93::t_e2c18dce7ed8fc 146,271
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_4538e206907564 978,981
+internal/hub/automations.go
+  s_18b57982fdff93::t_22b06a89e6d7b0 175-177,202,261-263,266-272,280-283,290-294,305-307,310-312,322-324,341-342,356-393,399-400,405-406,410,412,420-424
+  s_18b57982fdff93::t_4538e206907564 10
+web/src/components/AutomationRuns.tsx
+  s_18b57982fdff93::t_036d10e4180cf7 137,146-147
+  s_18b57982fdff93::t_2879296839aacf 189
+cmd/hearth/automation_run_test.go
+  s_18b57982fdff93::t_166efd72c75f1b 14-16,28-29,41-43,50-59,77-78,83,85-87
+web/src/components/AutomationEditor.tsx
+  s_18b57982fdff93::t_df1ca51c4a77da 346
+web/src/api/automations.ts
+  s_18b57982fdff93::t_2f92d4b3fe6d8d 23-24,29-32
+  s_18b57982fdff93::t_cc1e3e0ce924ba 191-196
+  s_18b57982fdff93::t_1c8c2d9907c548 108-110
+  s_18b57982fdff93::t_3dd86ef8c53d8e 186-187
+  s_18b57982fdff93::t_1d30d0098f6c2d 4,33-34
+internal/hub/automations_run_test.go
+  s_18b57982fdff93::t_1aad47c99ca609 33-35
+  s_18b57982fdff93::t_8b7cfc1095d72c 53,55-59
+  s_18b57982fdff93::t_4538e206907564 377,401
+  s_18b57982fdff93::t_1a96ebac4828c6 423-494
+internal/automation/runtime.go
+  s_18b57982fdff93::t_2caf93ed40c43e 303-305,310,312,318-322,324-325,327,329,332-333
+  s_18b57982fdff93::t_00391014c08c91 356-357
+  s_18b57982fdff93::t_09a9479b8f1cd2 387-389
+  s_18b57982fdff93::t_47ffa3d68196c3 53-56
+  s_18b57982fdff93::t_25ee6168119906 370
+  s_f4b1e661cd0d1b::t_1596ae15f28edc 334,358-360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a03d8897edb7aaa57a0cb1dbe6c3c070e4838add",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    },
+    "s_f4b1e661cd0d1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "31c1096b-5b85-4deb-8c1f-4b5eda9b5395",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
