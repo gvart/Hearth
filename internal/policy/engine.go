@@ -555,7 +555,8 @@ func (e *Engine) hold(ctx context.Context, req Request, class Class, by string) 
 }
 
 // wait reads the approval until it is decided. When it expires, wait closes
-// it as expired; when ctx is done first, it closes it too and fails.
+// it as expired; when ctx is done first, the requester stopped waiting: it
+// closes it as withdrawn and fails.
 func (e *Engine) wait(ctx context.Context, ap store.Approval) (store.Approval, error) {
 	tick := time.NewTicker(e.poll)
 	defer tick.Stop()
@@ -565,8 +566,8 @@ func (e *Engine) wait(ctx context.Context, ap store.Approval) (store.Approval, e
 	for {
 		select {
 		case <-ctx.Done():
-			e.expire(ctx, ap.ID)
-			return store.Approval{}, fmt.Errorf("cancelled: %w", context.Cause(ctx))
+			e.withdraw(ctx, ap)
+			return store.Approval{}, fmt.Errorf("withdrawn by the requester: %w", context.Cause(ctx))
 		case <-timeout.C:
 			e.expire(ctx, ap.ID)
 			expired = true
@@ -615,6 +616,13 @@ func (e *Engine) checkApproved(ctx context.Context, ap store.Approval) store.App
 // decided meanwhile: the next read sees that decision.
 func (e *Engine) expire(ctx context.Context, id string) {
 	_ = e.approvals.Decide(context.WithoutCancel(ctx), id, store.ApprovalExpired, "timeout", e.now())
+}
+
+// withdraw closes a pending approval as withdrawn by its requester, who
+// stopped waiting. Like expire, it does nothing to one decided meanwhile;
+// one it cannot close stays pending until the sweep expires it.
+func (e *Engine) withdraw(ctx context.Context, ap store.Approval) {
+	_ = e.approvals.Decide(context.WithoutCancel(ctx), ap.ID, store.ApprovalWithdrawn, ap.ActorKind+"/"+ap.ActorID, e.now())
 }
 
 // Decide approves or denies the held request id as actorKind/actorID, an

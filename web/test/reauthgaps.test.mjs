@@ -44,8 +44,8 @@ test('a terminal asks for the password before its WebSocket opens', () => {
   const text = src('components/TerminalPage.tsx');
   // Nothing arms a session on load: not a launch, recorded or not.
   assert.match(text, /useState<Session \| null>\(null\)/);
-  // The only place a session is armed is once the password is in.
-  const arms = [...text.matchAll(/setSession\(/g)];
+  // The only place a session is armed is once the password is in (cancelling a held request disarms it).
+  const arms = [...text.matchAll(/setSession\((?!null\))/g)];
   assert.equal(arms.length, 1, 'one place arms a session');
   assert.match(text, /withReauth\(\(\) => Promise\.resolve\(\)\)\s*\.then\(\(\) => \{\s*setSession\(\{ record: withRecording/);
   // A launch, recorded or not, goes through connect, so through the prompt.

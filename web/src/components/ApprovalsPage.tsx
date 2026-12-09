@@ -2,9 +2,11 @@ import { classHint, classLabel, classTone } from '../actionclass.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, type Approval, type ApprovalStatus } from '../api/client.ts';
 import { useApprovals, useDecideApproval } from '../api/hooks.ts';
+import { approvalFacts, approvalState, approvalTarget, approvalTitle, closedByText } from '../approvals.ts';
 import { actorText, requestLabel } from '../audit.ts';
-import { approvalDetail, detailPairs, planLabel, planValue, splitPending } from '../automations/session.ts';
+import { approvalDetail, planLabel, planValue, splitPending } from '../automations/session.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
 import './ApprovalsPage.css';
 import {
@@ -20,6 +22,7 @@ import {
   type TableColumn,
 } from './ui/index.tsx';
 import { flash } from './ui/flashes.ts';
+import { toast } from './ui/toasts.ts';
 
 /** The current time, ticking every second while mounted. */
 function useNow(): number {
@@ -40,6 +43,7 @@ const statusType: Record<ApprovalStatus, StatusType> = {
   approved: 'success',
   denied: 'error',
   expired: 'stopped',
+  withdrawn: 'stopped',
 };
 
 const statusWord: Record<ApprovalStatus, string> = {
@@ -47,6 +51,7 @@ const statusWord: Record<ApprovalStatus, string> = {
   approved: 'Approved',
   denied: 'Denied',
   expired: 'Expired',
+  withdrawn: 'Withdrawn',
 };
 
 /** An approval's state, as an icon and a word. */
@@ -62,20 +67,14 @@ function approvalLabel(a: Approval): string {
 /** Who asked: "Automation disk-report", "admin from 192.168.1.5". */
 const byOf = (a: Approval) => actorText(a.actor_kind, a.actor_id);
 
-/** Who decided: "admin", "Approval link from 10.0.0.4", or nobody when it ran out of time. */
-function decidedByLabel(by: string | undefined): string {
-  if (!by) {
-    return '';
-  }
-  if (by === 'timeout') {
-    return 'No one: it expired';
-  }
-  const cut = by.indexOf('/');
-  return cut < 0 ? by : actorText(by.slice(0, cut), by.slice(cut + 1));
-}
+/** A decided request in the history: its state as the approver reads it (approvalState). */
+type Closed = Approval & { state: ApprovalStatus };
 
-/** When a request was decided, or ran out of time. */
-const whenOf = (a: Approval) => a.decided_at ?? (a.status === 'expired' ? a.expires_at : a.created_at);
+/** When a request was decided, ran out of time or was withdrawn. */
+const whenOf = (a: Closed) => a.decided_at ?? (a.state === 'expired' ? a.expires_at : a.created_at);
+
+/** Who closed it: "admin from 192.168.1.5", "No one: it expired", "The requester withdrew it". */
+const closedBy = (a: Closed) => closedByText(a.state, a.decided_by);
 
 /** The actions that run on a device name it as their target. */
 const onDevice = new Set(['automation.exec', 'automation.restart']);
@@ -98,7 +97,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
     { label: 'Requested by', value: byOf(approval) },
   ];
   if (approval.target) {
-    items.push({ label: onDevice.has(approval.action) ? 'Device' : 'Target', value: approval.target });
+    items.push({ label: onDevice.has(approval.action) ? 'Device' : 'Target', value: approvalTarget(approval) });
   }
   if (planText) {
     items.push({
@@ -112,10 +111,9 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
       value: 'Sign in to Hearth and open Approvals to read what this would do before you decide.',
     });
   }
-  for (const p of detailPairs(rest)) {
-    items.push({ label: p.label, value: <span className="mono">{p.value}</span> });
+  for (const p of approvalFacts(rest)) {
+    items.push({ label: p.label, value: p.value });
   }
-  items.push({ label: 'Policy action', value: <span className="mono muted">{approval.action}</span> });
   return <KeyValuePairs columns={1} label="What is waiting" items={items} />;
 }
 
@@ -152,10 +150,11 @@ export function ApprovalsPage() {
   const now = useNow();
   // A request whose time ran out cannot be approved: it is history, though the hub's sweep closes it a few minutes later.
   const { waiting: list } = splitPending(pending.data ?? [], now);
-  const history = (all.data ?? []).map((a) => (a.status === 'pending' && Date.parse(a.expires_at) <= now ? { ...a, status: 'expired' as const } : a));
-  const decided = history.filter((a) => a.status !== 'pending');
+  const decided: Closed[] = (all.data ?? []).map((a) => ({ ...a, state: approvalState(a, now) })).filter((a) => a.state !== 'pending');
   // Approving asks for the admin password again, below the plan it approves.
   const [approving, setApproving] = useState<Approval | null>(null);
+  // Denying is final: one light confirmation first.
+  const [denying, setDenying] = useState<Approval | null>(null);
 
   const pendingColumns: TableColumn<Approval>[] = [
     {
@@ -182,26 +181,17 @@ export function ApprovalsPage() {
           <Button
             small
             disabled={deny.isPending}
-            aria-label={`Deny: ${approvalLabel(a)}${a.target ? ` on ${a.target}` : ''}`}
+            aria-label={`Deny: ${approvalTitle(a)}`}
             onClick={() => {
-              deny.mutate(
-                { id: a.id, approve: false },
-                {
-                  onError: (err) => {
-                    if (isClosed(err)) {
-                      deny.reset();
-                      flashClosed();
-                    }
-                  },
-                },
-              );
+              deny.reset();
+              setDenying(a);
             }}
           >
             Deny
           </Button>
           <Button
             small
-            aria-label={`Review and approve: ${approvalLabel(a)}${a.target ? ` on ${a.target}` : ''}`}
+            aria-label={`Approve: ${approvalTitle(a)}`}
             onClick={() => {
               setApproving(a);
             }}
@@ -211,7 +201,7 @@ export function ApprovalsPage() {
         </span>
       ),
     },
-    { id: 'target', header: 'Target', sortingField: 'target', cell: (a) => a.target || '—' },
+    { id: 'target', header: 'Target', sortingField: approvalTarget, cell: (a) => approvalTarget(a) || '—' },
     {
       id: 'what',
       header: 'Command or plan',
@@ -250,16 +240,16 @@ export function ApprovalsPage() {
     },
   ];
 
-  const historyColumns: TableColumn<Approval>[] = [
-    { id: 'status', header: 'Status', sortingField: 'status', alwaysVisible: true, cell: (a) => <StatusPill status={a.status} /> },
+  const historyColumns: TableColumn<Closed>[] = [
+    { id: 'status', header: 'Status', sortingField: 'state', alwaysVisible: true, cell: (a) => <StatusPill status={a.state} /> },
     { id: 'action', header: 'Action', sortingField: approvalLabel, cell: (a) => approvalLabel(a) },
-    { id: 'target', header: 'Target', sortingField: 'target', cell: (a) => a.target || '—' },
+    { id: 'target', header: 'Target', sortingField: approvalTarget, cell: (a) => approvalTarget(a) || '—' },
     { id: 'by', header: 'Requested by', sortingField: byOf, cell: (a) => <span className="muted">{byOf(a)}</span> },
     {
       id: 'decided',
       header: 'Decided by',
-      sortingField: (a) => decidedByLabel(a.decided_by),
-      cell: (a) => <span className="muted">{decidedByLabel(a.decided_by) || (a.status === 'expired' ? 'No one: it expired' : '—')}</span>,
+      sortingField: closedBy,
+      cell: (a) => <span className="muted">{closedBy(a)}</span>,
     },
     {
       id: 'when',
@@ -276,12 +266,6 @@ export function ApprovalsPage() {
         info="approvals"
         description="Actions that policy holds until someone approves them. Unanswered, they are denied when they expire."
       />
-
-      {deny.isError && !isClosed(deny.error) ? (
-        <Alert type="error" header="Could not record the denial" onDismiss={deny.reset}>
-          {decideError(deny.error)}
-        </Alert>
-      ) : null}
 
       <Table
         label="Waiting for approval"
@@ -325,7 +309,7 @@ export function ApprovalsPage() {
           items={decided}
           columns={historyColumns}
           rowKey={(a) => a.id}
-          filterText={(a) => `${statusWord[a.status]} ${approvalLabel(a)} ${a.action} ${a.target} ${byOf(a)} ${decidedByLabel(a.decided_by)}`}
+          filterText={(a) => `${statusWord[a.state]} ${approvalLabel(a)} ${a.action} ${a.target} ${a.target_name ?? ''} ${byOf(a)} ${closedBy(a)}`}
           filterPlaceholder="Find a decision"
           defaultSort={{ id: 'when', desc: true }}
           preferencesKey="approvals-history"
@@ -340,6 +324,46 @@ export function ApprovalsPage() {
           empty={<p className="muted">No decided approvals yet.</p>}
         />
       </div>
+
+      {denying ? (
+        <ConfirmDialog
+          title="Deny this request?"
+          actionClass="safe"
+          badge={null}
+          confirmLabel="Deny"
+          pendingLabel="Denying…"
+          pending={deny.isPending}
+          error={deny.isError && !isClosed(deny.error) ? decideError(deny.error) : undefined}
+          onConfirm={() => {
+            const a = denying;
+            deny.mutate(
+              { id: a.id, approve: false },
+              {
+                onSuccess: () => {
+                  setDenying(null);
+                  toast(`Denied: ${approvalTitle(a)}. It will not run.`);
+                },
+                onError: (err) => {
+                  if (isClosed(err)) {
+                    deny.reset();
+                    setDenying(null);
+                    flashClosed();
+                  }
+                },
+              },
+            );
+          }}
+          onClose={() => {
+            deny.reset();
+            setDenying(null);
+          }}
+        >
+          <p>
+            <strong>{approvalTitle(denying)}</strong>, asked by {byOf(denying)}, will not run. A denial is final: to do it
+            later, the requester asks again.
+          </p>
+        </ConfirmDialog>
+      ) : null}
 
       {approving ? (
         <ApproveDialog
@@ -362,7 +386,7 @@ function ApproveDialog({ approval, onClose }: { approval: Approval; onClose: () 
   return (
     <Modal className="dialog dialog-wide" labelledBy="approve-title" onClose={onClose}>
       <header className="dialog-head">
-        <h2 id="approve-title">Approve: {approvalLabel(approval)}</h2>
+        <h2 id="approve-title">Approve: {approvalTitle(approval)}</h2>
         <button className="btn btn-ghost icon-btn" type="button" aria-label="Close" onClick={onClose}>
           ✕
         </button>
@@ -378,7 +402,10 @@ function ApproveDialog({ approval, onClose }: { approval: Approval; onClose: () 
           decide.mutate(
             { id: approval.id, approve: true, password },
             {
-              onSuccess: onClose,
+              onSuccess: () => {
+                onClose();
+                toast(`Approved: ${approvalTitle(approval)}. It runs now.`);
+              },
               onError: (err) => {
                 setPassword('');
                 if (isClosed(err)) {

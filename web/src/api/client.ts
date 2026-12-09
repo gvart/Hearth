@@ -531,7 +531,8 @@ export interface RunbookRun {
   log: RunbookLogEntry[];
 }
 
-export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired';
+/** withdrawn: the requester stopped waiting (a cancelled command, a closed terminal) before anyone decided. */
+export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'withdrawn';
 
 /** An action policy holds until someone approves it; see /api/v1/approvals. */
 export interface Approval {
@@ -543,10 +544,12 @@ export interface Approval {
   action: string;
   class: ActionClass;
   target: string;
+  /** The name of the device or panel target names by id; only a signed-in approver is sent it. */
+  target_name?: string;
   /** The request's audit detail. */
   detail: Record<string, unknown>;
   status: ApprovalStatus;
-  /** Who decided, as kind/id ("web/192.168.1.5", "approval_link/...", "timeout"). */
+  /** Who decided, as kind/id ("web/192.168.1.5", "approval_link/...", "timeout"); the requester for a withdrawn one. */
   decided_by?: string;
   decided_at?: string;
 }

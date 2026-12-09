@@ -3,12 +3,14 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gvart/hearth/internal/policy"
@@ -20,18 +22,22 @@ const approvalsListed = 100
 
 // ApprovalJSON is an action held for approval, as the API serves it.
 type ApprovalJSON struct {
-	ID        string          `json:"id"`
-	CreatedAt time.Time       `json:"created_at"`
-	ExpiresAt time.Time       `json:"expires_at"`
-	ActorKind string          `json:"actor_kind"`
-	ActorID   string          `json:"actor_id"`
-	Action    string          `json:"action"`
-	Class     string          `json:"class"`
-	Target    string          `json:"target"`
-	Detail    json.RawMessage `json:"detail"`
-	Status    string          `json:"status"`
-	DecidedBy string          `json:"decided_by,omitempty"`
-	DecidedAt *time.Time      `json:"decided_at,omitempty"`
+	ID        string    `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	ActorKind string    `json:"actor_kind"`
+	ActorID   string    `json:"actor_id"`
+	Action    string    `json:"action"`
+	Class     string    `json:"class"`
+	Target    string    `json:"target"`
+	// TargetName is the name of the device or panel Target names by id,
+	// for a signed-in approver only: they can open that device or panel
+	// anyway. An approval link's view never carries it.
+	TargetName string          `json:"target_name,omitempty"`
+	Detail     json.RawMessage `json:"detail"`
+	Status     string          `json:"status"`
+	DecidedBy  string          `json:"decided_by,omitempty"`
+	DecidedAt  *time.Time      `json:"decided_at,omitempty"`
 }
 
 // listApprovals serves the newest approvals: the pending ones, or all of
@@ -42,10 +48,10 @@ func (a *api) listApprovals(w http.ResponseWriter, r *http.Request) {
 	case "", store.ApprovalPending:
 	case "all":
 		status = ""
-	case store.ApprovalApproved, store.ApprovalDenied, store.ApprovalExpired:
+	case store.ApprovalApproved, store.ApprovalDenied, store.ApprovalExpired, store.ApprovalWithdrawn:
 		status = q
 	default:
-		writeError(w, http.StatusBadRequest, "bad_request", "status must be pending, approved, denied, expired or all")
+		writeError(w, http.StatusBadRequest, "bad_request", "status must be pending, approved, denied, expired, withdrawn or all")
 		return
 	}
 	aps, err := a.store.Approvals().List(r.Context(), status, approvalsListed)
@@ -54,11 +60,64 @@ func (a *api) listApprovals(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "cannot list approvals")
 		return
 	}
+	names := a.targetNames(r.Context(), aps)
 	out := make([]ApprovalJSON, 0, len(aps))
 	for _, ap := range aps {
-		out = append(out, approvalJSON(ap))
+		j := approvalJSON(ap)
+		j.TargetName = names[targetKey(ap)]
+		out = append(out, j)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// targetKey is how targetNames keys an approval's target: a panel action
+// names a panel by id, any other action may name a device by id.
+func targetKey(ap store.Approval) string {
+	if strings.HasPrefix(ap.Action, "panel.") {
+		return "panel/" + ap.Target
+	}
+	return "device/" + ap.Target
+}
+
+// targetNames returns the names of the devices and panels aps target by id,
+// by targetKey. A list that cannot be read names nothing: the approvals still
+// show their targets' ids.
+func (a *api) targetNames(ctx context.Context, aps []store.Approval) map[string]string {
+	names := map[string]string{}
+	var devices, panels bool
+	for _, ap := range aps {
+		if ap.Target == "" {
+			continue
+		}
+		if strings.HasPrefix(targetKey(ap), "panel/") {
+			panels = true
+		} else {
+			devices = true
+		}
+	}
+	if devices {
+		ds, err := a.store.Devices().List(ctx)
+		if err != nil {
+			a.log.WarnContext(ctx, "name approval targets: list devices", "err", err)
+		}
+		for _, d := range ds {
+			if n := cmp.Or(d.Name, d.Hostname); n != "" && n != d.ID {
+				names["device/"+d.ID] = n
+			}
+		}
+	}
+	if panels {
+		ps, err := a.store.Panels().List(ctx)
+		if err != nil {
+			a.log.WarnContext(ctx, "name approval targets: list panels", "err", err)
+		}
+		for _, p := range ps {
+			if p.Name != "" {
+				names["panel/"+p.ID] = p.Name
+			}
+		}
+	}
+	return names
 }
 
 // errNoPassword is the re-authentication error of an approve request that

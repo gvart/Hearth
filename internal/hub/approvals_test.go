@@ -111,6 +111,11 @@ func TestAPIDecidedApprovalReturnsNoPlan(t *testing.T) {
 				if err := <-done; !errors.Is(err, policy.ErrDenied) {
 					t.Errorf("cancelled held action = %v, want denied", err)
 				}
+				// The requester gave up: withdrawn, not expired, and without its plan.
+				list = decode[[]ApprovalJSON](t, f.do(t, http.MethodGet, "/api/v1/approvals?status=withdrawn", "", c))
+				if len(list) != 1 || list[0].ID != id || list[0].DecidedBy != "admin/root" || strings.Contains(string(list[0].Detail), "s3cret") {
+					t.Errorf("withdrawn list = %+v, want %s withdrawn by admin/root, no plan", list, id)
+				}
 				return
 			}
 			defer cancel()
@@ -149,6 +154,66 @@ func TestAPIDecidedApprovalReturnsNoPlan(t *testing.T) {
 				t.Errorf("stored detail = %s, %v; want no plan", ap.Detail, err)
 			}
 		})
+	}
+}
+
+// A signed-in approver reads the device or panel an approval names by id by
+// its name; an approval link's holder, who is not signed in, never does.
+func TestAPIApprovalTargetNames(t *testing.T) {
+	f, pol, ntfy := linkFixture(t, time.Minute)
+	c := sessionCookie(t, f.login(t, testPassword))
+	ctx := t.Context()
+	now := time.Now()
+	if err := f.st.Devices().Upsert(ctx, store.Device{ID: "pi", Name: "garage-pi", Status: store.StatusOnline}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.Devices().Upsert(ctx, store.Device{ID: "0f926dee", Hostname: "old-laptop", Status: store.StatusOnline}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.Panels().Create(ctx, store.Panel{ID: "lsf2apd4", Name: "Living room", Widgets: "[]", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ap := range []store.Approval{
+		{ID: "dev", Action: string(policy.DeviceRevoke), Target: "0f926dee"},
+		{ID: "panel", Action: string(policy.PanelDelete), Target: "lsf2apd4"},
+		{ID: "panel-as-device", Action: string(policy.DeviceRevoke), Target: "lsf2apd4"},
+		{ID: "gone", Action: string(policy.DeviceRevoke), Target: "no-such-device"},
+		{ID: "none", Action: string(policy.ConfigImport)},
+	} {
+		ap.CreatedAt, ap.ExpiresAt, ap.ActorKind, ap.ActorID, ap.Class = now, now.Add(time.Hour), policy.ActorWeb, "127.0.0.1", "dangerous"
+		if err := f.st.Approvals().Create(ctx, ap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	secret, _, done := holdExec(t, pol, ntfy)
+
+	want := map[string]string{"dev": "old-laptop", "panel": "Living room", "panel-as-device": "", "gone": "", "none": ""}
+	names := map[string]string{}
+	for _, ap := range decode[[]ApprovalJSON](t, f.do(t, http.MethodGet, "/api/v1/approvals", "", c)) {
+		names[ap.ID] = ap.TargetName
+		if ap.ActorID == "disk-report" {
+			if ap.TargetName != "garage-pi" {
+				t.Errorf("held exec target_name = %q, want garage-pi", ap.TargetName)
+			}
+			continue
+		}
+		if w, ok := want[ap.ID]; ok && ap.TargetName != w {
+			t.Errorf("%s target_name = %q, want %q", ap.ID, ap.TargetName, w)
+		}
+	}
+	if len(names) != len(want)+1 {
+		t.Errorf("listed %v, want %d approvals", names, len(want)+1)
+	}
+
+	resp := f.do(t, http.MethodPost, "/api/v1/approval-link", tokenBody(secret), nil)
+	if resp.StatusCode != http.StatusOK || strings.Contains(string(resp.body), "target_name") || strings.Contains(string(resp.body), "garage-pi") {
+		t.Errorf("link peek = %d %s, want no target name", resp.StatusCode, resp.body)
+	}
+	if resp := f.do(t, http.MethodPost, "/api/v1/approval-link/deny", tokenBody(secret), nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("deny = %d %s", resp.StatusCode, resp.body)
+	}
+	if err := <-done; !errors.Is(err, policy.ErrDenied) {
+		t.Fatalf("held action = %v, want denied", err)
 	}
 }
 

@@ -16,9 +16,10 @@ import {
   terminalTransportAllowed,
   type TerminalEvent,
 } from '../api/terminal.ts';
-import { displayName } from '../format.ts';
+import { displayName, timeLeft } from '../format.ts';
 import { Logo } from './Logo.tsx';
 import { MakeRunbook } from './RecordingRunbook.tsx';
+import { StatusIndicator } from './ui/index.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { token } from '../theme.ts';
 import { devicesHash } from '../nav.ts';
@@ -27,7 +28,7 @@ import './RecordingRunbook.css';
 
 type Status =
   | { kind: 'connecting' }
-  | { kind: 'pending'; approval: string }
+  | { kind: 'pending'; expires: string }
   | { kind: 'open'; shell: string; idle: number }
   | { kind: 'ended'; message: string; error: boolean };
 
@@ -42,10 +43,30 @@ function minutes(seconds: number): string {
   return m >= 1 ? `${String(m)} min` : `${String(seconds)} s`;
 }
 
+/** The current time, ticking every second while on. */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!on) {
+      return;
+    }
+    const tick = () => {
+      setNow(Date.now());
+    };
+    const first = setTimeout(tick, 0);
+    const t = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [on]);
+  return now;
+}
+
 function statusOf(ev: Exclude<TerminalEvent, { type: 'recording_full' }>): Status {
   switch (ev.type) {
     case 'pending':
-      return { kind: 'pending', approval: ev.approval };
+      return { kind: 'pending', expires: ev.expires };
     case 'started':
       return { kind: 'open', shell: ev.shell, idle: ev.idle_timeout };
     case 'exit':
@@ -86,6 +107,8 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   // The hub's own word that this session is recorded, and whether the recording is full.
   const [recording, setRecording] = useState<{ id: string; full: boolean } | null>(null);
   const [notice, setNotice] = useState('');
+  // The user cancelled a request held for approval: closing the connection withdrew it.
+  const [cancelled, setCancelled] = useState(false);
   const allowed = terminalTransportAllowed();
   const armed = allowed && session !== null;
   const aiOn = ai.data?.enabled === true;
@@ -93,9 +116,12 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   const ended = status.kind === 'ended';
   const recs = useRecordings(deviceId, ended && recording !== null);
   const rec = recording ? recs.data?.find((r) => r.id === recording.id && r.ended) : undefined;
+  const waiting = armed && status.kind === 'pending';
+  const now = useNow(waiting);
 
   const connect = (withRecording: boolean) => {
     setNotice('');
+    setCancelled(false);
     // Every session asks for the password before the WebSocket opens, unless
     // the session entered it lately: the hub refuses a terminal without it.
     withReauth(() => Promise.resolve())
@@ -232,6 +258,8 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
               </span>
             ) : notice ? (
               <span className="danger-text">{notice}</span>
+            ) : !armed && cancelled ? (
+              <span className="muted">You cancelled the request: no terminal was opened.</span>
             ) : !armed ? (
               <span className="muted">
                 Not connected. Connecting starts a shell on this device
@@ -240,9 +268,7 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
             ) : status.kind === 'connecting' ? (
               <span className="muted">Connecting…</span>
             ) : status.kind === 'pending' ? (
-              <span className="warn-text">
-                Waiting for approval <span className="mono">{status.approval}</span> (see Approvals)
-              </span>
+              <span className="warn-text">Waiting for approval</span>
             ) : status.kind === 'open' ? (
               <span className="muted">
                 <span className="mono">{status.shell}</span> · ends after {minutes(status.idle)} without input
@@ -314,7 +340,39 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
           )}
         </section>
       ) : null}
-      <div className="terminal-host" ref={host} />
+      {waiting ? (
+        <section className="terminal-wait" aria-label="Waiting for approval">
+          <div className="terminal-wait-card">
+            <p className="terminal-wait-head">
+              <StatusIndicator type="in-progress">Waiting for approval</StatusIndicator>
+            </p>
+            <p className="muted small">
+              Policy holds a terminal on {name} until someone approves it on the Approvals page. It opens here as soon as
+              it is approved.
+              {timeLeft(status.expires, now) !== 'expired'
+                ? ` Unanswered, the request expires in ${timeLeft(status.expires, now)}.`
+                : ''}
+            </p>
+            <div className="terminal-wait-actions">
+              <button
+                className="btn"
+                type="button"
+                onClick={() => {
+                  // Closing the connection withdraws the request.
+                  setSession(null);
+                  setCancelled(true);
+                }}
+              >
+                Cancel request
+              </button>
+              <a className="btn btn-primary" href="#/approvals" target="_blank" rel="noreferrer">
+                Open Approvals<span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </div>
+          </div>
+        </section>
+      ) : null}
+      <div className="terminal-host" ref={host} hidden={waiting} />
     </div>
   );
 }

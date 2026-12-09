@@ -76,3 +76,34 @@
 .terminal-host .xterm {
   height: 100%;
 }
+
+/* Waiting for approval: a status in the middle of the page, in place of the empty terminal. */
+.terminal-wait {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.terminal-wait-card {
+  max-width: 28rem;
+  padding: var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.terminal-wait-card p {
+  margin: 0 0 var(--space-3);
+}
+
+.terminal-wait-head {
+  font-weight: var(--weight-bold);
+}
+
+.terminal-wait-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
