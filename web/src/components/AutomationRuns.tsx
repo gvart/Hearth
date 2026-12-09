@@ -253,79 +253,134 @@ function flashOutcome(flashId: string, id: string, run: AutomationRun, called: s
   });
 }
 
+/** A run by hand being followed to its end. */
+interface Followed {
+  runId: string;
+  called: string;
+  flashId: string;
+  warning?: string;
+  started: number;
+  /** Followed until then: a hold moves it to the approval's expiry, a decision a minute on. */
+  until: number;
+  /** The hold its message shows. */
+  shown?: HeldRun;
+}
+
+/** The runs by hand followed now, by automation: one loop for each automation, however many clicks. */
+const following = new Map<string, Map<string, Followed>>();
+
+/** How many of an automation's newest runs a look reads: enough for the runs followed, not its history. */
+const runsRead = (followed: number) => Math.min(100, 5 + followed);
+
+/** Resolves once the page is shown: nothing is read while it is hidden (another tab, a locked phone). */
+function whenShown(): Promise<void> {
+  if (!document.hidden) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const onChange = () => {
+      if (!document.hidden) {
+        document.removeEventListener('visibilitychange', onChange);
+        resolve();
+      }
+    };
+    document.addEventListener('visibilitychange', onChange);
+  });
+}
+
 /**
- * Follows a run by hand that started, as one loop over the pending approvals and the automation's
- * runs, until the run is recorded (the hub records a run once it has finished): its outcome then
- * replaces the message (done, or denied or failed with why and what to do). While policy holds one
- * of its steps for approval, a message says so and links to Approvals; a run can be held again
- * after one is decided. It lives on when the button is gone (the person went to Approvals); a read
- * refused as signed out ends it.
+ * Follows a run by hand that started until the hub records it (it records a run once it has
+ * finished): its outcome then replaces the message (done, or denied or failed with why and what to
+ * do). While policy holds one of its steps for approval, a message says so and links to Approvals; a
+ * run can be held again after one is decided. Runs of the same automation share one loop, which
+ * reads the pending approvals and the automation's few newest runs, and pauses while the page is
+ * hidden (its deadlines do not move). It lives on when the button is gone (the person went to
+ * Approvals); a read refused as signed out ends it.
  */
-async function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string) {
-  const start = Date.now();
-  const heldFlash = `run-held-${runId}`;
-  let shown: HeldRun | undefined;
+function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string) {
+  const now = Date.now();
+  const f: Followed = { runId, called, flashId, warning, started: now, until: now + followFor };
+  const runs = following.get(id);
+  if (runs) {
+    runs.set(runId, f);
+    return;
+  }
+  const followed = new Map([[runId, f]]);
+  following.set(id, followed);
+  void followLoop(qc, id, followed).finally(() => following.delete(id));
+}
+
+async function followLoop(qc: QueryClient, id: string, followed: Map<string, Followed>) {
   const runsChanged = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: ['automations', 'runs', id] }),
       qc.invalidateQueries({ queryKey: ['automations', 'all-runs'] }),
     ]);
-  // A hold keeps it followed until its approval expires (the hub denies the step then), a decision a minute more.
-  let until = start + followFor;
-  while (Date.now() < until) {
-    await sleep(lookAfter(Date.now() - start));
+  while (followed.size > 0) {
+    const newest = Math.max(...[...followed.values()].map((f) => f.started));
+    await sleep(lookAfter(Date.now() - newest));
+    await whenShown();
     let pending: Awaited<ReturnType<typeof api.approvals>>;
     let runs: AutomationRun[];
     try {
-      [pending, runs] = await Promise.all([api.approvals('pending'), adminApi.automationRuns(id)]);
+      [pending, runs] = await Promise.all([api.approvals('pending'), adminApi.automationRuns(id, runsRead(followed.size))]);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        dismissFlash(heldFlash);
-        dismissFlash(flashId);
+        for (const f of followed.values()) {
+          dismissFlash(`run-held-${f.runId}`);
+          dismissFlash(f.flashId);
+        }
         return;
       }
       continue;
     }
-    const done = runs.find((r) => r.id === runId);
-    if (done) {
-      dismissFlash(heldFlash);
-      flashOutcome(flashId, id, done, called, warning);
-      void runsChanged();
-      if (shown) {
+    for (const f of [...followed.values()]) {
+      const heldFlash = `run-held-${f.runId}`;
+      const done = runs.find((r) => r.id === f.runId);
+      if (done) {
+        followed.delete(f.runId);
+        dismissFlash(heldFlash);
+        flashOutcome(f.flashId, id, done, f.called, f.warning);
+        void runsChanged();
+        if (f.shown) {
+          void qc.invalidateQueries({ queryKey: ['approvals'] });
+        }
+        continue;
+      }
+      const held = heldRuns(pending, id).find((h) => h.run === f.runId);
+      if (held && held.approval !== f.shown?.approval) {
+        f.shown = held;
+        f.until = Math.max(f.until, Date.parse(held.expires) + 30_000);
+        dismissFlash(f.flashId);
+        flash({
+          id: heldFlash,
+          type: 'info',
+          header: `Waiting for approval: ${f.called}`,
+          content: `${heldRunLabel(held)}. It goes on once someone approves it; until then Recent runs shows the run as waiting.`,
+          action: (
+            <a className={buttonClass('secondary')} href="#/approvals">
+              Review
+            </a>
+          ),
+        });
+        void qc.invalidateQueries({ queryKey: ['approvals'] });
+      } else if (!held && f.shown) {
+        // Decided: the run goes on, or ends with the step denied. Its outcome follows.
+        f.shown = undefined;
+        f.until = Math.max(f.until, Date.now() + 60_000);
+        dismissFlash(heldFlash);
+        flash({ id: f.flashId, type: 'in-progress', header: `Running ${f.called}`, content: 'The approval is no longer waiting. How the run ends shows here.' });
         void qc.invalidateQueries({ queryKey: ['approvals'] });
       }
-      return;
-    }
-    const held = heldRuns(pending, id).find((h) => h.run === runId);
-    if (held && held.approval !== shown?.approval) {
-      shown = held;
-      until = Math.max(until, Date.parse(held.expires) + 30_000);
-      dismissFlash(flashId);
-      flash({
-        id: heldFlash,
-        type: 'info',
-        header: `Waiting for approval: ${called}`,
-        content: `${heldRunLabel(held)}. It goes on once someone approves it; until then Recent runs shows the run as waiting.`,
-        action: (
-          <a className={buttonClass('secondary')} href="#/approvals">
-            Review
-          </a>
-        ),
-      });
-      void qc.invalidateQueries({ queryKey: ['approvals'] });
-    } else if (!held && shown) {
-      // Decided: the run goes on, or ends with the step denied. Its outcome follows.
-      shown = undefined;
-      until = Math.max(until, Date.now() + 60_000);
-      dismissFlash(heldFlash);
-      flash({ id: flashId, type: 'in-progress', header: `Running ${called}`, content: 'The approval is no longer waiting. How the run ends shows here.' });
-      void qc.invalidateQueries({ queryKey: ['approvals'] });
+      if (Date.now() >= f.until) {
+        // Still going after all this time: Recent runs shows how it ends.
+        followed.delete(f.runId);
+        dismissFlash(heldFlash);
+        flash({ id: f.flashId, type: 'info', header: `Still running: ${f.called}`, content: 'It shows in Recent runs once it finishes.', autoDismiss: true });
+        void runsChanged();
+      }
     }
   }
-  // Still going after all this time: Recent runs shows how it ends.
-  dismissFlash(heldFlash);
-  flash({ id: flashId, type: 'info', header: `Still running: ${called}`, content: 'It shows in Recent runs once it finishes.', autoDismiss: true });
-  void runsChanged();
 }
 
 /** While the run request itself is unanswered after this long, a hold of it is looked for. */
@@ -432,7 +487,7 @@ export function RunNowButton({
               action: viewRuns,
               scope,
             });
-            void followRun(qc, id, res.id, called, flashId, res.warning);
+            followRun(qc, id, res.id, called, flashId, res.warning);
           },
           (err: unknown) => {
             req.answered = true;

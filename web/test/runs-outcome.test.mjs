@@ -51,6 +51,9 @@ test('a refusal or a failed command never reads as a host that cannot be reached
     // A command's stderr may name a URL or a refused connection: it is still the command's failure.
     'run ["/usr/bin/curl" "http://nas.lan"] on device pi: exit status 7: curl: (7) Failed to connect to nas.lan port 80: dial tcp 10.0.0.2:80: connect: connection refused',
     'automation.exec by automation/x: the admin password was not entered again: denied by policy',
+    'automation.exec by automation/x: approval withdrawn by the requester: context canceled: denied by policy',
+    'automation.exec by automation/x: needs approval, but it could not be held: database is locked: denied by policy',
+    'webhook https://ntfy.lan/x: certificate pin mismatch: x509: certificate signed by unknown authority',
   ];
   for (const raw of raws) {
     const p = stepProblem(raw, 'exec-1');
@@ -58,6 +61,10 @@ test('a refusal or a failed command never reads as a host that cannot be reached
     assert.doesNotMatch(p.title, /automation\.exec|automation\/|denied by policy/, raw);
     assert.equal(p.details, raw.startsWith('exec-1: ') ? raw.slice(8) : raw);
   }
+  // A withdrawn or unheld approval and a pin mismatch keep their meaning.
+  assert.match(stepProblem(raws[6]).title, /withdrawn/);
+  assert.match(stepProblem(raws[7]).title, /could not hold/);
+  assert.match(stepProblem(raws[8]).title, /does not trust the certificate of ntfy\.lan/);
   // The stderr of a failed command is its hint.
   assert.match(stepProblem(raws[4]).hint ?? '', /^It wrote: curl: \(7\)/);
   // A command that ran and wrote words of a refusal still failed: it was run.
