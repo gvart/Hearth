@@ -1,0 +1,40 @@
+web/src/components/PanelsPage.tsx
+  s_18b57982fdff93::t_1ebc329f6d1116 508,713
+web/src/pageerror.ts
+  s_18b57982fdff93::t_1ebc329f6d1116 49-50,56
+web/src/components/PolicyPage.tsx
+  s_18b57982fdff93::t_1ebc329f6d1116 613
+web/test/loaderrors.test.mjs
+  s_18b57982fdff93::t_1ebc329f6d1116 8
+web/src/components/RunbooksPage.tsx
+  s_18b57982fdff93::t_e79675a396a35b 198-201,300-305,385
+  s_18b57982fdff93::t_ecd82d12166d9e 446
+  s_18b57982fdff93::t_6fb8f8c750f8da 297
+  s_18b57982fdff93::t_98534e11e81511 202-241,243-255,257,259-293,295-296,298-299,306-384
+  s_18b57982fdff93::t_558e282cbdbbd2 158-175
+web/src/components/AuditPage.tsx
+  s_18b57982fdff93::t_6fb8f8c750f8da 454-481
+  s_18b57982fdff93::t_bdd8b843015e30 451-453
+  s_18b57982fdff93::t_d2c048540f9909 386-403
+  s_18b57982fdff93::t_a9e74f76b3bd35 482
+  s_18b57982fdff93::t_3031688a1158f4 450
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_1ebc329f6d1116 60,325,540
+  s_18b57982fdff93::t_a0daae96d0e836 541-543
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7bc8ecb92a8020a121d3c3e38e43ca1ec911e575",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
