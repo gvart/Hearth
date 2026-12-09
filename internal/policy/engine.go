@@ -531,7 +531,8 @@ func (e *Engine) hold(ctx context.Context, req Request, class Class, by string) 
 	}
 	extra = map[string]any{"approval": ap.ID}
 	if err := e.record(ctx, req, Confirm, "pending approval "+ap.ID, decidedBy(extra, by)); err != nil {
-		e.expire(ctx, ap.ID)
+		// Closed at once, by no one: not a timeout, and not the requester's withdrawal.
+		_ = e.approvals.Decide(context.WithoutCancel(ctx), ap.ID, store.ApprovalExpired, UnauditedHold, e.now())
 		return "", "", nil, err
 	}
 	if req.OnHold != nil {
@@ -611,6 +612,10 @@ func (e *Engine) checkApproved(ctx context.Context, ap store.Approval) store.App
 	ap.Status, ap.DecidedBy = store.ApprovalDenied, "no one: approved on a replica, not by this hub (its owner)"
 	return ap
 }
+
+// UnauditedHold is the decider of an approval closed as expired at once
+// because its hold could not be audited: no one could have decided it.
+const UnauditedHold = "no one: the hold could not be audited"
 
 // expire closes a pending approval as expired. It does nothing to one
 // decided meanwhile: the next read sees that decision.

@@ -25,6 +25,14 @@ export function approvalTarget(a: Pick<Approval, 'target' | 'target_name'>): str
   return a.target_name || a.target;
 }
 
+/**
+ * What a request acts on for an approver deciding it: the name and the id when they differ. Names
+ * are not unique, and a device's hostname is its agent's own word: the id says which one it is.
+ */
+export function approvalTargetParts(a: Pick<Approval, 'target' | 'target_name'>): { name: string; id?: string } {
+  return a.target_name && a.target_name !== a.target ? { name: a.target_name, id: a.target } : { name: a.target };
+}
+
 /** The request in words, with what it acts on: "Revoke a device (old-laptop)". */
 export function approvalTitle(a: Pick<Approval, 'action' | 'target' | 'target_name'>): string {
   const target = approvalTarget(a);
@@ -65,12 +73,22 @@ const factWords: Record<string, string> = {
   hosts: 'Hosts',
 };
 
+/** One labelled fact of a held request; mono for a value shown as written (JSON). */
+export interface Fact {
+  label: string;
+  value: string;
+  mono?: boolean;
+}
+
+/** An object, or a list holding one: shown as JSON, not as words. */
+const nested = (v: unknown) => (Array.isArray(v) ? v.some((x) => typeof x === 'object' && x !== null) : typeof v === 'object' && v !== null);
+
 /**
  * A held request's other details as labelled facts, never policy keys or JSON: the run's phase only
  * when it rolls back, the first attempt not at all, and who started a run in words.
  */
-export function approvalFacts(rest: Record<string, unknown>): { label: string; value: string }[] {
-  const out: { label: string; value: string }[] = [];
+export function approvalFacts(rest: Record<string, unknown>): Fact[] {
+  const out: Fact[] = [];
   for (const [k, v] of Object.entries(rest)) {
     const label = factWords[k] ?? sentence(k.replace(/_/g, ' '));
     if (v === undefined || v === null || v === '') {
@@ -87,7 +105,8 @@ export function approvalFacts(rest: Record<string, unknown>): { label: string; v
       value = cut < 0 ? v : actorText(v.slice(0, cut), v.slice(cut + 1));
     }
     if (value) {
-      out.push({ label, value });
+      // A nested value reads as JSON, in code type: its ", " and ": " are its own, never ours.
+      out.push(nested(v) ? { label, value, mono: true } : { label, value });
     }
   }
   return out;
@@ -96,6 +115,9 @@ export function approvalFacts(rest: Record<string, unknown>): { label: string; v
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function factText(v: unknown): string {
+  if (nested(v)) {
+    return JSON.stringify(v);
+  }
   if (typeof v === 'string') {
     return v;
   }
@@ -104,11 +126,6 @@ function factText(v: unknown): string {
   }
   if (Array.isArray(v)) {
     return v.map(factText).join(', ');
-  }
-  if (typeof v === 'object' && v !== null) {
-    return Object.entries(v)
-      .map(([k, x]) => `${k}: ${factText(x)}`)
-      .join(', ');
   }
   return '';
 }

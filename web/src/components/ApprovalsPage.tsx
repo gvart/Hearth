@@ -2,7 +2,7 @@ import { classHint, classLabel, classTone } from '../actionclass.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, type Approval, type ApprovalStatus } from '../api/client.ts';
 import { useApprovals, useDecideApproval } from '../api/hooks.ts';
-import { approvalFacts, approvalState, approvalTarget, approvalTitle, closedByText } from '../approvals.ts';
+import { approvalFacts, approvalState, approvalTarget, approvalTargetParts, approvalTitle, closedByText } from '../approvals.ts';
 import { actorText, requestLabel } from '../audit.ts';
 import { approvalDetail, planLabel, planValue, splitPending } from '../automations/session.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
@@ -97,7 +97,17 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
     { label: 'Requested by', value: byOf(approval) },
   ];
   if (approval.target) {
-    items.push({ label: onDevice.has(approval.action) ? 'Device' : 'Target', value: approvalTarget(approval) });
+    const t = approvalTargetParts(approval);
+    items.push({
+      label: onDevice.has(approval.action) ? 'Device' : 'Target',
+      value: t.id ? (
+        <>
+          {t.name} <span className="mono muted">({t.id})</span>
+        </>
+      ) : (
+        t.name
+      ),
+    });
   }
   if (planText) {
     items.push({
@@ -112,7 +122,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
     });
   }
   for (const p of approvalFacts(rest)) {
-    items.push({ label: p.label, value: p.value });
+    items.push({ label: p.label, value: p.mono ? <span className="mono">{p.value}</span> : p.value });
   }
   return <KeyValuePairs columns={1} label="What is waiting" items={items} />;
 }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { denialReason, heldSteps, preflight } from '../src/runstatus.ts';
 import { actionsKey, detailPairs, planLabel, planValue, preflightDue, splitPending } from '../src/automations/session.ts';
-import { approvalFacts, approvalState, approvalTarget, approvalTitle, closedByText } from '../src/approvals.ts';
+import { approvalFacts, approvalState, approvalTarget, approvalTargetParts, approvalTitle, closedByText } from '../src/approvals.ts';
 import { timeLeft } from '../src/format.ts';
 
 test('an approval reads as withdrawn when its requester stopped waiting, old rows too', () => {
@@ -57,6 +57,19 @@ test('a held request shows labelled facts, not policy keys', () => {
   ]);
   // Keys without words still show, as words: nothing the approver should see is hidden.
   assert.deepEqual(approvalFacts({ allow_shell: true, empty: '' }), [{ label: 'Allow shell', value: 'true' }]);
+  // A nested value is JSON in code type: a ", " or ": " inside it cannot pass for a separator.
+  assert.deepEqual(approvalFacts({ env: { A: 'x, B: y' }, hosts: ['a', 'b'] }), [
+    { label: 'Env', value: '{"A":"x, B: y"}', mono: true },
+    { label: 'Hosts', value: 'a, b' },
+  ]);
+  assert.deepEqual(approvalFacts({ steps: [{ id: 's1' }] }), [{ label: 'Steps', value: '[{"id":"s1"}]', mono: true }]);
+});
+
+test('an approver reads the target by name and by id: names are not unique', () => {
+  assert.deepEqual(approvalTargetParts({ target: '0f926dee', target_name: 'old-laptop' }), { name: 'old-laptop', id: '0f926dee' });
+  assert.deepEqual(approvalTargetParts({ target: 'pi', target_name: 'pi' }), { name: 'pi' });
+  // An approval link's view has no name.
+  assert.deepEqual(approvalTargetParts({ target: '0f926dee' }), { name: '0f926dee' });
 });
 
 test('time left reads in hours and minutes', () => {

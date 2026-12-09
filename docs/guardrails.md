@@ -104,7 +104,8 @@ hearth approval deny <id>
 The web API has `GET /api/v1/approvals[?status=all]` and `POST /api/v1/approvals/{id}/approve` (or
 `/deny`). An approval nobody decides within `approval_timeout` expires and the action is denied. One whose
 requester gives up (Ctrl-C, a closed terminal tab) is withdrawn: the action is denied, and the
-approval reads `withdrawn`, by the requester. A decided, expired or withdrawn approval cannot be
+approval reads `withdrawn`, by the requester. Any end of the requester's wait counts: its hub
+shutting down, or the run or step that asked timing out or being stopped, withdraws the request too. A decided, expired or withdrawn approval cannot be
 decided again.
 
 The web UI's **Approvals** page lists the pending approvals, each with **Approve** and **Deny**, and
