@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -43,6 +44,9 @@ func (a *api) automationRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/automations/{id}", a.auth(a.getAutomation))
 	mux.Handle("PUT /api/v1/automations/{id}", a.auth(a.updateAutomation))
 	mux.Handle("GET /api/v1/automations/{id}/runs", a.auth(a.listAutomationRuns))
+	if a.runNow != nil {
+		mux.Handle("POST /api/v1/automations/{id}/run", a.auth(a.runAutomation))
+	}
 	mux.Handle("GET /api/v1/automation-runs", a.auth(a.listAllAutomationRuns))
 }
 
@@ -166,6 +170,11 @@ type AutomationJSON struct {
 	Mode        string `json:"mode"`
 	Triggers    int    `json:"triggers"`
 	Actions     int    `json:"actions"`
+	// Manual says it has a manual trigger: it can be run by hand.
+	Manual bool `json:"manual"`
+	// Revision is the file's revision (its SHA-256), which a run by hand
+	// names so that it runs what the list showed.
+	Revision string `json:"revision,omitempty"`
 	// Problems say why the hub cannot load the file.
 	Problems []automation.Problem `json:"problems"`
 }
@@ -189,6 +198,8 @@ func (a *api) listAutomations(w http.ResponseWriter, r *http.Request) {
 		} else {
 			item.Description, item.Mode = f.Automation.Description, string(f.Automation.Mode)
 			item.Triggers, item.Actions = len(f.Automation.Triggers), len(f.Automation.Actions)
+			_, item.Manual = automation.ManualTrigger(f.Automation)
+			item.Revision = automation.Revision(f.Content)
 		}
 		out = append(out, item)
 	}
@@ -201,10 +212,13 @@ func (a *api) listAutomations(w http.ResponseWriter, r *http.Request) {
 // secrets, such as a webhook's URL: it goes to the signed-in admin only, and
 // never into a log or the audit log.
 type AutomationSourceJSON struct {
-	ID       string               `json:"id"`
-	File     string               `json:"file"`
-	YAML     string               `json:"yaml"`
-	Revision string               `json:"revision"`
+	ID       string `json:"id"`
+	File     string `json:"file"`
+	YAML     string `json:"yaml"`
+	Revision string `json:"revision"`
+	// Manual says the file, as saved, has a manual trigger: it can be run
+	// by hand.
+	Manual   bool                 `json:"manual"`
 	Problems []automation.Problem `json:"problems"`
 }
 
@@ -225,8 +239,205 @@ func (a *api) getAutomation(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.Err != nil {
 		out.Problems = automation.Problems(f.Err)
+	} else if f.Automation != nil {
+		_, out.Manual = automation.ManualTrigger(f.Automation)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// AutomationRunStartedJSON answers a run by hand: the run is under way, and
+// shows in the automation's runs once it has finished.
+type AutomationRunStartedJSON struct {
+	// ID is the run's id in run history.
+	ID           string `json:"id"`
+	AutomationID string `json:"automation_id"`
+	// TriggerID is the manual trigger that fired.
+	TriggerID string `json:"trigger_id"`
+	// Warning is what the person running it should know about a run that
+	// started.
+	Warning string `json:"warning,omitempty"`
+}
+
+// maxRunBody bounds the body of a run by hand: {"revision": "<sha256>"}.
+const maxRunBody = 4 << 10
+
+// runAutomation runs an automation by hand, as `hearth automation run`
+// does: the policy action automation.run, decided and audited, fires its
+// manual trigger on this hub, which must own the automation. The run is the
+// one that trigger starts: its conditions are checked and each action is
+// decided by policy as the automation, as when any trigger fires. The body
+// may name the revision the person saw ({"revision": "..."}); the web UI
+// always does, and another revision runs nothing. It answers once the run
+// is under way; a request policy holds for approval starts nothing until
+// approved.
+func (a *api) runAutomation(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.PathValue("id")
+	if !automation.ValidID(id) {
+		writeError(w, http.StatusBadRequest, "bad_id", "not an automation id")
+		return
+	}
+	seen, ok := readRunBody(w, r)
+	if !ok {
+		return
+	}
+	// Refused now, a run that cannot start is not held for approval first.
+	f, err := a.automations.Get(ctx, id)
+	if err != nil {
+		a.writeAutomationError(w, r, "run automation", err)
+		return
+	}
+	revision := automation.Revision(f.Content)
+	if seen != "" && seen != revision {
+		writeError(w, http.StatusConflict, "revision_conflict", "the automation changed since you opened it: reload it and run it again")
+		return
+	}
+	if f.Err != nil || f.Automation == nil {
+		writeError(w, http.StatusConflict, "invalid", "the hub cannot load this automation: fix its problems first")
+		return
+	}
+	trigger, ok := automation.ManualTrigger(f.Automation)
+	if !ok {
+		writeError(w, http.StatusConflict, "no_manual_trigger", automationRunRefusal(automation.ErrNoManualTrigger))
+		return
+	}
+	// A run uses the file as saved: a save just made is loaded within seconds.
+	loaded, owned := a.runnerLoaded(ctx, id, revision)
+	switch {
+	case !loaded:
+		writeError(w, http.StatusConflict, "not_running", automationRunRefusal(automation.ErrNotRunning))
+		return
+	case !owned:
+		writeError(w, http.StatusConflict, "not_running", a.notOwnerMessage(ctx, id))
+		return
+	}
+	runID := automation.NewRunID()
+	req := policy.Request{
+		ActorKind: policy.ActorWeb, ActorID: remoteHost(r), Action: policy.AutomationRun, Target: id,
+		Detail:         map[string]any{"run": runID, "trigger": trigger, "sha256": revision},
+		ApprovalDetail: map[string]any{policy.DetailPlan: automationPlan(f.Automation)},
+	}
+	started := false
+	err = a.policy.Do(ctx, req, func(context.Context) error {
+		// The file may have changed, or the automation moved to another
+		// master, while the request was held: it runs only the revision the
+		// plan above describes, where it is owned.
+		fired, err := a.runNow.RunNow(id, runID, revision)
+		if err == nil {
+			started, trigger = true, fired
+		}
+		return err
+	})
+	out := AutomationRunStartedJSON{ID: runID, AutomationID: id, TriggerID: trigger}
+	if started && errors.Is(err, policy.ErrOutcomeNotRecorded) {
+		// The run is under way and the audit log shows it as started.
+		a.log.WarnContext(ctx, "automation run started, but its audit outcome was not recorded", "automation", id, "err", err)
+		out.Warning = "The audit log did not record how this request ended."
+		err = nil
+	}
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusAccepted, out)
+	case errors.Is(err, automation.ErrNotOwner):
+		writeError(w, http.StatusConflict, "not_running", a.notOwnerMessage(ctx, id))
+	case errors.Is(err, automation.ErrNotRunning):
+		writeError(w, http.StatusConflict, "not_running", automationRunRefusal(err))
+	case errors.Is(err, automation.ErrBusy):
+		writeError(w, http.StatusConflict, "busy", automationRunRefusal(err))
+	case errors.Is(err, automation.ErrNoManualTrigger):
+		writeError(w, http.StatusConflict, "no_manual_trigger", automationRunRefusal(err))
+	case errors.Is(err, automation.ErrRevision):
+		writeError(w, http.StatusConflict, "revision_conflict", automationRunRefusal(err))
+	default:
+		a.writeActionError(w, r, "run the automation", err)
+	}
+}
+
+// readRunBody reads the revision a run by hand names, "" for none (an empty
+// body), or answers the request and returns false.
+func readRunBody(w http.ResponseWriter, r *http.Request) (string, bool) {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRunBody))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", `body must be {"revision": "..."}`)
+		return "", false
+	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return "", true
+	}
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "bad_request", "content type must be application/json")
+		return "", false
+	}
+	var body struct {
+		Revision string `json:"revision"`
+	}
+	if err := json.Unmarshal(b, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", `body must be {"revision": "..."}`)
+		return "", false
+	}
+	return body.Revision, true
+}
+
+// notOwnerMessage says which master runs automation id by hand.
+func (a *api) notOwnerMessage(ctx context.Context, id string) string {
+	if a.masters == nil {
+		return "another hub runs this automation: run it there"
+	}
+	owner := a.masters.OwnerOf(id)
+	msg := "hub " + owner + " runs this automation: run it on " + owner
+	if u := a.masters.AgentURLOf(ctx, owner); u != "" {
+		msg += " (" + u + ")"
+	}
+	return msg
+}
+
+// runLoadWait bounds how long a run by hand waits for this hub to load the
+// automation as saved: it checks for changes every automation.DefaultReloadEvery.
+const runLoadWait = 3 * automation.DefaultReloadEvery
+
+// runnerLoaded waits, up to runLoadWait, until this hub runs revision of
+// automation id, and reports whether it does and whether it owns it.
+func (a *api) runnerLoaded(ctx context.Context, id, revision string) (loaded, owned bool) {
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(runLoadWait)
+	for {
+		if rev, owned, ok := a.runNow.Loaded(id); ok && rev == revision {
+			return true, owned
+		}
+		select {
+		case <-ctx.Done():
+			return false, false
+		case <-deadline:
+			return false, false
+		case <-tick.C:
+		}
+	}
+}
+
+// AutomationRunner runs automations by hand: *automation.Runtime.
+type AutomationRunner interface {
+	// Loaded returns the revision of automation id this hub runs, if any,
+	// and whether this hub owns it.
+	Loaded(id string) (revision string, owned, ok bool)
+	// RunNow fires its manual trigger, if this hub owns and runs revision
+	// of it.
+	RunNow(id, runID, revision string) (trigger string, err error)
+}
+
+// automationRunRefusal says why a run by hand did not start.
+func automationRunRefusal(err error) string {
+	switch {
+	case errors.Is(err, automation.ErrNotRunning):
+		return "this hub is not running the automation as saved yet: try again in a few seconds"
+	case errors.Is(err, automation.ErrBusy):
+		return "it is running already, and its mode starts no other run meanwhile: try again once it finishes"
+	case errors.Is(err, automation.ErrNoManualTrigger):
+		return `it has no "Run by hand" (manual) trigger: add one to run it now`
+	case errors.Is(err, automation.ErrRevision):
+		return "the automation changed while the run waited for approval: nothing ran, run it again"
+	}
+	return err.Error()
 }
 
 // automationBody is the body of a save or a dry run.

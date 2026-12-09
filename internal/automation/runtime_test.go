@@ -164,6 +164,60 @@ func TestModes(t *testing.T) {
 	}
 }
 
+// TestRunNow: a run by hand is the manual trigger's run, with the id asked
+// for, of the revision asked for only, and says when the mode turns it away.
+func TestRunNow(t *testing.T) {
+	gate := make(chan struct{})
+	act := &fakeAction{policy: policy.AutomationLog, gate: gate}
+	h := newHarness(t, fakeAutomation(ModeQueued), testKinds(act, &fakeCondition{holds: true}, nil))
+	revision, _, ok := h.rt.Loaded("fake")
+	if !ok {
+		t.Fatal("fake is not loaded")
+	}
+	if _, err := h.rt.RunNow("fake", "r0", "other"); !errors.Is(err, ErrRevision) {
+		t.Errorf("RunNow(other revision) = %v, want ErrRevision", err)
+	}
+	if _, err := h.rt.RunNow("nope", "r0", revision); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("RunNow(unknown) = %v, want ErrNotRunning", err)
+	}
+	trigger, err := h.rt.RunNow("fake", "first", revision)
+	if err != nil || trigger != "go" {
+		t.Fatalf("RunNow = %q, %v", trigger, err)
+	}
+	eventually(t, "the first run started", func() bool { return act.started() == 1 })
+	for i := range MaxQueued {
+		if _, err := h.rt.RunNow("fake", "queued", revision); err != nil {
+			t.Fatalf("queued run %d: %v", i, err)
+		}
+	}
+	if _, err := h.rt.RunNow("fake", "dropped", revision); !errors.Is(err, ErrBusy) {
+		t.Errorf("RunNow(queue full) = %v, want ErrBusy", err)
+	}
+	close(gate)
+	eventually(t, "the queue drained", func() bool { return len(h.rec.all()) == MaxQueued+1 })
+	if ids := h.rec.all(); ids[0].ID != "first" {
+		t.Errorf("first run id %q, want first", ids[0].ID)
+	}
+}
+
+// TestRunNowOnStoppedInstance: an instance stopped but not yet replaced
+// (the runtime shutting down) takes no run: its worker would never start it.
+func TestRunNowOnStoppedInstance(t *testing.T) {
+	act := &fakeAction{policy: policy.AutomationLog}
+	h := newHarness(t, fakeAutomation(ModeQueued), testKinds(act, &fakeCondition{holds: true}, nil))
+	revision, _, ok := h.rt.Loaded("fake")
+	if !ok {
+		t.Fatal("fake is not loaded")
+	}
+	h.rt.mu.Lock()
+	in := h.rt.live["fake"]
+	h.rt.mu.Unlock()
+	in.stop()
+	if _, err := h.rt.RunNow("fake", "r1", revision); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("RunNow(stopped) = %v, want ErrNotRunning", err)
+	}
+}
+
 func TestQueuedDropsBeyondMax(t *testing.T) {
 	gate := make(chan struct{})
 	act := &fakeAction{policy: policy.AutomationLog, gate: gate}

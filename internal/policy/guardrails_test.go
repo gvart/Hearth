@@ -159,6 +159,7 @@ var expected = map[Action]struct {
 	NetworkTopology:              {Read, []string{ActorWeb}, false},
 	HubAddresses:                 {Read, []string{ActorWeb}, false},
 	AutomationRunsRead:           {Read, []string{ActorWeb}, false},
+	AutomationRun:                {Safe, []string{ActorWeb}, false},
 	DeviceDockerList:             {Read, []string{ActorWeb, ActorMCP}, false},
 	DeviceDockerLogs:             {Read, []string{ActorWeb, ActorMCP}, false},
 	DeviceDockerStart:            {Safe, []string{ActorWeb, ActorMCP}, false},

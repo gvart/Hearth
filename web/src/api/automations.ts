@@ -1,7 +1,7 @@
 // Typed client and hooks for the automation editor (/api/v1/automations).
 
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { request } from './client.ts';
+import { ApiError, request } from './client.ts';
 import { useWithReauth } from './reauth.ts';
 
 export interface AutomationProblem {
@@ -18,8 +18,18 @@ export interface AutomationSummary {
   mode: string;
   triggers: number;
   actions: number;
+  /** It has a manual ("Run by hand") trigger: Run now starts it. */
+  manual: boolean;
+  /** The file's revision, which Run now names: it runs what the list showed. Absent for an invalid file. */
+  revision?: string;
   /** Why the hub cannot load the file; empty when it can. */
   problems: AutomationProblem[];
+}
+
+/** A run by hand of the automation id, as the person saw it at revision. */
+export interface RunAutomation {
+  id: string;
+  revision: string;
 }
 
 export interface AutomationSource {
@@ -27,7 +37,19 @@ export interface AutomationSource {
   file: string;
   yaml: string;
   revision: string;
+  /** The file, as saved, has a manual ("Run by hand") trigger. */
+  manual: boolean;
   problems: AutomationProblem[];
+}
+
+/** A run started by hand: it shows in the automation's runs once it has finished. */
+export interface AutomationRunStarted {
+  id: string;
+  automation_id: string;
+  /** The manual trigger that fired. */
+  trigger_id: string;
+  /** What to know about a run that started. */
+  warning?: string;
 }
 
 export type PolicyDecision = 'allow' | 'confirm' | 'deny';
@@ -83,6 +105,9 @@ const automationsApi = {
       ? request<SavedAutomation>('POST', '/automations', { yaml, revision })
       : request<SavedAutomation>('PUT', `/automations/${encodeURIComponent(id)}`, { yaml, revision }),
   dryRun: (body: SaveAutomation) => request<AutomationDryRun>('POST', '/automations/dry-run', body),
+  // The hub refuses (revision_conflict) if the file changed since it was shown.
+  run: ({ id, revision }: RunAutomation) =>
+    request<AutomationRunStarted>('POST', `/automations/${encodeURIComponent(id)}/run`, { revision }),
 };
 
 const keys = {
@@ -137,4 +162,37 @@ export function useSaveAutomation() {
 /** Validates a file and asks policy about it. Nothing is written or run. */
 export function useDryRunAutomation() {
   return useMutation({ mutationFn: automationsApi.dryRun });
+}
+
+/** How long after a run by hand starts its runs are read again: most runs are over by then. */
+const runSettles = 2_000;
+
+/**
+ * Runs an automation now, by its manual trigger, as `hearth automation run` does. Policy decides
+ * (automation.run) and may hold it for approval, which answers once it is decided; the password
+ * is asked for again only if policy wants it.
+ */
+export function useRunAutomation() {
+  const withReauth = useWithReauth();
+  const qc = useQueryClient();
+  // A run is in its history once it has finished: its runs are read again at once and once it has
+  // likely finished; every automation's (an audited read) only then.
+  const refresh = (id: string, all: boolean) =>
+    qc.invalidateQueries({
+      predicate: (q) =>
+        q.queryKey[0] === 'automations' && ((all && q.queryKey[1] === 'all-runs') || (q.queryKey[1] === 'runs' && q.queryKey[2] === id)),
+    });
+  return useMutation({
+    mutationFn: (run: RunAutomation) => withReauth(() => automationsApi.run(run)),
+    onSuccess: (_, { id }) => {
+      void refresh(id, false);
+      setTimeout(() => void refresh(id, true), runSettles);
+    },
+    // The file changed since the list showed it: the list shows it as it is now.
+    onError: (err) => {
+      if (err instanceof ApiError && err.code === 'revision_conflict') {
+        void qc.invalidateQueries({ queryKey: keys.list });
+      }
+    },
+  });
 }

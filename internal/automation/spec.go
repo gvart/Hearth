@@ -45,6 +45,8 @@ type Event struct {
 	// Input holds the answers to a runbook's prompts that this step may use,
 	// by prompt id. They are values only: templates are never parsed from them.
 	Input map[string]string
+	// runID, if set, is the id the run this event starts gets (RunNow).
+	runID string
 }
 
 // FireFunc starts a run with the data of one firing; data has the same keys

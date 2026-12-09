@@ -125,6 +125,10 @@ const (
 	// AutomationRunsRead lists the newest runs of every automation at once,
 	// for the web UI's Home page: which ones failed.
 	AutomationRunsRead Action = "automation.runs.read"
+	// AutomationRun starts a run of an automation by hand, from a signed-in
+	// session or `hearth automation run`: it fires the automation's manual
+	// trigger.
+	AutomationRun Action = "automation.run"
 	// DeviceLogs opens a stream of a device's log source (a systemd unit or
 	// Docker container), through its agent.
 	DeviceLogs Action = "device.logs"
@@ -539,6 +543,11 @@ var rules = map[Action]rule{
 	HubAddresses: {class: Read, actors: []string{ActorWeb}},
 	// The run history of every automation, as Home lists failures.
 	AutomationRunsRead: {class: Read, actors: []string{ActorWeb}},
+	// Starting a run does nothing by itself, as runbook.start: the run is the
+	// one the manual trigger starts, its conditions checked and each action
+	// decided by policy again, as the automation, exactly as when any other
+	// trigger fires. Saving it took the password again.
+	AutomationRun: {class: Safe, actors: []string{ActorWeb}},
 	// Listing containers changes nothing; a log may carry secrets, so every
 	// read is audited. Starting, stopping and restarting a container is
 	// bounded and undone by the next one, as a service restart is. The
