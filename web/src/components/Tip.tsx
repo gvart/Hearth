@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { docsURL } from '../docs.ts';
 import { tips, type TipId } from '../tips.ts';
-import { useHelp } from './ui/helpcontext.ts';
+import { tipControls, useHelp } from './ui/helpcontext.ts';
 
 /**
  * An "Info" link beside a title that opens a short explanation of what the page is about, for
@@ -54,7 +54,7 @@ export function Tip({ id }: { id: TipId }) {
         className="tip-mark"
         aria-label={`Info: about ${tip.about}`}
         aria-expanded={help?.current === id || open}
-        aria-controls={boxId}
+        aria-controls={tipControls({ panelShowsIt: help?.current === id, boxOpen: open, boxId })}
         onClick={(e) => {
           if (help && !e.currentTarget.closest('dialog')) {
             if (help.current === id) {
