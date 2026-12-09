@@ -188,11 +188,6 @@ func TestHeldExecShowsItsCommand(t *testing.T) {
 		held = pending[0]
 		return true
 	})
-	// Denied before the runtime stops (cleanups run last first): the held run
-	// waits on policy past its own cancellation.
-	t.Cleanup(func() {
-		_ = pol.Decide(context.Background(), policy.ActorWeb, "10.0.0.1", held.ID, false, nil)
-	})
 	var detail map[string]any
 	if err := json.Unmarshal(held.Detail, &detail); err != nil {
 		t.Fatal(err)
