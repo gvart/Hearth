@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
 import { hubDownText, recheckSession, retryDelayMs, watchSession } from '../src/hubdown.ts';
-import { isChunkError, lazyRetry, pageErrorText } from '../src/pageerror.ts';
+import { isChunkError, lazyRetry, pageErrorText, retryFailedLoads } from '../src/pageerror.ts';
 import { createElement, Suspense } from 'react';
 import { prerender } from 'react-dom/static';
 
@@ -105,7 +105,7 @@ async function draw(node) {
   return { html: await new Response(prelude).text(), errors };
 }
 
-test('a page whose load failed loads again on the next draw, and once loaded stays loaded', async () => {
+test('a page whose load failed loads again when the boundary retries, and once loaded stays loaded', async () => {
   let calls = 0;
   let fail = true;
   const Page = lazyRetry(() => {
@@ -118,8 +118,12 @@ test('a page whose load failed loads again on the next draw, and once loaded sta
   assert.match(first.html, /failed/);
   assert.ok(isChunkError(first.errors[0]));
   assert.equal(calls, 1);
-  // React keeps a failed lazy failed: lazyRetry loads again.
+  // Until the boundary draws the page again, the failure stands: no load in a loop.
+  assert.match((await draw(createElement(Page))).html, /failed/);
+  assert.equal(calls, 1);
+  // React keeps a failed lazy failed: lazyRetry loads again once asked to.
   fail = false;
+  retryFailedLoads();
   assert.match((await draw(createElement(Page))).html, /loaded/);
   assert.equal(calls, 2);
   assert.match((await draw(createElement(Page))).html, /loaded/);

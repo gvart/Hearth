@@ -2,7 +2,7 @@
 // with a way to try again, instead of blanking the whole app. Its words are in src/pageerror.ts.
 
 import { Component, type ReactNode } from 'react';
-import { pageErrorText } from '../../pageerror.ts';
+import { pageErrorText, retryFailedLoads } from '../../pageerror.ts';
 import { Button } from './Button.tsx';
 import { Alert } from './feedback.tsx';
 import './errorboundary.css';
@@ -31,7 +31,12 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
-    return props.resetKey === state.key ? null : { error: undefined, failed: false, key: props.resetKey };
+    if (props.resetKey === state.key) {
+      return null;
+    }
+    // The page is drawn again: a page whose code did not arrive loads it again.
+    retryFailedLoads();
+    return { error: undefined, failed: false, key: props.resetKey };
   }
 
   componentDidCatch(error: unknown) {
@@ -39,6 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   retry = () => {
+    retryFailedLoads();
     this.setState({ error: undefined, failed: false });
   };
 

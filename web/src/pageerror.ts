@@ -42,15 +42,32 @@ export function pageErrorText(err: unknown, hubDown: boolean): PageErrorText {
   };
 }
 
+/** The pages of lazyRetry whose last load failed, each with the way to try it again. */
+const failed = new Set<() => void>();
+
 /**
- * Like React's lazy, but a load that failed is tried again on the next draw: React keeps a failed
- * lazy failed for good, so a fresh one takes its place as soon as the load fails.
+ * Lets every page whose load failed load again on its next draw. The error boundary calls it when it
+ * draws its page again (Retry, another page, the hub back): only then, never while a draw still waits
+ * on the failed load, which would load again at once, in a loop, instead of reaching the boundary.
+ */
+export function retryFailedLoads() {
+  for (const again of failed) {
+    again();
+  }
+  failed.clear();
+}
+
+/**
+ * Like React's lazy, but a load that failed can be tried again (retryFailedLoads): React keeps a
+ * failed lazy failed for good, so a fresh one takes its place.
  */
 export function lazyRetry<P extends object>(load: () => Promise<{ default: ComponentType<P> }>): ComponentType<P> {
-  const make = () =>
+  const make = (): ComponentType<P> =>
     lazy(() =>
       load().catch((err: unknown) => {
-        current = make();
+        failed.add(() => {
+          current = make();
+        });
         throw err;
       }),
     );
