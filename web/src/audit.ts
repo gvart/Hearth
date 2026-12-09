@@ -335,8 +335,40 @@ export function requestLabel(action: string): string {
  * Who acted, with where from when the web UI acted: "admin from 192.168.1.5". The one vocabulary
  * for a request's asker or decider; actorLabel otherwise.
  */
-export function actorText(kind: string, id: string): string {
-  return kind === 'web' && id ? `admin from ${id}` : actorLabel(kind, id);
+export function actorText(kind: string, id: string, names?: ActorNames): string {
+  return kind === 'web' && id ? `admin from ${id}` : actorLabel(kind, id, names);
+}
+
+/** What people call an automation or a runbook, by its id: its description. Undefined when it has none or is not known. */
+export interface ActorNames {
+  automation: (id: string) => string | undefined;
+  runbook: (id: string) => string | undefined;
+}
+
+/** Names automations and runbooks by their description, from the lists the hub serves. */
+export function actorNames(
+  automations: readonly { id: string; description: string }[] | undefined,
+  runbooks: readonly { id: string; description?: string }[] | undefined,
+): ActorNames {
+  const a = new Map((automations ?? []).filter((x) => x.id && x.description).map((x) => [x.id, x.description]));
+  const r = new Map((runbooks ?? []).filter((x) => x.description).map((x) => [x.id, x.description ?? '']));
+  return { automation: (id) => a.get(id), runbook: (id) => r.get(id) };
+}
+
+/**
+ * An automation or a runbook as people know it: its name, with its id as secondary text
+ * ("automation check-fail"), or "Automation check-fail" when it has no name. Undefined for any
+ * other actor.
+ */
+export function actorParts(kind: string, id: string, names?: ActorNames): { name: string; id?: string } | undefined {
+  if (kind !== 'automation') {
+    return undefined;
+  }
+  const runbook = id.startsWith('runbook/') ? id.slice('runbook/'.length) : undefined;
+  const what = runbook === undefined ? 'automation' : 'runbook';
+  const bare = runbook ?? id;
+  const name = runbook === undefined ? names?.automation(bare) : names?.runbook(bare);
+  return name ? { name, id: `${what} ${bare}` } : { name: `${what === 'automation' ? 'Automation' : 'Runbook'} ${bare}` };
 }
 
 /** Runbook steps act as automations do; the row says which one acted. */
@@ -359,7 +391,7 @@ export function entryActionLabel(action: string, actorKind: string, actorId: str
  * The web UI has one user, admin, signed in: "web/192.168.1.5" reads "admin", and so does the CLI on
  * the hub, "admin/vlad" (actorSource has the address, or the CLI).
  */
-export function actorLabel(kind: string, id: string): string {
+export function actorLabel(kind: string, id: string, names?: ActorNames): string {
   switch (kind) {
     case 'admin':
       if (id === 'env:HEARTH_ADMIN_PASSWORD') {
@@ -371,12 +403,14 @@ export function actorLabel(kind: string, id: string): string {
       return 'admin';
     case 'web':
       return 'admin';
-    case 'automation':
-      return id.startsWith('runbook/') ? `Runbook ${id.slice('runbook/'.length)}` : `Automation ${id}`;
+    case 'automation': {
+      const p = actorParts(kind, id, names);
+      return p?.id ? `${p.name} (${p.id})` : (p?.name ?? id);
+    }
     case 'hub':
       // The hub running its plugins: starting them, and making their HTTP requests for them.
       if (id === 'hub/plugins') {
-        return 'Hub, for its plugins';
+        return 'Hearth (plugin runtime)';
       }
       return id ? `Hub ${id}` : 'Hub';
     case 'token':
@@ -409,9 +443,43 @@ export const actorKinds: { id: string; label: string }[] = [
   { id: 'dashboard', label: 'Dashboards' },
 ];
 
-/** A target as people know it: a device's name for its id, else the target itself. */
+/** The hub's configuration documents, as the settings that hold them are called. */
+const configDocs: Record<string, string> = {
+  'policy/policy.yaml': 'Policy',
+  'notify/notify.yaml': 'Notification channels',
+  'ai/ai.yaml': 'AI settings',
+};
+
+/**
+ * A target as people know it: a device's name for its id, a setting for its configuration file
+ * ("AI settings" for ai/ai.yaml), an automation or a runbook for its file; else the target itself.
+ */
 export function targetLabel(target: string, names: Map<string, string>): string {
-  return names.get(target) ?? target;
+  const named = names.get(target) ?? configDocs[target];
+  if (named) {
+    return named;
+  }
+  const file = /^(automation|runbook)\/([^/]+?)(\.ya?ml)?$/.exec(target);
+  if (file?.[1] && file[2]) {
+    return `${file[1] === 'automation' ? 'Automation' : 'Runbook'} ${file[2]}`;
+  }
+  return target;
+}
+
+/**
+ * What an entry acted on, as people know it: targetLabel, except that a decision on an approval
+ * names what was held and where ("Run a program on lab-node-2"), not the approval's id.
+ */
+export function entryTargetLabel(e: { action: string; target: string; detail?: unknown }, names: Map<string, string>): string {
+  if (e.action === 'approval.approve' || e.action === 'approval.deny') {
+    const d = detailOf(e);
+    const held = str(d.action);
+    if (held) {
+      const on = str(d.target);
+      return `${requestLabel(held)}${on ? ` on ${targetLabel(on, names)}` : ''}`;
+    }
+  }
+  return e.target ? targetLabel(e.target, names) : '';
 }
 
 /**
@@ -433,11 +501,17 @@ export function actorSource(kind: string, id: string): string {
  * reads as where it came from, not as admin, unless it succeeded: the web UI has one user, and
  * only the admin password lets one in. A wrong password, a refusal or one still running stays the address.
  */
-export function entryActorLabel(kind: string, id: string, action: string, outcome?: { decision: string; result: string }): string {
+export function entryActorLabel(
+  kind: string,
+  id: string,
+  action: string,
+  outcome?: { decision: string; result: string },
+  names?: ActorNames,
+): string {
   if (kind === 'web' && action === 'admin.login') {
     return signedIn(outcome) ? 'admin' : actorSource(kind, id);
   }
-  return actorLabel(kind, id);
+  return actorLabel(kind, id, names);
 }
 
 /** Whether a sign-in's entry records it succeeded. */
@@ -521,12 +595,16 @@ export interface Outcome {
 }
 
 /**
- * One outcome for an entry, from its decision and result: Done, Failed, Denied, Waiting for
+ * One outcome for an entry, from its decision and result: Done, Failed, Denied, Withdrawn, Waiting for
  * approval (a hold still pending; pending holds the ids of the approvals that wait), Held for
  * approval (a hold since decided or expired: a later entry says how), Test or No outcome
  * recorded.
  */
 export function outcomeOf(e: { decision: string; result: string }, pending: ReadonlySet<string> = new Set()): Outcome {
+  // A held request whose requester stopped waiting (a run cancelled, an automation deleted): no one refused it.
+  if (e.decision === 'deny' && e.result.includes('approval withdrawn by the requester')) {
+    return { label: 'Withdrawn', tone: 'neutral', title: 'The requester stopped waiting before anyone decided: nothing ran.' };
+  }
   if (e.decision === 'deny') {
     return { label: 'Denied', tone: 'danger', title: 'Policy refused it: nothing ran.' };
   }

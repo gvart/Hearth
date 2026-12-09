@@ -10,6 +10,7 @@ import {
   useNotifyChannels,
   useNetworkScan,
   useRunbookRuns,
+  useRunbooks,
 } from '../api/hooks.ts';
 import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
@@ -68,6 +69,8 @@ export function HomePage() {
   const devices = useDevices();
   const approvals = useApprovals('pending');
   const runbookRuns = useRunbookRuns();
+  // Runbooks and automations are named by their description, not their id.
+  const runbooks = useRunbooks();
   const automations = useAutomations();
   // A hub without automations has no runs to read.
   const automationRuns = useAllAutomationRuns(automations.isSuccess);
@@ -83,6 +86,8 @@ export function HomePage() {
   const now = useNow();
 
   const deviceList = devices.data ?? [];
+  const platformCards = pluginViews.data && pluginRuntime.data ? pluginPlatformCards(pluginViews.data.plugins, pluginRuntime.data.plugins) : undefined;
+  const platforms = platformCards && pluginRuntime.data ? platformHealth(platformCards, pluginRuntime.data.plugins) : undefined;
   const items = attentionItems(
     {
       devices: devices.data,
@@ -90,7 +95,9 @@ export function HomePage() {
       runbookRuns: runbookRuns.data,
       automationRuns: automationRuns.data,
       automations: automations.data,
+      runbooks: runbooks.data?.runbooks,
       plugins: plugins.data?.installed,
+      platforms,
       dashboardTokens: dashboardTokens.data,
     },
     now,
@@ -115,18 +122,15 @@ export function HomePage() {
   const overview = steps !== undefined && !showSteps;
   // A hub with no automations has no runs of them: none, not unknown.
   const autoRuns = automations.data?.length === 0 ? [] : automationRuns.data;
-  const platformCards = pluginViews.data && pluginRuntime.data ? pluginPlatformCards(pluginViews.data.plugins, pluginRuntime.data.plugins) : undefined;
   const kpis = overview
-    ? overviewKpis(
-        {
-          devices: devices.data,
-          approvals: approvals.data,
-          runbookRuns: runbookRuns.data,
-          automationRuns: autoRuns,
-          platforms: platformCards && pluginRuntime.data ? platformHealth(platformCards, pluginRuntime.data.plugins) : undefined,
-        },
-        now,
-      )
+    ? overviewKpis({
+        devices: devices.data,
+        approvals: approvals.data,
+        runbookRuns: runbookRuns.data,
+        automationRuns: autoRuns,
+        platforms,
+        items,
+      })
     : [];
 
   return (
@@ -179,7 +183,12 @@ export function HomePage() {
 
       {fresh ? null : <Inbox items={items} loading={devices.isPending} />}
 
-      {overview ? <RecentRuns runs={recentRuns({ runbookRuns: runbookRuns.data, automationRuns: autoRuns })} now={now} /> : null}
+      {overview ? (
+        <RecentRuns
+          runs={recentRuns({ runbookRuns: runbookRuns.data, automationRuns: autoRuns, automations: automations.data, runbooks: runbooks.data?.runbooks })}
+          now={now}
+        />
+      ) : null}
 
       <HostTray
         hosts={hosts.data}
@@ -215,7 +224,7 @@ function Overview({ kpis }: { kpis: Kpi[] }) {
           <li key={k.id}>
             <a className="home-kpi" href={k.href}>
               <span className="home-kpi-label">{k.label}</span>
-              <span className="home-kpi-value">{k.value === undefined ? '—' : `${String(k.value)}${k.atLeast ? '+' : ''}`}</span>
+              <span className="home-kpi-value">{k.value === undefined ? '—' : String(k.value)}</span>
               {k.detail ? (
                 <span className="home-kpi-detail">
                   {k.tone === 'attention' ? <span className="dot dot-warn" aria-hidden="true" /> : null}
@@ -248,7 +257,8 @@ function RecentRuns({ runs, now }: { runs: RecentRun[]; now: number }) {
                     {r.name}
                   </a>
                   <span className="muted small home-item-detail">
-                    {r.kind} · {relativeTime(r.at, now)}
+                    {r.kind}
+                    {r.id ? ` ${r.id}` : ''} · {relativeTime(r.at, now)}
                   </span>
                 </span>
               </li>

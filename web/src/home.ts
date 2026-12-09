@@ -3,16 +3,45 @@
 
 import type { AutomationRun } from './api/admin.ts';
 import type { AutomationSummary } from './api/automations.ts';
-import type { Approval, DashboardToken, Device, RunbookRun } from './api/client.ts';
+import type { Approval, DashboardToken, Device, Runbook, RunbookRun } from './api/client.ts';
 import type { InstalledPlugin } from './api/pluginregistry.ts';
-import { actorText, requestLabel, startedByLabel } from './audit.ts';
+import { actorNames, actorText, requestLabel, startedByLabel, type ActorNames } from './audit.ts';
+import { errorSummary } from './components/pluginErrors.ts';
 import { connectPlatformHash, deviceHash } from './nav.ts';
 
 /** attention: something went wrong or waits for you; update: something newer is ready. */
 export type ItemKind = 'attention' | 'update';
 
 /** What an item is about: the health line counts each with its own noun. */
-export type AttentionGroup = 'offline' | 'failed-run' | 'approval' | 'answer' | 'file' | 'plugin' | 'token' | 'update';
+export type AttentionGroup =
+  | 'offline'
+  | 'failed-automation'
+  | 'failed-runbook'
+  | 'approval'
+  | 'answer'
+  | 'file'
+  | 'platform'
+  | 'plugin'
+  | 'token'
+  | 'update';
+
+/** A platform as Home counts it: set up, and whether it reports an error (homeoverview.ts platformHealth). */
+export interface PlatformHealth {
+  /** The plugin that provides it. */
+  name: string;
+  /** What its pages call it: "Pi-hole". */
+  label: string;
+  setUp: boolean;
+  error: boolean;
+  /** The error as the plugin or the hub said it, for "Show details". */
+  raw?: string;
+  href: string;
+}
+
+/** The platforms in error: the one rule for Home's figure and its Needs attention items. */
+export function erringPlatforms(platforms: readonly PlatformHealth[]): PlatformHealth[] {
+  return platforms.filter((p) => p.setUp && p.error);
+}
 
 export interface AttentionItem {
   key: string;
@@ -36,8 +65,24 @@ export interface HomeSources {
   runbookRuns?: RunbookRun[];
   automationRuns?: AutomationRun[];
   automations?: AutomationSummary[];
+  runbooks?: Runbook[];
   plugins?: InstalledPlugin[];
+  platforms?: PlatformHealth[];
   dashboardTokens?: DashboardToken[];
+}
+
+/**
+ * An automation or a runbook as the inbox names it: its description as the title, its id in the
+ * detail ("Automation check-fail"); with no description, the id is the title.
+ */
+function runName(kind: 'Automation' | 'Runbook', id: string, names: ActorNames): { title: string; id?: string } {
+  const name = kind === 'Automation' ? names.automation(id) : names.runbook(id);
+  return name ? { title: name, id: `${kind} ${id}` } : { title: `${kind} ${id}` };
+}
+
+/** "Automation check-fail · 5 min ago", or the time alone when the title is the id. */
+function withId(n: { id?: string }, rest: string): string {
+  return n.id ? `${n.id} · ${rest}` : rest;
 }
 
 const day = 24 * 60 * 60 * 1000;
@@ -108,12 +153,14 @@ function inDays(iso: string, now: number): string {
 }
 
 /**
- * Everything that needs a look, most urgent first: offline devices, approvals, failed runs, files
- * the hub cannot load, plugins in trouble and tokens about to expire, then updates.
+ * Everything that needs a look, most urgent first: offline devices, approvals, failed runs (one per
+ * automation or runbook whose last run failed), files the hub cannot load, platforms and plugins in
+ * trouble and tokens about to expire, then updates.
  */
 export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
   const out: AttentionItem[] = [];
   const names = new Map((src.devices ?? []).map((d) => [d.id, name(d)]));
+  const actors = actorNames(src.automations, src.runbooks);
   for (const a of src.approvals ?? []) {
     const on = a.target ? ` on ${a.target_name || names.get(a.target) || a.target}` : '';
     out.push({
@@ -122,7 +169,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       group: 'approval',
       tone: 'accent',
       title: `${requestLabel(a.action)}${on}: waiting for approval`,
-      detail: `Asked by ${actorText(a.actor_kind, a.actor_id)} ${ago(a.created_at, now)}`,
+      detail: `Requested by ${actorText(a.actor_kind, a.actor_id, actors)} ${ago(a.created_at, now)}`,
       href: '#/approvals',
       action: 'Review',
     });
@@ -144,13 +191,14 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
   }
   for (const r of src.runbookRuns ?? []) {
     if (r.status === 'waiting' && r.awaiting) {
+      const n = runName('Runbook', r.runbook_id, actors);
       out.push({
         key: `runbook-wait/${r.id}`,
         kind: 'attention',
         group: 'answer',
         tone: 'accent',
-        title: `Runbook ${r.runbook_id} is waiting for you`,
-        detail: `Started ${ago(r.started_at, now)} by ${startedByLabel(r.started_by)}`,
+        title: `${n.title} is waiting for you`,
+        detail: withId(n, `Started ${ago(r.started_at, now)} by ${startedByLabel(r.started_by)}`),
         href: `#/runbooks/run/${encodeURIComponent(r.id)}`,
         action: 'Answer',
       });
@@ -163,13 +211,14 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
   )) {
     const at = r.finished_at ?? r.updated_at;
     if (failedRunbook.has(r.status) && now - Date.parse(at) < failureWindow) {
+      const n = runName('Runbook', r.runbook_id, actors);
       out.push({
         key: `runbook/${r.id}`,
         kind: 'attention',
-        group: 'failed-run',
+        group: 'failed-runbook',
         tone: 'danger',
-        title: `Runbook ${r.runbook_id} ${r.status === 'rollback_failed' ? 'failed to roll back' : r.status === 'unknown' ? 'stopped: a step did not answer' : 'failed'}`,
-        detail: r.error ? `${ago(at, now)}: ${runErrorText(r.error)}` : ago(at, now),
+        title: `${n.title} ${r.status === 'rollback_failed' ? 'failed to roll back' : r.status === 'unknown' ? 'stopped: a step did not answer' : 'failed'}`,
+        detail: withId(n, r.error ? `${ago(at, now)}: ${runErrorText(r.error)}` : ago(at, now)),
         raw: r.error || undefined,
         href: `#/runbooks/run/${encodeURIComponent(r.id)}`,
         action: 'Open run',
@@ -184,13 +233,14 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
   )) {
     if (failedAutomation.has(r.status) && now - Date.parse(r.finished_at) < failureWindow) {
       const id = r.automation_id ?? '';
+      const n = runName('Automation', id, actors);
       out.push({
         key: `automation/${r.id}`,
         kind: 'attention',
-        group: 'failed-run',
+        group: 'failed-automation',
         tone: 'danger',
-        title: `Automation ${id} ${r.status === 'denied' ? 'was denied' : 'failed'}`,
-        detail: r.error ? `${ago(r.finished_at, now)}: ${runErrorText(r.error)}` : ago(r.finished_at, now),
+        title: `${n.title} ${r.status === 'denied' ? 'was denied' : 'failed'}`,
+        detail: withId(n, r.error ? `${ago(r.finished_at, now)}: ${runErrorText(r.error)}` : ago(r.finished_at, now)),
         raw: r.error || undefined,
         href: `#/automations/edit/${encodeURIComponent(id)}`,
         action: 'Open',
@@ -211,8 +261,23 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       });
     }
   }
+  const platforms = erringPlatforms(src.platforms ?? []);
+  for (const p of platforms) {
+    out.push({
+      key: `platform/${p.name}`,
+      kind: 'attention',
+      group: 'platform',
+      tone: 'danger',
+      title: `${p.label} cannot be read`,
+      detail: p.raw ? errorSummary(p.raw, p.label) : 'A read of its connection failed.',
+      raw: p.raw || undefined,
+      href: p.href,
+      action: 'Open',
+    });
+  }
   for (const p of src.plugins ?? []) {
-    if (p.error) {
+    // A platform's plugin that stopped is listed once, as the platform.
+    if (p.error && !platforms.some((x) => x.name === p.name)) {
       out.push({
         key: `plugin-error/${p.name}`,
         kind: 'attention',
@@ -299,17 +364,19 @@ export function health(items: AttentionItem[], devices: Device[]): Health {
 /** Each group's count in words, singular and plural, in the order the health line says them. */
 const groupWords: [AttentionGroup, string, string][] = [
   ['offline', 'device offline', 'devices offline'],
-  ['failed-run', 'failed run', 'failed runs'],
+  ['failed-automation', 'automation failing', 'automations failing'],
+  ['failed-runbook', 'runbook failing', 'runbooks failing'],
   ['approval', 'approval waiting', 'approvals waiting'],
   ['answer', 'runbook waiting for you', 'runbooks waiting for you'],
   ['file', 'automation file broken', 'automation files broken'],
+  ['platform', 'platform with an error', 'platforms with errors'],
   ['plugin', 'plugin stopped', 'plugins stopped'],
   ['token', 'token expiring', 'tokens expiring'],
   ['update', 'update', 'updates'],
 ];
 
 /**
- * "1 device offline · 1 failed run · 1 device healthy": each kind of thing counted with its own
+ * "1 device offline · 1 automation failing · 1 device healthy": each kind of thing counted with its own
  * noun, leaving out what is zero.
  */
 export function healthLine(h: Health): string {
