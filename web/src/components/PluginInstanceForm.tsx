@@ -23,11 +23,13 @@ import {
   isLongField,
   pinLines,
   plainHTTPFields,
+  reopenSecret,
   serverFieldError,
   validate,
   visible,
   type FormField,
   type FormState,
+  type ServerFieldError,
   type SettingsSchema,
 } from "../pluginsettingsform.ts";
 import type { HostPrefill } from "../hostplugins.ts";
@@ -73,7 +75,7 @@ export function PluginInstanceForm({
     instance?.instance ?? (data.instances === "one" ? "default" : (prefill?.instance ?? "")),
   );
   const [touched, setTouched] = useState(false);
-  const [server, setServer] = useState<{ field?: string; message: string }>();
+  const [server, setServer] = useState<ServerFieldError>();
   const [review, setReview] = useState<InstanceReview>();
   const [reviewing, setReviewing] = useState(false);
   const fields = formFields(schema);
@@ -92,11 +94,19 @@ export function PluginInstanceForm({
     setServer(undefined);
   };
   const body = () => instanceBody(id, schema, state);
+  // A refusal next to its field; a stored secret the save would not keep opens to be typed again.
+  const showRefusal = (e: ServerFieldError) => {
+    const field = e.field;
+    if (e.reenter && field) {
+      setState((s) => reopenSecret(s, field));
+    }
+    setServer(e);
+  };
   const fail = (err: Error) => {
     if (err instanceof ApiError && err.code === "reauth_cancelled") {
       return;
     }
-    setServer(serverFieldError(err.message, schema));
+    showRefusal(serverFieldError(err.message, schema));
   };
 
   return (
@@ -151,8 +161,8 @@ export function PluginInstanceForm({
               f={f}
               state={state}
               error={
-                errors[f.name] ??
-                (server?.field === f.name ? server.message : undefined)
+                (server?.field === f.name ? server.message : undefined) ??
+                errors[f.name]
               }
               onChange={edit}
             />
@@ -187,8 +197,10 @@ export function PluginInstanceForm({
       {review ? (
         <ConfirmDialog
           title={instance ? `Save ${label}` : `Set up ${label}`}
-          actionClass="dangerous"
-          badge={installed ? <RiskPill entry={installed} /> : undefined}
+          // A routine save confirms with the plain primary: the plugin's risk is its pill, the new
+          // hosts are marked in the review, and policy and the password decide it the same either way.
+          actionClass="safe"
+          badge={installed ? <RiskPill entry={installed} /> : null}
           confirmLabel={instance ? "Save" : "Set up"}
           pendingLabel="Saving…"
           asksPassword
@@ -220,7 +232,7 @@ export function PluginInstanceForm({
                     const e = serverFieldError(err.message, schema);
                     if (e.field) {
                       setReview(undefined);
-                      setServer(e);
+                      showRefusal(e);
                     }
                   }
                 },

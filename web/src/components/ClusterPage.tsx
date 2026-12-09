@@ -5,12 +5,13 @@ import {
   actionEffect,
   autoRemoval,
   masterCount,
-  memberActions,
   memberState,
+  offeredActions,
   refusalMessage,
   roleSlots,
   runsAlone,
   safeToStopLine,
+  survivesAStop,
   type ClusterAction,
   type ClusterMember,
   type ClusterStatus,
@@ -36,6 +37,7 @@ export function ClusterPage() {
   const rotating = ca.data?.rotation?.active === true;
   const alone = data !== undefined && runsAlone(members, rotating);
   const replicas = data?.replicas ?? 0;
+  const survives = data ? survivesAStop(data) : undefined;
 
   const addHub = (
     <Button
@@ -73,15 +75,9 @@ export function ClusterPage() {
         <div className="cluster-fact">
           <dt>Keeps working if a hub stops</dt>
           <dd>
-            <span className={`pill ${data?.highly_available ? 'pill-ok' : 'pill-warn'}`}>
-              {data?.highly_available ? 'Yes' : 'Not yet'}
-            </span>
+            <StatusIndicator type={survives?.ok ? 'success' : 'warning'}>{survives?.title ?? 'Not yet'}</StatusIndicator>
           </dd>
-          <dd className="muted small">
-            {data?.highly_available
-              ? 'Any one hub can stop and nothing is lost.'
-              : 'It needs 2 hubs that store data, and 2 copies of each record.'}
-          </dd>
+          <dd className="muted small">{survives?.text}</dd>
         </div>
       </dl>
       {data ? <SafeToStopLine status={data} /> : null}
@@ -106,9 +102,7 @@ export function ClusterPage() {
         }
         description={
           data && !alone
-            ? `${String(members.length)} hubs · each record is stored on ${String(replicas)} · ${
-                data.highly_available ? 'keeps working if a hub stops' : 'not yet protected against a hub stopping'
-              }`
+            ? `${String(members.length)} hubs · each record is stored on ${String(replicas)} · ${survives?.summary ?? ''}`
             : undefined
         }
         actions={alone ? undefined : addHub}
@@ -195,7 +189,7 @@ function SafeToStopLine({ status }: { status: ClusterStatus }) {
 
 const titles = { promote: 'Promote', demote: 'Demote', remove: 'Remove' };
 
-const stateType = { ok: 'success', warn: 'warning', bad: 'error', muted: 'stopped' } as const;
+const roleName = { master: 'Master', storage: 'Storage' };
 
 /** The members as a table: who each is, its state, its roles, and the role changes. */
 function MembersTable({
@@ -232,7 +226,7 @@ function MembersTable({
         const removal = autoRemoval(m, now);
         return (
           <>
-            <StatusIndicator type={stateType[state.tone]}>{state.label}</StatusIndicator>
+            <StatusIndicator type={state.type}>{state.label}</StatusIndicator>
             {m.draining ? <Meter label="Drain" percent={m.progress ?? 0} plain /> : null}
             {removal ? <div className="muted small">{removal}</div> : null}
           </>
@@ -242,52 +236,19 @@ function MembersTable({
     {
       id: 'roles',
       header: 'Roles',
-      cell: (m) => (
-        <ul className="role-list">
-          {roleSlots(m).map((slot) => (
-            <li key={slot.role}>
-              <span className="role-name">{slot.role}</span> <span className="muted small">{slot.text}</span>
-            </li>
-          ))}
-        </ul>
-      ),
-    },
-    {
-      id: 'actions',
-      header: <span className="sr-only">Actions</span>,
-      label: 'Actions',
-      alwaysVisible: true,
-      align: 'end',
       cell: (m) => {
-        const remove = memberActions(m, self).find((a) => a.op === 'remove');
+        const slots = roleSlots(m);
+        const held = slots.filter((s) => s.state === 'held');
+        const open = slots.filter((s) => s.state === 'open');
         return (
-          <span className="member-actions">
-            {roleSlots(m).map((slot) => {
-              const action = slot.action;
-              return action ? (
-                <Button
-                  key={slot.role}
-                  small
-                  aria-label={`${action.label}: ${m.id}`}
-                  onClick={() => {
-                    onAction(m, action);
-                  }}
-                >
-                  {action.op === 'promote' ? `Promote ${slot.role}` : `Demote ${slot.role}`}
-                </Button>
-              ) : null;
-            })}
-            {remove ? (
-              <Button
-                small
-                variant="ghost"
-                aria-label={`Remove: ${m.id}`}
-                onClick={() => {
-                  onAction(m, remove);
-                }}
-              >
-                Remove
-              </Button>
+          <span className="member-roles">
+            {held.length > 0 ? (
+              held.map((s) => <Badge key={s.role}>{roleName[s.role]}</Badge>)
+            ) : (
+              <span className="muted small">No role</span>
+            )}
+            {open.length > 0 ? (
+              <span className="muted small">Can also be {open.map((s) => s.role).join(' or ')}</span>
             ) : null}
           </span>
         );
@@ -297,12 +258,31 @@ function MembersTable({
   return (
     <Table<ClusterMember>
       label="Hubs"
+      description="Choose a hub to change its roles or remove it."
       items={members}
       columns={columns}
       rowKey={(m) => m.id}
-      filterText={(m) => `${m.id} ${m.address} ${m.state}`}
+      filterText={(m) => `${m.id} ${m.address} ${memberState(m).label} ${m.roles.join(' ')}`}
       filterPlaceholder="Find a hub"
       preferencesKey="cluster-members"
+      selection="single"
+      selectionActions={(rows) => {
+        const m = rows[0];
+        if (!m) {
+          return null;
+        }
+        return offeredActions(m, self).map(({ action, disabledReason }) => (
+          <Button
+            key={`${action.op}-${action.role ?? ''}`}
+            disabledReason={disabledReason}
+            onClick={() => {
+              onAction(m, action);
+            }}
+          >
+            {action.label}
+          </Button>
+        ));
+      }}
     />
   );
 }
@@ -344,7 +324,7 @@ function ClusterActionDialog({
       onClose={onClose}
     >
       <p className="muted small">
-        {member.id} · {member.roles.filter((r) => r !== 'node').join(', ') || 'no role'} · {member.state}
+        {member.id} · {member.roles.filter((r) => r !== 'node').join(', ') || 'no role'} · {memberState(member).label}
       </p>
       <p>{actionEffect(action, member.id)}</p>
     </ConfirmDialog>
@@ -357,7 +337,7 @@ function doneMessage(r: RoleChange | Removal): string {
   }
   switch (r.state) {
     case 'syncing':
-      return 'Promoted. It is copying its rows: its state shows "syncing" until it holds them all.';
+      return 'Promoted. It is copying its rows: its state shows "Syncing" until it holds them all.';
     case 'draining':
       return 'Demotion under way. It hands its rows off: its state shows the progress, and it leaves storage once every row has its copies.';
   }

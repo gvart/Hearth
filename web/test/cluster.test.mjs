@@ -12,10 +12,13 @@ import {
   masterCount,
   memberActions,
   memberState,
+  membersDown,
+  offeredActions,
   refusalMessage,
   roleSlots,
   runsAlone,
   safeToStopLine,
+  survivesAStop,
   waitingFor,
 } from '../src/cluster.ts';
 
@@ -52,11 +55,53 @@ test('memberActions offers no role beyond --allow-roles and no self-removal', ()
 });
 
 test('memberState shows syncing, draining progress and failures', () => {
-  assert.deepEqual(memberState(member()), { label: 'alive', tone: 'ok' });
-  assert.deepEqual(memberState(member({ syncing: true })), { label: 'syncing', tone: 'warn' });
-  assert.deepEqual(memberState(member({ draining: true, progress: 40 })), { label: 'draining 40%', tone: 'warn' });
-  assert.deepEqual(memberState(member({ state: 'dead', syncing: true })), { label: 'dead', tone: 'bad' });
-  assert.deepEqual(memberState(member({ state: 'left' })), { label: 'left', tone: 'muted' });
+  assert.deepEqual(memberState(member()), { label: 'Running', tone: 'ok', type: 'success' });
+  assert.deepEqual(memberState(member({ state: 'suspect' })), { label: 'Not answering', tone: 'warn', type: 'warning' });
+  assert.deepEqual(memberState(member({ syncing: true })), { label: 'Syncing', tone: 'warn', type: 'in-progress' });
+  assert.deepEqual(memberState(member({ draining: true, progress: 40 })), { label: 'Draining 40%', tone: 'warn', type: 'in-progress' });
+  assert.deepEqual(memberState(member({ state: 'dead', syncing: true })), { label: 'Unreachable', tone: 'bad', type: 'error' });
+  assert.deepEqual(memberState(member({ state: 'left' })), { label: 'Left', tone: 'muted', type: 'stopped' });
+});
+
+test('survivesAStop counts the members down, not only the roles the hub counts', () => {
+  const ha = { node_id: 'hub-a', storage_members: 2, replicas: 2, highly_available: true };
+  const a = member({ id: 'hub-a' });
+  assert.deepEqual(
+    [survivesAStop({ ...ha, members: [a, member()] }).ok, survivesAStop({ ...ha, members: [a, member()] }).title],
+    [true, 'Yes'],
+  );
+  const down = survivesAStop({ ...ha, members: [a, member({ state: 'dead' })] });
+  assert.equal(down.ok, false);
+  assert.equal(down.title, 'Not now');
+  assert.equal(down.summary, '1 hub down');
+  assert.match(down.text, /^Hub hub-b is down: until it is back or removed/);
+  // A member that left is gone, not down.
+  assert.equal(survivesAStop({ ...ha, members: [a, member(), member({ id: 'hub-c', state: 'left' })] }).ok, true);
+  const two = survivesAStop({ ...ha, members: [a, member({ state: 'suspect' }), member({ id: 'hub-c', state: 'dead' })] });
+  assert.match(two.text, /^Hubs hub-b, hub-c are down: until they are back/);
+  const notYet = survivesAStop({ node_id: 'hub-a', members: [a], storage_members: 1, replicas: 1, highly_available: false });
+  assert.deepEqual([notYet.ok, notYet.title], [false, 'Not yet']);
+  assert.deepEqual(membersDown([a, member({ state: 'left' }), member({ id: 'x', state: 'dead' })]).map((m) => m.id), ['x']);
+});
+
+test('offeredActions: the same three actions, each it cannot take with its reason', () => {
+  const view = (m, self = 'hub-a') => offeredActions(m, self).map((o) => [o.action.label, o.disabledReason ?? '']);
+  assert.deepEqual(view(member()), [
+    ['Demote from master', ''],
+    ['Demote from storage', ''],
+    ['Remove', ''],
+  ]);
+  // A dead member keeps Remove: that is how it leaves for good. Its role changes say why not.
+  const dead = view(member({ state: 'dead' }));
+  assert.match(dead[0][1], /hub-b is unreachable/);
+  assert.match(dead[1][1], /hub-b is unreachable/);
+  assert.deepEqual(dead[2], ['Remove', '']);
+  // A role its --allow-roles forbids is offered disabled, naming the flag.
+  const storageOnly = view(member({ roles: ['storage'], allowed_roles: ['storage'] }));
+  assert.deepEqual(storageOnly[0], ['Promote to master', 'Its --allow-roles does not include master.']);
+  // The hub showing the page cannot remove itself.
+  assert.match(view(member({ id: 'hub-a' }))[2][1], /remove it from another hub/);
+  assert.match(view(member({ state: 'left' }))[0][1], /left the cluster/);
 });
 
 test('autoRemoval says roughly when a member down is removed', () => {
@@ -74,7 +119,7 @@ test('actionEffect names the member and what happens', () => {
     assert.ok(text.includes('hub-b'), text);
   }
   assert.match(actionEffect({ op: 'demote', role: 'master', label: '' }, 'hub-b'), /CA key/);
-  assert.match(actionEffect({ op: 'promote', role: 'storage', label: '' }, 'hub-b'), /syncing/);
+  assert.match(actionEffect({ op: 'promote', role: 'storage', label: '' }, 'hub-b'), /Syncing/);
 });
 
 test('refusalMessage words denials and keeps the hub reason otherwise', () => {

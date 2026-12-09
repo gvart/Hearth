@@ -312,20 +312,63 @@ export function instanceBody(
   return { instance: id, ...formBody(schema, state) };
 }
 
+/** A hub refusal of a settings save, by field: what it says, and whether a stored secret must be typed again. */
+export interface ServerFieldError {
+  field?: string;
+  message: string;
+  /** The field is a stored secret the save would not keep (the instance reaches another server): open it to type again. */
+  reenter?: boolean;
+}
+
 /**
  * The field a hub's refusal names, and what it says: the hub answers "plugin p instance i: invalid
- * plugin instance: <field>: <why>" or "<field> is required".
+ * plugin instance: <field>: <why>", "<field> is required", or "<field> is required: <what changed>,
+ * so enter it again" for a stored secret that is not sent to another server. That last one names the
+ * field by its title: "Enter Topic again: the server changed."
  */
-export function serverFieldError(message: string, schema: SettingsSchema | undefined): { field?: string; message: string } {
+export function serverFieldError(message: string, schema: SettingsSchema | undefined): ServerFieldError {
   const at = message.indexOf('invalid plugin instance: ');
   const rest = at >= 0 ? message.slice(at + 'invalid plugin instance: '.length) : message;
   const names = schema ? Object.keys(schema.properties) : [];
-  const m = /^([a-z][a-z0-9_]{0,63})(?:: | is required)(.*)$/.exec(rest);
-  if (m && names.includes(m[1] ?? '')) {
-    const why = (m[2] ?? '').trim();
-    return { field: m[1], message: why ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.`.replace(/\.\.$/, '.') : 'Required.' };
+  const title = (n: string) => schema?.properties[n]?.title || n;
+  const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`.replace(/\.\.$/, '.');
+  const m = /^([a-z][a-z0-9_]{0,63})(: | is required)(.*)$/.exec(rest);
+  const field = m?.[1] ?? '';
+  if (!m || !names.includes(field)) {
+    return { message: rest };
   }
-  return { message: rest };
+  const tail = (m[3] ?? '').trim();
+  if (m[2] === ': ') {
+    return { field, message: tail ? sentence(tail) : 'Required.' };
+  }
+  const why = tail.replace(/^:\s*/, '');
+  if (why === '') {
+    return { field, message: 'Required.' };
+  }
+  const again = /^(.*), so enter it again$/.exec(why);
+  if (!again) {
+    return { field, message: sentence(`Required: ${why}`) };
+  }
+  const cause = again[1] ?? '';
+  const changed = /^(.+) changed$/.exec(cause);
+  const what =
+    cause === 'the instance reaches another host'
+      ? 'the server changed'
+      : changed && !cause.startsWith('the certificate pin of ')
+        ? `${(changed[1] ?? '').split(', ').map(title).join(', ')} changed`
+        : cause;
+  return { field, message: `Enter ${title(field)} again: ${what}.`, reenter: true };
+}
+
+/**
+ * The form with a stored secret opened to be typed again, after the hub said the save would not
+ * keep it: no "Set" any more (the stored one is not sent to the new server), its box empty.
+ */
+export function reopenSecret(state: FormState, field: string): FormState {
+  if (!Object.hasOwn(state.secrets, field)) {
+    return state;
+  }
+  return { ...state, secrets: { ...state.secrets, [field]: { set: false, mode: 'replace', value: '' } } };
 }
 
 /**

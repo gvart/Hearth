@@ -2,6 +2,8 @@
 // the API the UI already has can tell. Kept apart from the components so
 // node --test can check it (web/test/integrations.test.mjs).
 
+import { pluginsHash } from './nav.ts';
+
 /**
  * on: in use. off: not set up. trouble: set up but failing. host: set up with a
  * hub flag the API does not report, so the UI cannot tell.
@@ -55,6 +57,8 @@ export function pluginIntegrations(
 export interface IntegrationInputs {
   plugins?: { state: string }[];
   hosts?: { sources: string[] }[];
+  /** How many plugins Browse offers that are not installed (the registry's available list), when known. */
+  available?: number;
 }
 
 function count(n: number, one: string, many = `${one}s`): string {
@@ -72,6 +76,7 @@ function learned(hosts: { sources: string[] }[] | undefined, source: string, fla
 /** Every integration, in the order the page lists them. */
 export function integrations(x: IntegrationInputs): Integration[] {
   const running = (x.plugins ?? []).filter((p) => p.state === 'running').length;
+  const more = x.available ? ` · ${String(x.available)} more to browse` : '';
   return [
     {
       id: 'plugins',
@@ -80,9 +85,16 @@ export function integrations(x: IntegrationInputs): Integration[] {
       ...(x.plugins && x.plugins.length > 0
         ? {
             state: running === 0 ? ('trouble' as const) : ('on' as const),
-            detail: `${count(x.plugins.length, 'plugin')}, ${String(running)} running`,
+            detail: `${String(x.plugins.length)} installed, ${String(running)} running${more}`,
           }
-        : { state: 'off' as const, detail: 'Put a plugin in the hub’s plugins directory.' }),
+        : {
+            state: 'off' as const,
+            detail: x.available
+              ? `None installed. Browse ${count(x.available, 'plugin')} that install in a click.`
+              : 'None installed. Browse the bundled plugins: each installs in a click.',
+            // Off, it is set up on Browse, not in the docs.
+            setUpHash: pluginsHash('browse'),
+          }),
       where: { label: 'Devices', hash: '#/devices' },
       docs: 'plugins.md',
     },

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyFields, constraintOf, exampleOf, isLongField, formBody, formFields, instanceBody, initialForm, pinLines, plainHTTPFields, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
+import { applyFields, constraintOf, exampleOf, isLongField, formBody, formFields, instanceBody, initialForm, pinLines, plainHTTPFields, reopenSecret, serverFieldError, validate, visible } from '../src/pluginsettingsform.ts';
 
 const schema = {
   type: 'object',
@@ -117,6 +117,38 @@ test("the hub's refusal lands next to its field", () => {
     message: 'the plugin runs one instance, and has it',
   });
   assert.deepEqual(serverFieldError('denied by policy', schema), { message: 'denied by policy' });
+});
+
+test('a stored secret the save would not keep is named by its title, to be typed again', () => {
+  const pre = 'plugin ntfy instance a: invalid plugin instance: ';
+  assert.deepEqual(serverFieldError(`${pre}token is required: the instance reaches another host, so enter it again`, schema), {
+    field: 'token',
+    message: 'Enter API token again: the server changed.',
+    reenter: true,
+  });
+  assert.deepEqual(serverFieldError(`${pre}token is required: the certificate pin of 10.0.0.5:8006 changed, so enter it again`, schema), {
+    field: 'token',
+    message: 'Enter API token again: the certificate pin of 10.0.0.5:8006 changed.',
+    reenter: true,
+  });
+  assert.deepEqual(serverFieldError(`${pre}token is required: tls, fingerprint changed, so enter it again`, schema), {
+    field: 'token',
+    message: 'Enter API token again: tls, Certificate SHA-256 changed.',
+    reenter: true,
+  });
+  // Another reason after "is required" keeps it, never a sentence starting with ":".
+  assert.deepEqual(serverFieldError(`${pre}url is required: something else`, schema), { field: 'url', message: 'Required: something else.' });
+});
+
+test('reopenSecret drops the stored mark and opens the box, and leaves a field that is no secret', () => {
+  const state = initialForm(schema, { url: 'https://a' }, { token: 'set' });
+  assert.equal(state.secrets.token.set, true);
+  const open = reopenSecret(state, 'token');
+  assert.deepEqual(open.secrets.token, { set: false, mode: 'replace', value: '' });
+  assert.equal(open.values.url, 'https://a');
+  // Required again with nothing typed: the form says so before the hub does.
+  assert.equal(validate(schema, open).token, 'Required.');
+  assert.equal(reopenSecret(state, 'url'), state);
 });
 
 test('a URL setting of plain http:// is named for the review: its secrets cross unencrypted', () => {
