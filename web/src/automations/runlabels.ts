@@ -5,6 +5,8 @@
 
 import { pluginEntryWords, type PluginNames } from '../audit.ts';
 import { runStatus, type RunStatus } from '../runstatus.ts';
+import { approvalTitle } from '../approvals.ts';
+import type { Approval } from '../api/client.ts';
 
 /** A step of a recorded run, as the hub lists it. */
 export interface RunStepIn {
@@ -130,4 +132,48 @@ export function runStepLabels(
         : actionLabel(s.type, byId.get(s.id), typeLabel, plugins);
     return { label, tone: st.tone, status: plain ? undefined : st };
   });
+}
+
+/** A pending approval, as far as a run held by it needs: who asked, for what, and when. */
+export type HeldRequest = Pick<Approval, 'id' | 'created_at' | 'expires_at' | 'actor_kind' | 'actor_id' | 'action' | 'target' | 'target_name' | 'detail'>;
+
+/** A run of an automation that waits, mid-way, for an approval of one of its steps. */
+export interface HeldRun {
+  run: string;
+  /** The step policy holds. */
+  step: string;
+  approval: string;
+  /** When the step was held: the run started before. */
+  since: string;
+  /** What the step asks for, in words: "Run a command (lab-node-2)". */
+  what: string;
+}
+
+/**
+ * The runs of automation id that wait for an approval of one of their steps, newest first: the hub
+ * records a run once it has finished, so a held run is known by its pending approval only (the
+ * automation's request, naming the run and the step). A run already recorded is left out.
+ */
+export function heldRuns(pending: readonly HeldRequest[], id: string, recorded: ReadonlySet<string> = new Set()): HeldRun[] {
+  const out = new Map<string, HeldRun>();
+  for (const a of pending) {
+    const { run, step } = a.detail;
+    if (a.actor_kind !== 'automation' || a.actor_id !== id || typeof run !== 'string' || run === '' || recorded.has(run)) {
+      continue;
+    }
+    if (!out.has(run)) {
+      out.set(run, { run, step: typeof step === 'string' ? step : '', approval: a.id, since: a.created_at, what: approvalTitle(a) });
+    }
+  }
+  return [...out.values()].sort((x, y) => Date.parse(y.since) - Date.parse(x.since));
+}
+
+/** The pending approval of a run by hand of automation id itself (automation.run), if policy holds one. */
+export function heldRunRequest(pending: readonly HeldRequest[], id: string): HeldRequest | undefined {
+  return pending.find((a) => a.action === 'automation.run' && a.target === id);
+}
+
+/** What a held run waits for, as a line: "Waiting for approval of step ls: Run a command (lab-node-2)". */
+export function heldRunLabel(h: Pick<HeldRun, 'step' | 'what'>): string {
+  return h.step ? `Waiting for approval of step ${h.step}: ${h.what}` : `Waiting for approval: ${h.what}`;
 }

@@ -1,5 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAutomationRuns, useDeleteAutomation, type AutomationRun } from '../api/admin.ts';
+import { api } from '../api/client.ts';
+import { useApprovals } from '../api/hooks.ts';
 import { useRunAutomation } from '../api/automations.ts';
 import { runRefusal } from '../automations/runnow.ts';
 import { buttonClass, type ButtonVariant } from './ui/classes.ts';
@@ -9,23 +12,57 @@ import { usePluginViews } from '../api/pluginviews.ts';
 import { formatDateTime, relativeTime } from '../format.ts';
 import { pluginNames } from '../pluginui.ts';
 import { stepSpecs } from '../automations/model.ts';
-import { runStepLabels, type StepIn } from '../automations/runlabels.ts';
+import { heldRunLabel, heldRunRequest, heldRuns, runStepLabels, type HeldRun, type StepIn } from '../automations/runlabels.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Alert, Button, StatusIndicator, Table, TableFilter } from './ui/index.tsx';
-import { CommandOutput } from './RunOutput.tsx';
+import { CommandOutput, ProblemText } from './RunOutput.tsx';
+import { stepProblem } from './pluginErrors.ts';
 import { leaveTo } from './ui/leave.ts';
 import './SettingsPage.css';
 
+/** A row of Recent runs: a run the hub recorded, or one under way that waits for an approval. */
+type RunRow = AutomationRun & { held?: HeldRun };
+
+/** How a row's status reads. */
+function rowStatus(r: RunRow): string {
+  return r.held ? 'Waiting for approval' : runStatus(r.status).label;
+}
+
 /** The status words a run list can be narrowed to, as the runs on it say them. */
-function statusChoices(runs: readonly AutomationRun[]): string[] {
-  return [...new Set(runs.map((r) => runStatus(r.status).label))].sort();
+function statusChoices(runs: readonly RunRow[]): string[] {
+  return [...new Set(runs.map(rowStatus))].sort();
+}
+
+/** A held run as a row: it started at the latest when its step was held. */
+function heldRow(h: HeldRun): RunRow {
+  return { id: h.run, trigger_id: '', started_at: h.since, finished_at: '', status: 'held', steps: [], held: h };
+}
+
+/** A failed step's error in words, for its tooltip. */
+function stepTitle(error: string | undefined): string | undefined {
+  return error ? stepProblem(error).title : undefined;
 }
 
 /** The recent runs of an automation, as `hearth automation runs` lists them: each step by what it did. */
 export function AutomationRuns({ id, written }: { id: string; written: { triggers: StepIn[]; actions: StepIn[] } }) {
   const runs = useAutomationRuns(id);
-  const list = runs.data ?? [];
+  const recorded = runs.data;
+  // A run is recorded once it has finished: one whose step waits for an approval is known by it.
+  const pending = useApprovals('pending').data;
+  const held = useMemo(() => heldRuns(pending ?? [], id, new Set((recorded ?? []).map((r) => r.id))), [pending, id, recorded]);
+  const list = useMemo<RunRow[]>(() => [...held.map(heldRow), ...(recorded ?? [])], [held, recorded]);
+  // Once a held run's approval is decided, the run goes on or ends: read its runs again at once.
+  const heldIds = held.map((h) => h.run).join(' ');
+  const lastHeld = useRef(heldIds);
+  const refetchRuns = runs.refetch;
+  useEffect(() => {
+    const before = lastHeld.current.split(' ').filter(Boolean);
+    lastHeld.current = heldIds;
+    if (before.some((r) => !heldIds.split(' ').includes(r))) {
+      void refetchRuns();
+    }
+  }, [heldIds, refetchRuns]);
   const [status, setStatus] = useState('');
   const typeLabel = (t: string) => stepSpecs.triggers[t]?.label ?? stepSpecs.actions[t]?.label ?? stepSpecs.conditions[t]?.label ?? t;
   // A plugin command reads as the audit log names it: "Turned on", on "Porch (Lamps)".
@@ -38,7 +75,7 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
   const now = runs.dataUpdatedAt;
   return (
     <div id="automation-runs">
-      <Table<AutomationRun>
+      <Table<RunRow>
         label="Recent runs"
         items={list}
         rowKey={(r) => r.id}
@@ -58,7 +95,7 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
             choices.length > 1 ? (
               <TableFilter label="Status" value={status} options={choices.map((c) => ({ value: c, label: c }))} onChange={setStatus} />
             ) : null,
-          match: (r) => status === '' || runStatus(r.status).label === status,
+          match: (r) => status === '' || rowStatus(r) === status,
           active: status !== '',
           clear: () => {
             setStatus('');
@@ -80,13 +117,28 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
             id: 'status',
             header: 'Status',
             alwaysVisible: true,
-            sortingField: (r) => runStatus(r.status).label,
-            cell: (r) => <StatusIndicator type={indicatorOf(r.status)}>{runStatus(r.status).label}</StatusIndicator>,
+            sortingField: rowStatus,
+            cell: (r) =>
+              r.held ? (
+                <StatusIndicator type="pending">Waiting for approval</StatusIndicator>
+              ) : (
+                <StatusIndicator type={indicatorOf(r.status)}>{runStatus(r.status).label}</StatusIndicator>
+              ),
           },
           {
             id: 'steps',
             header: 'What happened',
             cell: (r) => {
+              if (r.held) {
+                return (
+                  <div className="auto-run">
+                    <span className="small">{heldRunLabel(r.held)}</span>
+                    <a className="small" href="#/approvals">
+                      Review in Approvals
+                    </a>
+                  </div>
+                );
+              }
               const steps = runStepLabels(r.steps, written, typeLabel, plugins);
               return (
                 <div className="auto-run">
@@ -99,7 +151,10 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
                               {' → '}
                             </span>
                           ) : null}
-                          <span className={s.status ? `auto-run-step-${s.tone}` : undefined} title={r.steps[i]?.error}>
+                          <span
+                            className={s.status ? `auto-run-step-${s.tone}` : undefined}
+                            title={stepTitle(r.steps[i]?.error)}
+                          >
                             {s.label}
                             {s.status ? ` · ${s.status.label}` : ''}
                           </span>
@@ -112,7 +167,7 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
                       Ran on the device{r.steps[0].hub_unreachable ? ' while the hub was unreachable' : ''}
                     </span>
                   ) : null}
-                  {r.error ? <span className="error small">{r.error}</span> : null}
+                  {r.error ? <ProblemText problem={stepProblem(r.error, r.steps.find((st) => st.error)?.id)} /> : null}
                   {r.steps
                     .filter((s) => s.output)
                     .map((s, _, withOutput) => (
@@ -128,9 +183,68 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
   );
 }
 
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/** When, after a run by hand starts, its steps are looked at for one policy holds: a hold comes within seconds. */
+const holdLooks = [500, 1000, 1500, 2000, 3000];
+
+/** How often a held run's approval is read again while it waits. */
+const heldEvery = 5_000;
+
+/**
+ * Follows a run by hand that started: when policy holds one of its steps for approval, a message
+ * says so (in place of the success message) and links to Approvals; once the approval is decided,
+ * withdrawn or expired, the message goes and the automation's runs are read again. It lives on when
+ * the button is gone (the person went to Approvals), and reads only the pending approvals.
+ */
+async function followRun(qc: QueryClient, id: string, runId: string, called: string, startedFlash: string) {
+  let held: HeldRun | undefined;
+  for (const wait of holdLooks) {
+    await sleep(wait);
+    held = heldRuns(await api.approvals('pending').catch(() => []), id).find((h) => h.run === runId);
+    if (held) {
+      break;
+    }
+  }
+  if (!held) {
+    return;
+  }
+  const approval = held.approval;
+  const heldFlash = `run-held-${runId}`;
+  dismissFlash(startedFlash);
+  flash({
+    id: heldFlash,
+    type: 'info',
+    header: `Waiting for approval: ${called}`,
+    content: `${heldRunLabel(held)}. The run goes on once someone approves it; until then Recent runs shows it as waiting.`,
+    action: (
+      <a className={buttonClass('secondary')} href="#/approvals">
+        Review
+      </a>
+    ),
+  });
+  void qc.invalidateQueries({ queryKey: ['approvals'] });
+  for (;;) {
+    await sleep(heldEvery);
+    const pending = await api.approvals('pending').catch(() => undefined);
+    if (pending && !pending.some((a) => a.id === approval && Date.parse(a.expires_at) > Date.now())) {
+      break;
+    }
+  }
+  dismissFlash(heldFlash);
+  void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'automations' && q.queryKey[1] === 'runs' && q.queryKey[2] === id });
+}
+
+/** While the run request itself is unanswered after this long, a hold of it is looked for. */
+const requestHoldLook = 1_500;
+
 /**
  * Runs an automation now, by its manual trigger, as `hearth automation run` does. While policy holds
- * the run for approval a message says so; once it starts, a message links to its runs.
+ * the run for approval a message says so; once it starts, a message links to its runs, and if policy
+ * then holds one of its steps, a message says which and links to Approvals.
  */
 export function RunNowButton({
   id,
@@ -155,6 +269,7 @@ export function RunNowButton({
   onViewRuns?: () => void;
 }) {
   const run = useRunAutomation();
+  const qc = useQueryClient();
   const called = name || id;
   const flashId = `run-automation-${id}`;
   const viewRuns = onViewRuns ? (
@@ -178,16 +293,40 @@ export function RunNowButton({
       aria-label={`${label}: ${called}`}
       disabledReason={run.isPending ? 'It is starting.' : disabledReason}
       onClick={() => {
+        // The page the run was asked on: the run's success is about this automation, and goes once another page opens.
+        const scope = window.location.hash;
+        let answered = false;
         flash({
           id: flashId,
-          type: 'info',
+          type: 'in-progress',
           header: `Starting ${called}`,
           content: 'If policy holds the run for approval, it starts once someone approves it on the Approvals page.',
           dismissible: false,
         });
+        // Still unanswered: policy may hold the request itself. The message then says so and links to it.
+        void sleep(requestHoldLook)
+          .then(() => (answered ? [] : api.approvals('pending')))
+          .then((pending) => {
+            if (!answered && heldRunRequest(pending, id)) {
+              flash({
+                id: flashId,
+                type: 'info',
+                header: `Waiting for approval to run ${called}`,
+                content: 'It starts once someone approves it on the Approvals page.',
+                action: (
+                  <a className={buttonClass('secondary')} href="#/approvals">
+                    Review
+                  </a>
+                ),
+                dismissible: false,
+              });
+            }
+          })
+          .catch(() => undefined);
         // Answered also when this button is gone meanwhile, such as after a long hold.
         run.mutateAsync({ id, revision }).then(
           (res) => {
+            answered = true;
             flash({
               id: flashId,
               type: res.warning ? 'warning' : 'success',
@@ -195,9 +334,12 @@ export function RunNowButton({
               content: `It shows in Recent runs once it finishes.${res.warning ? ` ${res.warning}` : ''}`,
               action: viewRuns,
               autoDismiss: !res.warning,
+              scope,
             });
+            void followRun(qc, id, res.id, called, flashId);
           },
           (err: unknown) => {
+            answered = true;
             const message = err instanceof Error ? err.message : '';
             flash({ id: flashId, type: 'error', header: `${called} did not run`, content: runRefusal(message) });
           },

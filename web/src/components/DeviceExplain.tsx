@@ -2,7 +2,10 @@ import { useState } from "react";
 import { aiWhere, parseLogSources, previewSeenKey } from "../ai.ts";
 import { useAIConfig, useExplain, type Explanation } from "../api/ai.ts";
 import type { Device } from "../api/client.ts";
+import { aiProblem } from "./pluginErrors.ts";
+import { ProblemText } from "./RunOutput.tsx";
 import { Tip } from "./Tip.tsx";
+import { Alert } from "./ui/index.tsx";
 import "./DeviceExplain.css";
 
 function previewSeen(): boolean {
@@ -135,9 +138,9 @@ export function DeviceExplain({ device }: { device: Device }) {
             </div>
           </form>
           {explain.isError ? (
-            <p className="error" role="alert">
-              {explain.error.message}
-            </p>
+            <Alert type="error" header="No explanation">
+              <ProblemText problem={aiProblem(explain.error)} className="" />
+            </Alert>
           ) : null}
           {explain.data ? (
             <ExplainResult
