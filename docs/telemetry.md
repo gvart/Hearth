@@ -13,8 +13,8 @@ with **Yes, share**, **Not now** and **Details**, which lists what would be sent
 cluster. Until you answer, and after you answer no, nothing is sent. **Not now** hides the card for
 30 days in that browser, and sends nothing.
 
-To answer no, or change your answer later, use **Settings → General → Anonymous usage stats**, or the
-line at the bottom of any page: **Share** or **Stop sharing**.
+To answer no, or change your answer later, use **Settings → General → Anonymous usage stats**:
+**Share** or **Stop sharing**.
 Every change is the policy action `telemetry.set` (class `safe`, actor `web`, signed-in admin only),
 recorded in the audit log.
 

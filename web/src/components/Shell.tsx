@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotAPCluster, useClusterMembers } from '../api/cluster.ts';
 import { useApprovals, useDeviceEvents, useDevices, useLogout, useSession } from '../api/hooks.ts';
 import { ApprovalsPage } from './ApprovalsPage.tsx';
@@ -46,18 +46,20 @@ import { PluginDevicePage, PluginPage } from './PluginPage.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { RunbooksPage } from './RunbooksPage.tsx';
 import { SettingsPage } from './SettingsPage.tsx';
-import { TelemetryStatus } from './TelemetryPrompt.tsx';
 import { Breadcrumbs } from './ui/Breadcrumbs.tsx';
+import { ErrorBoundary } from './ui/ErrorBoundary.tsx';
 import { Alert, Flashbar } from './ui/feedback.tsx';
 import { Button } from './ui/Button.tsx';
 import { HelpPanel } from './ui/HelpPanel.tsx';
 import { HelpContext, type HelpApi } from './ui/helpcontext.ts';
 import { Icon, PluginIcon, type IconName } from './ui/Icon.tsx';
 import type { TipId } from '../tips.ts';
+import { lazyRetry } from '../pageerror.ts';
 import './Shell.css';
 
-// Loaded when opened: the editor brings a YAML parser no other page needs.
-const AutomationsPage = lazy(() => import('./AutomationsPage.tsx'));
+// Loaded when opened: the editor brings a YAML parser no other page needs. A load that failed (the
+// hub was down) is tried again when the page is drawn again.
+const AutomationsPage = lazyRetry(() => import('./AutomationsPage.tsx'));
 
 const icons: Record<SectionId, IconName> = {
   home: 'home',
@@ -411,6 +413,13 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
   const signOut = () => {
     logout.mutate();
   };
+  // A page that failed to draw may be the first sign the hub is gone: ask it, unless already known.
+  const recheck = useSession().refetch;
+  const onPageError = useCallback(() => {
+    if (!hubDown) {
+      void recheck();
+    }
+  }, [hubDown, recheck]);
 
   return (
     <HelpContext.Provider value={help}>
@@ -552,6 +561,8 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
           <div className="shell-pages">
             <SectionPages section={section} shown={shown} current={marked} waiting={waiting} plugins={pluginNav} plugin={openPlugin} />
           </div>
+          {/* Another page, or the hub coming back, draws a page that failed again. */}
+          <ErrorBoundary resetKey={`${hash}|${hubDown ? 'down' : 'up'}`} hubDown={hubDown !== undefined} onError={onPageError}>
           {notFound ? (
             <NotFound />
           ) : page === 'approvals' ? (
@@ -591,11 +602,11 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
           ) : deviceId !== undefined ? (
             <DevicePage key={deviceId} id={deviceId} tab={deviceTabOfHash(hash)} />
           ) : page === 'devices' ? (
-            <DevicesPage />
+            <DevicesPage hubDown={hubDown !== undefined} />
           ) : (
             <HomePage />
           )}
-          <TelemetryStatus />
+          </ErrorBoundary>
         </div>
       </div>
       <nav className="tabbar" aria-label="Tab bar">

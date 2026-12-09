@@ -1,14 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from './api/hooks.ts';
 import { Alert } from './components/ui/feedback.tsx';
 import { Button } from './components/ui/Button.tsx';
+import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 import { ApproveLinkPage } from './components/ApproveLinkPage.tsx';
 import { GuestPanelPage } from './components/GuestPanelPage.tsx';
 import { Shell } from './components/Shell.tsx';
 import { Login } from './components/Login.tsx';
 import { SecureBanner } from './components/SecureBanner.tsx';
 import { hubDownText, retryDelayMs, type HubDownText } from './hubdown.ts';
+import { lazyRetry } from './pageerror.ts';
 import { isKiosk, panelToken } from './panels.ts';
 
 /** The token of an approval link (#/approve/<token>), opened without a session. */
@@ -17,8 +19,8 @@ const approveRoute = '#/approve/';
 /** A device's web terminal (#/terminal/<device id>), in a tab of its own. */
 const terminalRoute = '#/terminal/';
 
-// Loaded on demand: xterm.js is most of its weight.
-const TerminalPage = lazy(() => import('./components/TerminalPage.tsx'));
+// Loaded on demand: xterm.js is most of its weight. A load that failed is tried again on the next draw.
+const TerminalPage = lazyRetry(() => import('./components/TerminalPage.tsx'));
 
 /** The URL hash, kept current. */
 function useHash(): string {
@@ -138,10 +140,21 @@ function Main({ hash }: { hash: string }) {
   }
   if (hash.startsWith(terminalRoute)) {
     const id = decodeURIComponent(hash.slice(terminalRoute.length));
+    // The hub coming back draws a terminal that could not load again.
     return (
-      <Suspense fallback={null}>
-        <TerminalPage key={id} deviceId={id} />
-      </Suspense>
+      <ErrorBoundary
+        resetKey={`${id}|${down ? 'down' : 'up'}`}
+        hubDown={down}
+        onError={() => {
+          if (!down) {
+            void session.refetch();
+          }
+        }}
+      >
+        <Suspense fallback={null}>
+          <TerminalPage key={id} deviceId={id} />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
   return <Shell hubDown={down ? { ...hubDownText(failure), onRetry: retry } : undefined} />;

@@ -397,17 +397,6 @@ a.btn {
   margin-top: var(--space-3);
 }
 
-.telemetry-status {
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 0 var(--space-4) var(--space-6);
-  overflow-wrap: anywhere;
-}
-
-.telemetry-status a {
-  color: inherit;
-}
-
 /* Shell */
 .topbar {
   position: sticky;
