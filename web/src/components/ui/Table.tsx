@@ -2,12 +2,14 @@
 // text filter, sortable columns, selection whose actions stay in the header, pagination, preferences
 // (visible columns, page size, density) that a browser remembers, and a state for loading, error,
 // empty and no match. While it is empty it shows the empty state only. The same rows can be drawn as
-// cards (view="cards"), and on a phone each row is a card of its own. Filtering, sorting and paging
-// run in the browser over the rows it is given. Its pure parts are in logic.ts.
+// cards (view="cards"), and on a phone each row is a card of its own, its property filters behind one
+// Filters button. Filtering, sorting and paging run in the browser over the rows it is given. Its
+// pure parts are in logic.ts.
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '../Modal.tsx';
 import { Icon } from './Icon.tsx';
+import { Sheet } from './Sheet.tsx';
 import {
   counterText,
   defaultPageSizes,
@@ -23,7 +25,7 @@ import {
   type SortState,
   type TablePrefs,
 } from './logic.ts';
-import { isActionColumn, pagerText, showsCounts } from './tablelogic.ts';
+import { collapsesFilters, isActionColumn, pagerText, showsCounts, sortsColumn } from './tablelogic.ts';
 import './table.css';
 
 export interface TableColumn<T> {
@@ -194,6 +196,7 @@ export function Table<T>({
   const [sort, setSort] = useState<SortState | undefined>(defaultSort);
   const [page, setPage] = useState(1);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [own, setOwn] = useState<string[]>([]);
   const chosen = selected ?? own;
   const choose = (keys: string[]) => {
@@ -261,6 +264,18 @@ export function Table<T>({
   const hasFilters = filterText !== undefined || propertyFilter !== undefined;
   const rowActions = tools && selection && selectionActions ? selectionActions(chosenRows) : null;
   const headActions = tools || !selection ? actions : null;
+  // On a phone the property filters fold into one Filters button, as the audit log's do (it folds its own).
+  const folds = collapsesFilters(propertyFilter);
+  const filterBox = (controls: ReactNode) => (
+    <div
+      className="ui-table-filters"
+      onChange={() => {
+        setFilterChanges((n) => n + 1);
+      }}
+    >
+      {controls}
+    </div>
+  );
   // With no filter to sit beside, the preferences end the header.
   const prefsInHead = tools && !hasFilters && !cards;
   const prefsButton = (
@@ -344,15 +359,18 @@ export function Table<T>({
             />
           </label>
         ) : null}
-        {propertyFilter ? (
-          <div
-            className="ui-table-filters"
-            onChange={() => {
-              setFilterChanges((n) => n + 1);
+        {propertyFilter ? filterBox(propertyFilter.controls) : null}
+        {folds ? (
+          <button
+            type="button"
+            className={`ui-table-filter ui-table-filters-open${propertyFilter?.active ? ' is-active' : ''}`}
+            aria-haspopup="dialog"
+            onClick={() => {
+              setFiltersOpen(true);
             }}
           >
-            {propertyFilter.controls}
-          </div>
+            {propertyFilter?.active ? 'Filters · on' : 'Filters'}
+          </button>
         ) : null}
         {filtering && !propertyFilter?.remote ? (
           <span className="ui-table-found" role="status">
@@ -363,6 +381,43 @@ export function Table<T>({
           {/* The preferences end the filter row, on its first line however the filters wrap. */}
           {cards ? null : <div className="ui-table-tools-end">{prefsButton}</div>}
         </div>
+      ) : null}
+      {folds && filtersOpen && propertyFilter ? (
+        <Sheet
+          title="Filters"
+          description={`Narrow ${label.toLowerCase()}.`}
+          onClose={() => {
+            setFiltersOpen(false);
+          }}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={!propertyFilter.active}
+                onClick={() => {
+                  propertyFilter.clear();
+                  setFilterChanges((n) => n + 1);
+                }}
+              >
+                Clear filters
+              </button>
+              <span className="sheet-foot-end">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setFiltersOpen(false);
+                  }}
+                >
+                  Done
+                </button>
+              </span>
+            </>
+          }
+        >
+          <div className="ui-table-filters-sheet">{filterBox(propertyFilter.controls)}</div>
+        </Sheet>
       ) : null}
       {prefsOpen ? (
         <Preferences
@@ -428,9 +483,9 @@ export function Table<T>({
                     scope="col"
                     role="columnheader"
                     className={c.align === 'end' ? 'ui-table-end' : undefined}
-                    aria-sort={c.sortingField === undefined ? undefined : (sorted ?? 'none')}
+                    aria-sort={sortsColumn(c, items.length) ? (sorted ?? 'none') : undefined}
                   >
-                    {c.sortingField === undefined ? (
+                    {!sortsColumn(c, items.length) ? (
                       c.header
                     ) : (
                       <button

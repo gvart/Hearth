@@ -11,7 +11,8 @@ import { Alert, Button, EmptyState, StatusIndicator, Table } from './ui/index.ts
 
 /**
  * Read-only tokens for dashboards such as Homepage: each reads device counts
- * and states, and nothing else (docs/homepage.md).
+ * and states, and nothing else (docs/homepage.md). Listed on Settings, Access & tokens, beside the
+ * MCP tokens.
  */
 export function DashboardTokens() {
   const tokens = useDashboardTokens();
@@ -21,13 +22,15 @@ export function DashboardTokens() {
   const list = tokens.data ?? [];
 
   return (
-    <section aria-label="Dashboard tokens">
-      <p className="muted">
-        For Homepage and other dashboards: a token reads device counts and states, and nothing else. Each read is
-        decided by the hub&apos;s policy (the <code>dashboard</code> actor) and audited.
-      </p>
+    <section className="settings-table" aria-label="Dashboard tokens">
       <Table<DashboardToken>
         label="Dashboard tokens"
+        description={
+          <>
+            For Homepage and other dashboards: a token reads device counts and states, and nothing else. Each read is
+            decided by the hub&apos;s policy (the <code>dashboard</code> actor) and audited.
+          </>
+        }
         items={list}
         rowKey={(t) => t.id}
         loading={tokens.isPending}
@@ -47,7 +50,6 @@ export function DashboardTokens() {
         preferencesKey="dashboard-tokens"
         actions={
           <Button
-            variant="primary"
             onClick={() => {
               setCreating(true);
             }}

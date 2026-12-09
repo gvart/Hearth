@@ -499,9 +499,10 @@ export function actorSource(kind: string, id: string): string {
 }
 
 /**
- * Who acted, for a row of the log. A sign-in is asked before anyone is signed in, so a sign-in
- * reads as where it came from, not as admin, unless it succeeded: the web UI has one user, and
- * only the admin password lets one in. A wrong password, a refusal or one still running stays the address.
+ * Who acted, for a row of the log, in one shape: who, then how and from where in brackets
+ * ("admin (web, 192.168.1.5)", "admin (CLI on the hub)"). A sign-in is asked before anyone is signed
+ * in, so a sign-in reads as admin only if it succeeded: the web UI has one user, and only the admin
+ * password lets one in. A wrong password, a refusal or one still running is no one signed in.
  */
 export function entryActorLabel(
   kind: string,
@@ -510,8 +511,12 @@ export function entryActorLabel(
   outcome?: { decision: string; result: string },
   names?: ActorNames,
 ): string {
-  if (kind === 'web' && action === 'admin.login') {
-    return signedIn(outcome) ? 'admin' : actorSource(kind, id);
+  if (kind === 'web') {
+    const who = action === 'admin.login' && !signedIn(outcome) ? 'Not signed in' : 'admin';
+    return id ? `${who} (web, ${id})` : `${who} (web)`;
+  }
+  if (kind === 'admin' && actorSource(kind, id) !== '') {
+    return 'admin (CLI on the hub)';
   }
   return actorLabel(kind, id, names);
 }
@@ -520,11 +525,18 @@ export function entryActorLabel(
 const signedIn = (e: { decision: string; result: string } | undefined) => e?.decision === 'allow' && e.result === 'ok';
 
 /**
- * Where a sign-in came from, for its detail: "from 127.0.0.1 (Web UI)"; '' for any other entry,
- * or one its row names by the address already (it did not succeed).
+ * Who acted on an entry, as its row and its detail both show it: the label (entryActorLabel), which
+ * names where the web UI or the CLI acted from, and the raw actor beside it ("web/127.0.0.1"). The
+ * address is never left out: on a failed sign-in or a refusal it is what matters.
  */
-export function signInSource(e: { actor_kind: string; actor_id: string; action: string; decision: string; result: string }): string {
-  return e.actor_kind === 'web' && e.action === 'admin.login' && signedIn(e) && e.actor_id ? `from ${e.actor_id} (Web UI)` : '';
+export function entryWho(
+  e: { actor_kind: string; actor_id: string; action: string; decision: string; result: string },
+  names?: ActorNames,
+): { label: string; raw: string } {
+  return {
+    label: entryActorLabel(e.actor_kind, e.actor_id, e.action, e, names),
+    raw: e.actor_id ? `${e.actor_kind}/${e.actor_id}` : e.actor_kind,
+  };
 }
 
 /** Who started a runbook run, as the run names them ("web/127.0.0.1"), in plain words. */

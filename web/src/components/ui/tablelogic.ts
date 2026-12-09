@@ -1,6 +1,7 @@
 // Pure parts of Table that ui/logic.ts does not hold: the pager's range while a filter matches
-// nothing, and which column holds a row's actions (a phone's card puts it at its foot). Kept apart
-// from the component so node --test can check them (web/test/tables.test.mjs).
+// nothing, which column holds a row's actions (a phone's card puts it at its foot), whether a column
+// offers sorting and whether the filters fold on a phone. Kept apart from the component so node
+// --test can check them (web/test/tables.test.mjs).
 
 import { isValidElement, type ReactNode } from 'react';
 import { rangeText } from './logic.ts';
@@ -40,4 +41,20 @@ export function isActionColumn(col: { actions?: boolean; header: ReactNode }): b
 /** Whether a row of tabs scrolled to left, in a box clientWidth wide, has more beyond each edge. */
 export function tabsOverflow(left: number, clientWidth: number, scrollWidth: number): { start: boolean; end: boolean } {
   return { start: left > 1, end: left + clientWidth < scrollWidth - 1 };
+}
+
+/**
+ * Whether a column's header offers sorting: it has something to sort by, and there are rows. An
+ * empty table's headers are plain: there is nothing to put in order.
+ */
+export function sortsColumn(col: { sortingField?: unknown }, rows: number): boolean {
+  return col.sortingField !== undefined && rows > 0;
+}
+
+/**
+ * Whether a table's property filters fold into one Filters button on a phone: it has some to show,
+ * and they are not filters the hub runs, whose page folds its own (the audit log).
+ */
+export function collapsesFilters(f: { controls: ReactNode; remote?: boolean } | undefined): boolean {
+  return f !== undefined && f.remote !== true && f.controls !== null && f.controls !== undefined && f.controls !== false;
 }

@@ -7,6 +7,7 @@ import { formatDateTime } from '../format.ts';
 import { classLabel, classTone } from '../actionclass.ts';
 import { chooseTheme, themeChoices, useThemeChoice } from '../theme.ts';
 import { AISettingsCard } from './AISettings.tsx';
+import { DashboardTokens } from './DashboardTokens.tsx';
 import { McpTokens } from './McpTokens.tsx';
 import { PendingTokens } from './PendingTokens.tsx';
 import { PolicyPage } from './PolicyPage.tsx';
@@ -16,6 +17,7 @@ import { Modal } from './Modal.tsx';
 import './PanelsPage.css';
 import './SettingsPage.css';
 import { Button, Form, FormField, KeyValuePairs, PageHeader } from './ui/index.tsx';
+import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 
 export type SettingsSection = 'settings' | 'access' | 'policy' | 'backup' | 'ai';
 
@@ -23,10 +25,13 @@ const sections: Record<SettingsSection, { title: string; lead: string }> = {
   settings: { title: 'General', lead: 'How this browser shows Hearth, which hub it talks to, and what the hub shares.' },
   access: {
     title: 'Access & tokens',
-    lead: 'Who and what may sign in to the hub: the admin password, enrollment tokens not used yet and the tokens of MCP clients.',
+    lead: 'Who and what may sign in to the hub: the admin password, enrollment tokens not used yet, the tokens of MCP clients and the read-only tokens of dashboards.',
   },
   policy: { title: 'Policy', lead: 'What every action is checked against before it runs.' },
-  backup: { title: 'Backup', lead: 'The hub’s state as one encrypted archive.' },
+  backup: {
+    title: 'Backup',
+    lead: 'The hub’s CA, database and configuration as one encrypted archive, to download now or restore on a new hub host with hearth restore.',
+  },
   ai: { title: 'AI', lead: 'The language model that explains what is wrong with a device. Off until you set one up.' },
 };
 
@@ -38,7 +43,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   const { title, lead } = sections[section];
   return (
     <main className="content">
-      <PageHeader title={title} info={section === 'ai' ? 'ai' : section === 'settings' ? 'settings' : section === 'access' ? 'access' : undefined} description={lead} />
+      <PageHeader title={title} info={section} description={lead} />
       <div className="settings">
         {section === 'settings' ? (
           <>
@@ -52,6 +57,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             <PasswordCard />
             <PendingTokens />
             <McpTokens />
+            <DashboardTokens />
           </>
         ) : section === 'ai' ? (
           <AISettingsCard />
@@ -338,9 +344,13 @@ function PasswordCard() {
   const change = useChangePassword();
   const mismatch = again !== '' && again !== next;
   const wrong = change.error instanceof ApiError && change.error.code === 'reauth_failed';
+  // A password half typed is not kept as a draft: leaving asks, then forgets it.
+  const typed = current !== '' || next !== '' || again !== '';
+  const leaveGuard = useLeaveGuard(typed && !change.isPending && !change.isSuccess, () => undefined, false);
 
   return (
     <section className="panel-card" aria-labelledby="password-title">
+      {leaveGuard}
       <h2 id="password-title">Admin password</h2>
       <p className="muted small">
         Changing it signs out every session, this one too. A lost password is reset on the hub host with{' '}

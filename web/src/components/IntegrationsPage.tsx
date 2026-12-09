@@ -51,7 +51,13 @@ export function IntegrationsPage() {
     <main className="content">
       <PageHeader
         title="All integrations"
-        description={loading ? 'Reading what the hub is connected to…' : integrationSummary(list)}
+        description={
+          loading
+            ? 'Reading what the hub is connected to…'
+            : list.some((i) => i.state === 'on' || i.state === 'trouble')
+              ? integrationSummary(list)
+              : 'Nothing turned on yet'
+        }
       />
       <p className="muted small integrations-lead">
         Hearth adopts what you already run. The plugins, Kubernetes among them, are connected here in the UI; the others are turned on
