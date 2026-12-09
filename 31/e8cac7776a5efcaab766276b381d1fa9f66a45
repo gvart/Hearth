@@ -1,0 +1,54 @@
+web/src/components/AutomationRuns.tsx
+  s_18b57982fdff93::t_dab448cdbcde9f 291
+  s_18b57982fdff93::t_d689f2a2d5e5a0 414,417-419,423
+  s_18b57982fdff93::t_5db8ea844a02a9 308
+  s_18b57982fdff93::t_ef9485a378ed0d 45,171
+  s_18b57982fdff93::t_c23cd10918a8e0 192-193,195-196,198-204,206-220,222-231,233-239,241,243-261,265-290,292-307,309-311,314,316-317
+  s_18b57982fdff93::t_49fb8b63f5ff2c 3,15-16,232
+  s_18b57982fdff93::t_89d36a0efcb3c0 262-264
+web/src/components/pluginErrors.ts
+  s_18b57982fdff93::t_97d7bea2600664 124-127,129-142,144-173,175-183,188-206,208,210,212-213,215,221-223
+  s_18b57982fdff93::t_6654d6d01ef717 185-186
+  s_18b57982fdff93::t_92307007fba32f 128,143,209,220
+  s_18b57982fdff93::t_951be5917c1771 174,184,187
+web/test/runs-feedback.test.mjs
+  s_18b57982fdff93::t_6db8564f6abcb4 94
+  s_18b57982fdff93::t_ef4f86e061a8d6 40
+web/src/runbooklabels.ts
+  s_18b57982fdff93::t_92307007fba32f 8,215
+  s_18b57982fdff93::t_7dd6e4fe7c246d 207-208
+  s_18b57982fdff93::t_ec18aae54f3e08 223-224
+  s_18b57982fdff93::t_60690bd24d4109 214
+  s_18b57982fdff93::t_8beeed263104d3 9
+  s_18b57982fdff93::t_b9529ac81dbb54 206
+web/test/runbooklabels.test.mjs
+  s_18b57982fdff93::t_6db8564f6abcb4 101
+web/src/components/AutomationsPage.tsx
+  s_18b57982fdff93::t_e9f51d6a7c2e6a 10-11,91-103
+  s_18b57982fdff93::t_1075d30e39022f 258,263-272
+  s_18b57982fdff93::t_034c88564a1fcd 273
+web/src/automations/runlabels.ts
+  s_18b57982fdff93::t_9ed9bce47e066f 135-136,141
+  s_18b57982fdff93::t_c53f8c2237e095 6,10-11
+  s_18b57982fdff93::t_6d92ac177f2060 202-245
+  s_18b57982fdff93::t_ca2c15b9de360b 90-94,98,100,102,104,106,108,110,116-117
+  s_18b57982fdff93::t_ff69d1547e9db6 118
+web/test/runs-outcome.test.mjs
+  s_18b57982fdff93::t_9998a8a53f52bc 1-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "31e8cac7776a5efcaab766276b381d1fa9f66a45",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
