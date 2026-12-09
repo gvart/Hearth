@@ -50,6 +50,10 @@ var ErrBusy = errors.New("automation is busy")
 // manual trigger: its other triggers pass data its actions may read.
 var ErrNoManualTrigger = errors.New("automation has no manual trigger")
 
+// ErrNotOwner is returned by RunNow on a hub that runs the automation but
+// does not own it: in a cluster, another master runs it by hand.
+var ErrNotOwner = errors.New("another hub owns the automation")
+
 // Policy decides on every action a run takes: *policy.Engine.
 type Policy interface {
 	Do(ctx context.Context, req policy.Request, fn func(context.Context) error) error
@@ -296,30 +300,37 @@ func manualTriggerOf(a *Automation) (Step[Trigger], bool) {
 func NewRunID() string { return strings.ToLower(rand.Text()) }
 
 // Loaded returns the revision (Revision of its file) of automation id as this
-// runtime runs it, or false if it does not run it.
-func (r *Runtime) Loaded(id string) (string, bool) {
+// runtime runs it, and whether this hub owns it (Config.Owns), or false if it
+// does not run it.
+func (r *Runtime) Loaded(id string) (revision string, owned, ok bool) {
 	r.mu.Lock()
 	in := r.live[id]
 	r.mu.Unlock()
 	if in == nil || in.a.Local {
-		return "", false
+		return "", false, false
 	}
-	return hex.EncodeToString(in.a.sum[:]), true
+	return hex.EncodeToString(in.a.sum[:]), r.owns(id), true
 }
 
 // RunNow fires the first manual trigger of automation automationID, as a
 // person asked: the run is the one that trigger starts, its conditions and
 // every action decided by policy as the automation, exactly as any other
-// run. The run gets id runID. It returns the trigger fired, or
-// ErrNotRunning, ErrRevision when this runtime runs another revision than
-// revision, ErrNoManualTrigger, or ErrBusy when the automation's mode turns
-// the run away.
+// run. It fires only on the hub that owns the automation (Config.Owns), as
+// its schedules do, so a run by hand has one place. The run gets id runID.
+// It returns the trigger fired, or ErrNotRunning, ErrNotOwner, ErrRevision
+// when this runtime runs another revision than revision, ErrNoManualTrigger,
+// or ErrBusy when the automation's mode turns the run away.
 func (r *Runtime) RunNow(automationID, runID, revision string) (string, error) {
+	// Held while it fires: a reload stops instances under it, so the run is
+	// never queued on an instance already stopped.
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	in := r.live[automationID]
-	r.mu.Unlock()
-	if in == nil || in.a.Local {
+	if in == nil || in.a.Local || in.stopped() {
 		return "", fmt.Errorf("run %s: %w", automationID, ErrNotRunning)
+	}
+	if !r.owns(automationID) {
+		return "", fmt.Errorf("run %s: %w", automationID, ErrNotOwner)
 	}
 	if hex.EncodeToString(in.a.sum[:]) != revision {
 		return "", fmt.Errorf("run %s: %w", automationID, ErrRevision)
@@ -342,9 +353,11 @@ type instance struct {
 	// owned is whether this hub owned the automation when it started it:
 	// it then watches every trigger, else only the local ones.
 	owned bool
-	stop  context.CancelFunc
-	wg    sync.WaitGroup
-	wake  chan struct{}
+	// ctx ends when the instance stops: its worker runs nothing after.
+	ctx  context.Context
+	stop context.CancelFunc
+	wg   sync.WaitGroup
+	wake chan struct{}
 
 	mu        sync.Mutex
 	pending   []Event
@@ -354,7 +367,7 @@ type instance struct {
 
 func (r *Runtime) start(ctx context.Context, a *Automation) *instance {
 	ictx, cancel := context.WithCancel(ctx)
-	in := &instance{a: a, r: r, owned: r.owns(a.ID), stop: cancel, wake: make(chan struct{}, 1)}
+	in := &instance{a: a, r: r, owned: r.owns(a.ID), ctx: ictx, stop: cancel, wake: make(chan struct{}, 1)}
 	in.wg.Go(func() { in.work(ictx) })
 	for _, t := range a.Triggers {
 		// A local automation's device watches its checks: the hub
@@ -370,6 +383,9 @@ func (r *Runtime) start(ctx context.Context, a *Automation) *instance {
 	}
 	return in
 }
+
+// stopped reports whether the instance stopped, or the runtime is stopping.
+func (in *instance) stopped() bool { return in.ctx.Err() != nil }
 
 // close stops the triggers, cancels the run in progress and waits for both.
 func (in *instance) close() {

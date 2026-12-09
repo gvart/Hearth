@@ -30,8 +30,9 @@ type runNowFixture struct {
 }
 
 // newRunNowFixture writes files into the automations directory and starts a
-// runtime on it, then the API.
-func newRunNowFixture(t *testing.T, cfg policy.Config, files map[string]string) *runNowFixture {
+// runtime on it, then the API. owns, if given, says which automations this
+// hub owns in its cluster.
+func newRunNowFixture(t *testing.T, cfg policy.Config, files map[string]string, owns ...func(string) bool) *runNowFixture {
 	t.Helper()
 	st := newTestStore(t)
 	log := slog.New(slog.DiscardHandler)
@@ -49,9 +50,13 @@ func newRunNowFixture(t *testing.T, cfg policy.Config, files map[string]string) 
 		}
 	}
 	pol := policy.NewWithConfig(st.Audit(), st.Approvals(), cfg)
-	rt := automation.New(automation.Config{
+	rtCfg := automation.Config{
 		Dir: dir, Kinds: kinds, Policy: pol, Runs: st.AutomationRuns(), Log: log, ReloadEvery: 20 * time.Millisecond,
-	})
+	}
+	if len(owns) > 0 {
+		rtCfg.Owns = owns[0]
+	}
+	rt := automation.New(rtCfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -369,7 +374,7 @@ func TestAutomationRunByHandUsesTheSavedFile(t *testing.T) {
 		f.write(t, "hello.yaml", changed)
 		revision := automation.Revision([]byte(changed))
 		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-			if got, _ := f.rt.Loaded("hello"); got == revision {
+			if got, _, _ := f.rt.Loaded("hello"); got == revision {
 				break
 			}
 			if time.Now().After(deadline) {
@@ -393,7 +398,7 @@ func TestAutomationRunByHandUsesTheSavedFile(t *testing.T) {
 // idleRunner runs no automation, as a hub whose runtime has not loaded any.
 type idleRunner struct{}
 
-func (idleRunner) Loaded(string) (string, bool) { return "", false }
+func (idleRunner) Loaded(string) (string, bool, bool) { return "", false, false }
 
 func (idleRunner) RunNow(id, _, _ string) (string, error) {
 	return "", fmt.Errorf("run %s: %w", id, automation.ErrNotRunning)
@@ -413,5 +418,77 @@ func TestAutomationRunByHandNotRunning(t *testing.T) {
 	entries, err := f.st.Audit().Query(t.Context(), store.AuditFilter{Actions: []string{string(policy.AutomationRun)}}, 10)
 	if err != nil || len(entries) != 0 {
 		t.Errorf("refused before policy, yet audited: %+v %v", entries, err)
+	}
+}
+
+// runBody is the body of a run by hand naming revision.
+func runBody(t *testing.T, revision string) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]string{"revision": revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestAutomationRunByHandNamesTheRevision: a run names the revision the
+// person saw; another one on the hub runs nothing, before policy is asked.
+func TestAutomationRunByHandNamesTheRevision(t *testing.T) {
+	f := newRunNowFixture(t, policy.Config{}, map[string]string{"hello.yaml": helloYAML})
+	f.running(t, "hello")
+
+	stale := automation.Revision([]byte(strings.Replace(helloYAML, "hi", "older", 1)))
+	resp := f.do(t, http.MethodPost, "/api/v1/automations/hello/run", runBody(t, stale), f.cookie)
+	if resp.StatusCode != http.StatusConflict || errorCode(t, resp) != "revision_conflict" {
+		t.Fatalf("stale revision: status %d, want 409 revision_conflict: %s", resp.StatusCode, resp.body)
+	}
+	if audit := f.runAudit(t); len(audit) != 0 {
+		t.Errorf("a stale run was audited as a run: %+v", audit)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if runs, err := f.st.AutomationRuns().List(t.Context(), "hello", 10); err != nil || len(runs) != 0 {
+		t.Errorf("a stale run fired: %v %v", runs, err)
+	}
+
+	current := automation.Revision([]byte(helloYAML))
+	if resp := f.do(t, http.MethodPost, "/api/v1/automations/hello/run", runBody(t, current), f.cookie); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("current revision: status %d, want 202: %s", resp.StatusCode, resp.body)
+	}
+	f.runs(t, "hello", 1)
+	// The list gives the revision to name.
+	var list struct{ Automations []AutomationJSON }
+	if err := json.Unmarshal(f.do(t, http.MethodGet, "/api/v1/automations", "", f.cookie).body, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Automations) != 1 || list.Automations[0].Revision != current {
+		t.Errorf("list %+v, want hello at revision %s", list.Automations, current)
+	}
+	if resp := f.send(t, http.MethodPost, "/api/v1/automations/hello/run", "text/plain", runBody(t, current), f.cookie); resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Errorf("text body: status %d, want 415", resp.StatusCode)
+	}
+}
+
+// TestAutomationRunByHandOnTheOwner: in a cluster, only the master that owns
+// an automation runs it by hand; another names that master.
+func TestAutomationRunByHandOnTheOwner(t *testing.T) {
+	f := newRunNowFixture(t, policy.Config{}, map[string]string{"hello.yaml": helloYAML}, func(string) bool { return false })
+	f.api.masters = fakeMasters{}
+	f.running(t, "hello")
+	resp := f.do(t, http.MethodPost, "/api/v1/automations/hello/run", "", f.cookie)
+	if resp.StatusCode != http.StatusConflict || errorCode(t, resp) != "not_running" {
+		t.Fatalf("status %d, want 409 not_running: %s", resp.StatusCode, resp.body)
+	}
+	if !strings.Contains(string(resp.body), "run it on a (https://a.lan:8443)") {
+		t.Errorf("message %s, want the owner named", resp.body)
+	}
+	if audit := f.runAudit(t); len(audit) != 0 {
+		t.Errorf("refused before policy, yet audited: %+v", audit)
+	}
+	if _, err := f.rt.RunNow("hello", "r1", automation.Revision([]byte(helloYAML))); !errors.Is(err, automation.ErrNotOwner) {
+		t.Errorf("RunNow on a non-owner = %v, want ErrNotOwner", err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if runs, err := f.st.AutomationRuns().List(t.Context(), "hello", 10); err != nil || len(runs) != 0 {
+		t.Errorf("a non-owner ran it: %v %v", runs, err)
 	}
 }

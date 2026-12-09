@@ -140,7 +140,13 @@ function AutomationList() {
         actions={
           <>
             {picked ? (
-              <RunNowButton key={picked.id} id={picked.id} name={picked.description} disabledReason={runReason(picked)} />
+              <RunNowButton
+                key={picked.id}
+                id={picked.id}
+                revision={picked.revision ?? ''}
+                name={picked.description}
+                disabledReason={runReason(picked)}
+              />
             ) : (
               <Button disabledReason={none}>Run now</Button>
             )}
@@ -262,7 +268,7 @@ function AutomationList() {
             // Only one with a "Run by hand" trigger has the button; the others run by their triggers.
             cell: (a) =>
               a.id && a.manual && a.problems.length === 0 ? (
-                <RunNowButton id={a.id} name={a.description} small />
+                <RunNowButton id={a.id} revision={a.revision ?? ''} name={a.description} small />
               ) : (
                 <span className="muted small">—</span>
               ),

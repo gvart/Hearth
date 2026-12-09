@@ -343,6 +343,7 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
             {id !== undefined ? (
               <RunNowButton
                 id={id}
+                revision={revision}
                 name={name}
                 disabledReason={runReason}
                 onViewRuns={() => {

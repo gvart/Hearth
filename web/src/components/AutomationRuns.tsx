@@ -134,6 +134,7 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
  */
 export function RunNowButton({
   id,
+  revision,
   name,
   disabledReason,
   variant = 'secondary',
@@ -142,6 +143,8 @@ export function RunNowButton({
   onViewRuns,
 }: {
   id: string;
+  /** The revision of the file the person sees: the hub runs that one, or refuses if it changed. */
+  revision: string;
   /** What the automation is called (its description), shown in place of its id when set. */
   name?: string;
   disabledReason?: string;
@@ -183,7 +186,7 @@ export function RunNowButton({
           dismissible: false,
         });
         // Answered also when this button is gone meanwhile, such as after a long hold.
-        run.mutateAsync(id).then(
+        run.mutateAsync({ id, revision }).then(
           (res) => {
             flash({
               id: flashId,

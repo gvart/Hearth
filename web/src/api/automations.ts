@@ -1,7 +1,7 @@
 // Typed client and hooks for the automation editor (/api/v1/automations).
 
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { request } from './client.ts';
+import { ApiError, request } from './client.ts';
 import { useWithReauth } from './reauth.ts';
 
 export interface AutomationProblem {
@@ -20,8 +20,16 @@ export interface AutomationSummary {
   actions: number;
   /** It has a manual ("Run by hand") trigger: Run now starts it. */
   manual: boolean;
+  /** The file's revision, which Run now names: it runs what the list showed. Absent for an invalid file. */
+  revision?: string;
   /** Why the hub cannot load the file; empty when it can. */
   problems: AutomationProblem[];
+}
+
+/** A run by hand of the automation id, as the person saw it at revision. */
+export interface RunAutomation {
+  id: string;
+  revision: string;
 }
 
 export interface AutomationSource {
@@ -97,7 +105,9 @@ const automationsApi = {
       ? request<SavedAutomation>('POST', '/automations', { yaml, revision })
       : request<SavedAutomation>('PUT', `/automations/${encodeURIComponent(id)}`, { yaml, revision }),
   dryRun: (body: SaveAutomation) => request<AutomationDryRun>('POST', '/automations/dry-run', body),
-  run: (id: string) => request<AutomationRunStarted>('POST', `/automations/${encodeURIComponent(id)}/run`),
+  // The hub refuses (revision_conflict) if the file changed since it was shown.
+  run: ({ id, revision }: RunAutomation) =>
+    request<AutomationRunStarted>('POST', `/automations/${encodeURIComponent(id)}/run`, { revision }),
 };
 
 const keys = {
@@ -173,10 +183,16 @@ export function useRunAutomation() {
         q.queryKey[0] === 'automations' && ((all && q.queryKey[1] === 'all-runs') || (q.queryKey[1] === 'runs' && q.queryKey[2] === id)),
     });
   return useMutation({
-    mutationFn: (id: string) => withReauth(() => automationsApi.run(id)),
-    onSuccess: (_, id) => {
+    mutationFn: (run: RunAutomation) => withReauth(() => automationsApi.run(run)),
+    onSuccess: (_, { id }) => {
       void refresh(id, false);
       setTimeout(() => void refresh(id, true), runSettles);
+    },
+    // The file changed since the list showed it: the list shows it as it is now.
+    onError: (err) => {
+      if (err instanceof ApiError && err.code === 'revision_conflict') {
+        void qc.invalidateQueries({ queryKey: keys.list });
+      }
     },
   });
 }

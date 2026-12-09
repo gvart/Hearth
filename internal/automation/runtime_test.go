@@ -170,7 +170,7 @@ func TestRunNow(t *testing.T) {
 	gate := make(chan struct{})
 	act := &fakeAction{policy: policy.AutomationLog, gate: gate}
 	h := newHarness(t, fakeAutomation(ModeQueued), testKinds(act, &fakeCondition{holds: true}, nil))
-	revision, ok := h.rt.Loaded("fake")
+	revision, _, ok := h.rt.Loaded("fake")
 	if !ok {
 		t.Fatal("fake is not loaded")
 	}
@@ -197,6 +197,24 @@ func TestRunNow(t *testing.T) {
 	eventually(t, "the queue drained", func() bool { return len(h.rec.all()) == MaxQueued+1 })
 	if ids := h.rec.all(); ids[0].ID != "first" {
 		t.Errorf("first run id %q, want first", ids[0].ID)
+	}
+}
+
+// TestRunNowOnStoppedInstance: an instance stopped but not yet replaced
+// (the runtime shutting down) takes no run: its worker would never start it.
+func TestRunNowOnStoppedInstance(t *testing.T) {
+	act := &fakeAction{policy: policy.AutomationLog}
+	h := newHarness(t, fakeAutomation(ModeQueued), testKinds(act, &fakeCondition{holds: true}, nil))
+	revision, _, ok := h.rt.Loaded("fake")
+	if !ok {
+		t.Fatal("fake is not loaded")
+	}
+	h.rt.mu.Lock()
+	in := h.rt.live["fake"]
+	h.rt.mu.Unlock()
+	in.stop()
+	if _, err := h.rt.RunNow("fake", "r1", revision); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("RunNow(stopped) = %v, want ErrNotRunning", err)
 	}
 }
 

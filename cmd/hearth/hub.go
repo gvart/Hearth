@@ -975,10 +975,10 @@ type lateRunner struct {
 	rt atomic.Pointer[automation.Runtime]
 }
 
-func (l *lateRunner) Loaded(id string) (string, bool) {
+func (l *lateRunner) Loaded(id string) (revision string, owned, ok bool) {
 	rt := l.rt.Load()
 	if rt == nil {
-		return "", false
+		return "", false, false
 	}
 	return rt.Loaded(id)
 }
