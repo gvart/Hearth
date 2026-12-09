@@ -36,7 +36,7 @@ test('hub plugins that provide an integration are the platforms', () => {
   assert.equal(cards[0].settingsHash, '#/integrations/plugins/fresh/-/settings');
 });
 
-const kube = (over) => ({ name: 'kubernetes', version: '0.1.0', tier: 'official', kinds: ['integration'], protocol: 2, instances: 'many', settings: true, configured: 0, commands: [], ...over });
+const kube = (over) => ({ name: 'kubernetes', version: '0.1.0', tier: 'official', kinds: ['integration'], protocol: 2, instances: 'many', settings: true, configured: 0, commands: [{ name: 'status', class: 'read' }], ...over });
 const at = '2026-12-08T10:00:00Z';
 
 test('a connection is Connected only once its plugin answered a read of it, never from the process alone', () => {
@@ -84,6 +84,16 @@ test('instanceStatus puts the process first, then the health of the connection a
   const r = { name: 'kubernetes', state: 'running', devices: [], instances: [{ id: 'default', health: { status: 'error', error: 'boom‮', command: 'status', at } }] };
   assert.deepEqual(instanceStatus(v, r), { status: 'error', error: 'boom', at });
   assert.equal(instanceStatus(v, r, 'other').status, 'unchecked');
+});
+
+test('a running plugin that declares no read is Running with no status check, never Not checked yet', () => {
+  const ntfy = kube({ name: 'ntfy', commands: [] });
+  const r = { name: 'ntfy', state: 'running', devices: [], instances: [{ id: 'home' }] };
+  assert.equal(instanceStatus(ntfy, r, 'home').status, 'running');
+  assert.equal(rowStatusLabel('running'), 'Running · no status check');
+  // A failing or stopped plugin still says so; one with a read waits for it.
+  assert.equal(instanceStatus(ntfy, { ...r, state: 'stopped', error: 'exit 1' }, 'home').status, 'unreachable');
+  assert.equal(instanceStatus(kube({}), r, 'home').status, 'unchecked');
 });
 
 test('statusCommand is the command of the first stats view a plugin declares', () => {

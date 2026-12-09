@@ -31,6 +31,7 @@ const statusType: Record<RowStatus, StatusType> = {
   connecting: 'in-progress',
   unreachable: 'error',
   unset: 'stopped',
+  running: 'info',
 };
 
 /** The About tab's id. */
@@ -61,16 +62,20 @@ function PluginFacts({ view, runtime, instance }: { view: PluginView; runtime?: 
   // Checking, as Platforms says it, until the hub keeps its answer.
   const command = view.protocol >= 2 ? statusCommand(view) : undefined;
   const reading = useIsFetching({ queryKey: ['plugin-view-data', view.name, instance ?? '', '', command ?? ''] }) > 0 && command !== undefined;
-  // Once that read is answered the hub has kept its health: read it now, not at the next poll, so
-  // the line never falls back to "Not checked yet" after a check.
+  // Once the page's first status read is answered the hub has kept its health: read it now, not at
+  // the next poll, so the line never falls back to "Not checked yet" after a check. Only the first:
+  // later polls of the read are kept by the plugins poll itself. Once per connection shown.
   const qc = useQueryClient();
   const wasReading = useRef(false);
+  const refreshedFor = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (wasReading.current && !reading) {
+    const shown = instance ?? '';
+    if (wasReading.current && !reading && refreshedFor.current !== shown) {
+      refreshedFor.current = shown;
       void qc.invalidateQueries({ queryKey: ['plugins'] });
     }
     wasReading.current = reading;
-  }, [reading, qc]);
+  }, [reading, qc, instance]);
   const status: RowStatus = health.status === 'unchecked' && reading ? 'connecting' : health.status;
   return (
     <span className="device-facts">

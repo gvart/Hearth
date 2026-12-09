@@ -1,6 +1,6 @@
 import { classHint, classLabel } from '../actionclass.ts';
 import { useState, type ReactNode } from 'react';
-import { wordToType } from './confirmword.ts';
+import { confirmButtonVariant, focusStartsOnCancel, wordToType } from './confirmword.ts';
 import { DialogClose, Modal } from './Modal.tsx';
 import { Button } from './ui/Button.tsx';
 import { confirmMatches } from './ui/logic.ts';
@@ -33,6 +33,12 @@ interface Props {
    * top of the admin password, never instead of it.
    */
   typeToConfirm?: boolean | string;
+  /**
+   * The confirm button's look: red for a dangerous class, primary otherwise, unless a routine change
+   * of a dangerous class (a plugin connection's Save) asks for primary. The focus still starts on
+   * Cancel for a dangerous class.
+   */
+  confirmVariant?: 'primary' | 'danger';
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -51,6 +57,7 @@ export function ConfirmDialog({
   confirmDisabled,
   badge,
   typeToConfirm,
+  confirmVariant,
   onConfirm,
   onClose,
 }: Props) {
@@ -59,7 +66,7 @@ export function ConfirmDialog({
   const unconfirmed = word !== undefined && !confirmMatches(typed, word);
   // Where the focus starts without a word to type or a field in children: the confirm button of a
   // safe action that can be confirmed now, else Cancel; never a dangerous action's own button.
-  const startOnCancel = word === undefined && (actionClass === 'dangerous' || confirmDisabled === true);
+  const startOnCancel = focusStartsOnCancel(word, actionClass, confirmDisabled);
   return (
     <Modal className="dialog" labelledBy="confirm-title" onClose={onClose}>
       <header className="dialog-head">
@@ -140,7 +147,7 @@ export function ConfirmDialog({
               Cancel
             </button>
             <Button
-              variant={actionClass === 'dangerous' ? 'danger' : 'primary'}
+              variant={confirmButtonVariant(actionClass, confirmVariant)}
               type="submit"
               disabled={pending || confirmDisabled}
               data-focus-fallback={word === undefined && !startOnCancel ? true : undefined}

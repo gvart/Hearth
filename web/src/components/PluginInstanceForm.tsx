@@ -197,10 +197,11 @@ export function PluginInstanceForm({
       {review ? (
         <ConfirmDialog
           title={instance ? `Save ${label}` : `Set up ${label}`}
+          actionClass="dangerous"
           // A routine save confirms with the plain primary: the plugin's risk is its pill, the new
           // hosts are marked in the review, and policy and the password decide it the same either way.
-          actionClass="safe"
-          badge={installed ? <RiskPill entry={installed} /> : null}
+          confirmVariant="primary"
+          badge={installed ? <RiskPill entry={installed} /> : undefined}
           confirmLabel={instance ? "Save" : "Set up"}
           pendingLabel="Saving…"
           asksPassword

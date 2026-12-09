@@ -23,6 +23,7 @@ const statusType: Record<RowStatus, StatusType> = {
   connecting: 'in-progress',
   unreachable: 'error',
   unset: 'stopped',
+  running: 'info',
 };
 
 /**

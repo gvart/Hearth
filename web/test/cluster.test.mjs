@@ -65,7 +65,9 @@ test('survivesAStop counts the members down, not only the roles the hub counts',
   // A member that left is gone, not down.
   assert.equal(survivesAStop({ ...ha, members: [a, member(), member({ id: 'hub-c', state: 'left' })] }).ok, true);
   const two = survivesAStop({ ...ha, members: [a, member({ state: 'suspect' }), member({ id: 'hub-c', state: 'dead' })] });
-  assert.match(two.text, /^Hubs hub-b, hub-c are down: until they are back/);
+  assert.match(two.text, /^Hub hub-b is not answering and hub hub-c is down: until they are back/);
+  assert.equal(two.summary, '2 hubs down or not answering');
+  assert.equal(survivesAStop({ ...ha, members: [a, member({ state: 'suspect' })] }).summary, '1 hub not answering');
   const notYet = survivesAStop({ node_id: 'hub-a', members: [a], storage_members: 1, replicas: 1, highly_available: false });
   assert.deepEqual([notYet.ok, notYet.title], [false, 'Not yet']);
   assert.deepEqual(membersDown([a, member({ state: 'left' }), member({ id: 'x', state: 'dead' })]).map((m) => m.id), ['x']);
@@ -80,6 +82,9 @@ test('offeredActions: the same three actions, each it cannot take with its reaso
   ]);
   // A dead member keeps Remove: that is how it leaves for good. Its role changes say why not.
   const dead = view(member({ state: 'dead' }));
+  // Not answering counts as not up too: no role change until it answers.
+  assert.match(view(member({ state: 'suspect' }))[0][1], /hub-b is not answering/);
+  assert.deepEqual(view(member({ state: 'suspect' }))[2], ['Remove', '']);
   assert.match(dead[0][1], /hub-b is unreachable/);
   assert.match(dead[1][1], /hub-b is unreachable/);
   assert.deepEqual(dead[2], ['Remove', '']);
@@ -213,8 +218,8 @@ test('roleCount counts the members up in a role, and names those down', () => {
   assert.deepEqual(roleCount([member({}), member({ id: 'c', roles: ['storage'] }), member({ id: 'd', roles: ['master'] })], 'master'), { up: 2, down: [] });
   assert.deepEqual(roleCount([], 'master'), { up: 0, down: [] });
   const ms = [member({ id: 'a' }), member({ id: 'b', state: 'dead' }), member({ id: 'c', state: 'left' })];
-  assert.deepEqual(roleCount(ms, 'master'), { up: 1, down: ['b'] });
-  assert.deepEqual(roleCount(ms, 'storage'), { up: 1, down: ['b'] });
+  assert.deepEqual(roleCount(ms, 'master'), { up: 1, down: ['b (down)'] });
+  assert.deepEqual(roleCount(ms, 'storage'), { up: 1, down: ['b (down)'] });
 });
 
 test('safeToStopLine: green when safe, the reasons when not, nothing from an older hub', () => {

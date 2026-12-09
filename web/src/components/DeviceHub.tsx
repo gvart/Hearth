@@ -129,7 +129,7 @@ export function DeviceHubSection({ device }: { device: Device }) {
 }
 
 function MemberPill({ member }: { member: ClusterMember }) {
-  const s = member.state === 'unknown' ? { label: 'joining', tone: 'warn' } : memberState(member);
+  const s = member.state === 'unknown' ? { label: 'Joining', tone: 'warn' } : memberState(member);
   return <span className={`pill pill-${s.tone}`}>{s.label}</span>;
 }
 

@@ -169,7 +169,7 @@ export function ClusterPage() {
 
 /** The hubs of a role that are down, after the fact that counts the others. */
 function downLine(down: string[]): string {
-  return down.length === 0 ? '' : ` Not counted: ${down.join(', ')}, down.`;
+  return down.length === 0 ? '' : ` Not counted: ${down.join(', ')}.`;
 }
 
 /** Whether the hub showing the page can stop now: green, or what is missing. */

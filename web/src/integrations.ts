@@ -31,6 +31,8 @@ export interface Integration {
   docs: string;
   /** Where it is set up in the UI instead of the docs: a plugin's settings. */
   setUpHash?: string;
+  /** The words of the setUpHash link, when not "Set it up". */
+  setUpLabel?: string;
 }
 
 /**
@@ -94,6 +96,7 @@ export function integrations(x: IntegrationInputs): Integration[] {
               : 'None installed. Browse the bundled plugins: each installs in a click.',
             // Off, it is set up on Browse, not in the docs.
             setUpHash: pluginsHash('browse'),
+            setUpLabel: 'Browse plugins',
           }),
       where: { label: 'Devices', hash: '#/devices' },
       docs: 'plugins.md',

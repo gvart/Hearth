@@ -140,13 +140,18 @@ export function roleSlots(m: ClusterMember): RoleSlot[] {
 }
 
 /**
- * How many members holding role are up now (masters serve the UI, the API and agents), and the ids
- * of those down; a member that left is neither.
+ * How many members holding role are up now (masters serve the UI, the API and agents), and those
+ * that are not, each as "id (down)" or "id (not answering)"; a member that left is neither.
  */
 export function roleCount(members: ClusterMember[], role: ClusterRole): { up: number; down: string[] } {
   const holding = members.filter((m) => m.roles.includes(role) && m.state !== 'left');
-  const down = membersDown(holding).map((m) => m.id);
+  const down = membersDown(holding).map((m) => `${m.id} (${downWord(m)})`);
   return { up: holding.length - down.length, down };
+}
+
+/** How a member that is not up is said: "not answering" (suspect, it may come back by itself) or "down". */
+export function downWord(m: ClusterMember): string {
+  return m.state === 'suspect' ? 'not answering' : 'down';
 }
 
 /** What an action does, for its confirm dialog. */
@@ -205,14 +210,15 @@ export function survivesAStop(s: ClusterStatus): { ok: boolean; title: string; t
   if (!s.highly_available) {
     return { ok: false, title: 'Not yet', text: 'It needs 2 hubs that store data, and 2 copies of each record.', summary: 'not yet protected against a hub stopping' };
   }
-  const down = membersDown(s.members ?? []).map((m) => m.id);
+  const down = membersDown(s.members ?? []);
   if (down.length > 0) {
     const one = down.length === 1;
+    const words = [...new Set(down.map(downWord))];
     return {
       ok: false,
       title: 'Not now',
-      summary: `${String(down.length)} ${one ? 'hub' : 'hubs'} down`,
-      text: `${one ? 'Hub' : 'Hubs'} ${down.join(', ')} ${one ? 'is' : 'are'} down: until ${one ? 'it is' : 'they are'} back or removed, another hub stopping could lose records.`,
+      summary: `${String(down.length)} ${one ? 'hub' : 'hubs'} ${words.length === 1 ? (words[0] ?? '') : 'down or not answering'}`,
+      text: `Hub ${down.map((m) => `${m.id} is ${downWord(m)}`).join(' and hub ')}: until ${one ? 'it is' : 'they are'} back or removed, another hub stopping could lose records.`,
     };
   }
   return { ok: true, title: 'Yes', text: 'Any one hub can stop and nothing is lost.', summary: 'keeps working if a hub stops' };
@@ -227,12 +233,12 @@ export interface OfferedAction {
 /**
  * The actions in the members table's header for the chosen member, always the same three in the
  * same order: its master role (promote or demote), its storage role, and remove. One it cannot take
- * says why: a role its --allow-roles forbids, a role change on a member that is down (it could not
- * carry it out: bring it back, or remove it), removing the hub showing the page. The hub still
+ * says why: a role its --allow-roles forbids, a role change on a member that is down or not
+ * answering (it could not carry it out: bring it back, or remove it), removing the hub showing the page. The hub still
  * decides each one (policy, the last master, the last storage member).
  */
 export function offeredActions(m: ClusterMember, self: string): OfferedAction[] {
-  const up = m.state === 'alive' || m.state === 'suspect';
+  const up = m.state === 'alive';
   const roleChanges = roleSlots(m).map((slot): OfferedAction => {
     if (!slot.action) {
       return {
@@ -244,7 +250,13 @@ export function offeredActions(m: ClusterMember, self: string): OfferedAction[] 
       return { action: slot.action, disabledReason: `${m.id} left the cluster.` };
     }
     if (!up) {
-      return { action: slot.action, disabledReason: `${m.id} is unreachable, so it cannot change roles. Bring it back, or remove it.` };
+      return {
+        action: slot.action,
+        disabledReason:
+          m.state === 'suspect'
+            ? `${m.id} is not answering, so it cannot change roles now. Wait for it to answer, or remove it.`
+            : `${m.id} is unreachable, so it cannot change roles. Bring it back, or remove it.`,
+      };
     }
     return { action: slot.action };
   });

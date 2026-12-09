@@ -16,3 +16,19 @@ export function wordToType(typeToConfirm: boolean | string | undefined): string 
   }
   return typeToConfirm;
 }
+
+/**
+ * The confirm button's look: confirmVariant when given (a routine change of a dangerous class, such
+ * as a plugin connection's Save, asks for primary), else red for a dangerous class, primary otherwise.
+ */
+export function confirmButtonVariant(actionClass: 'safe' | 'dangerous', confirmVariant?: 'primary' | 'danger'): 'primary' | 'danger' {
+  return confirmVariant ?? (actionClass === 'dangerous' ? 'danger' : 'primary');
+}
+
+/**
+ * Whether the focus starts on Cancel: with no word to type, for a dangerous class (whatever its
+ * button looks like) or an action that cannot be confirmed yet.
+ */
+export function focusStartsOnCancel(word: string | undefined, actionClass: 'safe' | 'dangerous', confirmDisabled?: boolean): boolean {
+  return word === undefined && (actionClass === 'dangerous' || confirmDisabled === true);
+}

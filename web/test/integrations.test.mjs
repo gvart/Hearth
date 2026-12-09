@@ -36,6 +36,7 @@ test('Plugins, with none installed, leads to Browse, never to the hub’s plugin
   const none = by(integrations({ plugins: [] })).plugins;
   assert.equal(none.state, 'off');
   assert.equal(none.setUpHash, '#/settings/plugins/browse');
+  assert.equal(none.setUpLabel, 'Browse plugins');
   assert.equal(none.detail, 'None installed. Browse the bundled plugins: each installs in a click.');
   assert.equal(by(integrations({ available: 16 })).plugins.detail, 'None installed. Browse 16 plugins that install in a click.');
   const some = by(integrations({ plugins: [{ state: 'running' }, { state: 'running' }, { state: 'running' }], available: 13 })).plugins;
