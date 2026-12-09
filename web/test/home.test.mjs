@@ -127,7 +127,7 @@ test('the inbox lists what needs a look, then updates, and the health line count
   assert.equal(items[1].href, '#/devices/nas');
   assert.match(items[1].detail, /3 h ago/);
   // Raw errors go behind Show details; the line says it in plain words.
-  assert.equal(items[3].title, 'Runbook drain failed');
+  assert.equal(items[3].title, 'Run failed: Runbook drain');
   assert.equal(items[3].detail, '2 days ago: A step failed.');
   assert.equal(items[3].raw, 'node busy');
   // An approval reads as what it asks to do, on the device's name, asked by whom.
@@ -313,9 +313,9 @@ test('automations and runbooks read by their name, their id beside it', () => {
   );
   const of = (key) => items.find((i) => i.key === key);
   assert.equal(of('approval/p').detail, 'Requested by Check a dead port (automation check-fail) 5 min ago');
-  assert.equal(of('automation/x').title, 'Check a dead port failed');
+  assert.equal(of('automation/x').title, 'Run failed: Check a dead port');
   assert.equal(of('automation/x').detail, 'Automation check-fail · just now: A step failed.');
-  assert.equal(of('runbook/r').title, 'Drain a node failed');
+  assert.equal(of('runbook/r').title, 'Run failed: Drain a node');
   assert.equal(of('runbook-wait/w').title, 'Drain a node is waiting for you');
   assert.match(of('runbook-wait/w').detail, /^Runbook drain · Started/);
 });

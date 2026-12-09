@@ -1,0 +1,47 @@
+/* The flashbar's stack (components/ui/feedback.tsx, flashstack.ts). Tokens only. */
+
+/* Every message hidden (stacked away, or pointing at the page open), the bar takes no room. */
+.flashbar:not(:has(.flashbar-item:not([hidden]), .flashbar-toggle)) {
+  padding: 0;
+}
+
+/* Stacked, the notice shown has the edges of the others under it, as a pile of cards. */
+.flashbar-stack-top {
+  position: relative;
+  isolation: isolate;
+  padding-bottom: var(--space-2);
+}
+
+.flashbar-stack-top::before,
+.flashbar-stack-top::after {
+  content: '';
+  position: absolute;
+  height: var(--space-2);
+  border: var(--line-1) solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--surface-2);
+}
+
+.flashbar-stack-top::before {
+  right: var(--space-2);
+  bottom: var(--space-1);
+  left: var(--space-2);
+  z-index: -1;
+}
+
+.flashbar-stack-top::after {
+  right: var(--space-4);
+  bottom: 0;
+  left: var(--space-4);
+  z-index: -2;
+}
+
+.flashbar-stack-top .alert {
+  position: relative;
+}
+
+.flashbar-toggle {
+  align-self: center;
+  gap: var(--space-1);
+}

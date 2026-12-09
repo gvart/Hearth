@@ -2,7 +2,7 @@ import { classHint, classLabel, classTone } from '../actionclass.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, type Approval, type ApprovalStatus } from '../api/client.ts';
 import { useApprovals, useDecideApproval, useRunbooks } from '../api/hooks.ts';
-import { approvalFacts, approvalState, approvalTarget, approvalTargetParts, approvalTitle, closedByText } from '../approvals.ts';
+import { approvalFacts, approvalState, approvalTarget, approvalTargetParts, approvalTitle, closedByText, type Fact } from '../approvals.ts';
 import { useAutomations } from '../api/automations.ts';
 import { actorNames, actorParts, actorText, requestLabel, type ActorNames } from '../audit.ts';
 import { approvalDetail, planLabel, planValue, splitPending } from '../automations/session.ts';
@@ -13,6 +13,7 @@ import './ApprovalsPage.css';
 import {
   Alert,
   Button,
+  ExpandableSection,
   Form,
   FormField,
   KeyValuePairs,
@@ -135,10 +136,24 @@ export function ApprovalDetails({ approval, names }: { approval: Approval; names
       value: 'Sign in to Hearth and open Approvals to read what this would do before you decide.',
     });
   }
-  for (const p of approvalFacts(rest)) {
-    items.push({ label: p.label, value: p.mono ? <span className="mono">{p.value}</span> : p.value });
-  }
-  return <KeyValuePairs columns={1} label="What is waiting" items={items} />;
+  // The run, the step and the trigger are the hub's and the file's ids: they say which run asked,
+  // not what it does, so they wait under Details. Every other fact shows, one the UI does not know too.
+  const { run, step, trigger, ...shown } = rest;
+  const fact = (p: Fact) => ({ label: p.label, value: p.mono ? <span className="mono">{p.value}</span> : p.value });
+  items.push(...approvalFacts(shown).map(fact));
+  const ids = approvalFacts({ run, step, trigger }).map(fact);
+  return (
+    <>
+      <KeyValuePairs columns={1} label="What is waiting" items={items} />
+      {ids.length > 0 ? (
+        <div className="approval-ids">
+          <ExpandableSection header="Details">
+            <KeyValuePairs columns={1} label="Which run asked" items={ids} />
+          </ExpandableSection>
+        </div>
+      ) : null}
+    </>
+  );
 }
 
 /** The hub's answer to a decision on an approval that is no longer waiting. */
