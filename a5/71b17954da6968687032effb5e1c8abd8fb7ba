@@ -1,0 +1,24 @@
+web/test/reauthgaps.test.mjs
+  s_18b57982fdff93::t_3c26a5932b306e 51-55
+web/src/components/TerminalPage.tsx
+  s_18b57982fdff93::t_8a80268f7e443c 157,159
+  s_18b57982fdff93::t_410b70797117df 150-151,153,155,158,160,162-163
+  s_18b57982fdff93::t_b7c0bbf5b9c4d2 135-139
+  s_18b57982fdff93::t_2724166014fc55 97-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a571b17954da6968687032effb5e1c8abd8fb7ba",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
