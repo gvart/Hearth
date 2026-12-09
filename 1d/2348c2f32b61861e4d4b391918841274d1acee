@@ -1,0 +1,21 @@
+web/src/components/TerminalPage.css
+  s_18b57982fdff93::t_4b79432dca0cce 110-113
+web/src/components/TerminalPage.tsx
+  s_18b57982fdff93::t_4b79432dca0cce 353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1d2348c2f32b61861e4d4b391918841274d1acee",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
