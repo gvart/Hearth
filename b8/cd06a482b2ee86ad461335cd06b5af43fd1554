@@ -1,0 +1,54 @@
+web/src/nav.ts
+  s_18b57982fdff93::t_2e041a72e26935 207-221,228-254,257-259,429
+  s_18b57982fdff93::t_3ed17e4f49a8f6 255-256,430
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_7eadbaf9756738 15-16,491-545
+web/src/components/EditorFormBar.tsx
+  s_18b57982fdff93::t_751a83b6d31dc9 1-48
+web/src/components/DevicePage.tsx
+  s_18b57982fdff93::t_34a6cdfba486c6 713-716
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_e34a54726fe6e8 3-5,20-21,401-407,410-413,422
+  s_18b57982fdff93::t_cd0cfc36612da8 59
+web/test/terminaltheme.test.mjs
+  s_18b57982fdff93::t_649ce81f97cf60 2-5,7,10-15
+  s_18b57982fdff93::t_5058ea0fc907df 1,6,8-9,16-28
+web/src/components/McpTokens.tsx
+  s_18b57982fdff93::t_4613f89ae83117 77-83
+web/src/terminaltheme.ts
+  s_18b57982fdff93::t_606e0b6a2a7ef0 5-22,42-45,49,54
+  s_18b57982fdff93::t_5058ea0fc907df 1-4,23-41
+  s_18b57982fdff93::t_0384f97646c763 46-48,50-53
+web/src/components/TemplatePicker.css
+  s_18b57982fdff93::t_f5a376a4dde410 45
+web/src/components/TerminalPage.tsx
+  s_18b57982fdff93::t_a069a8eb57c8ff 24,34,91,119
+  s_18b57982fdff93::t_5058ea0fc907df 25,171
+  s_18b57982fdff93::t_a9cbc27f06c8f3 118,240
+web/src/components/AutomationEditor.tsx
+  s_18b57982fdff93::t_7aecfef8e75662 317,324,356-366,928-933
+  s_18b57982fdff93::t_870a740898c9b1 58,466-477
+web/src/components/EditorFormBar.css
+  s_18b57982fdff93::t_71ab34bc193c9f 1-25
+web/src/components/RunbookEditor.tsx
+  s_18b57982fdff93::t_5f73a1c6630752 15
+  s_18b57982fdff93::t_870a740898c9b1 454-471
+web/src/components/PendingTokens.tsx
+  s_18b57982fdff93::t_d0b19e6cbe6637 89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b8cd06a482b2ee86ad461335cd06b5af43fd1554",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
