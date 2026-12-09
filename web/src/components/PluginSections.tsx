@@ -19,7 +19,6 @@ import {
   rowName,
   safeLink,
   show,
-  statusOf,
   type Action,
   type Answer,
   type Column,
@@ -29,6 +28,7 @@ import {
   commandInstance,
   viewBlocked,
 } from '../pluginui.ts';
+import { pluginCannotAct } from '../pluginactionguard.ts';
 import { Button, DataTable, StatusIndicator } from './ui/index.tsx';
 import { decisionOf, keyOf, useActionRunner, type Pending, type Runner, type SectionContext } from './pluginActions.tsx';
 
@@ -307,7 +307,6 @@ function TableSection({ section, ctx, runner }: { section: Extract<Section, { ty
                         row={row}
                         defaultDevice={inventory && typeof row.id === 'string' ? row.id : undefined}
                         inventory={inventory}
-                        unreachable={unreachable(section.columns, row)}
                       />
                     </td>
                   ) : null}
@@ -367,12 +366,6 @@ function deviceInstanceOf(ctx: SectionContext, row: Row | undefined, inventory: 
 }
 
 
-/** What a row's own status column says when it is down (offline, error): its commands would not reach it. */
-function unreachable(columns: Column[], row: Row): string | undefined {
-  const c = columns.find((col) => col.format === 'status' && Object.hasOwn(row, col.field) && statusOf(row[col.field]) === 'error');
-  return c ? String(row[c.field]) : undefined;
-}
-
 function ActionButtons({
   actions,
   runner,
@@ -381,7 +374,6 @@ function ActionButtons({
   defaultDevice,
   primary,
   inventory,
-  unreachable: down,
 }: {
   actions: Action[];
   runner: Runner;
@@ -391,8 +383,6 @@ function ActionButtons({
   primary?: boolean;
   /** The row is one of the plugin's devices, from its inventory. */
   inventory?: boolean;
-  /** The row's status says it is down (its word): its commands are off. */
-  unreachable?: string;
 }) {
   const target = row ? rowName(row) : ctx.device ? ctx.device.name || ctx.device.id : '';
   // What a when tests: the row, or on a panel the device's entities as its row of a table.
@@ -421,7 +411,8 @@ function ActionButtons({
         const revoked = ctx.view.revoked !== undefined && ctx.view.revoked !== '';
         const p: Pending = { action: a, spec, req, target, instance: at.instance };
         const busy = runner.busy === keyOf(p);
-        const offReason = down !== undefined ? `${target || 'It'} is ${down.toLowerCase()}: a command would not reach it.` : undefined;
+        // Off only when the plugin itself cannot act: never because of the row's own status (Start a stopped guest).
+        const cannot = stopped ? undefined : pluginCannotAct(ctx.runtime, at.instance, ctx.label ?? ctx.view.name);
         const title =
           revoked
             ? 'Withdrawn by its publisher: its commands are off'
@@ -438,7 +429,7 @@ function ActionButtons({
             title={title}
             aria-label={`${target ? `${a.label}: ${target}` : a.label}${decision === 'confirm' ? ' (needs approval)' : ''}`}
             disabled={revoked || decision === 'deny' || stopped || busy}
-            disabledReason={!revoked && decision !== 'deny' && !stopped ? offReason : undefined}
+            disabledReason={!revoked && decision !== 'deny' ? cannot : undefined}
             onClick={() => {
               runner.run(p);
             }}

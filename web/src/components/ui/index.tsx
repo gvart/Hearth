@@ -182,7 +182,7 @@ export function FormField({
   const base = useId();
   const only = Children.count(children) === 1 && isValidElement<ControlProps>(children) ? children : undefined;
   const controlId = only?.props.id ?? `${base}-control`;
-  const ids = fieldIds(base, { hint: hint !== undefined && hint !== null, error: Boolean(error), constraint: Boolean(constraintText) });
+  const ids = fieldIds(base, { hint: Boolean(hint), error: Boolean(error), constraint: Boolean(constraintText) });
   const describedBy = [only?.props['aria-describedby'], ids.describedBy].filter(Boolean).join(' ') || undefined;
   return (
     <div className="field">

@@ -325,3 +325,20 @@ test('a platform is in error when its plugin is unreachable or a read of its con
     [true, true, false],
   );
 });
+
+test('a runbook run that did not answer is not a failure, and a cut list says its count is a floor', () => {
+  const unknown = overviewKpis({ runbookRuns: [{ id: 'r', runbook_id: 'rb', status: 'unknown', started_at: ago(min), updated_at: ago(min) }], automationRuns: [] }, now);
+  assert.equal(unknown.find((k) => k.id === 'runs').value, 0);
+  // 100 automation runs, the list's cap, the oldest still inside the day: there may be more.
+  const full = Array.from({ length: 100 }, (_, i) => ({ id: `a${i}`, automation_id: 'au', status: 'failed', started_at: ago(i * min), finished_at: ago(i * min) }));
+  const runs = overviewKpis({ automationRuns: full, runbookRuns: [] }, now).find((k) => k.id === 'runs');
+  assert.equal(runs.value, 100);
+  assert.equal(runs.atLeast, true);
+  assert.match(runs.detail, /^At least 100/);
+  // The same count from a list that is not full is exact.
+  const exact = overviewKpis({ automationRuns: full.slice(0, 99), runbookRuns: [] }, now).find((k) => k.id === 'runs');
+  assert.equal(exact.atLeast, undefined);
+  // A full list whose oldest run is older than the day lost nothing of the window.
+  const old = full.map((r, i) => (i === 99 ? { ...r, started_at: ago(2 * day), finished_at: ago(2 * day) } : r));
+  assert.equal(overviewKpis({ automationRuns: old, runbookRuns: [] }, now).find((k) => k.id === 'runs').atLeast, undefined);
+});

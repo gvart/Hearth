@@ -215,7 +215,7 @@ function Overview({ kpis }: { kpis: Kpi[] }) {
           <li key={k.id}>
             <a className="home-kpi" href={k.href}>
               <span className="home-kpi-label">{k.label}</span>
-              <span className="home-kpi-value">{k.value === undefined ? '—' : k.value}</span>
+              <span className="home-kpi-value">{k.value === undefined ? '—' : `${String(k.value)}${k.atLeast ? '+' : ''}`}</span>
               {k.detail ? (
                 <span className="home-kpi-detail">
                   {k.tone === 'attention' ? <span className="dot dot-warn" aria-hidden="true" /> : null}
