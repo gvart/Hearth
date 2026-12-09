@@ -76,9 +76,7 @@ export function McpTokens() {
         label="MCP tokens"
         description={
           <>
-            Each AI assistant gets its own token: it is the actor <code>mcp/&lt;name&gt;</code> in policy and the audit
-            log, and its scope is the highest class of action it may request. Creating and revoking ask for your
-            password.
+            One per AI assistant: it acts as <code>mcp/&lt;name&gt;</code> in policy and the audit log, up to its scope.
           </>
         }
         items={list}

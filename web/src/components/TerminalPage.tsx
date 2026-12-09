@@ -22,7 +22,7 @@ import { MakeRunbook } from './RecordingRunbook.tsx';
 import { StatusIndicator } from './ui/index.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { currentTheme, token } from '../theme.ts';
-import { darkAnsi, lightAnsi } from '../terminaltheme.ts';
+import { darkAnsi, lightAnsi, minimumContrast } from '../terminaltheme.ts';
 import { devicesHash } from '../nav.ts';
 import './TerminalPage.css';
 import './RecordingRunbook.css';
@@ -171,6 +171,7 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
         ...(currentTheme() === 'light' ? lightAnsi : darkAnsi),
       },
       scrollback: 5000,
+      minimumContrastRatio: minimumContrast,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);

@@ -1,7 +1,18 @@
 // The web terminal's ANSI colours, one set per theme. xterm's default palette suits neither page:
 // on the light one its green and cyan prompts fall to about 3:1, on the dark one its blue and
-// magenta. Every colour here, "black" and "white" too, reads at 4.5:1 or more on its theme's --bg,
-// checked by web/test/terminaltheme.test.mjs.
+// magenta. Every colour here reads at 4.5:1 or more on its theme's --bg (web/test/terminaltheme.test.mjs),
+// but the ones programs also paint backgrounds with: "white" on the light theme, "black" on the dark
+// one, kept as such so htop's black-on-cyan or a white-on-red badge still reads. Text in any colour
+// on any background is then lifted to minimumContrast by xterm itself.
+
+/** The contrast xterm keeps between each character and the background under it (WCAG AA). */
+export const minimumContrast = 4.5;
+
+/** The colours that are backgrounds as much as text: not held to the page's contrast on their own. */
+export const backgroundColours: Record<'light' | 'dark', readonly string[]> = {
+  light: ['white', 'brightWhite'],
+  dark: ['black'],
+};
 
 export const lightAnsi = {
   black: '#1b1b1f',
@@ -11,7 +22,7 @@ export const lightAnsi = {
   blue: '#0b57c2',
   magenta: '#8a2f99',
   cyan: '#0b6577',
-  white: '#5c5f66',
+  white: '#d3d4d8',
   brightBlack: '#55585f',
   brightRed: '#a1251b',
   brightGreen: '#146029',
@@ -19,11 +30,11 @@ export const lightAnsi = {
   brightBlue: '#0a4fae',
   brightMagenta: '#7c2a8a',
   brightCyan: '#0a5a6a',
-  brightWhite: '#3f4248',
+  brightWhite: '#ececf1',
 } as const;
 
 export const darkAnsi = {
-  black: '#8a8c93',
+  black: '#2e3036',
   red: '#ff7b72',
   green: '#56d364',
   yellow: '#e3b341',
