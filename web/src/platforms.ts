@@ -81,9 +81,10 @@ export function pluginPlatformCards(views: PluginView[], runtime: Plugin[]): Plu
 /**
  * How a connection reads: connected only once its plugin answered a read of it; error when that
  * read failed; unchecked while none was answered yet; starting or not running from the plugin's
- * process; unset when it has no settings yet.
+ * process; unset when it has no settings yet; running when its plugin runs and declares no read,
+ * so nothing ever checks it.
  */
-export type RowStatus = 'connected' | 'error' | 'unchecked' | 'connecting' | 'unreachable' | 'unset';
+export type RowStatus = 'connected' | 'error' | 'unchecked' | 'connecting' | 'unreachable' | 'unset' | 'running';
 
 /**
  * The words of a row's status: one vocabulary for the Platforms list, a plugin's page and the
@@ -98,6 +99,7 @@ export const rowStatusLabels: Record<RowStatus, string> = {
   connecting: 'Checking',
   unreachable: 'Error',
   unset: 'Not set up',
+  running: 'Running · no status check',
 };
 
 /** The words of a row's status. */
@@ -125,7 +127,10 @@ export function instanceStatus(view: PluginView | undefined, runtime: Plugin | u
   }
   const health: InstanceHealth | undefined = runtime.instances.find((i) => i.id === (id || defaultInstance))?.health;
   if (!health) {
-    return { status: 'unchecked', error: '' };
+    // The hub keeps a connection's health from a read of it: a plugin that declares no read (a
+    // notifier such as ntfy) is never checked, so it is not "Not checked yet" but running unchecked.
+    const reads = view?.commands.some((c) => c.class === 'read') ?? true;
+    return { status: reads ? 'unchecked' : 'running', error: '' };
   }
   return health.status === 'ok'
     ? { status: 'connected', error: '', at: health.at }

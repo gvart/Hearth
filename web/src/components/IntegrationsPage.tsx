@@ -1,5 +1,6 @@
 import { useNetworkHosts } from '../api/hooks.ts';
 import { usePlugins } from '../api/plugins.ts';
+import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
 import { docsURL } from '../docs.ts';
@@ -32,6 +33,7 @@ export function IntegrationsPage() {
   const plugins = usePlugins();
   const hosts = useNetworkHosts();
   const views = usePluginViews();
+  const registry = usePluginRegistry();
   // Integrations hub plugins provide, as cards like the built-in ones, first: they were added on purpose.
   const fromPlugins = pluginIntegrations(
     pluginPlatformCards(views.data?.plugins ?? [], plugins.data?.plugins ?? []),
@@ -40,6 +42,7 @@ export function IntegrationsPage() {
   const builtIn = integrations({
     plugins: plugins.data?.plugins,
     hosts: hosts.data,
+    available: registry.data?.available.length,
   });
   const list = [...fromPlugins, ...builtIn];
   const loading = [plugins, hosts].some((q) => q.isPending);
@@ -75,7 +78,7 @@ function IntegrationCard({ integration: i }: { integration: Integration }) {
       <p className="small integration-links">
         {i.where ? <a href={i.where.hash}>Shown on {i.where.label}</a> : null}
         {i.setUpHash ? (
-          <a href={i.setUpHash}>Set it up</a>
+          <a href={i.setUpHash}>{i.setUpLabel ?? 'Set it up'}</a>
         ) : (
           <a href={docsURL(i.docs)} target="_blank" rel="noreferrer">
             Set it up

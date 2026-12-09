@@ -103,29 +103,6 @@ export interface ClusterAction {
   label: string;
 }
 
-const roles: ClusterRole[] = ['storage', 'master'];
-
-/**
- * The actions offered on member m: promote to each role it allows and lacks,
- * demote from each it holds, and remove, except for the hub showing the page.
- * The hub refuses what it must (the last master, the last storage member, a
- * member's last role); the page does not second-guess it.
- */
-export function memberActions(m: ClusterMember, self: string): ClusterAction[] {
-  const out: ClusterAction[] = [];
-  for (const role of roles) {
-    if (m.roles.includes(role)) {
-      out.push({ op: 'demote', role, label: `Demote from ${role}` });
-    } else if (m.allowed_roles.includes(role)) {
-      out.push({ op: 'promote', role, label: `Promote to ${role}` });
-    }
-  }
-  if (m.id !== self) {
-    out.push({ op: 'remove', label: 'Remove' });
-  }
-  return out;
-}
-
 /** One of the two roles on a member's card: held, allowed and not taken (open), or not allowed (off). */
 export interface RoleSlot {
   role: ClusterRole;
@@ -162,9 +139,19 @@ export function roleSlots(m: ClusterMember): RoleSlot[] {
   });
 }
 
-/** How many members serve the UI, the API and agents. */
-export function masterCount(members: ClusterMember[]): number {
-  return members.filter((m) => m.roles.includes('master')).length;
+/**
+ * How many members holding role are up now (masters serve the UI, the API and agents), and those
+ * that are not, each as "id (down)" or "id (not answering)"; a member that left is neither.
+ */
+export function roleCount(members: ClusterMember[], role: ClusterRole): { up: number; down: string[] } {
+  const holding = members.filter((m) => m.roles.includes(role) && m.state !== 'left');
+  const down = membersDown(holding).map((m) => `${m.id} (${downWord(m)})`);
+  return { up: holding.length - down.length, down };
+}
+
+/** How a member that is not up is said: "not answering" (suspect, it may come back by itself) or "down". */
+export function downWord(m: ClusterMember): string {
+  return m.state === 'suspect' ? 'not answering' : 'down';
 }
 
 /** What an action does, for its confirm dialog. */
@@ -172,29 +159,112 @@ export function actionEffect(a: ClusterAction, member: string): string {
   switch (a.op) {
     case 'promote':
       return a.role === 'storage'
-        ? `${member} joins the storage ring and copies its share of the rows from the other members. It shows "syncing" and serves no reads until it holds them all.`
+        ? `${member} joins the storage ring and copies its share of the rows from the other members. It shows "Syncing" and serves no reads until it holds them all.`
         : `${member} fetches the CA key from this hub over the pinned TLS channel and starts serving the API, the UI and agents.`;
     case 'demote':
       return a.role === 'storage'
-        ? `${member} hands its rows off to the other storage members and keeps the role ("draining") until every row has its copies there. Then it leaves the ring.`
+        ? `${member} hands its rows off to the other storage members and keeps the role ("Draining") until every row has its copies there. Then it leaves the ring.`
         : `${member} spends its unused enrollment and join tokens, expires its pending approvals and deletes its CA key. Its agents move to the other masters.`;
     case 'remove':
       return `${member}'s hub certificates are revoked and every member forgets it; the others re-replicate the rows it held. To come back, it joins again with a new join token.`;
   }
 }
 
-/** The member's state as one line: alive, syncing, draining 40%. */
-export function memberState(m: ClusterMember): { label: string; tone: 'ok' | 'warn' | 'bad' | 'muted' } {
+/** The member's state as one line (Running, Syncing, Draining 40%, Unreachable), its tone and its StatusIndicator type. */
+export function memberState(m: ClusterMember): {
+  label: string;
+  tone: 'ok' | 'warn' | 'bad' | 'muted';
+  type: 'success' | 'warning' | 'error' | 'stopped' | 'in-progress';
+} {
   if (m.state === 'alive' || m.state === 'suspect') {
     if (m.draining) {
-      return { label: `draining ${String(m.progress ?? 0)}%`, tone: 'warn' };
+      return { label: `Draining ${String(m.progress ?? 0)}%`, tone: 'warn', type: 'in-progress' };
     }
     if (m.syncing) {
-      return { label: 'syncing', tone: 'warn' };
+      return { label: 'Syncing', tone: 'warn', type: 'in-progress' };
     }
-    return m.state === 'alive' ? { label: 'alive', tone: 'ok' } : { label: 'suspect', tone: 'warn' };
+    return m.state === 'alive'
+      ? { label: 'Running', tone: 'ok', type: 'success' }
+      : { label: 'Not answering', tone: 'warn', type: 'warning' };
   }
-  return m.state === 'left' ? { label: 'left', tone: 'muted' } : { label: m.state, tone: 'bad' };
+  if (m.state === 'left') {
+    return { label: 'Left', tone: 'muted', type: 'stopped' };
+  }
+  return m.state === 'dead'
+    ? { label: 'Unreachable', tone: 'bad', type: 'error' }
+    : { label: m.state.charAt(0).toUpperCase() + m.state.slice(1), tone: 'bad', type: 'error' };
+}
+
+/** The members down now: not answering or unreachable. A member that left is gone, not down. */
+export function membersDown(members: ClusterMember[]): ClusterMember[] {
+  return members.filter((m) => m.state !== 'alive' && m.state !== 'left');
+}
+
+/**
+ * Whether the cluster keeps working if a hub stops, from the members' live state. The hub's own
+ * answer (2 hubs storing data, 2 copies of each record) counts a member that is down; it holds only
+ * while every member is up. With one down, some records already have a copy fewer, so another hub
+ * stopping could lose them.
+ */
+export function survivesAStop(s: ClusterStatus): { ok: boolean; title: string; text: string; summary: string } {
+  if (!s.highly_available) {
+    return { ok: false, title: 'Not yet', text: 'It needs 2 hubs that store data, and 2 copies of each record.', summary: 'not yet protected against a hub stopping' };
+  }
+  const down = membersDown(s.members ?? []);
+  if (down.length > 0) {
+    const one = down.length === 1;
+    const words = [...new Set(down.map(downWord))];
+    return {
+      ok: false,
+      title: 'Not now',
+      summary: `${String(down.length)} ${one ? 'hub' : 'hubs'} ${words.length === 1 ? (words[0] ?? '') : 'down or not answering'}`,
+      text: `Hub ${down.map((m) => `${m.id} is ${downWord(m)}`).join(' and hub ')}: until ${one ? 'it is' : 'they are'} back or removed, another hub stopping could lose records.`,
+    };
+  }
+  return { ok: true, title: 'Yes', text: 'Any one hub can stop and nothing is lost.', summary: 'keeps working if a hub stops' };
+}
+
+/** An action offered for the chosen member, and why it cannot be taken now, if it cannot. */
+export interface OfferedAction {
+  action: ClusterAction;
+  disabledReason?: string;
+}
+
+/**
+ * The actions in the members table's header for the chosen member, always the same three in the
+ * same order: its master role (promote or demote), its storage role, and remove. One it cannot take
+ * says why: a role its --allow-roles forbids, a role change on a member that is down or not
+ * answering (it could not carry it out: bring it back, or remove it), removing the hub showing the page. The hub still
+ * decides each one (policy, the last master, the last storage member).
+ */
+export function offeredActions(m: ClusterMember, self: string): OfferedAction[] {
+  const up = m.state === 'alive';
+  const roleChanges = roleSlots(m).map((slot): OfferedAction => {
+    if (!slot.action) {
+      return {
+        action: { op: 'promote', role: slot.role, label: `Promote to ${slot.role}` },
+        disabledReason: `Its --allow-roles does not include ${slot.role}.`,
+      };
+    }
+    if (m.state === 'left') {
+      return { action: slot.action, disabledReason: `${m.id} left the cluster.` };
+    }
+    if (!up) {
+      return {
+        action: slot.action,
+        disabledReason:
+          m.state === 'suspect'
+            ? `${m.id} is not answering, so it cannot change roles now. Wait for it to answer, or remove it.`
+            : `${m.id} is unreachable, so it cannot change roles. Bring it back, or remove it.`,
+      };
+    }
+    return { action: slot.action };
+  });
+  const remove: OfferedAction = {
+    action: { op: 'remove', label: 'Remove' },
+    disabledReason: m.id === self ? 'This is the hub showing this page: remove it from another hub.' : undefined,
+  };
+  return [...roleChanges, remove];
 }
 
 /** When a member down is removed automatically, roughly, from now; undefined if it is not. */

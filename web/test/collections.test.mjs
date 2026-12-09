@@ -120,7 +120,8 @@ test('a command is off only when the plugin cannot act, never because of what it
   assert.equal(pluginCannotAct(running, plug.instance, 'Shelly'), undefined);
   // The plugin not running: every command is off, and says why.
   assert.match(pluginCannotAct({ state: 'stopped' }, 'lab', 'Proxmox'), /Proxmox is stopped/);
-  assert.match(pluginCannotAct(undefined, 'lab', 'Proxmox'), /Proxmox is not running/);
+  assert.match(pluginCannotAct(undefined, 'lab', 'Proxmox'), /Proxmox's state isn't known yet/);
+  assert.match(pluginCannotAct({}, 'lab', 'Proxmox'), /Proxmox is not running/);
   // Its connection failing (the last read of that instance): off for that connection only.
   const failing = { state: 'running', instances: [{ id: 'home', health: { status: 'error', error: 'dial tcp' } }, { id: 'lab', health: { status: 'ok' } }] };
   assert.match(pluginCannotAct(failing, 'home', 'Pi-hole'), /Pi-hole cannot reach home/);

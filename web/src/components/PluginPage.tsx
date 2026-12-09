@@ -3,8 +3,8 @@
 // settings schema. A device the plugin reports has a page of its own (#/devices/plugin/<name>/<id>)
 // with the plugin's device panels. No plugin code runs here: Hearth draws it all.
 
-import { useIsFetching } from '@tanstack/react-query';
-import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { lazyRetry } from '../pageerror.ts';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
 import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
@@ -31,6 +31,7 @@ const statusType: Record<RowStatus, StatusType> = {
   connecting: 'in-progress',
   unreachable: 'error',
   unset: 'stopped',
+  running: 'info',
 };
 
 /** The About tab's id. */
@@ -61,6 +62,20 @@ function PluginFacts({ view, runtime, instance }: { view: PluginView; runtime?: 
   // Checking, as Platforms says it, until the hub keeps its answer.
   const command = view.protocol >= 2 ? statusCommand(view) : undefined;
   const reading = useIsFetching({ queryKey: ['plugin-view-data', view.name, instance ?? '', '', command ?? ''] }) > 0 && command !== undefined;
+  // Once the page's first status read is answered the hub has kept its health: read it now, not at
+  // the next poll, so the line never falls back to "Not checked yet" after a check. Only the first:
+  // later polls of the read are kept by the plugins poll itself. Once per connection shown.
+  const qc = useQueryClient();
+  const wasReading = useRef(false);
+  const refreshedFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const shown = instance ?? '';
+    if (wasReading.current && !reading && refreshedFor.current !== shown) {
+      refreshedFor.current = shown;
+      void qc.invalidateQueries({ queryKey: ['plugins'] });
+    }
+    wasReading.current = reading;
+  }, [reading, qc, instance]);
   const status: RowStatus = health.status === 'unchecked' && reading ? 'connecting' : health.status;
   return (
     <span className="device-facts">
@@ -265,6 +280,7 @@ function SettingsTab({
   const prefill = addHost && data.instances === 'many' ? hostPrefill({ ...view, settings_schema: data.settings_schema }, addHost) : undefined;
   const [adding, setAdding] = useState(prefill !== undefined);
   const [editing, setEditing] = useState<string>();
+  const [chosen, setChosen] = useState<string[]>([]);
   const [removing, setRemoving] = useState<string>();
   const remove = useRemoveInstance(view.name);
   const go = (id: string) => {
@@ -316,13 +332,15 @@ function SettingsTab({
   const edited = data.list.find((i) => i.instance === editing);
   return (
     <>
-      <Card
-        title="Connections"
+      <Table<PluginInstance>
+        label="Connections"
+        items={data.list}
+        rowKey={(i) => i.instance}
+        preferencesKey="plugin-connections"
         actions={
           <Button
             variant="primary"
-            small
-            disabled={data.decisions.create === 'deny'}
+            disabledReason={data.decisions.create === 'deny' ? 'Policy denies adding connections.' : undefined}
             onClick={() => {
               setAdding(true);
             }}
@@ -330,65 +348,54 @@ function SettingsTab({
             Add connection
           </Button>
         }
-      >
-        <Table<PluginInstance>
-          label="Connections"
-          items={data.list}
-          rowKey={(i) => i.instance}
-          preferencesKey="plugin-connections"
-          columns={[
-            { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'instance', cell: (i) => i.instance },
-            {
-              id: 'hosts',
-              header: 'Reaches',
-              cell: (i) => <span className="mono small">{i.hosts.length > 0 ? i.hosts.join(', ') : '—'}</span>,
-            },
-            {
-              id: 'secrets',
-              header: 'Secrets',
-              cell: (i) => (
-                <span className="small">
-                  {Object.entries(i.secrets)
-                    .map(([k, v]) => `${data.settings_schema?.properties[k]?.title || k}: ${v === 'set' ? 'set' : 'not set'}`)
-                    .join(' · ') || '—'}
-                </span>
-              ),
-            },
-            {
-              id: 'actions',
-              header: <span className="sr-only">Actions</span>,
-              label: 'Actions',
-              alwaysVisible: true,
-              align: 'end',
-              cell: (i) => (
-                <span className="pv-row-actions">
-                  <Button
-                    variant="ghost"
-                    small
-                    aria-label={`Edit ${i.instance}`}
-                    onClick={() => {
-                      setEditing(i.instance);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    small
-                    aria-label={`Remove ${i.instance}`}
-                    disabledReason={data.decisions.remove === 'deny' ? 'Policy denies removing connections' : undefined}
-                    onClick={() => {
-                      setRemoving(i.instance);
-                    }}
-                  >
-                    Remove
-                  </Button>
-                </span>
-              ),
-            },
-          ]}
-        />
-      </Card>
+        selection="single"
+        selected={chosen}
+        onSelectionChange={setChosen}
+        selectionActions={(rows) => {
+          const i = rows[0];
+          if (!i) {
+            return null;
+          }
+          return (
+            <>
+              <Button
+                disabledReason={data.decisions.remove === 'deny' ? 'Policy denies removing connections.' : undefined}
+                onClick={() => {
+                  setRemoving(i.instance);
+                }}
+              >
+                Remove
+              </Button>
+              <Button
+                onClick={() => {
+                  setEditing(i.instance);
+                }}
+              >
+                Edit
+              </Button>
+            </>
+          );
+        }}
+        columns={[
+          { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'instance', cell: (i) => i.instance },
+          {
+            id: 'hosts',
+            header: 'Reaches',
+            cell: (i) => <span className="mono small">{i.hosts.length > 0 ? i.hosts.join(', ') : '—'}</span>,
+          },
+          {
+            id: 'secrets',
+            header: 'Secrets',
+            cell: (i) => (
+              <span className="small">
+                {Object.entries(i.secrets)
+                  .map(([k, v]) => `${data.settings_schema?.properties[k]?.title || k}: ${v === 'set' ? 'set' : 'not set'}`)
+                  .join(' · ') || '—'}
+              </span>
+            ),
+          },
+        ]}
+      />
       {edited ? (
         <Card title={`Edit ${edited.instance}`}>
           <PluginInstanceForm

@@ -15,8 +15,12 @@ export interface PluginActState {
  * label names the plugin in the reason ("Pi-hole").
  */
 export function pluginCannotAct(plugin: PluginActState | undefined, instance: string | undefined, label: string): string | undefined {
-  if (!plugin || plugin.state !== 'running') {
-    return `${label} is ${plugin?.state ?? 'not running'}: start it before sending a command.`;
+  if (!plugin) {
+    // Loading, or the hub is out of reach: nothing says it is stopped.
+    return `${label}'s state isn't known yet: wait for it before sending a command.`;
+  }
+  if (plugin.state !== 'running') {
+    return `${label} is ${plugin.state ?? 'not running'}: start it before sending a command.`;
   }
   const health = instance === undefined ? undefined : plugin.instances?.find((i) => i.id === instance)?.health;
   if (health?.status === 'error') {

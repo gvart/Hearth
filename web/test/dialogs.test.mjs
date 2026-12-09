@@ -3,9 +3,22 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { wordToType } from '../src/components/confirmword.ts';
+import { confirmButtonVariant, focusStartsOnCancel, wordToType } from '../src/components/confirmword.ts';
 import { dismissFlash, flash, flashes } from '../src/components/ui/flashes.ts';
 import { toast } from '../src/components/ui/toasts.ts';
+
+test('the confirm button follows the class unless a variant is asked; the focus stays on Cancel for a dangerous class', () => {
+  assert.equal(confirmButtonVariant('dangerous'), 'danger');
+  assert.equal(confirmButtonVariant('safe'), 'primary');
+  assert.equal(confirmButtonVariant('dangerous', 'primary'), 'primary');
+  assert.equal(confirmButtonVariant('safe', 'danger'), 'danger');
+  // A dangerous save drawn as primary still starts on Cancel.
+  assert.equal(focusStartsOnCancel(undefined, 'dangerous'), true);
+  assert.equal(focusStartsOnCancel(undefined, 'safe'), false);
+  assert.equal(focusStartsOnCancel(undefined, 'safe', true), true);
+  // With a word to type, the focus goes to its box instead.
+  assert.equal(focusStartsOnCancel('hub-b', 'dangerous'), false);
+});
 
 test('a typed confirmation asks for the name given, else "confirm"', () => {
   const cases = [

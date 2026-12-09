@@ -273,16 +273,10 @@
   margin-top: var(--space-6);
 }
 
-/* The members table: roles as a list, actions in a row */
-.role-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.member-actions {
+/* The members table: the roles a hub holds as badges, the ones it may take after them */
+.member-roles {
   display: inline-flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
 }

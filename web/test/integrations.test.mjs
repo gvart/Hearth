@@ -28,8 +28,20 @@ test('what is connected is on, with counts', () => {
       hosts: [{ sources: ['scan', 'dhcp'] }, { sources: ['dhcp'] }, { sources: ['scan'] }],
     }),
   );
-  assert.deepEqual([i.plugins.state, i.plugins.detail], ['on', '2 plugins, 1 running']);
+  assert.deepEqual([i.plugins.state, i.plugins.detail], ['on', '2 installed, 1 running']);
   assert.deepEqual([i.dhcp.state, i.dhcp.detail], ['on', '2 hosts learned from it']);
+});
+
+test('Plugins, with none installed, leads to Browse, never to the hub’s plugins directory', () => {
+  const none = by(integrations({ plugins: [] })).plugins;
+  assert.equal(none.state, 'off');
+  assert.equal(none.setUpHash, '#/settings/plugins/browse');
+  assert.equal(none.setUpLabel, 'Browse plugins');
+  assert.equal(none.detail, 'None installed. Browse the bundled plugins: each installs in a click.');
+  assert.equal(by(integrations({ available: 16 })).plugins.detail, 'None installed. Browse 16 plugins that install in a click.');
+  const some = by(integrations({ plugins: [{ state: 'running' }, { state: 'running' }, { state: 'running' }], available: 13 })).plugins;
+  assert.equal(some.detail, '3 installed, 3 running · 13 more to browse');
+  assert.equal(some.setUpHash, undefined);
 });
 
 test('what is set up but cannot be read is failing, with the reason', () => {
