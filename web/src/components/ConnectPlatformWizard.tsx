@@ -12,7 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNotifyConfig, useSaveNotifyChannel } from '../api/admin.ts';
 import { ApiError, NetworkError } from '../api/client.ts';
 import { useClusterMembers } from '../api/cluster.ts';
-import { clusterUnavailableText, type DoneSoFar } from '../cluster.ts';
+import { clusterRefusal, clusterUnavailableText, type DoneSoFar } from '../cluster.ts';
 import { usePluginCommand, usePlugins, type Plugins } from '../api/plugins.ts';
 import {
   useInstallRegistryPlugin,
@@ -315,9 +315,10 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         return;
       }
       // A hub of the cluster is down: which, and what was done, in an Alert that links to Cluster.
-      if (err instanceof ApiError && err.code === 'cluster_unavailable') {
+      const refused = err instanceof ApiError ? clusterRefusal(err.status, err.code, err.body) : undefined;
+      if (refused) {
         const done = { label: choice.label, installed: progress.current.installed, setUp: useExisting || progress.current.instance !== undefined };
-        setError(<ClusterUnavailable done={done} />);
+        setError(<ClusterUnavailable done={done} kind={refused} />);
       } else {
         setError(failure(err, schema));
       }
@@ -540,9 +541,9 @@ function announce(label: string, instance: string | undefined, checked: Connecti
 }
 
 /** The cluster could not take a write: the hub that is down, what was done, and a way to Cluster. */
-function ClusterUnavailable({ done }: { done: DoneSoFar }) {
+function ClusterUnavailable({ done, kind }: { done: DoneSoFar; kind: 'unavailable' | 'isolated' }) {
   const members = useClusterMembers();
-  const { header, text } = clusterUnavailableText(members.data?.members, done);
+  const { header, text } = clusterUnavailableText(members.data?.members, done, kind);
   return (
     <>
       <strong>{header}</strong>

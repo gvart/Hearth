@@ -447,7 +447,7 @@ export function refusalMessage(code: string, message: string): string {
   return message;
 }
 
-/** What a connect flow had done when the cluster could not take a write (cluster_unavailable). */
+/** What a connect flow had done when the cluster refused a write. */
 export interface DoneSoFar {
   label: string;
   installed: boolean;
@@ -456,10 +456,27 @@ export interface DoneSoFar {
 }
 
 /**
- * The cluster could not take a write: which hub is down, from the members (a hub that cannot be
- * named is "another hub"), and what was and was not done, so connecting again is safe to try.
+ * Whether err is the cluster refusing a write because a hub is down: no hub that can take it is
+ * reachable (503 cluster_unavailable), or this hub has reached no other member for a while and
+ * refuses risky changes (403 forbidden, decided by the isolated floor).
  */
-export function clusterUnavailableText(members: ClusterMember[] | undefined, done: DoneSoFar): { header: string; text: string } {
+export function clusterRefusal(status: number, code: string, body: unknown): 'unavailable' | 'isolated' | undefined {
+  if (code === 'cluster_unavailable') {
+    return 'unavailable';
+  }
+  const by = typeof body === 'object' && body !== null ? (body as { by?: unknown }).by : undefined;
+  return status === 403 && code === 'forbidden' && by === 'floor:isolated' ? 'isolated' : undefined;
+}
+
+/**
+ * The cluster refused a write: which hub is down, from the members (a hub that cannot be named is
+ * "another hub"), and what was and was not done, so connecting again is safe to try.
+ */
+export function clusterUnavailableText(
+  members: ClusterMember[] | undefined,
+  done: DoneSoFar,
+  kind: 'unavailable' | 'isolated' = 'unavailable',
+): { header: string; text: string } {
   const down = membersDown(members ?? []);
   const first = down[0];
   const header =
@@ -473,8 +490,10 @@ export function clusterUnavailableText(members: ClusterMember[] | undefined, don
     : !done.setUp
       ? `The cluster cannot save settings right now. ${done.label} is installed; its settings were not saved.`
       : `The cluster cannot save the channel right now. ${done.label} is set up; the channel was not created.`;
+  // Isolated: this hub has reached no other hub for a while, so it takes no risky change on its own.
+  const why = kind === 'isolated' ? 'This hub has reached no other hub of the cluster for a while, so it refuses risky changes until it does. ' : '';
   return {
     header,
-    text: `${what} Connect again once the hub is back, or after removing it on the Cluster page: what is done already is not done twice.`,
+    text: `${why}${what} Connect again once the hub is back, or after removing it on the Cluster page: what is done already is not done twice.`,
   };
 }

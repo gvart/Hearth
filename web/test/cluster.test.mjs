@@ -6,6 +6,7 @@ import {
   actionEffect,
   autoRemoval,
   caRefusalMessage,
+  clusterRefusal,
   clusterUnavailableText,
   caStepEffect,
   caSteps,
@@ -284,6 +285,16 @@ test('clusterUnavailableText names the hub down and what was done', () => {
   assert.match(channel.text, /the channel was not created/);
   const two = clusterUnavailableText([up, member({ state: 'dead' }), member({ id: 'hub-c', state: 'dead' })], { label: 'x', installed: false, setUp: false });
   assert.equal(two.header, 'Hubs hub-b and hub-c are unreachable');
+  const isolated = clusterUnavailableText([up, member({ state: 'dead' })], { label: 'x', installed: false, setUp: false }, 'isolated');
+  assert.match(isolated.text, /^This hub has reached no other hub of the cluster for a while.*Nothing was installed\./);
+});
+
+test('clusterRefusal: a hub down, or this hub cut off; never another denial', () => {
+  assert.equal(clusterRefusal(503, 'cluster_unavailable', {}), 'unavailable');
+  assert.equal(clusterRefusal(403, 'forbidden', { by: 'floor:isolated' }), 'isolated');
+  assert.equal(clusterRefusal(403, 'forbidden', { by: 'policy' }), undefined);
+  assert.equal(clusterRefusal(403, 'forbidden', undefined), undefined);
+  assert.equal(clusterRefusal(503, 'unavailable', {}), undefined);
 });
 
 test('safeToStopLine: a hub that is up and behind is syncing, one that is down is down', () => {

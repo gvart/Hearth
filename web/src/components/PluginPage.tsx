@@ -5,6 +5,7 @@
 
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ApiError } from '../api/client.ts';
 import { lazyRetry } from '../pageerror.ts';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
 import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, useViewCommand, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
@@ -126,13 +127,20 @@ function editOfQuery(query: string): string | undefined {
   return new URLSearchParams(query).get('edit') ?? undefined;
 }
 
-function NotFound({ name, loading, error }: { name: string; loading: boolean; error?: string }) {
+function NotFound({ name, loading, error }: { name: string; loading: boolean; error?: Error | null }) {
+  // A hub of the cluster is down: the plugins cannot be read until it is back, or removed.
+  const clusterDown = error instanceof ApiError && error.code === 'cluster_unavailable';
   return (
     <main className="content">
       <PageHeader title={name} />
-      {error ? (
+      {clusterDown ? (
+        <Alert type="error" header="A hub of the cluster cannot be reached">
+          <p>So the plugins cannot be read right now. This page loads by itself once the hub is back, or after it is removed.</p>
+          <a href="#/cluster">Open Cluster</a>
+        </Alert>
+      ) : error ? (
         <Alert type="error" header="Could not load the plugin">
-          {error}
+          {error.message}
         </Alert>
       ) : loading ? (
         <p className="muted">Loading…</p>
@@ -150,7 +158,7 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
   const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
   const readme = usePluginReadme(name, view !== undefined);
   if (!view || !ui) {
-    return <NotFound name={name} loading={views.isPending} error={views.error?.message} />;
+    return <NotFound name={name} loading={views.isPending} error={views.error} />;
   }
   const list = instances.data?.list ?? [];
   const configured = list.length > 0;
@@ -409,23 +417,27 @@ function SettingsTab({
         selected={chosen}
         onSelectionChange={setChosen}
         selectionActions={(rows) => {
+          // Always shown, so Edit and Remove are found: off, with the reason, until a connection is chosen.
           const i = rows[0];
-          if (!i) {
-            return null;
-          }
+          const none = i ? undefined : 'Select a connection first.';
           return (
             <>
               <Button
-                disabledReason={data.decisions.remove === 'deny' ? 'Policy denies removing connections.' : undefined}
+                disabledReason={none ?? (data.decisions.remove === 'deny' ? 'Policy denies removing connections.' : undefined)}
                 onClick={() => {
-                  setRemoving(i.instance);
+                  if (i) {
+                    setRemoving(i.instance);
+                  }
                 }}
               >
                 Remove
               </Button>
               <Button
+                disabledReason={none}
                 onClick={() => {
-                  setEditing(i.instance);
+                  if (i) {
+                    setEditing(i.instance);
+                  }
                 }}
               >
                 Edit
@@ -454,7 +466,7 @@ function SettingsTab({
         ]}
       />
       {edited ? (
-        <div ref={editCard} className="pv-edit-card">
+        <div ref={editCard}>
           <Card title={`Edit ${edited.instance}`}>
             <PluginInstanceForm
               key={edited.instance}
@@ -525,7 +537,7 @@ export function PluginDevicePage({ name, device: id }: { name: string; device: s
   const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
   const device = runtime?.devices.find((d) => d.id === id);
   if (!view || !ui) {
-    return <NotFound name={name} loading={views.isPending} error={views.error?.message} />;
+    return <NotFound name={name} loading={views.isPending} error={views.error} />;
   }
   if (!device) {
     return (
