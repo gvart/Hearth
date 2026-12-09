@@ -206,7 +206,8 @@ function Value({ value, format, link, row, ctx }: { value: unknown; format: Colu
       );
     }
   }
-  if (shown.tone) {
+  // A value the plugin left blank ("—") is no state: plain, not an Unknown icon.
+  if (shown.tone && !(shown.tone === 'unknown' && shown.text === '—')) {
     // The app's one status style: an icon and the word, capitalised as everywhere else.
     return (
       <span className="pv-status">

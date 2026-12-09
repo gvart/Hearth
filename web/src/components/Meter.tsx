@@ -20,18 +20,29 @@ export function Meter({
   return (
     <span className={`meter meter-${tone}`}>
       <span className="meter-label">{label}</span>
+      {/* A meter needs a value: with none, the track is drawn empty and the words say so. */}
       <span
         className="meter-track"
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
+        role={known ? 'meter' : undefined}
+        aria-label={known ? label : undefined}
+        aria-valuemin={known ? 0 : undefined}
+        aria-valuemax={known ? 100 : undefined}
         aria-valuenow={known ? value : undefined}
-        aria-valuetext={known ? `${String(value)}%` : 'not reported'}
+        aria-valuetext={known ? `${String(value)}%` : undefined}
+        aria-hidden={known ? undefined : true}
       >
         <span className="meter-fill" style={{ width: `${String(value)}%` }} />
       </span>
-      <span className="meter-value">{known ? `${String(value)}%` : '—'}</span>
+      <span className="meter-value">
+        {known ? (
+          `${String(value)}%`
+        ) : (
+          <>
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">not reported</span>
+          </>
+        )}
+      </span>
     </span>
   );
 }

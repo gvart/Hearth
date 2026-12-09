@@ -1,18 +1,26 @@
 /* Tabs that do not fit: an arrow at each edge with more beyond it, over a fade. Tokens only. */
 
+/* The wrapper takes the tabs' own margins, so an arrow spans exactly the row of tabs. */
 .ui-tabs-scroll {
   position: relative;
+  margin: calc(var(--space-2) * -1) 0 var(--space-6);
+}
+
+.ui-tabs-scroll > .ui-tabs {
+  margin: 0;
 }
 
 .ui-tabs-more {
   position: absolute;
-  top: calc(var(--space-2) * -1);
-  bottom: var(--space-6);
+  top: 0;
+  bottom: var(--line-1);
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   width: var(--space-8);
   padding: 0;
   border: 0;
+  border-radius: 0;
   color: var(--text);
   cursor: pointer;
 }
@@ -20,11 +28,11 @@
 .ui-tabs-more-start {
   left: 0;
   justify-content: flex-start;
-  background: linear-gradient(to right, var(--bg) 50%, transparent);
+  background: linear-gradient(to right, var(--bg) 55%, transparent);
 }
 
 .ui-tabs-more-end {
   right: 0;
   justify-content: flex-end;
-  background: linear-gradient(to left, var(--bg) 50%, transparent);
+  background: linear-gradient(to left, var(--bg) 55%, transparent);
 }
