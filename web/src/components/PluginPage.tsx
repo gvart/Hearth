@@ -5,7 +5,6 @@
 
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '../api/client.ts';
 import { lazyRetry } from '../pageerror.ts';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
 import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, useViewCommand, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
@@ -15,6 +14,7 @@ import { instanceStatus, platformsHash, rowStatusLabel, statusCommand, type RowS
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { PluginDeviceCharts } from './DeviceCharts.tsx';
 import { TierBadge } from './PluginBits.tsx';
+import { LoadError } from './LoadError.tsx';
 import { PluginInstanceForm } from './PluginInstanceForm.tsx';
 import { PluginSections, type SectionContext } from './PluginSections.tsx';
 import { pluginProblem } from './pluginErrors.ts';
@@ -128,19 +128,12 @@ function editOfQuery(query: string): string | undefined {
 }
 
 function NotFound({ name, loading, error }: { name: string; loading: boolean; error?: Error | null }) {
-  // A hub of the cluster is down: the plugins cannot be read until it is back, or removed.
-  const clusterDown = error instanceof ApiError && error.code === 'cluster_unavailable';
   return (
     <main className="content">
       <PageHeader title={name} />
-      {clusterDown ? (
-        <Alert type="error" header="A hub of the cluster cannot be reached">
-          <p>So the plugins cannot be read right now. This page loads by itself once the hub is back, or after it is removed.</p>
-          <a href="#/cluster">Open Cluster</a>
-        </Alert>
-      ) : error ? (
+      {error ? (
         <Alert type="error" header="Could not load the plugin">
-          {error.message}
+          <LoadError error={error} />
         </Alert>
       ) : loading ? (
         <p className="muted">Loading…</p>

@@ -54,7 +54,40 @@ export function loadErrorText(err: unknown): string {
   if (err instanceof NetworkError || (err instanceof ApiError && err.code === 'unknown' && err.status >= 502 && err.status <= 504)) {
     return 'The hub did not answer. This loads again by itself once the hub is back.';
   }
+  if (isClusterUnavailable(err)) {
+    return `${clusterUnreachable}, so this can't be read right now. See Cluster.`;
+  }
   return err instanceof Error && err.message ? err.message : 'Something went wrong.';
+}
+
+/** The start of every sentence about a cluster that cannot take a read or a write now. */
+export const clusterUnreachable = "Another hub of the cluster can't be reached";
+
+/**
+ * Whether the hub answered that the cluster cannot serve this now (503 cluster_unavailable): a hub
+ * it needs is down. Retrying later works; nothing about the request itself was wrong.
+ */
+export function isClusterUnavailable(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.code === 'cluster_unavailable';
+}
+
+/**
+ * What the password prompt says when checking the password failed: a wrong password only when the
+ * hub said so (reauth_failed). A cluster that cannot check it now never reads as a wrong password;
+ * its raw text is kept for Show details.
+ */
+export function reauthErrorText(err: unknown): { text: string; wrong: boolean; raw?: string } {
+  if (err instanceof ApiError && err.code === 'reauth_failed') {
+    return { text: 'Wrong password.', wrong: true };
+  }
+  if (isClusterUnavailable(err)) {
+    return {
+      text: `${clusterUnreachable}, so your password can't be checked right now. Try again once it is back.`,
+      wrong: false,
+      raw: err.message,
+    };
+  }
+  return { text: loadErrorText(err), wrong: false };
 }
 
 /** The pages of lazyRetry whose last load failed, each with the way to try it again. */

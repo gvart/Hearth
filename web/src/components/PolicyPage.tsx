@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { LoadError } from './LoadError.tsx';
 import { problemsOf, usePolicy, useSavePolicy, useValidatePolicy, type ReauthAction } from '../api/admin.ts';
 import type { AutomationProblem } from '../api/automations.ts';
 import { useAutomations } from '../api/automations.ts';
@@ -81,7 +82,7 @@ export function PolicyPage() {
               </Button>
             }
           >
-            {loadErrorText(policy.error)}
+            <LoadError error={policy.error} />
           </Alert>
         )}
       </main>
