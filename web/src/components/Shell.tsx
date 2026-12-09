@@ -1,6 +1,8 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotAPCluster, useClusterMembers } from '../api/cluster.ts';
-import { useApprovals, useDeviceEvents, useDevices, useLogout, useSession } from '../api/hooks.ts';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api/client.ts';
+import { keys, useApprovals, useDeviceEvents, useDevices, useLogout, useSession } from '../api/hooks.ts';
 import { ApprovalsPage } from './ApprovalsPage.tsx';
 import { AuditPage } from './AuditPage.tsx';
 import {
@@ -15,6 +17,8 @@ import {
   pageOf,
   pagesOf,
   railPages,
+  runNameKey,
+  runOfHash,
   sectionHash,
   sectionOf,
   sections,
@@ -52,7 +56,7 @@ import { Alert, Flashbar } from './ui/feedback.tsx';
 import { Button } from './ui/Button.tsx';
 import { HelpPanel } from './ui/HelpPanel.tsx';
 import { HelpContext, type HelpApi } from './ui/helpcontext.ts';
-import { Icon, PluginIcon, type IconName } from './ui/Icon.tsx';
+import { Icon, type IconName } from './ui/Icon.tsx';
 import type { TipId } from '../tips.ts';
 import { lazyRetry } from '../pageerror.ts';
 import './Shell.css';
@@ -394,8 +398,19 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
     [closeHelp, helpOn?.id, hash],
   );
   const deviceList = useDevices().data;
+  // A runbook run's crumb says when it started: the run page reads the same query.
+  const runId = runOfHash(hash);
+  const runStarted = useQuery({
+    queryKey: keys.runbookRun(runId),
+    queryFn: () => api.runbookRun(runId),
+    enabled: runId !== '',
+  }).data?.started_at;
   const crumbs = useMemo(() => {
     const names: Record<string, string> = {};
+    const started = runStarted ? Date.parse(runStarted) : NaN;
+    if (runId && !Number.isNaN(started)) {
+      names[runNameKey(runId)] = `Run of ${new Date(started).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+    }
     for (const d of deviceList ?? []) {
       names[d.id] = d.name || d.hostname || d.id;
     }
@@ -404,7 +419,7 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
       names[v.name] = pluginLabel(plugins, v.name);
     }
     return breadcrumbs(hash, names);
-  }, [hash, deviceList, views.data]);
+  }, [hash, deviceList, views.data, runId, runStarted]);
   const notFound = isUnknownHash(hash);
   const title = documentTitle(crumbs, notFound);
   useEffect(() => {
@@ -539,12 +554,11 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
                   ? pluginNav.map((p) => (
                       <a
                         key={p.name}
-                        className="rail-sub rail-plugin"
+                        className="rail-sub"
                         href={p.hash}
                         title={`${p.label}: a plugin`}
                         aria-current={openPlugin === p.name ? 'page' : undefined}
                       >
-                        <PluginIcon name={p.icon} />
                         {p.label}
                       </a>
                     ))

@@ -164,7 +164,16 @@ export function canonicalHash(hash: string): string | undefined {
     return '#/integrations';
   }
   if (hash.startsWith('#/platforms/')) {
-    return `#/integrations/${hash.slice('#/platforms/'.length)}`;
+    const moved = `#/integrations/${hash.slice('#/platforms/'.length)}`;
+    return canonicalHash(moved) ?? moved;
+  }
+  // A plugin's pages were at #/integrations/<plugin>/<instance>/<page> before they moved under plugins/.
+  if (hash.startsWith('#/integrations/')) {
+    const rest = hash.slice('#/integrations/'.length);
+    const first = rest.split(/[/?]/)[0] ?? '';
+    if (first !== '' && !['all', 'connect', 'plugins'].includes(first)) {
+      return `#/integrations/plugins/${rest}`;
+    }
   }
   if (hash === '#/settings/integrations') {
     return '#/integrations/all';
@@ -204,11 +213,58 @@ export function isUnknownHash(hash: string): boolean {
     const path = h.split('?')[0] ?? h;
     return path !== own && path !== `${own}/`;
   }
+  // A page that draws only some links under its own: #/automations/offline-alert is no page, not the list.
+  const routes = subRoutes[page];
+  if (routes) {
+    const own = navPage(page).hash;
+    const path = h.split('?')[0] ?? h;
+    if (!path.startsWith(`${own}/`)) {
+      return false;
+    }
+    const [first, ...rest] = path.slice(own.length + 1).split('/').filter(Boolean);
+    if (first === undefined) {
+      return false;
+    }
+    const takes = Object.hasOwn(routes, first) ? routes[first] : undefined;
+    return takes === undefined || rest.length < takes[0] || rest.length > takes[1];
+  }
   return false;
 }
 
 /** The pages of Settings with nothing under their link. */
 const settingsLeaves: Page[] = ['settings', 'access', 'policy', 'ai', 'backup', 'deviceplugins'];
+
+/**
+ * The links a page draws under its own, by their first segment, with how many segments may follow
+ * it (fewest, most): an automation's edit/<id>, a runbook's run/<id>, a new one from a template
+ * (new/<template>). A page listed with none draws nothing under its link; a page not listed takes
+ * anything there (a device's id and tab).
+ */
+const subRoutes: Partial<Record<Page, Record<string, readonly [number, number]>>> = {
+  automations: { new: [0, 1], edit: [1, 1] },
+  runbooks: { new: [0, 1], edit: [1, 1], plan: [1, 1], run: [1, 1] },
+  panels: { new: [0, 0] },
+  platforms: { connect: [0, 0], plugins: [1, 3] },
+  integrations: {},
+  approvals: {},
+  audit: {},
+  network: {},
+  notifications: {},
+  cluster: {},
+};
+
+const runPrefix = '#/runbooks/run/';
+
+/** The runbook run a hash opens (#/runbooks/run/<id>), or ''. */
+export function runOfHash(hash: string): string {
+  const path = hash.split('?')[0] ?? hash;
+  return path.startsWith(runPrefix) && !isUnknownHash(path) ? decode(path.slice(runPrefix.length)) : '';
+}
+
+/** The key of a run in breadcrumbs' names: the crumb is called by it ("Run of 9 Dec, 14:32") once known. */
+export function runNameKey(id: string): string {
+  return `run/${id}`;
+}
 
 /** The section a page belongs to. */
 export function sectionOf(page: Page): Section {
@@ -379,8 +435,8 @@ function tailLabel(h: string, page: Page, names: Record<string, string>): string
     case 'connect':
       return 'Connect';
     case 'run':
-      // #/runbooks/run/<id>: a run of a runbook, not its id.
-      return 'Run';
+      // #/runbooks/run/<id>: a run of a runbook, by when it started once known, never by its id.
+      return (segs[1] !== undefined ? names[runNameKey(segs[1])] : undefined) ?? 'Run';
     case 'plugin':
       // #/devices/plugin/<name>/<device>: the device.
       return named(segs.at(-1));

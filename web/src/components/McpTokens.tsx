@@ -72,12 +72,13 @@ export function McpTokens() {
 
   return (
     <section className="settings-table" aria-label="MCP tokens">
-      <p className="muted small">
-        Each AI assistant gets its own token: it is the actor <code>mcp/&lt;name&gt;</code> in policy and the audit log,
-        and its scope is the highest class of action it may request. Creating and revoking ask for your password.
-      </p>
       <Table
         label="MCP tokens"
+        description={
+          <>
+            One per AI assistant: it acts as <code>mcp/&lt;name&gt;</code> in policy and the audit log, up to its scope.
+          </>
+        }
         items={list}
         columns={columns}
         rowKey={(t) => t.name}

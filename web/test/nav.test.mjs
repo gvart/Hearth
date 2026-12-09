@@ -12,6 +12,8 @@ import {
   isNewPanelHash,
   isUnknownHash,
   listedUnderPlatforms,
+  runNameKey,
+  runOfHash,
   newPanelHash,
   connectPlatformHash,
   deviceFocusOfHash,
@@ -96,8 +98,11 @@ test('old links still lead where they meant', () => {
     ['#/platforms', '#/integrations', 'platforms'],
     ['#/platforms/', '#/integrations', 'platforms'],
     ['#/platforms/connect', '#/integrations/connect', 'platforms'],
-    ['#/platforms/esphome/a%20b', '#/integrations/esphome/a%20b', 'platforms'],
-    ['#/platforms/unifi/u1', '#/integrations/unifi/u1', 'platforms'],
+    ['#/platforms/esphome/a%20b', '#/integrations/plugins/esphome', 'platforms'],
+    ['#/platforms/unifi/u1', '#/integrations/plugins/unifi/u1', 'platforms'],
+    // A plugin's pages before they moved under plugins/.
+    ['#/integrations/unifi', '#/integrations/plugins/unifi', 'platforms'],
+    ['#/integrations/ntfy/main/topics?x=1', '#/integrations/plugins/ntfy/main/topics?x=1', 'platforms'],
     // Before Platforms, Kubernetes and Proxmox had pages of their own. Kubernetes is the
     // Kubernetes plugin's now: every link to a built-in cluster leads to its page.
     ['#/kubernetes', '#/integrations/plugins/kubernetes', 'platforms'],
@@ -122,7 +127,7 @@ test('old links still lead where they meant', () => {
     assert.equal(pageOf(old), page, old);
   }
   // Current links, and links that never moved, are left alone.
-  for (const hash of ['', '#/', '#/devices/d1', '#/runbooks/plan/x', '#/settings/device-plugins', '#/approve/t', '#/terminal/d1', '#/kubernetesx', '#/integrations/kubernetesx', '#/platformsx', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
+  for (const hash of ['', '#/', '#/devices/d1', '#/runbooks/plan/x', '#/settings/device-plugins', '#/approve/t', '#/terminal/d1', '#/kubernetesx', '#/platformsx', '#/integrations/plugins/x', '#/integrations/connect?category=notify', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
     assert.equal(canonicalHash(hash), undefined, hash);
   }
 });
@@ -485,4 +490,58 @@ test('Platforms lists integrations and plugins with pages, not notifiers or AI m
 
 test('a runbook run is named Run in the breadcrumbs, never its id or a lowercase word', () => {
   assert.equal(trail('#/runbooks/run/42'), 'Hearth > Automations > Runbooks > Run');
+});
+
+test('a link under a page that draws nothing there is no page, not the page above it', () => {
+  for (const hash of [
+    '#/automations/offline-alert',
+    '#/automations/edit',
+    '#/automations/edit/a/b',
+    '#/automations/new/t/x',
+    '#/runbooks/restart',
+    '#/runbooks/run',
+    '#/panels/abc',
+    '#/panels/new/x',
+    '#/integrations/connect/x',
+    '#/integrations/plugins',
+    '#/integrations/all/x',
+    '#/audit/x',
+    '#/approvals/x',
+    '#/network/x',
+    '#/notifications/x',
+    '#/cluster/x',
+  ]) {
+    assert.equal(isUnknownHash(hash), true, hash);
+    assert.equal(trail(hash), '', hash);
+  }
+  for (const hash of [
+    '#/automations/',
+    '#/automations/new',
+    '#/automations/new/offline-alert',
+    '#/automations/new?channel=c',
+    '#/automations/edit/offline%2Falert',
+    '#/runbooks/new',
+    '#/runbooks/new/maintenance-window',
+    '#/runbooks/edit/x.yaml',
+    '#/runbooks/plan/x',
+    '#/runbooks/run/r1',
+    '#/panels/new',
+    '#/integrations/connect?category=notify',
+    '#/integrations/plugins/ntfy',
+    '#/integrations/plugins/ntfy/main/topics',
+    '#/audit?device=x',
+    '#/devices/d1/logs',
+    '#/devices/plugin/lamps/l1',
+  ]) {
+    assert.equal(isUnknownHash(hash), false, hash);
+  }
+});
+
+test("a runbook run's crumb says when it started, once known", () => {
+  assert.equal(runOfHash('#/runbooks/run/r%201'), 'r 1');
+  assert.equal(runOfHash('#/runbooks/run/r1?x=1'), 'r1');
+  assert.equal(runOfHash('#/runbooks/plan/r1'), '');
+  assert.equal(runOfHash('#/runbooks/run/r1/x'), '');
+  assert.equal(trail('#/runbooks/run/r1'), 'Hearth > Automations > Runbooks > Run');
+  assert.equal(trail('#/runbooks/run/r1', { [runNameKey('r1')]: 'Run of 9 Dec 2026, 14:32' }), 'Hearth > Automations > Runbooks > Run of 9 Dec 2026, 14:32');
 });

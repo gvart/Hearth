@@ -529,7 +529,8 @@ function PanelHelp() {
         </div>
       </dl>
       <p className="muted small">
-        The whole reference is in <a href="https://github.com/gvart/hearth/blob/main/docs/runbooks.md">docs/runbooks.md</a>.
+        Every step type and its fields are in the{' '}
+        <a href="https://github.com/gvart/hearth/blob/main/docs/runbooks.md">runbooks reference</a>.
       </p>
     </div>
   );

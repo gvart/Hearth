@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { docsURL } from '../../docs.ts';
 import { tips, type TipId } from '../../tips.ts';
+import { helpPanelId } from './helpcontext.ts';
 import { Icon } from './Icon.tsx';
 import './helppanel.css';
 
@@ -23,6 +24,7 @@ export function HelpPanel({ id, opener, onClose }: { id: TipId; opener: HTMLElem
   return (
     <aside
       ref={panel}
+      id={helpPanelId}
       className="help-panel"
       role="dialog"
       aria-modal="false"

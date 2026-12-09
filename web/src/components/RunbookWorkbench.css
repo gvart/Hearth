@@ -645,30 +645,3 @@
   background: var(--surface);
   font-size: var(--type-12);
 }
-
-
-/* Cancel, Test and Save stay in reach at the foot of the page */
-.rb-formbar {
-  position: sticky;
-  bottom: 0;
-  z-index: var(--z-bar);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface);
-  border-top: var(--line-1) solid var(--border);
-}
-
-.rb-formbar .formbar-why {
-  margin-right: auto;
-}
-
-/* Above the phone's tab bar */
-@media (max-width: 760px) {
-  .rb-formbar {
-    bottom: calc(var(--bar) + env(safe-area-inset-bottom));
-  }
-}
