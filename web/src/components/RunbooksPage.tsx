@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
+import { LoadError } from './LoadError.tsx';
 import { api, type Runbook, type RunbookPlanStep, type RunbookRun, type RunbookStep } from '../api/client.ts';
 import {
   useApprovals,
@@ -189,7 +190,7 @@ function ListPage() {
               header="Could not load runbooks"
               action={<Button onClick={() => void runbooks.refetch()}>Retry</Button>}
             >
-              {loadErrorText(runbooks.error)}
+              <LoadError error={runbooks.error} />
             </Alert>
           ) : undefined
         }
@@ -296,7 +297,7 @@ function ListPage() {
               header="Could not load runs"
               action={<Button onClick={() => void runs.refetch()}>Retry</Button>}
             >
-              {loadErrorText(runs.error)}
+              <LoadError error={runs.error} />
             </Alert>
           ) : undefined
         }
@@ -510,7 +511,7 @@ function RunPage({ id }: { id: string }) {
             </Button>
           }
         >
-          {loadErrorText(run.error)}
+          <LoadError error={run.error} />
         </Alert>
       ) : !run.data ? (
         <p className="muted">Loading the run…</p>

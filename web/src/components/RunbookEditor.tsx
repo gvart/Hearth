@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { lazyRetry, loadErrorText } from '../pageerror.ts';
+import { LoadError } from './LoadError.tsx';
+import { lazyRetry } from '../pageerror.ts';
 import {
   problemsOf,
   useDeleteRunbook,
@@ -95,7 +96,7 @@ export function RunbookEditor({
             </Button>
           }
         >
-          {loadErrorText(doc.error)}
+          <LoadError error={doc.error} />
         </Alert>
       </main>
     );

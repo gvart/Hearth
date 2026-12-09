@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ApiError } from '../api/client.ts';
 import { reauthenticate, settleReauthPrompt, useReauthPrompt, useRememberReauth } from '../api/reauth.ts';
+import { reauthErrorText } from '../pageerror.ts';
 import { Modal } from './Modal.tsx';
+import { ExpandableSection } from './ui/index.tsx';
 
 /**
  * Asks for the admin password before a sensitive action, whenever one waits
@@ -22,11 +23,15 @@ function ReauthDialog() {
       remember(r);
       settleReauthPrompt(true);
     },
-    onError: () => {
-      setPassword('');
+    onError: (err) => {
+      // Only a wrong password is typed again: one the cluster could not check is kept for a retry.
+      if (reauthErrorText(err).wrong) {
+        setPassword('');
+      }
     },
   });
-  const wrong = check.error instanceof ApiError && check.error.code === 'reauth_failed';
+  const failure = check.isError ? reauthErrorText(check.error) : undefined;
+  const wrong = failure?.wrong === true;
 
   return (
     <Modal
@@ -66,10 +71,23 @@ function ReauthDialog() {
             }}
           />
         </label>
-        {check.isError ? (
-          <p className="error" role="alert">
-            {wrong ? 'Wrong password.' : check.error.message}
-          </p>
+        {failure ? (
+          <div role="alert">
+            <p className="error">
+              {failure.text}
+              {failure.raw !== undefined ? (
+                <>
+                  {' '}
+                  See <a href="#/cluster">Cluster</a>.
+                </>
+              ) : null}
+            </p>
+            {failure.raw !== undefined ? (
+              <ExpandableSection header="Show details">
+                <pre className="mono small">{failure.raw}</pre>
+              </ExpandableSection>
+            ) : null}
+          </div>
         ) : null}
         <div className="form-actions">
           <button

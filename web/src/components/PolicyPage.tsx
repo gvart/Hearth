@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { LoadError } from './LoadError.tsx';
 import { problemsOf, usePolicy, useSavePolicy, useValidatePolicy, type ReauthAction } from '../api/admin.ts';
 import type { AutomationProblem } from '../api/automations.ts';
 import { useAutomations } from '../api/automations.ts';
@@ -34,6 +35,7 @@ import { ProblemList } from './SettingsPage.tsx';
 import { Tip } from './Tip.tsx';
 import { Alert, Badge, Button, FormField, PageHeader, Section, type Tone } from './ui/index.tsx';
 import { Sheet } from './ui/Sheet.tsx';
+import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import './PolicyPage.css';
 import './SettingsPage.css';
 import { loadErrorText } from '../pageerror.ts';
@@ -80,7 +82,7 @@ export function PolicyPage() {
               </Button>
             }
           >
-            {loadErrorText(policy.error)}
+            <LoadError error={policy.error} />
           </Alert>
         )}
       </main>
@@ -124,18 +126,8 @@ function PolicyEditor({
   const yamlOnly = read.ok ? '' : read.reason;
   const shown = yamlOnly ? 'yaml' : view;
 
-  useEffect(() => {
-    if (!dirty) {
-      return undefined;
-    }
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-    };
-  }, [dirty]);
+  // A rule added and not saved is asked about before any move away, as in the automation editor.
+  const leaveGuard = useLeaveGuard(dirty, () => undefined, false);
 
   const change = (next: string) => {
     setSource(next);
@@ -303,6 +295,7 @@ function PolicyEditor({
           </p>
         </ConfirmDialog>
       ) : null}
+      {leaveGuard}
     </main>
   );
 }
@@ -612,7 +605,18 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
           </select>
           {automations.isError ? <span className="error small">Could not list the automations: {loadErrorText(automations.error)}</span> : null}
         </label>
-        <Button type="submit" disabled={id === ''}>
+        <Button
+          type="submit"
+          disabledReason={
+            id !== ''
+              ? undefined
+              : automations.isPending
+                ? 'Loading the automations…'
+                : offered.length === 0
+                  ? 'Every automation is trusted already, or there is none yet.'
+                  : 'Choose an automation to trust first.'
+          }
+        >
           Trust
         </Button>
       </form>

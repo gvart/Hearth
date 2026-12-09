@@ -478,8 +478,12 @@ func TestAutomationRunByHandOnTheOwner(t *testing.T) {
 	if resp.StatusCode != http.StatusConflict || errorCode(t, resp) != "not_running" {
 		t.Fatalf("status %d, want 409 not_running: %s", resp.StatusCode, resp.body)
 	}
-	if !strings.Contains(string(resp.body), "run it on a (https://a.lan:8443)") {
+	if !strings.Contains(string(resp.body), "Hub a runs this automation: open that hub's web UI") {
 		t.Errorf("message %s, want the owner named", resp.body)
+	}
+	// Its agent address is no place for a browser.
+	if strings.Contains(string(resp.body), "8443") {
+		t.Errorf("message %s names the owner's agent address", resp.body)
 	}
 	if audit := f.runAudit(t); len(audit) != 0 {
 		t.Errorf("refused before policy, yet audited: %+v", audit)

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LoadError } from './LoadError.tsx';
 import type { CreatedPanelLink, Device, Panel, PanelInput } from '../api/client.ts';
 import {
   useCreatePanelLink,
@@ -31,7 +32,6 @@ import {
 import { leaveTo } from './ui/leave.ts';
 import { toast } from './ui/toasts.ts';
 import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
-import { loadErrorText } from '../pageerror.ts';
 
 /**
  * Guest and kiosk panels: a few devices and the restarts a guest may take on
@@ -95,7 +95,7 @@ export function PanelsPage({ creating = false }: { creating?: boolean }) {
           header="Could not load panels"
           action={<Button onClick={() => void panels.refetch()}>Retry</Button>}
         >
-          {loadErrorText(panels.error)}
+          <LoadError error={panels.error} />
         </Alert>
       ) : panels.isPending ? (
         <p className="muted" role="status">

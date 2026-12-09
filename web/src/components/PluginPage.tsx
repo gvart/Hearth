@@ -7,18 +7,20 @@ import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { lazyRetry } from '../pageerror.ts';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
-import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
+import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, useViewCommand, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
 import { addHostOfQuery, hostPrefill } from '../hostplugins.ts';
 import { parseUI, pluginPageHash, type PluginUI } from '../pluginui.ts';
 import { instanceStatus, platformsHash, rowStatusLabel, statusCommand, type RowStatus } from '../platforms.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { PluginDeviceCharts } from './DeviceCharts.tsx';
 import { TierBadge } from './PluginBits.tsx';
+import { LoadError } from './LoadError.tsx';
 import { PluginInstanceForm } from './PluginInstanceForm.tsx';
 import { PluginSections, type SectionContext } from './PluginSections.tsx';
 import { pluginProblem } from './pluginErrors.ts';
 import './PluginPage.css';
 import { buttonClass } from './ui/classes.ts';
+import { leaveTo } from './ui/leave.ts';
 import { Alert, Button, Card, DangerRow, DangerZone, EmptyState, ExpandableSection, PageHeader, StatusIndicator, Table, Tabs, type StatusType } from './ui/index.tsx';
 
 // The README renderer (react-markdown and its plugins) loads with the About tab, not with the app.
@@ -77,11 +79,18 @@ function PluginFacts({ view, runtime, instance }: { view: PluginView; runtime?: 
     wasReading.current = reading;
   }, [reading, qc, instance]);
   const status: RowStatus = health.status === 'unchecked' && reading ? 'connecting' : health.status;
+  // Not checked yet (after a save), or failing: check it again now rather than wait for a page to read it.
+  const checkable = command !== undefined && view.revoked === undefined && (status === 'unchecked' || status === 'error');
   return (
     <span className="device-facts">
       <span className="device-fact">
         <StatusIndicator type={statusType[status]}>{view.revoked !== undefined ? 'Withdrawn' : rowStatusLabel(status)}</StatusIndicator>
       </span>
+      {checkable ? (
+        <span className="device-fact">
+          <CheckNow plugin={view.name} instance={instance} command={command} />
+        </span>
+      ) : null}
       <span className="device-fact">
         <TierBadge tier={view.tier} />
       </span>
@@ -92,13 +101,39 @@ function PluginFacts({ view, runtime, instance }: { view: PluginView; runtime?: 
   );
 }
 
-function NotFound({ name, loading, error }: { name: string; loading: boolean; error?: string }) {
+/**
+ * Reads the connection's status once more, as its page does (a decided, audited read), so the hub
+ * learns whether it answers; the line above then shows what it learned.
+ */
+function CheckNow({ plugin, instance, command }: { plugin: string; instance?: string; command: string }) {
+  const qc = useQueryClient();
+  const read = useViewCommand(plugin, command, { instance, enabled: false });
+  return (
+    <Button
+      small
+      variant="ghost"
+      disabled={read.isFetching}
+      onClick={() => {
+        void read.refetch().finally(() => qc.invalidateQueries({ queryKey: ['plugins'] }));
+      }}
+    >
+      {read.isFetching ? 'Checking…' : 'Check now'}
+    </Button>
+  );
+}
+
+/** The connection a Configure link names (?edit=<instance>), if any. */
+function editOfQuery(query: string): string | undefined {
+  return new URLSearchParams(query).get('edit') ?? undefined;
+}
+
+function NotFound({ name, loading, error }: { name: string; loading: boolean; error?: Error | null }) {
   return (
     <main className="content">
       <PageHeader title={name} />
       {error ? (
         <Alert type="error" header="Could not load the plugin">
-          {error}
+          <LoadError error={error} />
         </Alert>
       ) : loading ? (
         <p className="muted">Loading…</p>
@@ -116,7 +151,7 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
   const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
   const readme = usePluginReadme(name, view !== undefined);
   if (!view || !ui) {
-    return <NotFound name={name} loading={views.isPending} error={views.error?.message} />;
+    return <NotFound name={name} loading={views.isPending} error={views.error} />;
   }
   const list = instances.data?.list ?? [];
   const configured = list.length > 0;
@@ -134,7 +169,8 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
   // The connection shown cannot connect: one Alert says why, and its sections stop repeating it.
   const health = instanceStatus(view, runtime, ctx.instance);
   const cannotConnect = health.status === 'error' && shownPage !== undefined;
-  const settingsHref = pluginPageHash(name, current, 'settings');
+  // Configure opens the failing connection's form itself, not the list of connections.
+  const settingsHref = pluginPageHash(name, current, 'settings') + (view.instances === 'many' && current ? `?edit=${encodeURIComponent(current)}` : '');
 
   return (
     <main className="content pv-page">
@@ -208,6 +244,7 @@ export function PluginPage({ name, instance, page, query = '' }: { name: string;
             needsSetup={needsSetup}
             current={current}
             addHost={addHostOfQuery(query)}
+            edit={editOfQuery(query)}
           />
         ) : (
           <p className="muted">Loading…</p>
@@ -267,6 +304,7 @@ function SettingsTab({
   needsSetup,
   current,
   addHost,
+  edit,
 }: {
   view: PluginView;
   label: string;
@@ -275,12 +313,32 @@ function SettingsTab({
   current?: string;
   /** The host an Add to <plugin> link brought: a new connection for it, prefilled. */
   addHost?: { ip: string; name: string };
+  /** The connection a Configure link opens the form of (?edit=<instance>). */
+  edit?: string;
 }) {
   // The host's address goes into the field that takes one; a plugin of one instance edits its own.
   const prefill = addHost && data.instances === 'many' ? hostPrefill({ ...view, settings_schema: data.settings_schema }, addHost) : undefined;
   const [adding, setAdding] = useState(prefill !== undefined);
-  const [editing, setEditing] = useState<string>();
-  const [chosen, setChosen] = useState<string[]>([]);
+  const linked = edit !== undefined && data.list.some((i) => i.instance === edit) ? edit : undefined;
+  const [editing, setEditing] = useState<string | undefined>(linked);
+  const [chosen, setChosen] = useState<string[]>(linked ? [linked] : []);
+  const editCard = useRef<HTMLDivElement>(null);
+  // Opened by a link: the form is shown, not left below the fold, and its first field takes the focus.
+  useEffect(() => {
+    if (linked === undefined) {
+      return;
+    }
+    const box = editCard.current;
+    box?.scrollIntoView({ block: 'start' });
+    box?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea')?.focus({ preventScroll: true });
+  }, [linked]);
+  // Done with the form a link opened: the address drops ?edit, so a reload does not open it again.
+  const closeEdit = () => {
+    setEditing(undefined);
+    if (linked !== undefined) {
+      leaveTo(pluginPageHash(view.name, current, 'settings'));
+    }
+  };
   const [removing, setRemoving] = useState<string>();
   const remove = useRemoveInstance(view.name);
   const go = (id: string) => {
@@ -352,23 +410,27 @@ function SettingsTab({
         selected={chosen}
         onSelectionChange={setChosen}
         selectionActions={(rows) => {
+          // Always shown, so Edit and Remove are found: off, with the reason, until a connection is chosen.
           const i = rows[0];
-          if (!i) {
-            return null;
-          }
+          const none = i ? undefined : 'Select a connection first.';
           return (
             <>
               <Button
-                disabledReason={data.decisions.remove === 'deny' ? 'Policy denies removing connections.' : undefined}
+                disabledReason={none ?? (data.decisions.remove === 'deny' ? 'Policy denies removing connections.' : undefined)}
                 onClick={() => {
-                  setRemoving(i.instance);
+                  if (i) {
+                    setRemoving(i.instance);
+                  }
                 }}
               >
                 Remove
               </Button>
               <Button
+                disabledReason={none}
                 onClick={() => {
-                  setEditing(i.instance);
+                  if (i) {
+                    setEditing(i.instance);
+                  }
                 }}
               >
                 Edit
@@ -397,17 +459,19 @@ function SettingsTab({
         ]}
       />
       {edited ? (
-        <Card title={`Edit ${edited.instance}`}>
-          <PluginInstanceForm
-            key={edited.instance}
-            view={view}
-            label={label}
-            data={data}
-            instance={edited}
-            onSaved={() => { setEditing(undefined); }}
-            onCancel={() => { setEditing(undefined); }}
-          />
-        </Card>
+        <div ref={editCard}>
+          <Card title={`Edit ${edited.instance}`}>
+            <PluginInstanceForm
+              key={edited.instance}
+              view={view}
+              label={label}
+              data={data}
+              instance={edited}
+              onSaved={closeEdit}
+              onCancel={closeEdit}
+            />
+          </Card>
+        </div>
       ) : null}
       {removing ? <RemoveDialog name={view.name} id={removing} remove={remove} onClose={() => { setRemoving(undefined); }} /> : null}
     </>
@@ -466,7 +530,7 @@ export function PluginDevicePage({ name, device: id }: { name: string; device: s
   const instances = usePluginInstances(name, view !== undefined && view.protocol >= 2);
   const device = runtime?.devices.find((d) => d.id === id);
   if (!view || !ui) {
-    return <NotFound name={name} loading={views.isPending} error={views.error?.message} />;
+    return <NotFound name={name} loading={views.isPending} error={views.error} />;
   }
   if (!device) {
     return (

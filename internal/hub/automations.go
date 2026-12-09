@@ -308,7 +308,7 @@ func (a *api) runAutomation(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "not_running", automationRunRefusal(automation.ErrNotRunning))
 		return
 	case !owned:
-		writeError(w, http.StatusConflict, "not_running", a.notOwnerMessage(ctx, id))
+		writeError(w, http.StatusConflict, "not_running", a.notOwnerMessage(id))
 		return
 	}
 	runID := automation.NewRunID()
@@ -339,7 +339,7 @@ func (a *api) runAutomation(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusAccepted, out)
 	case errors.Is(err, automation.ErrNotOwner):
-		writeError(w, http.StatusConflict, "not_running", a.notOwnerMessage(ctx, id))
+		writeError(w, http.StatusConflict, "not_running", a.notOwnerMessage(id))
 	case errors.Is(err, automation.ErrNotRunning):
 		writeError(w, http.StatusConflict, "not_running", automationRunRefusal(err))
 	case errors.Is(err, automation.ErrBusy):
@@ -378,17 +378,14 @@ func readRunBody(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return body.Revision, true
 }
 
-// notOwnerMessage says which master runs automation id by hand.
-func (a *api) notOwnerMessage(ctx context.Context, id string) string {
+// notOwnerMessage says which master runs automation id by hand. It names the
+// master only: the address the cluster records for it is where its agents
+// connect, not where a browser opens its web UI.
+func (a *api) notOwnerMessage(id string) string {
 	if a.masters == nil {
-		return "another hub runs this automation: run it there"
+		return "Another hub of this cluster runs this automation: open that hub's web UI and run it there."
 	}
-	owner := a.masters.OwnerOf(id)
-	msg := "hub " + owner + " runs this automation: run it on " + owner
-	if u := a.masters.AgentURLOf(ctx, owner); u != "" {
-		msg += " (" + u + ")"
-	}
-	return msg
+	return "Hub " + a.masters.OwnerOf(id) + " runs this automation: open that hub's web UI and run it there."
 }
 
 // runLoadWait bounds how long a run by hand waits for this hub to load the
