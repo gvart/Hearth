@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AuditEntry, AuditFilter, AuditReport, AuditVerification, Decision } from '../api/client.ts';
-import { useApprovals, useAudit, useAuditVerify, useDevices, usePanels } from '../api/hooks.ts';
+import { useApprovals, useAudit, useAuditVerify, useDevices, usePanels, useRunbooks } from '../api/hooks.ts';
+import { useAutomations } from '../api/automations.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginNames } from '../pluginui.ts';
@@ -8,11 +9,14 @@ import { classHint, classLabel, classTone } from '../actionclass.ts';
 import {
   actionLabel,
   actorKinds,
+  actorNames,
+  type ActorNames,
   actorSource,
   decisionText,
   entryActionLabel,
   entryActorLabel,
   entryRun,
+  entryTargetLabel,
   isIdLike,
   outcomeOf,
   outcomeStatus,
@@ -21,7 +25,6 @@ import {
   resultText,
   runLabel,
   signInSource,
-  targetLabel,
 } from '../audit.ts';
 import { displayName, relativeTime } from '../format.ts';
 import { auditDeviceOfHash, pageOf } from '../nav.ts';
@@ -159,6 +162,10 @@ export function AuditPage() {
   const runtime = usePlugins().data?.plugins;
   const plugins = useMemo(() => pluginNames(views ?? [], runtime ?? []), [views, runtime]);
   const pending = new Set((useApprovals('pending').data ?? []).map((a) => a.id));
+  // Automations and runbooks as people know them: their description, the id beside it.
+  const automationList = useAutomations().data;
+  const runbookList = useRunbooks().data?.runbooks;
+  const actors = useMemo(() => actorNames(automationList, runbookList), [automationList, runbookList]);
 
   const query: AuditFilter = {
     actor_kind: filters.actor_kind || undefined,
@@ -323,7 +330,7 @@ export function AuditPage() {
       header: 'Who',
       cell: (e) => (
         <span title={actorSource(e.actor_kind, e.actor_id) || `${e.actor_kind}/${e.actor_id}`}>
-          {entryActorLabel(e.actor_kind, e.actor_id, e.action, e)}
+          {entryActorLabel(e.actor_kind, e.actor_id, e.action, e, actors)}
         </span>
       ),
     },
@@ -361,7 +368,7 @@ export function AuditPage() {
       header: 'On',
       cell: (e) => {
         const words = pluginEntryWords(e, plugins);
-        const label = words?.on ?? (e.target ? targetLabel(e.target, names) : '');
+        const label = words?.on ?? entryTargetLabel(e, names);
         return (
           <span title={e.target || undefined}>
             <Target entry={e} label={label} />
@@ -496,7 +503,7 @@ export function AuditPage() {
             setOpen(undefined);
           }}
         >
-          <Detail entry={open} />
+          <Detail entry={open} actors={actors} />
         </Sheet>
       ) : null}
     </main>
@@ -535,7 +542,7 @@ function Target({ entry: e, label }: { entry: AuditEntry; label: string }) {
 }
 
 /** An entry in full: who and from where, how policy decided, the raw fields and the detail. */
-function Detail({ entry: e }: { entry: AuditEntry }) {
+function Detail({ entry: e, actors }: { entry: AuditEntry; actors: ActorNames }) {
   const source = actorSource(e.actor_kind, e.actor_id);
   const seal = verification[e.verification];
   return (
@@ -543,7 +550,7 @@ function Detail({ entry: e }: { entry: AuditEntry }) {
       <dl className="audit-raw small">
         <dt>Who</dt>
         <dd>
-          {entryActorLabel(e.actor_kind, e.actor_id, e.action, e)}
+          {entryActorLabel(e.actor_kind, e.actor_id, e.action, e, actors)}
           {e.action === 'admin.login' ? (
             signInSource(e) ? <span className="muted"> {signInSource(e)}</span> : null
           ) : source ? (
