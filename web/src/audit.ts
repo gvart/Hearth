@@ -2,6 +2,8 @@
 // action and target stay in a tooltip, since the CLI and policy files use them. Kept apart from
 // the components so node --test can check it (web/test/audit.test.mjs).
 
+import { errorSummary } from './components/pluginErrors.ts';
+
 /** What an action did, in a few words. An action not named here is spelled out from its name. */
 const actionNames: Record<string, string> = {
   'admin.login': 'Signed in',
@@ -47,6 +49,7 @@ const actionNames: Record<string, string> = {
   'automation.restart': 'Automation restarted a service',
   'automation.exec': 'Automation ran a program',
   'notify.test': 'Sent a test notification',
+  'automation.run': 'Ran an automation by hand',
   'runbook.start': 'Started a runbook',
   'runbook.answer': 'Answered a runbook question',
   'runbook.retry': 'Retried a runbook step',
@@ -72,7 +75,9 @@ const actionNames: Record<string, string> = {
   'plugin.command.read': 'Read from a plugin',
   'plugin.command.safe': 'Ran a plugin command',
   'plugin.command.dangerous': 'Ran a risky plugin command',
-  'plugin.host.call': 'Plugin network use',
+  'plugin.host.call': 'Plugin network request',
+  'plugin.host.net': 'Plugin network use in an hour',
+  'plugin.readme': "Read a plugin's README",
   'plugin.binary.upload': 'Uploaded a device plugin',
   'plugin.binary.delete': 'Deleted a device plugin',
   'plugin.registry.install': 'Installed a plugin',
@@ -89,7 +94,32 @@ const actionNames: Record<string, string> = {
   'device.plugin.command.read': 'Read from a device plugin',
   'device.plugin.command.safe': 'Ran a device plugin command',
   'device.plugin.command.dangerous': 'Ran a risky device plugin command',
+  'device.command': 'Sent a command to a device',
+  'automation.log': 'Automation wrote to the log',
+  'automation.script': 'Automation ran a script',
+  'automation.probe': 'Checked a service from a device',
+  'automation.vip.claim': 'Automation claimed a virtual IP',
+  'automation.vip.release': 'Automation released a virtual IP',
+  'automation.runs.read': 'Viewed automation runs',
+  'mcp.token.create': 'Created an MCP token',
+  'mcp.token.revoke': 'Revoked an MCP token',
+  'network.host.mark': 'Marked a network host',
+  'network.host.adopt': 'Adopted a network host',
+  'network.import': 'Imported network hosts',
+  'runbook.check': 'Checked a service',
+  'panel.save': 'Saved a panel',
+  'panel.delete': 'Deleted a panel',
+  'panel.link.create': 'Created a panel link',
+  'panel.link.revoke': 'Revoked a panel link',
+  'dashboard.read': 'A dashboard read the summary',
+  'dashboard.token.create': 'Created a dashboard token',
+  'dashboard.token.revoke': 'Revoked a dashboard token',
 };
+
+/** Whether an action has a label of its own, not one spelled out from its name. */
+export function isNamedAction(action: string): boolean {
+  return action in actionNames;
+}
 
 /** What the hub knows of its plugins, to name them in the log as their pages do. */
 export interface PluginNames {
@@ -174,6 +204,17 @@ export function pluginEntryWords(
   return { on: label };
 }
 
+/**
+ * Why an entry failed or was refused, as its row says it: a host the hub or a plugin could not
+ * reach reads as a sentence ("Cannot reach 127.0.0.1:9: nothing answers there.") instead of the
+ * chain of wrappers around it; the entry's detail keeps the raw result.
+ */
+export function resultText(e: { result: string; detail?: unknown }, names: Pick<PluginNames, 'label'>): string {
+  const raw = e.result.startsWith('error:') ? e.result.slice('error:'.length).trim() : e.result;
+  const plugin = str(detailOf(e).plugin) || /\(plugin ([\w.-]+)\)/.exec(raw)?.[1] || '';
+  return errorSummary(raw, plugin ? (names.label(plugin) ?? plugin) : 'The hub');
+}
+
 /** Words of action names that read better spelled out. */
 const words: Record<string, string> = {
   kube: 'Kubernetes',
@@ -222,6 +263,7 @@ const requestNames: Record<string, string> = {
   'device.docker.start': 'Start a container',
   'device.docker.stop': 'Stop a container',
   'device.docker.restart': 'Restart a container',
+  'automation.run': 'Run an automation by hand',
   'runbook.start': 'Start a runbook',
   'config.import': 'Change the configuration',
   'hub.backup': 'Download a backup',
@@ -230,7 +272,56 @@ const requestNames: Record<string, string> = {
   'plugin.command.dangerous': 'Run a risky plugin command',
   'device.plugin.command.safe': 'Run a device plugin command',
   'device.plugin.command.dangerous': 'Run a risky device plugin command',
+  'device.command': 'Send a command to a device',
+  'automation.script': 'Run a script',
+  'automation.vip.claim': 'Claim a virtual IP',
+  'automation.vip.release': 'Release a virtual IP',
+  'token.create': 'Create an enrollment token',
+  'token.revoke': 'Revoke an enrollment token',
+  'admin.set_password': 'Set the admin password',
+  'cluster.token.create': 'Create a hub join token',
+  'cluster.promote': 'Promote a hub',
+  'cluster.demote': 'Demote a hub',
+  'cluster.remove': 'Remove a hub',
+  'cluster.ca.rotate': 'Start rotating the hub certificates',
+  'cluster.ca.finish': 'Finish rotating the hub certificates',
+  'cluster.ca.abort': 'Abort rotating the hub certificates',
+  'notify.test': 'Send a test notification',
+  'automation.apply': 'Save an automation',
+  'mcp.token.create': 'Create an MCP token',
+  'mcp.token.revoke': 'Revoke an MCP token',
+  'network.host.mark': 'Mark a network host',
+  'network.host.adopt': 'Adopt a network host',
+  'runbook.retry': 'Retry a runbook step',
+  'runbook.rollback': 'Roll back a runbook run',
+  'runbook.pass_over': 'Pass over a runbook step',
+  'runbook.skip': 'Skip a runbook step',
+  'runbook.skip.dangerous': 'Skip a dangerous runbook step',
+  'runbook.stop': 'Stop a runbook run',
+  'telemetry.set': 'Change usage stats sharing',
+  'panel.save': 'Save a panel',
+  'panel.delete': 'Delete a panel',
+  'panel.link.create': 'Create a panel link',
+  'panel.link.revoke': 'Revoke a panel link',
+  'dashboard.token.create': 'Create a dashboard token',
+  'dashboard.token.revoke': 'Revoke a dashboard token',
+  'plugin.binary.upload': 'Upload a device plugin',
+  'plugin.binary.delete': 'Delete a device plugin',
+  'plugin.registry.install': 'Install a plugin',
+  'plugin.registry.update': 'Update a plugin',
+  'plugin.registry.remove': 'Remove a plugin',
+  'plugin.registry.settings': "Change a plugin's settings",
+  'plugin.index.add': 'Add a plugin index',
+  'plugin.index.remove': 'Remove a plugin index',
+  'plugin.instance.create': 'Set up a plugin connection',
+  'plugin.instance.update': 'Change a plugin connection',
+  'plugin.instance.remove': 'Remove a plugin connection',
 };
+
+/** Whether an action has a request label of its own, not its audit label. */
+export function hasRequestName(action: string): boolean {
+  return action in requestNames;
+}
 
 /**
  * What an approval request asks to do, before it is done: "automation.exec" reads "Run a program".
