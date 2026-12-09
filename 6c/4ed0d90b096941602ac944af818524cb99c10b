@@ -1,0 +1,46 @@
+web/test/pluginerrors.test.mjs
+  s_18b57982fdff93::t_315f4dbb109ff7 42-43
+  s_18b57982fdff93::t_ffdb0d33e98709 5
+  s_18b57982fdff93::t_0c01cfac95cf0c 29-41,44
+web/src/components/AuditPage.tsx
+  s_18b57982fdff93::t_07ffab113cdf10 3,150-155
+  s_18b57982fdff93::t_1e7f4a56dc7e48 20-21,353,583-584,595
+  s_18b57982fdff93::t_4bd6de25d9dd38 311
+web/src/audit.ts
+  s_18b57982fdff93::t_8179ab43834793 78-80,97-116,119-123,275-280,282-315,317-318
+  s_18b57982fdff93::t_a16e7a47438469 321
+  s_18b57982fdff93::t_315f4dbb109ff7 216,281,316,322-324
+  s_18b57982fdff93::t_1e7f4a56dc7e48 5-6,207-215
+  s_18b57982fdff93::t_cd4556350ea9a3 52,266
+  s_18b57982fdff93::t_d512751f5cd461 217,325
+web/src/components/NotificationsPage.tsx
+  s_18b57982fdff93::t_5a4150b90617d7 111
+web/src/components/RunbooksPage.tsx
+  s_18b57982fdff93::t_5a4150b90617d7 255,408
+web/src/styles/tokens.css
+  s_18b57982fdff93::t_25375f4bf8e66d 25-26,28
+web/src/components/pluginErrors.ts
+  s_18b57982fdff93::t_cc5c0a7155c3d6 82-98,100-103,106-109,141
+  s_18b57982fdff93::t_315f4dbb109ff7 99,104-105
+web/test/audit.test.mjs
+  s_18b57982fdff93::t_cc5c0a7155c3d6 214
+  s_18b57982fdff93::t_02f1ea4f50cd42 262-266,268-280,282-303
+  s_18b57982fdff93::t_eb8587691e7a44 71
+  s_18b57982fdff93::t_315f4dbb109ff7 267,281
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6c4ed0d90b096941602ac944af818524cb99c10b",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
