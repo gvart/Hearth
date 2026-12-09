@@ -7,6 +7,7 @@ import type { Approval, DashboardToken, Device, Runbook, RunbookRun } from './ap
 import type { InstalledPlugin } from './api/pluginregistry.ts';
 import { actorNames, actorText, requestLabel, startedByLabel, type ActorNames } from './audit.ts';
 import { errorSummary } from './components/pluginErrors.ts';
+import type { DeviceCounts } from './devices.ts';
 import { connectPlatformHash, deviceHash } from './nav.ts';
 
 /** attention: something went wrong or waits for you; update: something newer is ready. */
@@ -68,7 +69,21 @@ export interface HomeSources {
   runbooks?: Runbook[];
   plugins?: InstalledPlugin[];
   platforms?: PlatformHealth[];
+  /** The devices plugins report, as the Devices list shows them. */
+  pluginDevices?: PluginDeviceItem[];
   dashboardTokens?: DashboardToken[];
+}
+
+/** A plugin's device, for Home: its name, where it opens, its plugin, and the status the Devices filter reads. */
+export interface PluginDeviceItem {
+  key: string;
+  name: string;
+  /** What the Devices list calls its state: "Unreachable", "Offline". */
+  word: string;
+  /** The plugin's name for itself: "Pi-hole". */
+  label: string;
+  href: string;
+  as?: 'online' | 'offline';
 }
 
 /**
@@ -185,6 +200,21 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         title: `${name(d)} is offline`,
         detail: `Last seen ${ago(d.last_seen, now)}`,
         href: deviceHash(d.id),
+        action: 'Open',
+      });
+    }
+  }
+  // Every row Devices lists as offline is here, plugins' devices too, so the counts agree.
+  for (const p of src.pluginDevices ?? []) {
+    if (p.as === 'offline') {
+      out.push({
+        key: `offline/plugin/${p.key}`,
+        kind: 'attention',
+        group: 'offline',
+        tone: 'offline',
+        title: `${p.name} is ${p.word.toLowerCase()}`,
+        detail: `From ${p.label}`,
+        href: p.href,
         action: 'Open',
       });
     }
@@ -346,8 +376,11 @@ export interface Health {
   counts: Partial<Record<AttentionGroup, number>>;
 }
 
-/** The counts of the health line, from the same items the inbox lists. */
-export function health(items: AttentionItem[], devices: Device[]): Health {
+/**
+ * The counts of the health line, from the same items the inbox lists, and the devices online and in
+ * all as Devices counts them (devices.ts deviceCounts).
+ */
+export function health(items: AttentionItem[], devices: Pick<DeviceCounts, 'online' | 'total'>): Health {
   const counts: Partial<Record<AttentionGroup, number>> = {};
   for (const i of items) {
     counts[i.group] = (counts[i.group] ?? 0) + 1;
@@ -355,8 +388,8 @@ export function health(items: AttentionItem[], devices: Device[]): Health {
   return {
     attention: items.filter((i) => i.kind === 'attention').length,
     updates: items.filter((i) => i.kind === 'update').length,
-    healthy: devices.filter((d) => d.status === 'online').length,
-    devices: devices.length,
+    healthy: devices.online,
+    devices: devices.total,
     counts,
   };
 }

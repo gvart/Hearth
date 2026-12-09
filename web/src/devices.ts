@@ -79,22 +79,47 @@ export function suggestedName(h: Pick<NetworkHost, 'hostname'>): string {
     .slice(0, 63);
 }
 
+export interface DeviceCounts {
+  /** Every device that can come back: the hub's (not revoked), plugins' and adopted hosts. */
+  total: number;
+  online: number;
+  /** Exactly the rows the Devices list shows filtered to Offline (#/devices?status=offline). */
+  offline: number;
+}
+
 /**
- * The Devices page's subtitle: how many devices are online, counting every one the page lists (the
- * hub's, the ones plugins report, and adopted network hosts), and how many of them come from
- * plugins or run no agent, so the count matches the rows.
+ * How many devices there are, are online and are offline: the one count for the Devices header and
+ * Home's figure. A row's status is the one the Status filter reads: the hub's word for its own
+ * devices, what a plugin's device counts as (pluginDeviceStatus `as`) for the others. A revoked
+ * device can never come back and is not counted. Adopted hosts count in the total and online; they
+ * are listed in their own table, which the Status filter does not reach, so not in offline.
+ */
+export function deviceCounts(
+  agents: readonly { status: string }[],
+  fromPlugins: readonly { as?: 'online' | 'offline' }[],
+  adopted: readonly { online: boolean }[],
+): DeviceCounts {
+  const statuses = [...agents.map((d) => d.status), ...fromPlugins.map((p) => p.as ?? '')].filter((s) => s !== 'revoked');
+  return {
+    total: statuses.length + adopted.length,
+    online: statuses.filter((s) => s === 'online').length + adopted.filter((h) => h.online).length,
+    offline: statuses.filter((s) => s === 'offline').length,
+  };
+}
+
+/**
+ * The Devices page's subtitle: how many devices are online (deviceCounts), and how many of them
+ * come from plugins or run no agent, so the count reads against the rows.
  */
 export function devicesSummary(
   agents: { status: string }[],
   adopted: { online: boolean }[],
   fromPlugins: { as?: 'online' | 'offline' }[] = [],
 ): string {
-  const total = agents.length + fromPlugins.length + adopted.length;
+  const { total, online } = deviceCounts(agents, fromPlugins, adopted);
   if (total === 0) {
     return 'No devices yet';
   }
-  const online =
-    agents.filter((d) => d.status === 'online').length + fromPlugins.filter((p) => p.as === 'online').length + adopted.filter((h) => h.online).length;
   return [
     `${String(online)} of ${String(total)} online`,
     fromPlugins.length > 0 ? `${String(fromPlugins.length)} from plugins` : '',

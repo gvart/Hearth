@@ -6,6 +6,7 @@
 import type { AutomationRun } from './api/admin.ts';
 import type { Approval, Device, RunbookRun } from './api/client.ts';
 import { actorNames } from './audit.ts';
+import { deviceCounts } from './devices.ts';
 import { erringPlatforms, type AttentionItem, type PlatformHealth } from './home.ts';
 import { navPage } from './nav.ts';
 
@@ -27,6 +28,9 @@ export interface OverviewSources {
   runbookRuns?: RunbookRun[];
   automationRuns?: AutomationRun[];
   platforms?: PlatformHealth[];
+  /** The devices plugins report, and adopted network hosts: Devices counts them too. */
+  pluginDevices?: { as?: 'online' | 'offline' }[];
+  adopted?: { online: boolean }[];
   /** What Needs attention lists (home.ts attentionItems): Failing counts its failed runs. */
   items?: AttentionItem[];
 }
@@ -36,15 +40,16 @@ function count(n: number, one: string, many: string): string {
 }
 
 /**
- * The four key figures. A revoked device is in neither count: it can never come back, and Devices
- * lists it apart. A source that is undefined (loading, failed, or not on this hub) has no figure.
+ * The four key figures. Devices are counted as Devices counts them (devices.ts deviceCounts): a
+ * revoked device is in neither count, and the offline figure is what its Offline filter lists. A source that is undefined (loading, failed, or not on this hub) has no figure.
  * Failing counts the automations and runbooks whose last run failed, the items Needs attention
  * lists for them; platforms with errors are those it lists too (erringPlatforms).
  */
 export function overviewKpis(src: OverviewSources): Kpi[] {
-  const devices = src.devices?.filter((d) => d.status !== 'revoked');
-  const online = devices?.filter((d) => d.status === 'online').length;
-  const offline = devices?.filter((d) => d.status === 'offline').length ?? 0;
+  // Counted as Devices counts them: its header, and its list filtered to Offline.
+  const devices = src.devices && deviceCounts(src.devices, src.pluginDevices ?? [], src.adopted ?? []);
+  const online = devices?.online;
+  const offline = devices?.offline ?? 0;
 
   const items = src.items ?? [];
   const known = src.runbookRuns !== undefined || src.automationRuns !== undefined;
@@ -61,7 +66,7 @@ export function overviewKpis(src: OverviewSources): Kpi[] {
       id: 'devices',
       label: 'Devices online',
       value: online,
-      detail: devices === undefined ? undefined : offline > 0 ? `${String(offline)} offline` : `of ${String(devices.length)}`,
+      detail: devices === undefined ? undefined : offline > 0 ? `${String(offline)} offline` : `of ${String(devices.total)}`,
       tone: offline > 0 ? 'attention' : 'calm',
       // Offline devices are what wants a look: the list opens filtered to them.
       href: offline > 0 ? `${navPage('devices').hash}?status=offline` : navPage('devices').hash,

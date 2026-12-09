@@ -476,7 +476,9 @@ export function entryTargetLabel(e: { action: string; target: string; detail?: u
     const held = str(d.action);
     if (held) {
       const on = str(d.target);
-      return `${requestLabel(held)}${on ? ` on ${targetLabel(on, names)}` : ''}`;
+      const label = on ? targetLabel(on, names) : '';
+      // Its id beside a name, as the Approvals page shows a target.
+      return `${requestLabel(held)}${on ? ` on ${label === on ? on : `${label} (${on})`}` : ''}`;
     }
   }
   return e.target ? targetLabel(e.target, names) : '';
@@ -602,7 +604,7 @@ export interface Outcome {
  */
 export function outcomeOf(e: { decision: string; result: string }, pending: ReadonlySet<string> = new Set()): Outcome {
   // A held request whose requester stopped waiting (a run cancelled, an automation deleted): no one refused it.
-  if (e.decision === 'deny' && e.result.includes('approval withdrawn by the requester')) {
+  if (e.decision === 'deny' && e.result.startsWith('approval withdrawn by the requester')) {
     return { label: 'Withdrawn', tone: 'neutral', title: 'The requester stopped waiting before anyone decided: nothing ran.' };
   }
   if (e.decision === 'deny') {

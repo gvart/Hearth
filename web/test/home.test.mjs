@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, returningHome, runErrorText } from '../src/home.ts';
 import { pluginPlatformCards } from '../src/platforms.ts';
 import { overviewKpis, platformHealth, recentRuns } from '../src/homeoverview.ts';
+import { deviceCounts } from '../src/devices.ts';
 
 const now = Date.parse('2026-11-29T12:00:00Z');
 const ago = (ms) => new Date(now - ms).toISOString();
@@ -134,7 +135,7 @@ test('the inbox lists what needs a look, then updates, and the health line count
   assert.equal(items[0].detail, 'Requested by Automation x 5 min ago');
   assert.equal(items[2].detail, 'Started just now by admin');
   assert.equal(items.find((i) => i.key === 'plugin-error/broken').raw, 'no memory');
-  const h = health(items, devices);
+  const h = health(items, deviceCounts(devices, [], []));
   assert.deepEqual(h, {
     attention: 8,
     updates: 2,
@@ -264,7 +265,7 @@ test('the overview counts devices without the revoked, what Needs attention list
   assert.equal(by.runs.value, 2);
   assert.equal(by.runs.detail, '1 automation · 1 runbook');
   assert.equal(items.filter((i) => i.group === 'failed-automation' || i.group === 'failed-runbook').length, by.runs.value);
-  assert.match(healthLine(health(items, src.devices)), /1 automation failing · 1 runbook failing/);
+  assert.match(healthLine(health(items, deviceCounts(src.devices, [], []))), /1 automation failing · 1 runbook failing/);
   assert.equal(by.runs.href, '#/automations');
   assert.equal(by.approvals.value, 1);
   assert.equal(by.approvals.href, '#/approvals');
@@ -276,7 +277,7 @@ test('the overview counts devices without the revoked, what Needs attention list
   assert.equal(platform[0].href, '#/p/pihole');
   assert.match(platform[0].raw, /connection refused/);
   assert.doesNotMatch(platform[0].detail, /dial tcp/);
-  assert.match(healthLine(health(items, src.devices)), /1 platform with an error/);
+  assert.match(healthLine(health(items, deviceCounts(src.devices, [], []))), /1 platform with an error/);
   for (const k of kpis) {
     assert.ok(k.href.startsWith('#/'), k.id);
   }

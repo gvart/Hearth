@@ -4,7 +4,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actorLabel, actorNames, actorParts, actorText, entryActorLabel, entryTargetLabel, outcomeOf, requestLabel, targetLabel } from '../src/audit.ts';
-import { devicesSummary, pluginStatusWord, statusFromHash, upgradeBlocked } from '../src/devices.ts';
+import { matchesDeviceFilter, noDeviceFilter } from '../src/devicelist.ts';
+import { deviceCounts, devicesSummary, pluginStatusWord, statusFromHash, upgradeBlocked } from '../src/devices.ts';
+import { attentionItems, health, healthLine } from '../src/home.ts';
+import { overviewKpis } from '../src/homeoverview.ts';
 
 const names = actorNames([{ id: 'check-fail', description: 'Check a dead port' }, { id: 'bare', description: '' }], [{ id: 'drain', description: 'Drain a node', steps: 1 }]);
 
@@ -34,7 +37,7 @@ test("a decision on an approval names what was held and where, not the approval'
     target: 'hizcxapv6dssrfozkgu7tb3bko',
     detail: { action: 'automation.exec', actor: 'automation/check-fail', target: 'dev1' },
   };
-  assert.equal(entryTargetLabel(approve, devices), 'Run a program on lab-node-2');
+  assert.equal(entryTargetLabel(approve, devices), 'Run a program on lab-node-2 (dev1)');
   assert.equal(entryTargetLabel({ ...approve, action: 'approval.deny', detail: { action: 'hub.backup', target: '' } }, devices), 'Download a backup');
   // An entry without the held action in its detail keeps its target.
   assert.equal(entryTargetLabel({ ...approve, detail: undefined }, devices), 'hizcxapv6dssrfozkgu7tb3bko');
@@ -59,6 +62,8 @@ test("a held request its requester stopped waiting for reads Withdrawn, not Deni
   assert.equal(withdrawn.label, 'Withdrawn');
   assert.equal(withdrawn.tone, 'neutral');
   assert.equal(outcomeOf({ decision: 'deny', result: 'approval denied by web/10.0.0.2' }).label, 'Denied');
+  // The phrase inside another denial's reason is not a withdrawal.
+  assert.equal(outcomeOf({ decision: 'deny', result: 'denied by policy: rule says approval withdrawn by the requester is not enough' }).label, 'Denied');
   assert.equal(outcomeOf({ decision: 'deny', result: 'denied by policy' }).label, 'Denied');
 });
 
@@ -100,6 +105,35 @@ test('Upgrade says why it cannot run, in words', () => {
   assert.equal(upgradeBlocked([{ status: 'online' }]), 'Nothing to upgrade: the chosen devices run no Hearth agent');
   // A release candidate is a release.
   assert.equal(upgradeBlocked([{ status: 'online', agent_version: v({ hub: 'v0.5.0-rc.1' }) }]), undefined);
+});
+
+test("Home's device figure and Devices count the same rows, and offline is what the Offline filter lists", () => {
+  const agent = (id, status) => ({ id, name: id, hostname: id, status, os: 'linux', labels: {}, last_seen: new Date(0).toISOString() });
+  const agents = [agent('a', 'online'), agent('b', 'offline'), agent('c', 'unknown'), agent('d', 'revoked'), agent('e', 'offline')];
+  const plugin = (key, as, word) => ({ key, name: key, word, label: 'Pi-hole', href: `#/p/${key}`, as });
+  const pluginDevices = [plugin('ph1', 'offline', 'Unreachable'), plugin('ph2', 'online', 'Online'), plugin('ph3', undefined, 'No status')];
+  const adopted = [{ online: true }, { online: false }];
+  // What #/devices?status=offline lists: the table's rows (the hub's and plugins'), as DevicesPage filters them.
+  const filter = { ...noDeviceFilter, status: statusFromHash('#/devices?status=offline') };
+  const listed =
+    agents.filter((d) => matchesDeviceFilter(d, 'agent', filter)).length + pluginDevices.filter((p) => filter.status === p.as).length;
+
+  const counts = deviceCounts(agents, pluginDevices, adopted);
+  assert.deepEqual(counts, { total: 9, online: 3, offline: 3 });
+  assert.equal(counts.offline, listed);
+
+  const devices = Object.fromEntries(overviewKpis({ devices: agents, pluginDevices, adopted }).map((k) => [k.id, k])).devices;
+  assert.equal(devices.value, counts.online);
+  assert.equal(devices.detail, `${String(listed)} offline`);
+  assert.equal(devices.href, '#/devices?status=offline');
+  assert.equal(devicesSummary(agents, adopted, pluginDevices), '3 of 9 online · 3 from plugins · 2 without an agent');
+
+  // Needs attention lists each of them, and the health line says the same number.
+  const items = attentionItems({ devices: agents, pluginDevices }, Date.now());
+  const offline = items.filter((i) => i.group === 'offline');
+  assert.equal(offline.length, listed);
+  assert.equal(offline.find((i) => i.key === 'offline/plugin/ph1').title, 'ph1 is unreachable');
+  assert.match(healthLine(health(items, counts)), /^3 devices offline · 3 devices healthy$/);
 });
 
 test('a Devices link may ask for a status filter', () => {

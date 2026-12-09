@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAllAutomationRuns } from '../api/admin.ts';
 import { useAutomations } from '../api/automations.ts';
 import type { NetworkHost } from '../api/client.ts';
@@ -16,8 +16,12 @@ import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
+import { deviceCounts, pluginStatusWord } from '../devices.ts';
+import { pluginDeviceStatus } from '../plugindevicestatus.ts';
+import { pluginDeviceHash } from '../pluginui.ts';
+import { usePluginDevices } from './pluginDeviceRows.ts';
 import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
-import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep } from '../home.ts';
+import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep, type PluginDeviceItem } from '../home.ts';
 import { hostKinds } from '../hostkinds.ts';
 import { overviewKpis, platformHealth, recentRuns, type Kpi, type RecentRun } from '../homeoverview.ts';
 import { relativeTime } from '../format.ts';
@@ -88,6 +92,25 @@ export function HomePage() {
   const deviceList = devices.data ?? [];
   const platformCards = pluginViews.data && pluginRuntime.data ? pluginPlatformCards(pluginViews.data.plugins, pluginRuntime.data.plugins) : undefined;
   const platforms = platformCards && pluginRuntime.data ? platformHealth(platformCards, pluginRuntime.data.plugins) : undefined;
+  // The devices plugins report and adopted hosts are devices too: counted as Devices counts them.
+  const pluginRows = usePluginDevices().rows;
+  const pluginDevices = useMemo(
+    () =>
+      pluginRows.map((r): PluginDeviceItem => {
+        const status = pluginDeviceStatus(r.device, r.plugin);
+        return {
+          key: `${r.plugin.name}/${r.device.id}`,
+          name: r.device.name || r.device.id,
+          word: pluginStatusWord(status),
+          label: r.label,
+          href: pluginDeviceHash(r.plugin.name, r.device.id),
+          as: status.as,
+        };
+      }),
+    [pluginRows],
+  );
+  const adopted = adoptedHosts(hosts.data ?? []);
+  const counts = deviceCounts(deviceList, pluginDevices, adopted);
   const items = attentionItems(
     {
       devices: devices.data,
@@ -98,12 +121,12 @@ export function HomePage() {
       runbooks: runbooks.data?.runbooks,
       plugins: plugins.data?.installed,
       platforms,
+      pluginDevices,
       dashboardTokens: dashboardTokens.data,
     },
     now,
   );
-  const h = health(items, deviceList);
-  const adopted = adoptedHosts(hosts.data ?? []);
+  const h = health(items, counts);
   // A source that fails (or a hub without it) counts as having none: it never holds the steps back.
   const platformCount = connectedPlatforms(
     pluginViews.isPending || pluginRuntime.isPending ? undefined : pluginPlatformCards(pluginViews.data?.plugins ?? [], pluginRuntime.data?.plugins ?? []),
@@ -129,6 +152,8 @@ export function HomePage() {
         runbookRuns: runbookRuns.data,
         automationRuns: autoRuns,
         platforms,
+        pluginDevices,
+        adopted,
         items,
       })
     : [];
