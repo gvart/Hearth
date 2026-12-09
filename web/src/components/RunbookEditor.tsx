@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazyRetry } from '../pageerror.ts';
 import {
   problemsOf,
   useDeleteRunbook,
@@ -27,7 +28,7 @@ import { TemplatePicker } from './TemplatePicker.tsx';
 import './SettingsPage.css';
 
 // Loaded when a runbook is opened for editing: it brings the YAML parser, which the list does not need.
-const RunbookWorkbench = lazy(() => import('./RunbookWorkbench.tsx'));
+const RunbookWorkbench = lazyRetry(() => import('./RunbookWorkbench.tsx'));
 
 const listRoute = '#/runbooks';
 const templateRoute = '#/runbooks/new/';
