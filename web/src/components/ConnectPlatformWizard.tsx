@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifyConfig, useSaveNotifyChannel } from '../api/admin.ts';
-import { ApiError } from '../api/client.ts';
+import { ApiError, NetworkError } from '../api/client.ts';
 import { usePluginCommand, usePlugins, type Plugins } from '../api/plugins.ts';
 import {
   useInstallRegistryPlugin,
@@ -206,8 +206,10 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   // An address that is the one open already changes no page, so busy ends here then. The wizard's own
   // move once it is done: the leave guard lets it through.
   const leave = (hash: string) => {
+    // An address that is open already is no move: leaveTo would leave the guard expecting one.
     if (window.location.hash === hash) {
       setBusy(undefined);
+      return;
     }
     leaveTo(hash);
   };
@@ -252,6 +254,10 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         await saveChannel.mutateAsync({ name: channel, edit: { plugin: selected, instance: instance ?? '' } });
         toast(`Channel ${channel} is ready. Send it a test from Notifications.`);
         void qc.invalidateQueries({ queryKey: ['notify'] });
+        // Left while the channel was saved: it is saved (the toast says so), but the viewer is not pulled back.
+        if (!alive.current) {
+          return;
+        }
         leave(withChannel(wizardEnd(query, previousHash), channel));
         return;
       }
@@ -538,7 +544,7 @@ function failure(err: unknown, schema: SettingsSchema | undefined): string {
     return changeError(err) ?? err.message;
   }
   // Never reached the hub (the browser says "Failed to fetch"): connecting again skips what is done.
-  if (err instanceof TypeError) {
+  if (err instanceof NetworkError) {
     return 'The hub did not answer. Check that it runs, then connect again: what is done already is not done twice.';
   }
   return err instanceof Error ? err.message : 'Something went wrong.';
