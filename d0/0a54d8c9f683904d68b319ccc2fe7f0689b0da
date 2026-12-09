@@ -1,0 +1,46 @@
+web/test/loaderrors.test.mjs
+  s_18b57982fdff93::t_b3835afd3a0a72 8-28
+web/src/components/PluginPage.tsx
+  s_18b57982fdff93::t_db4009a3cd88d5 17,134,136
+web/src/components/LoadError.tsx
+  s_18b57982fdff93::t_5323aa90cbe2c3 1-21
+web/src/components/ReauthDialog.tsx
+  s_18b57982fdff93::t_2d1315917da409 4,6,26-30,33-34,74-90
+web/src/pageerror.ts
+  s_18b57982fdff93::t_22142980771287 57-59,63-91
+  s_f4b1e661cd0d1b::t_f07fdc4a2dfd35 92
+web/src/components/RunbookEditor.tsx
+  s_18b57982fdff93::t_db4009a3cd88d5 2-3,99
+web/src/components/PolicyPage.tsx
+  s_18b57982fdff93::t_db4009a3cd88d5 2,85
+web/src/components/RunbooksPage.tsx
+  s_18b57982fdff93::t_db4009a3cd88d5 2,193,300,514
+web/src/components/AuditPage.tsx
+  s_18b57982fdff93::t_db4009a3cd88d5 2,460
+web/src/components/PanelsPage.tsx
+  s_18b57982fdff93::t_db4009a3cd88d5 2,98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d00a54d8c9f683904d68b319ccc2fe7f0689b0da",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    },
+    "s_f4b1e661cd0d1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "31c1096b-5b85-4deb-8c1f-4b5eda9b5395",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
