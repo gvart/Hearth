@@ -1,0 +1,68 @@
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_4849e851e07c9a 6,37,128-132,143,354,444-446,449-460,472-473,486-487,552-600
+web/src/components/DevicePage.tsx
+  s_18b57982fdff93::t_df3db9522b51b0 265,281-285,314
+web/src/components/ui/table.css
+  s_18b57982fdff93::t_a447d4a08e952a 404-419
+web/src/tips.ts
+  s_18b57982fdff93::t_a5098f385fc10a 227-237,240-242
+  s_18b57982fdff93::t_2cb8111e563905 238-239
+  s_18b57982fdff93::t_b94ed4e63a805c 28-30
+web/src/components/ui/forms.css
+  s_18b57982fdff93::t_96b994cd9d0caf 245-251
+web/src/components/ui/tabs.css
+  s_18b57982fdff93::t_cd6dc4985e7571 1-30
+web/src/components/PluginDevices.tsx
+  s_18b57982fdff93::t_fa806f8a999e8a 11,65-67,83
+web/src/components/ui/fieldids.ts
+  s_18b57982fdff93::t_061088de847c46 1-18
+web/src/components/PluginSections.tsx
+  s_18b57982fdff93::t_dd7085e9ff71b0 32
+  s_18b57982fdff93::t_61de1c0b633ddc 192,210,212-213,309,369-374,383,393-394,423,440
+  s_18b57982fdff93::t_0d735a08f80e3e 22
+web/src/components/HomePage.tsx
+  s_18b57982fdff93::t_5ce283f7e84b12 21-23,31,114-130,136,178-179,182-183,206-261
+  s_18b57982fdff93::t_fedfef8c8454ec 262
+web/src/components/SettingsPage.tsx
+  s_18b57982fdff93::t_2cb8111e563905 41
+web/test/home.test.mjs
+  s_18b57982fdff93::t_071ebdcf62d89f 7,234-327
+web/src/components/ui/tablelogic.ts
+  s_18b57982fdff93::t_cd6dc4985e7571 30-34
+  s_18b57982fdff93::t_793e916bdb6f95 1-29
+web/src/components/ui/forms.tsx
+  s_18b57982fdff93::t_0ad1ef5637ed38 254
+web/test/nav.test.mjs
+  s_18b57982fdff93::t_fd8bb48a531858 485-488
+web/src/components/HomePage.css
+  s_18b57982fdff93::t_e9faafcb821f26 233-291
+web/test/tables.test.mjs
+  s_18b57982fdff93::t_071ebdcf62d89f 6,8-9,34-68
+web/src/components/ui/index.tsx
+  s_18b57982fdff93::t_1a9d7b4f6b1a1b 5,7-9,228-232,234-261,263-297
+  s_18b57982fdff93::t_061088de847c46 6,161-166,175,182-186,188-209,213-218,222-225
+  s_18b57982fdff93::t_27e4ddea423ee4 226-227
+web/src/nav.ts
+  s_18b57982fdff93::t_00e2f7f5bddfdc 381-383
+web/src/components/ui/Table.tsx
+  s_18b57982fdff93::t_ff037ef8204281 26,47-51,492-494,516
+web/src/homeoverview.ts
+  s_18b57982fdff93::t_e7c90475415656 1-142
+  s_18b57982fdff93::t_928e1c9c426c2e 143-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "26d15372eb47570fffec5d8b35f200779f313567",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "unknown"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
