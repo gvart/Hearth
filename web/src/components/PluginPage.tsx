@@ -4,7 +4,8 @@
 // with the plugin's device panels. No plugin code runs here: Hearth draws it all.
 
 import { useIsFetching } from '@tanstack/react-query';
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { lazyRetry } from '../pageerror.ts';
 import { usePlugins, type Plugin } from '../api/plugins.ts';
 import { usePluginInstances, usePluginReadme, usePluginViews, useRemoveInstance, type PluginInstance, type PluginInstances, type PluginView } from '../api/pluginviews.ts';
 import { addHostOfQuery, hostPrefill } from '../hostplugins.ts';
@@ -21,7 +22,7 @@ import { buttonClass } from './ui/classes.ts';
 import { Alert, Button, Card, DangerRow, DangerZone, EmptyState, ExpandableSection, PageHeader, StatusIndicator, Table, Tabs, type StatusType } from './ui/index.tsx';
 
 // The README renderer (react-markdown and its plugins) loads with the About tab, not with the app.
-const PluginReadme = lazy(() => import('./PluginReadme.tsx'));
+const PluginReadme = lazyRetry(() => import('./PluginReadme.tsx'));
 
 const statusType: Record<RowStatus, StatusType> = {
   connected: 'success',
