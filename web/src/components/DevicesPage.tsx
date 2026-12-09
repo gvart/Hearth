@@ -28,6 +28,7 @@ import { NetworkDevices } from './NetworkDevices.tsx';
 import { NetworkScanButton, NetworkScanResult } from './NetworkScan.tsx';
 import { PluginCommandDialog } from './PluginCommandDialog.tsx';
 import { PluginDeviceCommands, PluginDeviceNotes } from './PluginDevices.tsx';
+import { errorSummary } from './pluginErrors.ts';
 import { usePluginDevices, type PickedCommand, type PluginDeviceRow } from './pluginDeviceRows.ts';
 import './DevicesPage.css';
 import { Alert, Button, EmptyState, PageHeader, SegmentedControl, StatusIndicator, Table, TableFilter, type TableColumn } from './ui/index.tsx';
@@ -87,7 +88,7 @@ function PluginStatus({ status, stale = false }: { status: PluginDeviceStatus; s
       {stale ? <LastKnown label={status.label} /> : <StatusIndicator type={status.type}>{status.label}</StatusIndicator>}
       {status.error ? (
         <span className="device-status-error muted small" title={status.error}>
-          {status.error}
+          {errorSummary(status.error)}
         </span>
       ) : null}
     </span>
