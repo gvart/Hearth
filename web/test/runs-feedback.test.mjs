@@ -24,6 +24,10 @@ test('a step that cannot reach a host reads as a sentence, with the raw error as
   const cert = stepProblem('Get "https://nas.lan/health": tls: failed to verify certificate: x509: certificate signed by unknown authority');
   assert.equal(cert.title, 'The hub does not trust the certificate of nas.lan.');
   assert.equal(cert.hint, undefined);
+  // A 403 is the server's refusal of the step's request.
+  const forbidden = stepProblem('hook: webhook https://ntfy.lan/x: 403 Forbidden', 'hook');
+  assert.equal(forbidden.title, 'ntfy.lan refused the request (403).');
+  assert.equal(forbidden.hint, undefined);
 });
 
 test('other step errors keep their own words, only without the step id', () => {
@@ -80,7 +84,8 @@ test("an automation's runs held for approval come from its pending approvals", (
     approval({ id: 'ap4', actor_kind: 'web', actor_id: '127.0.0.1', detail: { run: 'r4' } }),
     approval({ id: 'ap5', detail: { step: 'ls' } }),
   ];
-  const held = heldRuns(pending, 'list-files');
+  const now = Date.parse('2026-12-09T10:10:00Z');
+  const held = heldRuns(pending, 'list-files', new Set(), now);
   assert.deepEqual(
     held.map((h) => [h.run, h.step, h.approval]),
     [
@@ -93,15 +98,28 @@ test("an automation's runs held for approval come from its pending approvals", (
   assert.equal(heldRunLabel({ step: '', what: 'Run a command' }), 'Run a command');
   // A run already recorded has finished: it is not shown twice.
   assert.deepEqual(
-    heldRuns(pending, 'list-files', new Set(['r2'])).map((h) => h.run),
+    heldRuns(pending, 'list-files', new Set(['r2']), now).map((h) => h.run),
     ['r1'],
+  );
+  // An expired request no longer holds its run, though the hub has not closed it yet.
+  assert.deepEqual(
+    heldRuns(pending, 'list-files', new Set(), Date.parse('2026-12-09T11:00:05Z')).map((h) => h.run),
+    [],
+  );
+  assert.deepEqual(
+    heldRuns([approval({ expires_at: '2026-12-09T10:09:59Z' }), approval({ id: 'ap2', detail: { run: 'r2', step: 'ls' } })], 'list-files', new Set(), now).map((h) => h.run),
+    ['r2'],
   );
 });
 
 test('a run by hand that policy holds itself is found by its request', () => {
   const pending = [approval({ id: 'run', actor_kind: 'web', action: 'automation.run', target: 'list-files', detail: { run: 'r9' } })];
-  assert.equal(heldRunRequest(pending, 'list-files')?.id, 'run');
-  assert.equal(heldRunRequest(pending, 'other'), undefined);
+  const asked = Date.parse('2026-12-09T10:00:06Z');
+  assert.equal(heldRunRequest(pending, 'list-files', asked)?.id, 'run');
+  assert.equal(heldRunRequest(pending, 'other', asked), undefined);
+  // Within the clock skew of the click it is still this request; older, it is another one (another session's).
+  assert.equal(heldRunRequest(pending, 'list-files', Date.parse('2026-12-09T10:00:10Z'))?.id, 'run');
+  assert.equal(heldRunRequest(pending, 'list-files', Date.parse('2026-12-09T10:00:11Z')), undefined);
 });
 
 test('a flash scoped to a page goes when another page opens; others stay', () => {

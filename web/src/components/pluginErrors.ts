@@ -138,8 +138,12 @@ export function stepProblem(raw: string, step?: string, label = 'The hub'): Plug
     return { title: details, details };
   }
   const known = knownProblem(details, label);
+  // A step signs in as nothing the hub knows of: a 403 is the server's refusal, not an account's reach.
+  if (known && /may not read/.test(known.title)) {
+    return { title: `${hostOf(details) ?? 'The server'} refused the request (403).`, details };
+  }
   // A credential or a certificate is set in the step, not in "its settings": that hint is a plugin's.
-  if (!known || /credential|certificate|may not read/.test(known.title)) {
+  if (!known || /credential|certificate/.test(known.title)) {
     return { title, details };
   }
   return known;

@@ -156,10 +156,19 @@ export interface HeldRun {
  * records a run once it has finished, so a held run is known by its pending approval only (the
  * automation's request, naming the run and the step). A run already recorded is left out.
  */
-export function heldRuns(pending: readonly HeldRequest[], id: string, recorded: ReadonlySet<string> = new Set()): HeldRun[] {
+export function heldRuns(
+  pending: readonly HeldRequest[],
+  id: string,
+  recorded: ReadonlySet<string> = new Set(),
+  now: number = Date.now(),
+): HeldRun[] {
   const out = new Map<string, HeldRun>();
   for (const a of pending) {
     const { run, step } = a.detail;
+    // An expired request is denied by the hub's sweep within minutes: the run is not waiting any more.
+    if (Date.parse(a.expires_at) <= now) {
+      continue;
+    }
     if (a.actor_kind !== 'automation' || a.actor_id !== id || typeof run !== 'string' || run === '' || recorded.has(run)) {
       continue;
     }
@@ -170,9 +179,15 @@ export function heldRuns(pending: readonly HeldRequest[], id: string, recorded: 
   return [...out.values()].sort((x, y) => Date.parse(y.since) - Date.parse(x.since));
 }
 
-/** The pending approval of a run by hand of automation id itself (automation.run), if policy holds one. */
-export function heldRunRequest(pending: readonly HeldRequest[], id: string): HeldRequest | undefined {
-  return pending.find((a) => a.action === 'automation.run' && a.target === id);
+/** How much earlier than the click a held request may be dated: the hub's clock and the browser's differ. */
+const clockSkew = 5_000;
+
+/**
+ * The pending approval of a run by hand of automation id itself (automation.run), if policy holds
+ * one made since asked (the click, in ms): an older one is another request, maybe another person's.
+ */
+export function heldRunRequest(pending: readonly HeldRequest[], id: string, asked: number): HeldRequest | undefined {
+  return pending.find((a) => a.action === 'automation.run' && a.target === id && Date.parse(a.created_at) >= asked - clockSkew);
 }
 
 /** The step a held run waits on, as a line: "Step ls: Run a program (lab-node-2)". */

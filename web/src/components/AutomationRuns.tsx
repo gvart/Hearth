@@ -297,6 +297,7 @@ export function RunNowButton({
       onClick={() => {
         // The page the run was asked on: the run's success is about this automation, and goes once another page opens.
         const scope = window.location.hash;
+        const asked = Date.now();
         const req = { answered: false };
         const answered = () => req.answered;
         flash({
@@ -312,7 +313,7 @@ export function RunNowButton({
           while (!answered()) {
             await sleep(requestHoldLook);
             const pending = await api.approvals('pending').catch(() => []);
-            if (!answered() && heldRunRequest(pending, id)) {
+            if (!answered() && heldRunRequest(pending, id, asked)) {
               flash({
                 id: flashId,
                 type: 'info',
