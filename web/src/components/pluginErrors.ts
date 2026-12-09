@@ -79,6 +79,38 @@ function hostOf(raw: string): string | undefined {
  */
 export function pluginProblem(raw: string, label = 'The plugin'): PluginProblem {
   const details = raw.trim();
+  const known = knownProblem(details, label);
+  if (known) {
+    return known;
+  }
+  let own = details;
+  for (const w of wrappers) {
+    own = own.replace(w, '');
+  }
+  // The first clause of what is left: the rest of the chain is for Details.
+  const first = own.split(/:\s/)[0] || own;
+  const title = first.charAt(0).toUpperCase() + first.slice(1);
+  return { title: /[.!?]$/.test(title) ? title : `${title}.`, details };
+}
+
+/**
+ * An error as one line for a table, where Details keeps the raw text: a failure to reach a host the
+ * error names ("Cannot reach 127.0.0.1:9: nothing answers there.") instead of its chain of wrappers
+ * (sdk: http: dial tcp …); any other error as it is (a socket, an agent's own words), since its own words may be all there is (an
+ * exit status). label says who was refused or does not trust a certificate.
+ */
+export function errorSummary(raw: string, label = 'The hub'): string {
+  const details = raw.trim();
+  // A refusal of the hub's own (a pinned certificate, plain http to a pinned host) says why itself.
+  if (/denied by policy/i.test(details)) {
+    return details;
+  }
+  // Only a network error of the hub's own: dialling a host, a URL or a name lookup.
+  return /dial tcp|https?:\/\/|lookup /i.test(details) && hostOf(details) ? (knownProblem(details, label)?.title ?? details) : details;
+}
+
+/** The failures pluginProblem knows by their words, undefined for any other. */
+function knownProblem(details: string, label: string): PluginProblem | undefined {
   const m = details.toLowerCase();
   const host = hostOf(details);
   const at = host ? ` ${host}` : '';
@@ -88,8 +120,17 @@ export function pluginProblem(raw: string, label = 'The plugin'): PluginProblem 
   if (/\b401\b|unauthori[sz]ed|authentication failed|invalid (token|password|api key|credentials)|wrong password/.test(m)) {
     return { title: `${label} was refused: the credential is wrong or expired.`, hint: 'Check the token or password in its settings.', details };
   }
-  if (/\b403\b|forbidden|permission denied/.test(m)) {
+  // An HTTP refusal only: a socket's "connect: permission denied" is not one.
+  if (/\b403\b|forbidden/.test(m)) {
     return { title: `${label} signed in but may not read this.`, hint: 'Give its account or token read access.', details };
+  }
+  // The server refused the certificate the hub showed it, not the other way round.
+  if (/remote error: tls: (bad|unknown|expired|revoked|unsupported) certificate|certificate required/.test(m)) {
+    return {
+      title: `${host ?? 'The server'} refused the client certificate ${label === 'The hub' ? 'the hub' : label} sent.`,
+      hint: 'Check the client certificate and key in its settings.',
+      details,
+    };
   }
   if (/x509|certificate|tls:|handshake failure|pin mismatch|fingerprint/.test(m)) {
     return {
@@ -110,12 +151,5 @@ export function pluginProblem(raw: string, label = 'The plugin'): PluginProblem 
   if (/no route to host|network is unreachable|host is down|cannot reach/.test(m)) {
     return { title: `Cannot reach${at || ' the server'}.`, hint: 'Check that it is up and that the hub can reach it.', details };
   }
-  let own = details;
-  for (const w of wrappers) {
-    own = own.replace(w, '');
-  }
-  // The first clause of what is left: the rest of the chain is for Details.
-  const first = own.split(/:\s/)[0] || own;
-  const title = first.charAt(0).toUpperCase() + first.slice(1);
-  return { title: /[.!?]$/.test(title) ? title : `${title}.`, details };
+  return undefined;
 }

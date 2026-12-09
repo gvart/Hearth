@@ -252,7 +252,7 @@ function ListPage() {
               }
               return run ? (
                 <span className="runbook-last">
-                  <a href={runHash + encodeURIComponent(run.id)} aria-label={`Open the last run of ${r.description || r.id}`}>
+                  <a href={runHash + encodeURIComponent(run.id)} aria-label={`${runStatus(run.status).label}: last run of ${r.description || r.id}`}>
                     <Status status={run.status} />
                   </a>
                   <span className="muted small" title={formatDateTime(run.started_at)}>
@@ -405,7 +405,7 @@ function RunbookRowActions({ runbook, file, onTest }: { runbook: Runbook; file?:
       </Button>
       <Button
         small
-        aria-label={`Start a run of ${name}`}
+        aria-label={`Start run: ${name}`}
         disabledReason={start.isPending ? 'Starting it now.' : undefined}
         onClick={() => {
           start.mutate(runbook.id, {
