@@ -46,14 +46,14 @@ export function pageErrorText(err: unknown, hubDown: boolean): PageErrorText {
 /**
  * What a read that failed says on its page, in place of the browser's own text ("Failed to fetch",
  * "Load failed"): a request that never reached the hub, or met only a proxy in front of a hub that is
- * down, says so in words; an answer from the hub is named by what it said. Pages that failed to read
- * are read again by themselves once the hub answers (App.tsx), so the sentence says that too.
+ * down, says so in words; an answer from the hub is named by what it said. Reads that failed are made
+ * again by themselves once the hub answers (App.tsx), so the sentence says that too.
  */
 export function loadErrorText(err: unknown): string {
   if (err instanceof ApiError && !(err.code === 'unknown' && err.status >= 502 && err.status <= 504)) {
     return err.message;
   }
-  return 'The hub did not answer. This loads by itself once the hub is back, or press Retry.';
+  return 'The hub did not answer. This loads again by itself once the hub is back.';
 }
 
 /** The pages of lazyRetry whose last load failed, each with the way to try it again. */

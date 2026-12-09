@@ -155,6 +155,24 @@ function ListPage() {
   const last = useMemo(() => newestRuns(runs.data ?? [], (r) => r.runbook_id), [runs.data]);
   const runList = runs.data ?? [];
   const statusChoices = [...new Set(runList.map((r) => runStatus(r.status).label))].sort();
+  const runbooksError = (
+    <Alert
+      type="error"
+      header="Could not load runbooks"
+      action={<Button onClick={() => void runbooks.refetch()}>Retry</Button>}
+    >
+      {loadErrorText(runbooks.error)}
+    </Alert>
+  );
+  const runsError = (
+    <Alert
+      type="error"
+      header="Could not load runs"
+      action={<Button onClick={() => void runs.refetch()}>Retry</Button>}
+    >
+      {loadErrorText(runs.error)}
+    </Alert>
+  );
 
   return (
     <main className="content">
@@ -177,200 +195,194 @@ function ListPage() {
           {e}
         </Alert>
       ))}
-      <Table<Runbook>
-        label="Runbooks"
-        items={list}
-        rowKey={(r) => r.id}
-        loading={runbooks.isPending}
-        error={
-          runbooks.isError ? (
-            <Alert
-              type="error"
-              header="Could not load runbooks"
-              action={<Button onClick={() => void runbooks.refetch()}>Retry</Button>}
-            >
-              {loadErrorText(runbooks.error)}
-            </Alert>
-          ) : undefined
-        }
-        filterText={(r) => `${r.description ?? ''} ${r.id}`}
-        filterPlaceholder="Find a runbook"
-        preferencesKey="runbooks"
-        defaultSort={{ id: 'name', desc: false }}
-        empty={
-          files.isSuccess ? (
-            <EmptyState
-              title="Write down a procedure once"
-              action={<TemplatePicker templates={runbookTemplates} hrefOf={templateHref} label="Starter templates" />}
-            >
-              A runbook runs its steps in order, asks before it acts and can roll back. Start from a template: it
-              opens in the workbench, and nothing runs until you start it.
-            </EmptyState>
-          ) : (
-            <EmptyState title="No runbooks yet">
-              Put runbook YAML files in the hub&apos;s runbooks directory (<code>--runbooks-dir</code>) and they
-              appear here.
-            </EmptyState>
-          )
-        }
-        columns={[
-          {
-            id: 'name',
-            header: 'Name',
-            alwaysVisible: true,
-            sortingField: (r) => (r.description || r.id).toLowerCase(),
-            cell: (r) => {
-              const file = fileOf(r.id);
-              const name = r.description || r.id;
-              return file ? (
-                <a className="name" href={editHash + encodeURIComponent(file)}>
-                  {name}
-                </a>
-              ) : (
-                <strong>{name}</strong>
-              );
-            },
-          },
-          { id: 'id', header: 'Id', sortingField: 'id', cell: (r) => <span className="muted small mono">{r.id}</span> },
-          {
-            id: 'steps',
-            header: 'Steps',
-            sortingField: 'steps',
-            cell: (r) => (
-              <span className="small">
-                {r.steps} {r.steps === 1 ? 'step' : 'steps'}
-              </span>
-            ),
-          },
-          {
-            id: 'last',
-            header: 'Last run',
-            sortingField: (r) => Date.parse(last.get(r.id)?.started_at ?? '') || 0,
-            cell: (r) => {
-              const run = last.get(r.id);
-              if (runs.isPending) {
-                return <span className="muted small">Loading…</span>;
-              }
-              return run ? (
-                <span className="runbook-last">
-                  <a href={runHash + encodeURIComponent(run.id)} aria-label={`${runStatus(run.status).label}: last run of ${r.description || r.id}`}>
-                    <Status status={run.status} />
+      {/* Nothing read yet: the alert alone, not an empty table that counts 0. */}
+      {runbooks.isError && !runbooks.data ? (
+        runbooksError
+      ) : (
+        <Table<Runbook>
+          label="Runbooks"
+          items={list}
+          rowKey={(r) => r.id}
+          loading={runbooks.isPending}
+          error={
+            runbooks.isError ? runbooksError : undefined
+          }
+          filterText={(r) => `${r.description ?? ''} ${r.id}`}
+          filterPlaceholder="Find a runbook"
+          preferencesKey="runbooks"
+          defaultSort={{ id: 'name', desc: false }}
+          empty={
+            files.isSuccess ? (
+              <EmptyState
+                title="Write down a procedure once"
+                action={<TemplatePicker templates={runbookTemplates} hrefOf={templateHref} label="Starter templates" />}
+              >
+                A runbook runs its steps in order, asks before it acts and can roll back. Start from a template: it
+                opens in the workbench, and nothing runs until you start it.
+              </EmptyState>
+            ) : (
+              <EmptyState title="No runbooks yet">
+                Put runbook YAML files in the hub&apos;s runbooks directory (<code>--runbooks-dir</code>) and they
+                appear here.
+              </EmptyState>
+            )
+          }
+          columns={[
+            {
+              id: 'name',
+              header: 'Name',
+              alwaysVisible: true,
+              sortingField: (r) => (r.description || r.id).toLowerCase(),
+              cell: (r) => {
+                const file = fileOf(r.id);
+                const name = r.description || r.id;
+                return file ? (
+                  <a className="name" href={editHash + encodeURIComponent(file)}>
+                    {name}
                   </a>
-                  <span className="muted small" title={formatDateTime(run.started_at)}>
-                    {relativeTime(run.started_at, now)}
-                  </span>
-                </span>
-              ) : (
-                <span className="muted small">No recent run</span>
-              );
+                ) : (
+                  <strong>{name}</strong>
+                );
+              },
             },
-          },
-          {
-            id: 'actions',
-            header: <span className="sr-only">Actions</span>,
-            label: 'Actions',
-            alwaysVisible: true,
-            align: 'end',
-            cell: (r) => (
-              <RunbookRowActions
-                runbook={r}
-                file={fileOf(r.id)}
-                onTest={() => {
-                  setPicked(r.id);
-                }}
-              />
-            ),
-          },
-        ]}
-      />
-
-      <Table<RunbookRun>
-        label="Recent runs"
-        items={runList}
-        rowKey={(r) => r.id}
-        loading={runs.isPending}
-        error={
-          runs.isError ? (
-            <Alert
-              type="error"
-              header="Could not load runs"
-              action={<Button onClick={() => void runs.refetch()}>Retry</Button>}
-            >
-              {loadErrorText(runs.error)}
-            </Alert>
-          ) : undefined
-        }
-        empty={<p className="muted">No runs yet. Start one from a runbook above.</p>}
-        filterText={(r) => `${nameOf(r.runbook_id)} ${r.runbook_id} ${runStatus(r.status).label}`}
-        filterPlaceholder="Find a run"
-        preferencesKey="runbook-runs"
-        defaultSort={{ id: 'started', desc: true }}
-        propertyFilter={{
-          controls:
-            statusChoices.length > 1 ? (
-              <label>
-                <span className="sr-only">Filter runs by status</span>
-                <select
-                  value={runStatusFilter}
-                  onChange={(e) => {
-                    setRunStatusFilter(e.target.value);
+            { id: 'id', header: 'Id', sortingField: 'id', cell: (r) => <span className="muted small mono">{r.id}</span> },
+            {
+              id: 'steps',
+              header: 'Steps',
+              sortingField: 'steps',
+              cell: (r) => (
+                <span className="small">
+                  {r.steps} {r.steps === 1 ? 'step' : 'steps'}
+                </span>
+              ),
+            },
+            {
+              id: 'last',
+              header: 'Last run',
+              sortingField: (r) => Date.parse(last.get(r.id)?.started_at ?? '') || 0,
+              cell: (r) => {
+                const run = last.get(r.id);
+                if (runs.isPending) {
+                  return <span className="muted small">Loading…</span>;
+                }
+                return run ? (
+                  <span className="runbook-last">
+                    <a href={runHash + encodeURIComponent(run.id)} aria-label={`${runStatus(run.status).label}: last run of ${r.description || r.id}`}>
+                      <Status status={run.status} />
+                    </a>
+                    <span className="muted small" title={formatDateTime(run.started_at)}>
+                      {relativeTime(run.started_at, now)}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="muted small">No recent run</span>
+                );
+              },
+            },
+            {
+              id: 'actions',
+              header: <span className="sr-only">Actions</span>,
+              label: 'Actions',
+              alwaysVisible: true,
+              align: 'end',
+              cell: (r) => (
+                <RunbookRowActions
+                  runbook={r}
+                  file={fileOf(r.id)}
+                  onTest={() => {
+                    setPicked(r.id);
                   }}
-                >
-                  <option value="">Any status</option>
-                  {statusChoices.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null,
-          match: (r) => runStatusFilter === '' || runStatus(r.status).label === runStatusFilter,
-          active: runStatusFilter !== '',
-          clear: () => {
-            setRunStatusFilter('');
-          },
-        }}
-        columns={[
-          {
-            id: 'runbook',
-            header: 'Runbook',
-            alwaysVisible: true,
-            sortingField: (r) => nameOf(r.runbook_id).toLowerCase(),
-            cell: (r) => (
-              <span className="runbook-name">
-                <a className="name" href={runHash + encodeURIComponent(r.id)}>
-                  {nameOf(r.runbook_id)}
-                </a>
-                <span className="muted small mono">{r.runbook_id}</span>
-              </span>
-            ),
-          },
-          {
-            id: 'status',
-            header: 'Status',
-            alwaysVisible: true,
-            sortingField: (r) => runStatus(r.status).label,
-            cell: (r) => <Status status={r.status} />,
-          },
-          {
-            id: 'started',
-            header: 'Started',
-            sortingField: (r) => Date.parse(r.started_at),
-            cell: (r) => (
-              <span className="small" title={formatDateTime(r.started_at)}>
-                {relativeTime(r.started_at, now)}
-              </span>
-            ),
-          },
-          {
-            id: 'by',
-            header: 'Started by',
-            sortingField: (r) => startedByLabel(r.started_by),
-            cell: (r) => <span className="small">{startedByLabel(r.started_by)}</span>,
-          },
-        ]}
-      />
+                />
+              ),
+            },
+          ]}
+        />
+      )}
+
+      {/* Nothing read yet: the alert alone, not an empty table that counts 0. */}
+      {runs.isError && !runs.data ? (
+        runsError
+      ) : (
+        <Table<RunbookRun>
+          label="Recent runs"
+          items={runList}
+          rowKey={(r) => r.id}
+          loading={runs.isPending}
+          error={
+            runs.isError ? runsError : undefined
+          }
+          empty={<p className="muted">No runs yet. Start one from a runbook above.</p>}
+          filterText={(r) => `${nameOf(r.runbook_id)} ${r.runbook_id} ${runStatus(r.status).label}`}
+          filterPlaceholder="Find a run"
+          preferencesKey="runbook-runs"
+          defaultSort={{ id: 'started', desc: true }}
+          propertyFilter={{
+            controls:
+              statusChoices.length > 1 ? (
+                <label>
+                  <span className="sr-only">Filter runs by status</span>
+                  <select
+                    value={runStatusFilter}
+                    onChange={(e) => {
+                      setRunStatusFilter(e.target.value);
+                    }}
+                  >
+                    <option value="">Any status</option>
+                    {statusChoices.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null,
+            match: (r) => runStatusFilter === '' || runStatus(r.status).label === runStatusFilter,
+            active: runStatusFilter !== '',
+            clear: () => {
+              setRunStatusFilter('');
+            },
+          }}
+          columns={[
+            {
+              id: 'runbook',
+              header: 'Runbook',
+              alwaysVisible: true,
+              sortingField: (r) => nameOf(r.runbook_id).toLowerCase(),
+              cell: (r) => (
+                <span className="runbook-name">
+                  <a className="name" href={runHash + encodeURIComponent(r.id)}>
+                    {nameOf(r.runbook_id)}
+                  </a>
+                  <span className="muted small mono">{r.runbook_id}</span>
+                </span>
+              ),
+            },
+            {
+              id: 'status',
+              header: 'Status',
+              alwaysVisible: true,
+              sortingField: (r) => runStatus(r.status).label,
+              cell: (r) => <Status status={r.status} />,
+            },
+            {
+              id: 'started',
+              header: 'Started',
+              sortingField: (r) => Date.parse(r.started_at),
+              cell: (r) => (
+                <span className="small" title={formatDateTime(r.started_at)}>
+                  {relativeTime(r.started_at, now)}
+                </span>
+              ),
+            },
+            {
+              id: 'by',
+              header: 'Started by',
+              sortingField: (r) => startedByLabel(r.started_by),
+              cell: (r) => <span className="small">{startedByLabel(r.started_by)}</span>,
+            },
+          ]}
+        />
+      )}
 
       {planning ? (
         <Modal className="dialog dialog-wide" labelledBy="runbook-test-title" onClose={closePlan}>
@@ -431,7 +443,7 @@ function Plan({ id }: { id: string }) {
   if (plan.isError) {
     return (
       <p className="error" role="alert">
-        Could not test this runbook: {plan.error.message}
+        Could not test this runbook: {loadErrorText(plan.error)}
       </p>
     );
   }

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
 import { loadErrorText } from '../src/pageerror.ts';
 
-const unreachable = 'The hub did not answer. This loads by itself once the hub is back, or press Retry.';
+const unreachable = 'The hub did not answer. This loads again by itself once the hub is back.';
 
 test('a read that never reached the hub is said in words, not the browser text', () => {
   for (const msg of ['Load failed', 'Failed to fetch', 'NetworkError when attempting to fetch resource.']) {

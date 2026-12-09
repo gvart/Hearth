@@ -610,7 +610,7 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
               </option>
             ))}
           </select>
-          {automations.isError ? <span className="error small">Could not list the automations: {automations.error.message}</span> : null}
+          {automations.isError ? <span className="error small">Could not list the automations: {loadErrorText(automations.error)}</span> : null}
         </label>
         <Button type="submit" disabled={id === ''}>
           Trust

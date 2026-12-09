@@ -57,6 +57,7 @@ import {
   type SettingsSchema,
 } from '../pluginsettingsform.ts';
 import { parseUI, pluginPageHash } from '../pluginui.ts';
+import { loadErrorText } from '../pageerror.ts';
 import { changeError, pluginProblem } from './pluginErrors.ts';
 import { FieldInput } from './PluginInstanceForm.tsx';
 import { CustomNotice, RiskPill, TierBadge } from './PluginBits.tsx';
@@ -321,7 +322,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
     content: (
       <Choose
         loading={reg.isPending || views.isPending}
-        error={reg.isError ? reg.error.message : undefined}
+        error={reg.isError ? loadErrorText(reg.error) : undefined}
         empty={catalogEmpty}
         choices={filterChoices(all, search)}
         total={all.length}
@@ -535,6 +536,10 @@ function failure(err: unknown, schema: SettingsSchema | undefined): string {
       return `${schema?.properties[fe.field]?.title ?? fe.field}: ${fe.message} Go back to that step to change it.`;
     }
     return changeError(err) ?? err.message;
+  }
+  // Never reached the hub (the browser says "Failed to fetch"): connecting again skips what is done.
+  if (err instanceof TypeError) {
+    return 'The hub did not answer. Check that it runs, then connect again: what is done already is not done twice.';
   }
   return err instanceof Error ? err.message : 'Something went wrong.';
 }

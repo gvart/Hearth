@@ -383,6 +383,24 @@ export function AuditPage() {
     },
   ];
 
+  const loadError = (
+    <Alert
+      type="error"
+      header="Could not load the audit log"
+      action={
+        <Button
+          onClick={() => {
+            void audit.refetch();
+          }}
+        >
+          Retry
+        </Button>
+      }
+    >
+      {loadErrorText(audit.error)}
+    </Alert>
+  );
+
   return (
     <main className="content">
       <PageHeader
@@ -429,52 +447,39 @@ export function AuditPage() {
         </Sheet>
       ) : null}
 
-      <Table
-        label="Audit entries"
-        title="Entries"
-        items={entries}
-        columns={columns}
-        rowKey={(e) => rowKeys.get(e) ?? e.id}
-        defaultSort={{ id: 'when', desc: true }}
-        defaultPageSize={25}
-        preferencesKey="audit"
-        loading={audit.isPending}
-        error={
-          audit.isError ? (
-            <Alert
-              type="error"
-              header="Could not load the audit log"
-              action={
-                <Button
-                  onClick={() => {
-                    void audit.refetch();
-                  }}
-                >
-                  Retry
-                </Button>
-              }
-            >
-              {loadErrorText(audit.error)}
-            </Alert>
-          ) : undefined
-        }
-        empty={
-          <>
-            <p>
-              <strong>Nothing here</strong>
-            </p>
-            <p className="muted">
-              No entries match these filters.
-              {!filters.views && !filters.class && !filters.action ? ' Views are hidden: turn on Show views to list them.' : ''}
-            </p>
-            {filtered ? (
-              <Button onClick={clear}>Clear filters</Button>
-            ) : null}
-          </>
-        }
-        propertyFilter={{ controls: filterControls, match: () => true, active: filtered, clear, remote: true }}
-        onRowOpen={setOpen}
-      />
+      {/* Nothing read yet: the alert alone, not an empty table that counts 0 entries. */}
+      {audit.isError && !audit.data ? (
+        loadError
+      ) : (
+        <Table
+          label="Audit entries"
+          title="Entries"
+          items={entries}
+          columns={columns}
+          rowKey={(e) => rowKeys.get(e) ?? e.id}
+          defaultSort={{ id: 'when', desc: true }}
+          defaultPageSize={25}
+          preferencesKey="audit"
+          loading={audit.isPending}
+          error={audit.isError ? loadError : undefined}
+          empty={
+            <>
+              <p>
+                <strong>Nothing here</strong>
+              </p>
+              <p className="muted">
+                No entries match these filters.
+                {!filters.views && !filters.class && !filters.action ? ' Views are hidden: turn on Show views to list them.' : ''}
+              </p>
+              {filtered ? (
+                <Button onClick={clear}>Clear filters</Button>
+              ) : null}
+            </>
+          }
+          propertyFilter={{ controls: filterControls, match: () => true, active: filtered, clear, remote: true }}
+          onRowOpen={setOpen}
+        />
+      )}
       {audit.hasNextPage ? (
         <div className="audit-more">
           <Button

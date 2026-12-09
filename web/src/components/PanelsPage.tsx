@@ -505,7 +505,7 @@ function PanelEditor({ panel, devices, onClose }: { panel: Panel; devices: Devic
 
         <p className="muted small">
           Only restarts can be offered, never anything risky. Each one a guest takes is decided by the hub&apos;s
-          policy (the <code>guest</code> actor) and audited.
+          policy, under its rule for panel share links, and audited.
         </p>
         {save.isError ? (
           <p className="error" role="alert">
@@ -710,7 +710,7 @@ function NewPanel({ devices, onClose }: { devices: Device[]; onClose: () => void
             description: (
               <>
                 Only restarts can be offered, never anything risky. Each one a guest takes is decided by the
-                hub&apos;s policy (the <code>guest</code> actor) and audited.
+                hub&apos;s policy, under its rule for panel share links, and audited.
               </>
             ),
             content:
