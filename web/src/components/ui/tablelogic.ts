@@ -6,6 +6,15 @@ import { isValidElement, type ReactNode } from 'react';
 import { rangeText } from './logic.ts';
 
 /**
+ * Whether the title's counter and the pager show: not while the read failed with no rows, where
+ * "(0)" and "0 of 0" would say the collection is empty when nothing could be read. Rows read before
+ * the failure keep their counter and pages.
+ */
+export function showsCounts(count: number, failed: boolean): boolean {
+  return !failed || count > 0;
+}
+
+/**
  * The rows' range under a table: "1 to 10 of 42", and "0 of 4" while a filter matches none of 4
  * rows, so the pager still says how many there are.
  */

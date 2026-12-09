@@ -23,7 +23,7 @@ import {
   type SortState,
   type TablePrefs,
 } from './logic.ts';
-import { isActionColumn, pagerText } from './tablelogic.ts';
+import { isActionColumn, pagerText, showsCounts } from './tablelogic.ts';
 import './table.css';
 
 export interface TableColumn<T> {
@@ -256,6 +256,7 @@ export function Table<T>({
   const colSpan = shownColumns.length + (selection ? 1 : 0);
   const heading = title ?? label;
   // Empty, the collection is its empty state alone: no filter, preferences, pages or row actions.
+  const counts = showsCounts(items.length, Boolean(error));
   const tools = showsTools(items.length, { loading, filtering, remote: propertyFilter?.remote });
   const hasFilters = filterText !== undefined || propertyFilter !== undefined;
   const rowActions = tools && selection && selectionActions ? selectionActions(chosenRows) : null;
@@ -308,7 +309,8 @@ export function Table<T>({
       <div className="ui-table-head">
         <div className="ui-table-title">
           <h2 id={`${id}-title`}>
-            {heading} <span className="ui-table-counter">{counterText(matching.length, items.length)}</span>
+            {heading}{' '}
+            {counts ? <span className="ui-table-counter">{counterText(matching.length, items.length)}</span> : null}
           </h2>
           {/* Polite, and present while empty, so a screen reader hears each change of the choice. */}
           <span className="ui-table-selected" role="status">
@@ -510,7 +512,7 @@ export function Table<T>({
         </table>
       </div>
       )}
-      {tools ? (
+      {tools && counts ? (
       <nav className="ui-table-pager" aria-label={`${label} pages`}>
         <span className="muted small" aria-live="polite">
           {pagerText(current, prefs.pageSize, matching.length, items.length)}

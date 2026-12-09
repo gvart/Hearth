@@ -2,6 +2,7 @@
 // component (components/ui/ErrorBoundary.tsx) so node --test can check it (web/test/shell.test.mjs).
 
 import { createElement, lazy, type ComponentType } from 'react';
+import { ApiError, NetworkError } from './api/client.ts';
 
 /** What the browsers say when a page's code (a chunk) did not arrive. */
 const chunkMessages = [
@@ -40,6 +41,20 @@ export function pageErrorText(err: unknown, hubDown: boolean): PageErrorText {
     header: 'This page stopped working',
     detail: `Something went wrong while drawing it.${why} Retry, or reload Hearth.`,
   };
+}
+
+/**
+ * What a read that failed says on its page, in place of the browser's own text ("Failed to fetch",
+ * "Load failed"): a request that never got an answer (NetworkError), or met only a proxy in front of
+ * a hub that is down (a 502-504 without the hub's error body), says so in words. Reads that failed are
+ * made again by themselves once the hub answers (App.tsx), so the sentence says that too. Anything
+ * else (the hub's own error, a page that is not the hub's) is named by what it said.
+ */
+export function loadErrorText(err: unknown): string {
+  if (err instanceof NetworkError || (err instanceof ApiError && err.code === 'unknown' && err.status >= 502 && err.status <= 504)) {
+    return 'The hub did not answer. This loads again by itself once the hub is back.';
+  }
+  return err instanceof Error && err.message ? err.message : 'Something went wrong.';
 }
 
 /** The pages of lazyRetry whose last load failed, each with the way to try it again. */
