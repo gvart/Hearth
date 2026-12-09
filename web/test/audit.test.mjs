@@ -68,7 +68,7 @@ test('actions read as what happened, and a new one is spelled out from its name'
   assert.equal(actionLabel('kube.node.drain'), 'Kubernetes node drain');
   assert.equal(actionLabel('unifi.ap.restart'), 'UniFi access point restart');
   assert.equal(actionLabel('runbook.pass_over'), 'Passed over a runbook step');
-  assert.equal(actionLabel('runbook.check'), 'Runbook check');
+  assert.equal(actionLabel('runbook.dry_run'), 'Runbook dry run');
   assert.equal(actionLabel('something'), 'Something');
 });
 
@@ -211,7 +211,7 @@ test('entries on a runbook run link to the run', () => {
 test('plugin actions read in plain words, not as action names', () => {
   assert.equal(actionLabel('plugin.registry.install'), 'Installed a plugin');
   assert.equal(actionLabel('plugin.instance.create'), 'Set up a plugin connection');
-  assert.equal(actionLabel('plugin.host.call'), 'Plugin network use');
+  assert.equal(actionLabel('plugin.host.call'), 'Plugin network request');
   assert.equal(actionLabel('plugin.command.safe'), 'Ran a plugin command');
   assert.equal(actorLabel('hub', 'hub/plugins'), 'Hub, for its plugins');
   assert.equal(actorLabel('hub', 'node-1'), 'Hub node-1');
@@ -258,4 +258,46 @@ test('an approval request reads as what it asks to do, and who asked in one voca
   assert.equal(actorText('web', '127.0.0.1'), 'admin from 127.0.0.1');
   assert.equal(actorText('automation', 'runbook/disk-check'), 'Runbook disk-check');
   assert.equal(actorText('automation', 'disk-report'), 'Automation disk-report');
+});
+
+// Every action policy knows (internal/policy/policy.go) reads as a sentence in the log and its What
+// filter, and every one that may be held for approval reads as a request: none falls back to its
+// name spelled out ("Panel link create").
+test('every policy action has a label, and every holdable one a request', async () => {
+  const { hasRequestName, isNamedAction } = await import('../src/audit.ts');
+  const policy = readFileSync(new URL('../../internal/policy/policy.go', import.meta.url), 'utf8');
+  const consts = new Map([...policy.matchAll(/^\s*(\w+)\s+Action = "([\w.]+)"/gm)].map((m) => [m[1], m[2]]));
+  assert.ok(consts.size > 80, `read ${String(consts.size)} actions from policy.go`);
+  for (const action of consts.values()) {
+    assert.ok(isNamedAction(action), `${action} has no label in audit.ts`);
+  }
+  const rules = [...policy.matchAll(/^\s*(\w+):\s*{class: (\w+),([^\n]*)}/gm)];
+  assert.ok(rules.length > 80, `read ${String(rules.length)} rules from policy.go`);
+  for (const [, name, cls, rest] of rules) {
+    const action = consts.get(name);
+    if (!action || cls === 'Read' || /\bfixed: true/.test(rest)) {
+      continue;
+    }
+    assert.ok(hasRequestName(action), `${action} has no request label in audit.ts`);
+  }
+});
+
+test('audit rows say why in a sentence, the raw chain kept for the detail', async () => {
+  const { resultText } = await import('../src/audit.ts');
+  const names = { label: (p) => (p === 'ntfy' ? 'ntfy' : p === 'pihole' ? 'Pi-hole' : undefined) };
+  const cases = [
+    [
+      'error: notify phone (plugin ntfy): plugin command failed: cannot reach 127.0.0.1:27996: sdk: http: http POST http://127.0.0.1:27996/phone: dial tcp 127.0.0.1:27996: connect: connection refused',
+      undefined,
+      'Cannot reach 127.0.0.1:27996: nothing answers there.',
+    ],
+    ['error: plugin command failed: Get "https://pi.hole/api": 401 Unauthorized', { plugin: 'pihole' }, 'Pi-hole was refused: the credential is wrong or expired.'],
+    ['error: webhook: Post "https://hooks.example/x": x509: certificate signed by unknown authority', undefined, 'The hub does not trust the certificate of hooks.example.'],
+    // An error that names no host keeps its own words: the exit status is the point.
+    ['error: exec /usr/bin/false on device nas-box: exit status 1', undefined, 'exec /usr/bin/false on device nas-box: exit status 1'],
+    ['denied by policy', undefined, 'denied by policy'],
+  ];
+  for (const [result, detail, want] of cases) {
+    assert.equal(resultText({ result, detail }, names), want, result);
+  }
 });

@@ -79,6 +79,34 @@ function hostOf(raw: string): string | undefined {
  */
 export function pluginProblem(raw: string, label = 'The plugin'): PluginProblem {
   const details = raw.trim();
+  const known = knownProblem(details, label);
+  if (known) {
+    return known;
+  }
+  let own = details;
+  for (const w of wrappers) {
+    own = own.replace(w, '');
+  }
+  // The first clause of what is left: the rest of the chain is for Details.
+  const first = own.split(/:\s/)[0] || own;
+  const title = first.charAt(0).toUpperCase() + first.slice(1);
+  return { title: /[.!?]$/.test(title) ? title : `${title}.`, details };
+}
+
+/**
+ * An error as one line for a table, where Details keeps the raw text: a failure to reach a host the
+ * error names ("Cannot reach 127.0.0.1:9: nothing answers there.") instead of its chain of wrappers
+ * (sdk: http: dial tcp …); any other error as it is (a socket, an agent's own words), since its own words may be all there is (an
+ * exit status). label says who was refused or does not trust a certificate.
+ */
+export function errorSummary(raw: string, label = 'The hub'): string {
+  const details = raw.trim();
+  // Only a network error of the hub's own: dialling a host, a URL or a name lookup.
+  return /dial tcp|https?:\/\/|lookup /i.test(details) && hostOf(details) ? (knownProblem(details, label)?.title ?? details) : details;
+}
+
+/** The failures pluginProblem knows by their words, undefined for any other. */
+function knownProblem(details: string, label: string): PluginProblem | undefined {
   const m = details.toLowerCase();
   const host = hostOf(details);
   const at = host ? ` ${host}` : '';
@@ -110,12 +138,5 @@ export function pluginProblem(raw: string, label = 'The plugin'): PluginProblem 
   if (/no route to host|network is unreachable|host is down|cannot reach/.test(m)) {
     return { title: `Cannot reach${at || ' the server'}.`, hint: 'Check that it is up and that the hub can reach it.', details };
   }
-  let own = details;
-  for (const w of wrappers) {
-    own = own.replace(w, '');
-  }
-  // The first clause of what is left: the rest of the chain is for Details.
-  const first = own.split(/:\s/)[0] || own;
-  const title = first.charAt(0).toUpperCase() + first.slice(1);
-  return { title: /[.!?]$/.test(title) ? title : `${title}.`, details };
+  return undefined;
 }
