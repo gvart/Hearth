@@ -350,7 +350,7 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
               Policy holds a terminal on {name} until someone approves it on the Approvals page. It opens here as soon as
               it is approved.
               {timeLeft(status.expires, now) !== 'expired'
-                ? ` Unanswered, the request expires in ${timeLeft(status.expires, now)}.`
+                ? <> Unanswered, the request expires in <span className="terminal-nowrap">{timeLeft(status.expires, now)}</span>.</>
                 : ''}
             </p>
             <div className="terminal-wait-actions">
