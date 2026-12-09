@@ -227,8 +227,8 @@ export const tips: Record<TipId, TipText> = {
   home: {
     about: "Home",
     lines: [
-      "Home is the lab at a glance: devices online, runs that failed in the last day, approvals waiting and platforms with errors, each a link to its list.",
-      "Needs attention lists what wants you, most urgent first. A new hub shows the first steps here until they are done or hidden.",
+      "Home is the lab at a glance: devices online, automations and runbooks failing (their last run, in the past week, failed), approvals waiting and platforms with errors, each a link to its list.",
+      "Needs attention lists each of them, most urgent first, then updates. A new hub shows the first steps here until they are done or hidden.",
     ],
     docs: "getting-started.md",
   },

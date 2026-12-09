@@ -79,18 +79,103 @@ export function suggestedName(h: Pick<NetworkHost, 'hostname'>): string {
     .slice(0, 63);
 }
 
+export interface DeviceCounts {
+  /** Every device that can come back: the hub's (not revoked), plugins' and adopted hosts. */
+  total: number;
+  online: number;
+  /** Exactly the rows the Devices list shows filtered to Offline (#/devices?status=offline). */
+  offline: number;
+}
+
 /**
- * The Devices page's subtitle: how many devices are online, agents and
- * adopted network hosts together, and how many of them run no agent.
+ * How many devices there are, are online and are offline: the one count for the Devices header and
+ * Home's figure. A row's status is the one the Status filter reads: the hub's word for its own
+ * devices, what a plugin's device counts as (pluginDeviceStatus `as`) for the others. A revoked
+ * device can never come back and is not counted. Adopted hosts count in the total and online; they
+ * are listed in their own table, which the Status filter does not reach, so not in offline.
  */
-export function devicesSummary(agents: { status: string }[], adopted: { online: boolean }[]): string {
-  const total = agents.length + adopted.length;
+export function deviceCounts(
+  agents: readonly { status: string }[],
+  fromPlugins: readonly { as?: 'online' | 'offline' }[],
+  adopted: readonly { online: boolean }[],
+): DeviceCounts {
+  const statuses = [...agents.map((d) => d.status), ...fromPlugins.map((p) => p.as ?? '')].filter((s) => s !== 'revoked');
+  return {
+    total: statuses.length + adopted.length,
+    online: statuses.filter((s) => s === 'online').length + adopted.filter((h) => h.online).length,
+    offline: statuses.filter((s) => s === 'offline').length,
+  };
+}
+
+/**
+ * The Devices page's subtitle: how many devices are online (deviceCounts), and how many of them
+ * come from plugins or run no agent, so the count reads against the rows.
+ */
+export function devicesSummary(
+  agents: { status: string }[],
+  adopted: { online: boolean }[],
+  fromPlugins: { as?: 'online' | 'offline' }[] = [],
+): string {
+  const { total, online } = deviceCounts(agents, fromPlugins, adopted);
   if (total === 0) {
     return 'No devices yet';
   }
-  const online = agents.filter((d) => d.status === 'online').length + adopted.filter((h) => h.online).length;
-  const summary = `${String(online)} of ${String(total)} online`;
-  return adopted.length === 0 ? summary : `${summary} · ${String(adopted.length)} without an agent`;
+  return [
+    `${String(online)} of ${String(total)} online`,
+    fromPlugins.length > 0 ? `${String(fromPlugins.length)} from plugins` : '',
+    adopted.length > 0 ? `${String(adopted.length)} without an agent` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * Why Upgrade does nothing for the devices chosen, in words; undefined when one of them can be
+ * upgraded from here (online, an older release than the hub's, and it upgrades itself).
+ */
+export function upgradeBlocked(
+  devices: { status: string; agent_version?: { hub: string; upgrade_available: boolean; remote_upgrade: boolean } }[],
+): string | undefined {
+  if (devices.some((d) => d.status === 'online' && d.agent_version?.upgrade_available && d.agent_version.remote_upgrade)) {
+    return undefined;
+  }
+  const agents = devices.filter((d) => d.agent_version);
+  if (agents.length === 0) {
+    return 'Nothing to upgrade: the chosen devices run no Hearth agent';
+  }
+  const hub = agents[0]?.agent_version?.hub ?? '';
+  // The hub offers its own release to agents (internal/hub/tokens.go releaseVersion): a dev or snapshot build has none.
+  if (!isRelease(hub)) {
+    return `Nothing to upgrade to: this hub runs ${hub ? `a development build (${hub})` : 'a development build'}, not a release`;
+  }
+  const behind = agents.filter((d) => d.agent_version?.upgrade_available);
+  if (behind.length === 0) {
+    return `Nothing to upgrade: the chosen agents already run ${hub}, the hub's version`;
+  }
+  if (!behind.some((d) => d.status === 'online')) {
+    return 'The chosen devices are offline: an agent upgrades only while it is connected';
+  }
+  return "The chosen agents can't upgrade themselves: open a device for the command that upgrades it";
+}
+
+/** Whether a version names a release, as the hub reads it: v1.2.3 or v1.2.3-rc.1, not a snapshot. */
+function isRelease(v: string): boolean {
+  return /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$/.test(v) && !v.endsWith('-snapshot');
+}
+
+/**
+ * The word for a plugin's device in the Devices list. A device the plugin cannot reach is
+ * Unreachable, an error, so that Offline means one thing on the page: an agent that is off (grey).
+ */
+export function pluginStatusWord(s: { type: string; label: string }): string {
+  return s.type === 'error' && s.label.toLowerCase() === 'offline' ? 'Unreachable' : s.label;
+}
+
+/** The Status filter a Devices link asks for (#/devices?status=offline), if it is one the page offers. */
+export function statusFromHash(hash: string): string {
+  const q = hash.indexOf('?');
+  const status = q < 0 ? '' : (new URLSearchParams(hash.slice(q + 1)).get('status') ?? '');
+  return ['online', 'offline', 'unknown', 'revoked'].includes(status) ? status : '';
 }
 
 /**

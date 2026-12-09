@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { devicesSummary, latest, rememberView, storedView, type DevicesView } from '../devices.ts';
+import { devicesSummary, latest, pluginStatusWord, rememberView, statusFromHash, storedView, upgradeBlocked, type DevicesView } from '../devices.ts';
 import {
   deviceFilterActive,
   deviceFilterText,
@@ -8,7 +8,6 @@ import {
   matchesDeviceFilter,
   noDeviceFilter,
   statusRank,
-  upgradeTargets,
   type DeviceFilter,
   type DeviceSource,
 } from '../devicelist.ts';
@@ -85,7 +84,7 @@ function DeviceStatus({ device, stale = false }: { device: Device; stale?: boole
 function PluginStatus({ status, label, stale = false }: { status: PluginDeviceStatus; label: string; stale?: boolean }) {
   return (
     <span className="device-status">
-      {stale ? <LastKnown label={status.label} /> : <StatusIndicator type={status.type}>{status.label}</StatusIndicator>}
+      {stale ? <LastKnown label={pluginStatusWord(status)} /> : <StatusIndicator type={status.type}>{pluginStatusWord(status)}</StatusIndicator>}
       {status.error ? (
         <span className="device-status-error muted small" title={status.error}>
           {errorSummary(status.error, label)}
@@ -122,7 +121,8 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
   // An add-device link (#/add-device, as the command bar makes) opens the dialog.
   const [adding, setAdding] = useState(() => window.location.hash === addDeviceHash);
   const [view, setView] = useState<DevicesView>(storedView);
-  const [filter, setFilter] = useState<DeviceFilter>(noDeviceFilter);
+  // A link may ask for a status (Home's offline figure opens #/devices?status=offline).
+  const [filter, setFilter] = useState<DeviceFilter>(() => ({ ...noDeviceFilter, status: statusFromHash(window.location.hash) }));
   const [bulk, setBulk] = useState<{ what: 'upgrade' | 'panel'; rows: Device[] } | undefined>();
   const [picked, setPicked] = useState<PickedCommand>();
 
@@ -142,6 +142,7 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
     ],
     [list, fromPlugins.rows],
   );
+  const pluginStatuses = useMemo(() => rows.flatMap((r) => (r.status ? [r.status] : [])), [rows]);
   // Adopted network hosts are devices too: with one, the page is not empty.
   const adopted = adoptedHosts(hosts.data ?? []);
   const empty = devices.isSuccess && rows.length === 0 && adopted.length === 0 && !hosts.isPending;
@@ -162,6 +163,8 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
     const onHash = () => {
       if (window.location.hash === addDeviceHash) {
         setAdding(true);
+      } else if (window.location.hash.startsWith(`${devicesHash}?`)) {
+        setFilter({ ...noDeviceFilter, status: statusFromHash(window.location.hash) });
       }
     };
     window.addEventListener('hashchange', onHash);
@@ -376,10 +379,7 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
         <Button
           small
           disabledReason={
-            choose ??
-            (upgradeTargets(hubDevices).upgradable.length === 0
-              ? 'None of the chosen devices is online with an agent behind the hub that upgrades itself'
-              : undefined)
+            choose ?? upgradeBlocked(hubDevices)
           }
           onClick={() => {
             setBulk({ what: 'upgrade', rows: hubDevices });
@@ -409,7 +409,7 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
           description={
             devices.data ? (
               <span className="devices-summary">
-                {hubDown ? `Last known: ${devicesSummary(list, adopted)}` : devicesSummary(list, adopted)}
+                {hubDown ? `Last known: ${devicesSummary(list, adopted, pluginStatuses)}` : devicesSummary(list, adopted, pluginStatuses)}
                 {found > 0 ? (
                   <>
                     {' · '}
@@ -542,7 +542,7 @@ function PluginBlock({ row, status, stale }: { row: PluginDeviceRow; status: Plu
     <a
       href={pluginDeviceHash(row.plugin.name, row.device.id)}
       className={status.as === 'online' ? 'dev-block' : 'dev-block dev-block-off'}
-      aria-label={`${name}, ${stale ? 'last known ' : ''}${status.label}`}
+      aria-label={`${name}, ${stale ? 'last known ' : ''}${pluginStatusWord(status)}`}
     >
       <span className="dev-block-head">
         <PluginStatus status={status} label={row.label} stale={stale} />

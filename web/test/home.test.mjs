@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, returningHome, runErrorText } from '../src/home.ts';
 import { pluginPlatformCards } from '../src/platforms.ts';
 import { overviewKpis, platformHealth, recentRuns } from '../src/homeoverview.ts';
+import { deviceCounts } from '../src/devices.ts';
 
 const now = Date.parse('2026-11-29T12:00:00Z');
 const ago = (ms) => new Date(now - ms).toISOString();
@@ -126,24 +127,25 @@ test('the inbox lists what needs a look, then updates, and the health line count
   assert.equal(items[1].href, '#/devices/nas');
   assert.match(items[1].detail, /3 h ago/);
   // Raw errors go behind Show details; the line says it in plain words.
+  assert.equal(items[3].title, 'Runbook drain failed');
   assert.equal(items[3].detail, '2 days ago: A step failed.');
   assert.equal(items[3].raw, 'node busy');
   // An approval reads as what it asks to do, on the device's name, asked by whom.
   assert.equal(items[0].title, 'Run a program on pi: waiting for approval');
-  assert.equal(items[0].detail, 'Asked by Automation x 5 min ago');
+  assert.equal(items[0].detail, 'Requested by Automation x 5 min ago');
   assert.equal(items[2].detail, 'Started just now by admin');
   assert.equal(items.find((i) => i.key === 'plugin-error/broken').raw, 'no memory');
-  const h = health(items, devices);
+  const h = health(items, deviceCounts(devices, [], []));
   assert.deepEqual(h, {
     attention: 8,
     updates: 2,
     healthy: 2,
     devices: 3,
-    counts: { approval: 1, offline: 1, answer: 1, 'failed-run': 2, file: 1, plugin: 1, token: 1, update: 2 },
+    counts: { approval: 1, offline: 1, answer: 1, 'failed-runbook': 1, 'failed-automation': 1, file: 1, plugin: 1, token: 1, update: 2 },
   });
   assert.equal(
     healthLine(h),
-    '1 device offline · 2 failed runs · 1 approval waiting · 1 runbook waiting for you · 1 automation file broken · 1 plugin stopped · 1 token expiring · 2 updates · 2 devices healthy',
+    '1 device offline · 1 automation failing · 1 runbook failing · 1 approval waiting · 1 runbook waiting for you · 1 automation file broken · 1 plugin stopped · 1 token expiring · 2 updates · 2 devices healthy',
   );
 });
 
@@ -158,7 +160,7 @@ test('the health line counts devices and runs apart, and leaves out what is zero
   assert.equal(healthLine(h({}, 0, 0)), 'No devices yet');
   assert.equal(healthLine(h({}, 41, 41)), 'All 41 devices healthy');
   assert.equal(healthLine(h({}, 1, 1)), '1 device, healthy');
-  assert.equal(healthLine(h({ offline: 1, 'failed-run': 1 }, 1, 2)), '1 device offline · 1 failed run · 1 device healthy');
+  assert.equal(healthLine(h({ offline: 1, 'failed-automation': 1 }, 1, 2)), '1 device offline · 1 automation failing · 1 device healthy');
   assert.equal(healthLine(h({ offline: 2 }, 0, 2)), '2 devices offline');
   assert.equal(healthLine(h({ update: 1 }, 2, 2)), '1 update · 2 devices healthy');
   assert.equal(healthLine(h({ approval: 2 }, 0, 0)), '2 approvals waiting');
@@ -232,63 +234,114 @@ test('a run error reads in plain words, never as policy ids or Go wrapping', () 
   }
 });
 
-test('the overview counts devices without the revoked, failed runs of the last day, approvals and erring platforms', () => {
-  const kpis = overviewKpis(
-    {
-      devices: [device('a', 'online'), device('b', 'online'), device('c', 'offline'), device('d', 'revoked')],
-      approvals: [{ id: 'x', status: 'pending' }],
-      runbookRuns: [
-        { id: 'r1', runbook_id: 'rb', status: 'failed', started_at: ago(2 * 60 * min), updated_at: ago(60 * min), finished_at: ago(60 * min) },
-        { id: 'r2', runbook_id: 'rb', status: 'failed', started_at: ago(2 * day), updated_at: ago(2 * day), finished_at: ago(2 * day) },
-      ],
-      automationRuns: [
-        { id: 'a1', automation_id: 'au', status: 'denied', started_at: ago(10 * min), finished_at: ago(9 * min), trigger_id: 't', steps: [] },
-        { id: 'a2', automation_id: 'au', status: 'succeeded', started_at: ago(5 * min), finished_at: ago(4 * min), trigger_id: 't', steps: [] },
-      ],
-      platforms: [
-        { setUp: true, error: true },
-        { setUp: true, error: false },
-        { setUp: false, error: true },
-      ],
-    },
-    now,
-  );
+test('the overview counts devices without the revoked, what Needs attention lists as failing, approvals and erring platforms', () => {
+  const src = {
+    devices: [device('a', 'online'), device('b', 'online'), device('c', 'offline'), device('d', 'revoked')],
+    approvals: [{ id: 'x', status: 'pending', action: 'device.exec', actor_kind: 'web', actor_id: '', created_at: ago(min) }],
+    runbookRuns: [
+      { id: 'r1', runbook_id: 'rb', status: 'failed', started_at: ago(2 * 60 * min), updated_at: ago(60 * min), finished_at: ago(60 * min) },
+      { id: 'r2', runbook_id: 'rb', status: 'failed', started_at: ago(2 * day), updated_at: ago(2 * day), finished_at: ago(2 * day) },
+    ],
+    // One automation that failed twice is one automation failing.
+    automationRuns: [
+      { id: 'a1', automation_id: 'au', status: 'failed', started_at: ago(10 * min), finished_at: ago(9 * min), trigger_id: 't', steps: [] },
+      { id: 'a0', automation_id: 'au', status: 'failed', started_at: ago(30 * min), finished_at: ago(29 * min), trigger_id: 't', steps: [] },
+      { id: 'b1', automation_id: 'ok', status: 'succeeded', started_at: ago(5 * min), finished_at: ago(4 * min), trigger_id: 't', steps: [] },
+    ],
+    platforms: [
+      { name: 'pihole', label: 'Pi-hole', setUp: true, error: true, raw: 'Get "http://127.0.0.1:9/api": dial tcp 127.0.0.1:9: connect: connection refused', href: '#/p/pihole' },
+      { name: 'kube', label: 'Kubernetes', setUp: true, error: false, href: '#/p/kube' },
+      { name: 'talos', label: 'Talos', setUp: false, error: true, href: '#/p/talos' },
+    ],
+  };
+  const items = attentionItems(src, now);
+  const kpis = overviewKpis({ ...src, items });
   const by = Object.fromEntries(kpis.map((k) => [k.id, k]));
   assert.equal(by.devices.value, 2);
   assert.equal(by.devices.detail, '1 offline');
   assert.equal(by.devices.tone, 'attention');
-  assert.equal(by.runs.value, 2, 'one runbook and one automation in the last 24 h, the older one not');
+  assert.equal(by.devices.href, '#/devices?status=offline', 'the figure opens the list filtered to what it counts');
+  // The figure, the health line and the inbox count the same thing.
+  assert.equal(by.runs.value, 2);
+  assert.equal(by.runs.detail, '1 automation · 1 runbook');
+  assert.equal(items.filter((i) => i.group === 'failed-automation' || i.group === 'failed-runbook').length, by.runs.value);
+  assert.match(healthLine(health(items, deviceCounts(src.devices, [], []))), /1 automation failing · 1 runbook failing/);
   assert.equal(by.runs.href, '#/automations');
   assert.equal(by.approvals.value, 1);
   assert.equal(by.approvals.href, '#/approvals');
   assert.equal(by.platforms.value, 1, 'a platform not set up is not counted');
   assert.equal(by.platforms.detail, 'of 2 connected');
+  const platform = items.filter((i) => i.group === 'platform');
+  assert.equal(platform.length, by.platforms.value, 'Needs attention lists the platforms the figure counts');
+  assert.equal(platform[0].title, 'Pi-hole cannot be read');
+  assert.equal(platform[0].href, '#/p/pihole');
+  assert.match(platform[0].raw, /connection refused/);
+  assert.doesNotMatch(platform[0].detail, /dial tcp/);
+  assert.match(healthLine(health(items, deviceCounts(src.devices, [], []))), /1 platform with an error/);
   for (const k of kpis) {
     assert.ok(k.href.startsWith('#/'), k.id);
   }
 });
 
+test('a platform whose plugin stopped is listed once, as the platform', () => {
+  const items = attentionItems(
+    {
+      plugins: [{ name: 'pihole', version: '1.0.0', error: 'crashed' }],
+      platforms: [{ name: 'pihole', label: 'Pi-hole', setUp: true, error: true, raw: 'crashed', href: '#/p/pihole' }],
+    },
+    now,
+  );
+  assert.deepEqual(
+    items.map((i) => i.key),
+    ['platform/pihole'],
+  );
+});
+
+test('automations and runbooks read by their name, their id beside it', () => {
+  const items = attentionItems(
+    {
+      automations: [{ id: 'check-fail', file: 'check-fail.yaml', description: 'Check a dead port', problems: [] }],
+      runbooks: [{ id: 'drain', description: 'Drain a node', steps: 2 }],
+      approvals: [{ id: 'p', action: 'automation.exec', target: '', actor_kind: 'automation', actor_id: 'check-fail', created_at: ago(5 * min) }],
+      automationRuns: [{ id: 'x', automation_id: 'check-fail', status: 'failed', error: 'exit status 1', started_at: ago(min), finished_at: ago(min) }],
+      runbookRuns: [
+        { id: 'r', runbook_id: 'drain', status: 'failed', started_at: ago(min), updated_at: ago(min), finished_at: ago(min) },
+        { id: 'w', runbook_id: 'drain', status: 'waiting', awaiting: 'go', started_at: ago(min * 2), updated_at: ago(min), started_by: 'web/127.0.0.1' },
+      ],
+    },
+    now,
+  );
+  const of = (key) => items.find((i) => i.key === key);
+  assert.equal(of('approval/p').detail, 'Requested by Check a dead port (automation check-fail) 5 min ago');
+  assert.equal(of('automation/x').title, 'Check a dead port failed');
+  assert.equal(of('automation/x').detail, 'Automation check-fail · just now: A step failed.');
+  assert.equal(of('runbook/r').title, 'Drain a node failed');
+  assert.equal(of('runbook-wait/w').title, 'Drain a node is waiting for you');
+  assert.match(of('runbook-wait/w').detail, /^Runbook drain · Started/);
+});
+
 test('a source not loaded has no figure, never a zero', () => {
-  const kpis = overviewKpis({}, now);
+  const kpis = overviewKpis({});
   for (const k of kpis) {
     assert.equal(k.value, undefined, k.id);
     assert.equal(k.tone, 'calm', k.id);
   }
-  const calm = Object.fromEntries(overviewKpis({ devices: [device('a', 'online')], runbookRuns: [], automationRuns: [], approvals: [], platforms: [] }, now).map((k) => [k.id, k]));
+  const calm = Object.fromEntries(
+    overviewKpis({ devices: [device('a', 'online')], runbookRuns: [], automationRuns: [], approvals: [], platforms: [], items: [] }).map((k) => [k.id, k]),
+  );
   assert.equal(calm.devices.detail, 'of 1');
+  assert.equal(calm.devices.href, '#/devices');
   assert.equal(calm.runs.value, 0);
-  assert.equal(calm.runs.detail, 'None failed');
+  assert.equal(calm.runs.detail, 'No automation or runbook');
 });
 
-test('failed runbooks only send the figure to Runbooks', () => {
-  const kpis = overviewKpis(
-    { runbookRuns: [{ id: 'r', runbook_id: 'rb', status: 'rollback_failed', started_at: ago(min), updated_at: ago(min) }], automationRuns: [] },
-    now,
-  );
+test('failing runbooks only send the figure to Runbooks', () => {
+  const src = { runbookRuns: [{ id: 'r', runbook_id: 'rb', status: 'rollback_failed', started_at: ago(min), updated_at: ago(min) }], automationRuns: [] };
+  const kpis = overviewKpis({ ...src, items: attentionItems(src, now) });
   assert.equal(kpis.find((k) => k.id === 'runs').href, '#/runbooks');
 });
 
-test('recent runs are the newest first, across automations and runbooks', () => {
+test('recent runs are the newest first, across automations and runbooks, by name where they have one', () => {
   const runs = recentRuns(
     {
       runbookRuns: [{ id: 'r1', runbook_id: 'check-nas', status: 'succeeded', started_at: ago(30 * min) }],
@@ -296,49 +349,35 @@ test('recent runs are the newest first, across automations and runbooks', () => 
         { id: 'a1', automation_id: 'nightly', status: 'failed', started_at: ago(10 * min) },
         { id: 'a0', status: 'failed', started_at: ago(min) },
       ],
+      automations: [{ id: 'nightly', description: 'Nightly backup' }],
     },
     5,
   );
   assert.deepEqual(
-    runs.map((r) => [r.kind, r.name, r.href]),
+    runs.map((r) => [r.kind, r.name, r.id, r.href]),
     [
-      ['Automation', 'nightly', '#/automations/edit/nightly'],
-      ['Runbook', 'check-nas', '#/runbooks/run/r1'],
+      ['Automation', 'Nightly backup', 'nightly', '#/automations/edit/nightly'],
+      ['Runbook', 'check-nas', undefined, '#/runbooks/run/r1'],
     ],
   );
 });
 
 test('a platform is in error when its plugin is unreachable or a read of its connection failed', () => {
+  const card = (name, state, error = '') => ({ name, label: name, setUp: true, state, error, hash: `#/p/${name}` });
   const health = platformHealth(
+    [card('pihole', 'connected'), card('kube', 'unreachable', 'not running on this hub'), card('ok', 'connected')],
     [
-      { name: 'pihole', setUp: true, state: 'connected' },
-      { name: 'kube', setUp: true, state: 'unreachable' },
-      { name: 'ok', setUp: true, state: 'connected' },
-    ],
-    [
-      { name: 'pihole', instances: [{ health: { status: 'error' } }] },
+      { name: 'pihole', instances: [{ health: { status: 'error', error: 'connection refused' } }] },
       { name: 'ok', instances: [{ health: { status: 'ok' } }] },
     ],
   );
   assert.deepEqual(
-    health.map((h) => h.error),
-    [true, true, false],
+    health.map((h) => [h.error, h.raw]),
+    [
+      [true, 'connection refused'],
+      [true, 'not running on this hub'],
+      [false, undefined],
+    ],
   );
 });
 
-test('a runbook run that did not answer is not a failure, and a cut list says its count is a floor', () => {
-  const unknown = overviewKpis({ runbookRuns: [{ id: 'r', runbook_id: 'rb', status: 'unknown', started_at: ago(min), updated_at: ago(min) }], automationRuns: [] }, now);
-  assert.equal(unknown.find((k) => k.id === 'runs').value, 0);
-  // 100 automation runs, the list's cap, the oldest still inside the day: there may be more.
-  const full = Array.from({ length: 100 }, (_, i) => ({ id: `a${i}`, automation_id: 'au', status: 'failed', started_at: ago(i * min), finished_at: ago(i * min) }));
-  const runs = overviewKpis({ automationRuns: full, runbookRuns: [] }, now).find((k) => k.id === 'runs');
-  assert.equal(runs.value, 100);
-  assert.equal(runs.atLeast, true);
-  assert.match(runs.detail, /^At least 100/);
-  // The same count from a list that is not full is exact.
-  const exact = overviewKpis({ automationRuns: full.slice(0, 99), runbookRuns: [] }, now).find((k) => k.id === 'runs');
-  assert.equal(exact.atLeast, undefined);
-  // A full list whose oldest run is older than the day lost nothing of the window.
-  const old = full.map((r, i) => (i === 99 ? { ...r, started_at: ago(2 * day), finished_at: ago(2 * day) } : r));
-  assert.equal(overviewKpis({ automationRuns: old, runbookRuns: [] }, now).find((k) => k.id === 'runs').atLeast, undefined);
-});

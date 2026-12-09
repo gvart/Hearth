@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAllAutomationRuns } from '../api/admin.ts';
 import { useAutomations } from '../api/automations.ts';
 import type { NetworkHost } from '../api/client.ts';
@@ -10,13 +10,18 @@ import {
   useNotifyChannels,
   useNetworkScan,
   useRunbookRuns,
+  useRunbooks,
 } from '../api/hooks.ts';
 import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
 import { pluginPlatformCards } from '../platforms.ts';
+import { deviceCounts, pluginStatusWord } from '../devices.ts';
+import { pluginDeviceStatus } from '../plugindevicestatus.ts';
+import { pluginDeviceHash } from '../pluginui.ts';
+import { usePluginDevices } from './pluginDeviceRows.ts';
 import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
-import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep } from '../home.ts';
+import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep, type PluginDeviceItem } from '../home.ts';
 import { hostKinds } from '../hostkinds.ts';
 import { overviewKpis, platformHealth, recentRuns, type Kpi, type RecentRun } from '../homeoverview.ts';
 import { relativeTime } from '../format.ts';
@@ -68,6 +73,8 @@ export function HomePage() {
   const devices = useDevices();
   const approvals = useApprovals('pending');
   const runbookRuns = useRunbookRuns();
+  // Runbooks and automations are named by their description, not their id.
+  const runbooks = useRunbooks();
   const automations = useAutomations();
   // A hub without automations has no runs to read.
   const automationRuns = useAllAutomationRuns(automations.isSuccess);
@@ -83,6 +90,27 @@ export function HomePage() {
   const now = useNow();
 
   const deviceList = devices.data ?? [];
+  const platformCards = pluginViews.data && pluginRuntime.data ? pluginPlatformCards(pluginViews.data.plugins, pluginRuntime.data.plugins) : undefined;
+  const platforms = platformCards && pluginRuntime.data ? platformHealth(platformCards, pluginRuntime.data.plugins) : undefined;
+  // The devices plugins report and adopted hosts are devices too: counted as Devices counts them.
+  const pluginRows = usePluginDevices().rows;
+  const pluginDevices = useMemo(
+    () =>
+      pluginRows.map((r): PluginDeviceItem => {
+        const status = pluginDeviceStatus(r.device, r.plugin);
+        return {
+          key: `${r.plugin.name}/${r.device.id}`,
+          name: r.device.name || r.device.id,
+          word: pluginStatusWord(status),
+          label: r.label,
+          href: pluginDeviceHash(r.plugin.name, r.device.id),
+          as: status.as,
+        };
+      }),
+    [pluginRows],
+  );
+  const adopted = adoptedHosts(hosts.data ?? []);
+  const counts = deviceCounts(deviceList, pluginDevices, adopted);
   const items = attentionItems(
     {
       devices: devices.data,
@@ -90,13 +118,15 @@ export function HomePage() {
       runbookRuns: runbookRuns.data,
       automationRuns: automationRuns.data,
       automations: automations.data,
+      runbooks: runbooks.data?.runbooks,
       plugins: plugins.data?.installed,
+      platforms,
+      pluginDevices,
       dashboardTokens: dashboardTokens.data,
     },
     now,
   );
-  const h = health(items, deviceList);
-  const adopted = adoptedHosts(hosts.data ?? []);
+  const h = health(items, counts);
   // A source that fails (or a hub without it) counts as having none: it never holds the steps back.
   const platformCount = connectedPlatforms(
     pluginViews.isPending || pluginRuntime.isPending ? undefined : pluginPlatformCards(pluginViews.data?.plugins ?? [], pluginRuntime.data?.plugins ?? []),
@@ -115,18 +145,17 @@ export function HomePage() {
   const overview = steps !== undefined && !showSteps;
   // A hub with no automations has no runs of them: none, not unknown.
   const autoRuns = automations.data?.length === 0 ? [] : automationRuns.data;
-  const platformCards = pluginViews.data && pluginRuntime.data ? pluginPlatformCards(pluginViews.data.plugins, pluginRuntime.data.plugins) : undefined;
   const kpis = overview
-    ? overviewKpis(
-        {
-          devices: devices.data,
-          approvals: approvals.data,
-          runbookRuns: runbookRuns.data,
-          automationRuns: autoRuns,
-          platforms: platformCards && pluginRuntime.data ? platformHealth(platformCards, pluginRuntime.data.plugins) : undefined,
-        },
-        now,
-      )
+    ? overviewKpis({
+        devices: devices.data,
+        approvals: approvals.data,
+        runbookRuns: runbookRuns.data,
+        automationRuns: autoRuns,
+        platforms,
+        pluginDevices,
+        adopted,
+        items,
+      })
     : [];
 
   return (
@@ -179,7 +208,12 @@ export function HomePage() {
 
       {fresh ? null : <Inbox items={items} loading={devices.isPending} />}
 
-      {overview ? <RecentRuns runs={recentRuns({ runbookRuns: runbookRuns.data, automationRuns: autoRuns })} now={now} /> : null}
+      {overview ? (
+        <RecentRuns
+          runs={recentRuns({ runbookRuns: runbookRuns.data, automationRuns: autoRuns, automations: automations.data, runbooks: runbooks.data?.runbooks })}
+          now={now}
+        />
+      ) : null}
 
       <HostTray
         hosts={hosts.data}
@@ -215,7 +249,7 @@ function Overview({ kpis }: { kpis: Kpi[] }) {
           <li key={k.id}>
             <a className="home-kpi" href={k.href}>
               <span className="home-kpi-label">{k.label}</span>
-              <span className="home-kpi-value">{k.value === undefined ? '—' : `${String(k.value)}${k.atLeast ? '+' : ''}`}</span>
+              <span className="home-kpi-value">{k.value === undefined ? '—' : String(k.value)}</span>
               {k.detail ? (
                 <span className="home-kpi-detail">
                   {k.tone === 'attention' ? <span className="dot dot-warn" aria-hidden="true" /> : null}
@@ -248,7 +282,8 @@ function RecentRuns({ runs, now }: { runs: RecentRun[]; now: number }) {
                     {r.name}
                   </a>
                   <span className="muted small home-item-detail">
-                    {r.kind} · {relativeTime(r.at, now)}
+                    {r.kind}
+                    {r.id ? ` ${r.id}` : ''} · {relativeTime(r.at, now)}
                   </span>
                 </span>
               </li>

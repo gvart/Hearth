@@ -213,7 +213,7 @@ test('plugin actions read in plain words, not as action names', () => {
   assert.equal(actionLabel('plugin.instance.create'), 'Set up a plugin connection');
   assert.equal(actionLabel('plugin.host.call'), 'Plugin network request');
   assert.equal(actionLabel('plugin.command.safe'), 'Ran a plugin command');
-  assert.equal(actorLabel('hub', 'hub/plugins'), 'Hub, for its plugins');
+  assert.equal(actorLabel('hub', 'hub/plugins'), 'Hearth (plugin runtime)');
   assert.equal(actorLabel('hub', 'node-1'), 'Hub node-1');
 });
 

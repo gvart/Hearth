@@ -1,9 +1,10 @@
 import { classHint, classLabel, classTone } from '../actionclass.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, type Approval, type ApprovalStatus } from '../api/client.ts';
-import { useApprovals, useDecideApproval } from '../api/hooks.ts';
+import { useApprovals, useDecideApproval, useRunbooks } from '../api/hooks.ts';
 import { approvalFacts, approvalState, approvalTarget, approvalTargetParts, approvalTitle, closedByText } from '../approvals.ts';
-import { actorText, requestLabel } from '../audit.ts';
+import { useAutomations } from '../api/automations.ts';
+import { actorNames, actorParts, actorText, requestLabel, type ActorNames } from '../audit.ts';
 import { approvalDetail, planLabel, planValue, splitPending } from '../automations/session.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
@@ -64,8 +65,21 @@ function approvalLabel(a: Approval): string {
   return requestLabel(a.action);
 }
 
-/** Who asked: "Automation disk-report", "admin from 192.168.1.5". */
-const byOf = (a: Approval) => actorText(a.actor_kind, a.actor_id);
+/** Who asked: "Disk report (automation disk-report)", "admin from 192.168.1.5". */
+const byOf = (a: Approval, names?: ActorNames) => actorText(a.actor_kind, a.actor_id, names);
+
+/** Who asked, for a cell: an automation's or a runbook's name, its id under it in muted text. */
+function RequestedBy({ approval: a, names }: { approval: Approval; names?: ActorNames }) {
+  const p = actorParts(a.actor_kind, a.actor_id, names);
+  if (!p?.id) {
+    return <span className="muted">{byOf(a, names)}</span>;
+  }
+  return (
+    <span>
+      {p.name} <span className="muted small">({p.id})</span>
+    </span>
+  );
+}
 
 /** A decided request in the history: its state as the approver reads it (approvalState). */
 type Closed = Approval & { state: ApprovalStatus };
@@ -80,7 +94,7 @@ const closedBy = (a: Closed) => closedByText(a.state, a.decided_by);
 const onDevice = new Set(['automation.exec', 'automation.restart']);
 
 /** What a held action is: the action, who asked, where it acts, what it runs, and its other details. */
-export function ApprovalDetails({ approval }: { approval: Approval }) {
+export function ApprovalDetails({ approval, names }: { approval: Approval; names?: ActorNames }) {
   const { planText, planWithheld, rest } = approvalDetail(approval.detail);
   const items: { label: string; value: ReactNode }[] = [
     {
@@ -94,7 +108,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
         </span>
       ),
     },
-    { label: 'Requested by', value: byOf(approval) },
+    { label: 'Requested by', value: <RequestedBy approval={approval} names={names} /> },
   ];
   if (approval.target) {
     const t = approvalTargetParts(approval);
@@ -158,6 +172,11 @@ export function ApprovalsPage() {
   const all = useApprovals('all');
   const deny = useDecideApproval();
   const now = useNow();
+  // An automation or a runbook that asked is named by its description, its id beside it.
+  const automations = useAutomations();
+  const runbooks = useRunbooks();
+  const names = actorNames(automations.data, runbooks.data?.runbooks);
+  const by = (a: Approval) => byOf(a, names);
   // A request whose time ran out cannot be approved: it is history, though the hub's sweep closes it a few minutes later.
   const { waiting: list } = splitPending(pending.data ?? [], now);
   const decided: Closed[] = (all.data ?? []).map((a) => ({ ...a, state: approvalState(a, now) })).filter((a) => a.state !== 'pending');
@@ -229,8 +248,8 @@ export function ApprovalsPage() {
     {
       id: 'by',
       header: 'Requested by',
-      sortingField: byOf,
-      cell: (a) => <span className="muted">{byOf(a)}</span>,
+      sortingField: by,
+      cell: (a) => <RequestedBy approval={a} names={names} />,
     },
     {
       id: 'requested',
@@ -254,7 +273,7 @@ export function ApprovalsPage() {
     { id: 'status', header: 'Status', sortingField: 'state', alwaysVisible: true, cell: (a) => <StatusPill status={a.state} /> },
     { id: 'action', header: 'Action', sortingField: approvalLabel, cell: (a) => approvalLabel(a) },
     { id: 'target', header: 'Target', sortingField: approvalTarget, cell: (a) => approvalTarget(a) || '—' },
-    { id: 'by', header: 'Requested by', sortingField: byOf, cell: (a) => <span className="muted">{byOf(a)}</span> },
+    { id: 'by', header: 'Requested by', sortingField: by, cell: (a) => <RequestedBy approval={a} names={names} /> },
     {
       id: 'decided',
       header: 'Decided by',
@@ -319,7 +338,7 @@ export function ApprovalsPage() {
           items={decided}
           columns={historyColumns}
           rowKey={(a) => a.id}
-          filterText={(a) => `${statusWord[a.state]} ${approvalLabel(a)} ${a.action} ${a.target} ${a.target_name ?? ''} ${byOf(a)} ${closedBy(a)}`}
+          filterText={(a) => `${statusWord[a.state]} ${approvalLabel(a)} ${a.action} ${a.target} ${a.target_name ?? ''} ${by(a)} ${closedBy(a)}`}
           filterPlaceholder="Find a decision"
           defaultSort={{ id: 'when', desc: true }}
           preferencesKey="approvals-history"
@@ -369,7 +388,7 @@ export function ApprovalsPage() {
           }}
         >
           <p>
-            <strong>{approvalTitle(denying)}</strong>, asked by {byOf(denying)}, will not run. A denial is final: to do it
+            <strong>{approvalTitle(denying)}</strong>, requested by {by(denying)}, will not run. A denial is final: to do it
             later, the requester asks again.
           </p>
         </ConfirmDialog>
@@ -377,6 +396,7 @@ export function ApprovalsPage() {
 
       {approving ? (
         <ApproveDialog
+          names={names}
           approval={approving}
           onClose={() => {
             setApproving(null);
@@ -388,7 +408,7 @@ export function ApprovalsPage() {
 }
 
 /** The plan of a held action and the admin password again: approving runs it at once. */
-function ApproveDialog({ approval, onClose }: { approval: Approval; onClose: () => void }) {
+function ApproveDialog({ approval, names, onClose }: { approval: Approval; names: ActorNames; onClose: () => void }) {
   const decide = useDecideApproval();
   const [password, setPassword] = useState('');
   const wrongPassword = decide.error instanceof ApiError && decide.error.code === 'reauth_failed';
@@ -401,7 +421,7 @@ function ApproveDialog({ approval, onClose }: { approval: Approval; onClose: () 
           ✕
         </button>
       </header>
-      <ApprovalDetails approval={approval} />
+      <ApprovalDetails approval={approval} names={names} />
       <Form
         label="Confirm approval"
         error={decide.isError && !wrongPassword && !isClosed(decide.error) ? decideError(decide.error) : undefined}
