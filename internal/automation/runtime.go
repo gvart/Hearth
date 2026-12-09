@@ -5,6 +5,7 @@ package automation
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -274,10 +275,11 @@ func (r *Runtime) Fire(automationID, triggerID string) error {
 	return fmt.Errorf("fire %s: no manual trigger %q", automationID, triggerID)
 }
 
-// HasManualTrigger reports whether a can be run by hand (RunNow).
-func HasManualTrigger(a *Automation) bool {
-	_, ok := manualTriggerOf(a)
-	return ok
+// ManualTrigger returns the id of the manual trigger RunNow fires, if a has
+// one: it can then be run by hand.
+func ManualTrigger(a *Automation) (string, bool) {
+	t, ok := manualTriggerOf(a)
+	return t.ID, ok
 }
 
 // manualTriggerOf is a's first manual trigger.
@@ -293,18 +295,34 @@ func manualTriggerOf(a *Automation) (Step[Trigger], bool) {
 // NewRunID returns the id of a run to come.
 func NewRunID() string { return strings.ToLower(rand.Text()) }
 
+// Loaded returns the revision (Revision of its file) of automation id as this
+// runtime runs it, or false if it does not run it.
+func (r *Runtime) Loaded(id string) (string, bool) {
+	r.mu.Lock()
+	in := r.live[id]
+	r.mu.Unlock()
+	if in == nil || in.a.Local {
+		return "", false
+	}
+	return hex.EncodeToString(in.a.sum[:]), true
+}
+
 // RunNow fires the first manual trigger of automation automationID, as a
 // person asked: the run is the one that trigger starts, its conditions and
 // every action decided by policy as the automation, exactly as any other
 // run. The run gets id runID. It returns the trigger fired, or
-// ErrNotRunning, ErrNoManualTrigger, or ErrBusy when the automation's mode
-// turns the run away.
-func (r *Runtime) RunNow(automationID, runID string) (string, error) {
+// ErrNotRunning, ErrRevision when this runtime runs another revision than
+// revision, ErrNoManualTrigger, or ErrBusy when the automation's mode turns
+// the run away.
+func (r *Runtime) RunNow(automationID, runID, revision string) (string, error) {
 	r.mu.Lock()
 	in := r.live[automationID]
 	r.mu.Unlock()
 	if in == nil || in.a.Local {
 		return "", fmt.Errorf("run %s: %w", automationID, ErrNotRunning)
+	}
+	if hex.EncodeToString(in.a.sum[:]) != revision {
+		return "", fmt.Errorf("run %s: %w", automationID, ErrRevision)
 	}
 	t, ok := manualTriggerOf(in.a)
 	if !ok {

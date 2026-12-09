@@ -143,11 +143,9 @@ type Config struct {
 	// it with every other writer of the directory, such as the MCP server.
 	// Nil means the editor's own.
 	AutomationsLock sync.Locker
-	// AutomationRunNow runs an automation by hand on this hub: it fires the
-	// automation's manual trigger, giving the run id runID, and returns the
-	// trigger it fired (automation.Runtime.RunNow). Nil disables
-	// POST /api/v1/automations/{id}/run.
-	AutomationRunNow func(id, runID string) (trigger string, err error)
+	// AutomationRunner runs automations by hand on this hub
+	// (*automation.Runtime). Nil disables POST /api/v1/automations/{id}/run.
+	AutomationRunner AutomationRunner
 	// TelemetryOff is HEARTH_TELEMETRY=off: the web UI does not ask about
 	// telemetry, and the answer cannot be changed.
 	TelemetryOff bool

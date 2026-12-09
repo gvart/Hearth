@@ -25,7 +25,7 @@ import (
 func newAutomationCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "automation",
-		Short: "Check automations and their run history",
+		Short: "Check, run and list the runs of automations",
 		Long: "Automations are YAML files in the hub's automations dir (--automations-dir of `hearth hub`,\n" +
 			"default <data-dir>/automations). The hub reloads them when they change and runs them on the\n" +
 			"cluster leader only.",

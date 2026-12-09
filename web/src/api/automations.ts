@@ -165,17 +165,18 @@ const runSettles = 2_000;
 export function useRunAutomation() {
   const withReauth = useWithReauth();
   const qc = useQueryClient();
-  // A run is in its history once it has finished: its runs and every automation's are read again.
-  const refresh = (id: string) =>
+  // A run is in its history once it has finished: its runs are read again at once and once it has
+  // likely finished; every automation's (an audited read) only then.
+  const refresh = (id: string, all: boolean) =>
     qc.invalidateQueries({
       predicate: (q) =>
-        q.queryKey[0] === 'automations' && (q.queryKey[1] === 'all-runs' || (q.queryKey[1] === 'runs' && q.queryKey[2] === id)),
+        q.queryKey[0] === 'automations' && ((all && q.queryKey[1] === 'all-runs') || (q.queryKey[1] === 'runs' && q.queryKey[2] === id)),
     });
   return useMutation({
     mutationFn: (id: string) => withReauth(() => automationsApi.run(id)),
     onSuccess: (_, id) => {
-      void refresh(id);
-      setTimeout(() => void refresh(id), runSettles);
+      void refresh(id, false);
+      setTimeout(() => void refresh(id, true), runSettles);
     },
   });
 }

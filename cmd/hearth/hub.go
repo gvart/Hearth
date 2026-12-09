@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -415,8 +416,9 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	// automations is the automation runtime, built once the web API is.
-	var automations *automation.Runtime
+	// The automation runtime is built once the web API is, which may serve
+	// (proxied by another master) before.
+	runner := &lateRunner{}
 	// The scanner scans when an admin asks (POST /api/v1/network/scan) on
 	// any hub, and on its schedule only with --discover-subnet.
 	scanner := discovery.New(discovery.Config{
@@ -469,16 +471,10 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		NetworkScans:      networkScans,
 		Version:           opts.version,
 		Runbooks:          runbooks,
-		// The runtime is built below, before the web server serves a request.
-		AutomationRunNow: func(id, runID string) (string, error) {
-			if automations == nil {
-				return "", automation.ErrNotRunning
-			}
-			return automations.RunNow(id, runID)
-		},
-		TelemetryOff:     telemetryOff,
-		ShellIdleTimeout: opts.shellIdle,
-		ShellMaxDuration: opts.shellMax,
+		AutomationRunner:  runner,
+		TelemetryOff:      telemetryOff,
+		ShellIdleTimeout:  opts.shellIdle,
+		ShellMaxDuration:  opts.shellMax,
 	}
 	if exe, err := os.Executable(); err == nil {
 		cfg.VerifyPassword = hub.ChildVerifier(exe)
@@ -646,7 +642,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 	c, unsubscribe := node.Masters().Subscribe()
 	defer unsubscribe()
 	ringChanged = c
-	automations = automation.New(automation.Config{
+	automations := automation.New(automation.Config{
 		Dir:     automationsDir,
 		Source:  automationSource,
 		Builtin: builtin,
@@ -658,6 +654,7 @@ func runHub(ctx context.Context, opts hubOptions, log *slog.Logger) error {
 		Owns:    owns,
 		Owned:   ringChanged,
 	})
+	runner.rt.Store(automations)
 	// Local automations run on their devices: their agents get them (#70).
 	agents.SetLocalRules(hub.LocalRulesConfig{
 		Automations: automations, Docs: st.ConfigDocs(), Policy: pol, Audit: st.Audit(),
@@ -970,4 +967,26 @@ func defaultHubHosts(hostname string, lan []netip.Addr) []string {
 		hosts = append(hosts, hostname)
 	}
 	return append(hosts, "localhost", "127.0.0.1", "::1")
+}
+
+// lateRunner runs automations by hand (hub.AutomationRunner) with the
+// automation runtime once it is built; until then it runs none.
+type lateRunner struct {
+	rt atomic.Pointer[automation.Runtime]
+}
+
+func (l *lateRunner) Loaded(id string) (string, bool) {
+	rt := l.rt.Load()
+	if rt == nil {
+		return "", false
+	}
+	return rt.Loaded(id)
+}
+
+func (l *lateRunner) RunNow(id, runID, revision string) (string, error) {
+	rt := l.rt.Load()
+	if rt == nil {
+		return "", fmt.Errorf("run %s: %w", id, automation.ErrNotRunning)
+	}
+	return rt.RunNow(id, runID, revision)
 }

@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,7 +64,7 @@ func newRunNowFixture(t *testing.T, cfg policy.Config, files map[string]string) 
 	})
 	a := newAPI(Config{
 		Store: st, Policy: pol, Log: log, Registry: NewRegistry(RegistryConfig{Store: st, Log: log}),
-		AutomationsDir: dir, AutomationKinds: kinds, AutomationRunNow: rt.RunNow,
+		AutomationsDir: dir, AutomationKinds: kinds, AutomationRunner: rt,
 	})
 	srv := httptest.NewServer(a.routes())
 	t.Cleanup(srv.Close)
@@ -339,5 +341,77 @@ func TestAutomationRunByHandHeldForApproval(t *testing.T) {
 				t.Errorf("run %+v", runs[0])
 			}
 		})
+	}
+}
+
+// TestAutomationRunByHandUsesTheSavedFile: a run right after a save waits for
+// the hub to load it, and a file changed while the run waited for approval
+// runs nothing: the approver saw the plan of the file as it was.
+func TestAutomationRunByHandUsesTheSavedFile(t *testing.T) {
+	t.Run("just saved", func(t *testing.T) {
+		f := newRunNowFixture(t, policy.Config{}, map[string]string{"hello.yaml": helloYAML})
+		f.running(t, "hello")
+		fresh := strings.Replace(helloYAML, "id: hello", "id: fresh", 1)
+		f.write(t, "fresh.yaml", fresh)
+		resp := f.do(t, http.MethodPost, "/api/v1/automations/fresh/run", "", f.cookie)
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("status %d, want 202: %s", resp.StatusCode, resp.body)
+		}
+		f.runs(t, "fresh", 1)
+	})
+
+	t.Run("changed while held", func(t *testing.T) {
+		confirm := policy.Config{Actors: map[string]map[policy.Class]policy.Mode{policy.ActorWeb: {policy.Safe: policy.ModeConfirm}}}
+		f := newRunNowFixture(t, confirm, map[string]string{"hello.yaml": helloYAML})
+		f.running(t, "hello")
+		id, done := heldSave(t, f.automationFixture, http.MethodPost, "/api/v1/automations/hello/run", "")
+		changed := strings.Replace(helloYAML, "message: hi", "message: changed", 1)
+		f.write(t, "hello.yaml", changed)
+		revision := automation.Revision([]byte(changed))
+		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if got, _ := f.rt.Loaded("hello"); got == revision {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the change was never loaded")
+			}
+		}
+		if err := f.api.policy.Decide(t.Context(), policy.ActorAdmin, "op", id, true, reauthed); err != nil {
+			t.Fatal(err)
+		}
+		resp := <-done
+		if resp.StatusCode != http.StatusConflict || errorCode(t, resp) != "revision_conflict" {
+			t.Fatalf("status %d, want 409 revision_conflict: %s", resp.StatusCode, resp.body)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if runs, err := f.st.AutomationRuns().List(t.Context(), "hello", 10); err != nil || len(runs) != 0 {
+			t.Errorf("ran a file no one approved: %v %v", runs, err)
+		}
+	})
+}
+
+// idleRunner runs no automation, as a hub whose runtime has not loaded any.
+type idleRunner struct{}
+
+func (idleRunner) Loaded(string) (string, bool) { return "", false }
+
+func (idleRunner) RunNow(id, _, _ string) (string, error) {
+	return "", fmt.Errorf("run %s: %w", id, automation.ErrNotRunning)
+}
+
+func TestAutomationRunByHandNotRunning(t *testing.T) {
+	f := newAutomationFixture(t, policy.Config{})
+	f.write(t, "hello.yaml", helloYAML)
+	f.api.runNow = idleRunner{}
+	srv := httptest.NewServer(f.api.routes())
+	t.Cleanup(srv.Close)
+	f.srv = srv
+	resp := f.do(t, http.MethodPost, "/api/v1/automations/hello/run", "", f.cookie)
+	if resp.StatusCode != http.StatusConflict || errorCode(t, resp) != "not_running" {
+		t.Fatalf("status %d, want 409 not_running: %s", resp.StatusCode, resp.body)
+	}
+	entries, err := f.st.Audit().Query(t.Context(), store.AuditFilter{Actions: []string{string(policy.AutomationRun)}}, 10)
+	if err != nil || len(entries) != 0 {
+		t.Errorf("refused before policy, yet audited: %+v %v", entries, err)
 	}
 }
