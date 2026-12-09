@@ -1,11 +1,14 @@
+import { useQueries } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useAllAutomationRuns } from '../api/admin.ts';
 import { useAutomations } from '../api/automations.ts';
-import type { NetworkHost } from '../api/client.ts';
+import { api, type NetworkHost } from '../api/client.ts';
+import { useClusterMembers } from '../api/cluster.ts';
 import {
   useApprovals,
   useDashboardTokens,
   useDevices,
+  useMetricsSparklines,
   useNetworkHosts,
   useNotifyChannels,
   useNetworkScan,
@@ -21,7 +24,18 @@ import { pluginDeviceStatus } from '../plugindevicestatus.ts';
 import { pluginDeviceHash } from '../pluginui.ts';
 import { usePluginDevices } from './pluginDeviceRows.ts';
 import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
-import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep, type PluginDeviceItem } from '../home.ts';
+import {
+  attentionItems,
+  connectedPlatforms,
+  deviceUsage,
+  failingChannels,
+  firstSteps,
+  health,
+  healthLine,
+  type AttentionItem,
+  type FirstStep,
+  type PluginDeviceItem,
+} from '../home.ts';
 import { hostKinds } from '../hostkinds.ts';
 import { overviewKpis, platformHealth, recentRuns, type Kpi, type RecentRun } from '../homeoverview.ts';
 import { relativeTime } from '../format.ts';
@@ -40,6 +54,10 @@ import './HomePage.css';
 const trayMax = 5;
 /** How many inbox rows show before "Show all". */
 const inboxMax = 8;
+/** The audit actions that send through a channel: a test from the UI and an automation's message. */
+const channelSends = ['notify.test', 'automation.notify'];
+/** How often Home reads again whether a channel's last send failed. */
+const channelSendsEvery = 60_000;
 
 /** The current time, read again every minute so "3 h ago" stays true. */
 function useNow(): number {
@@ -85,6 +103,20 @@ export function HomePage() {
   // The platforms hub plugins provide, such as Pi-hole or Kubernetes, once set up.
   const pluginViews = usePluginViews();
   const pluginRuntime = usePlugins();
+  // A hub outside an AP cluster answers 404: it has no hubs to be down.
+  const cluster = useClusterMembers();
+  // How full each device is, as its page's "Right now" meters read it.
+  const sparklines = useMetricsSparklines();
+  // Whether each channel's last send failed, from the audit log; a channel set up asks it.
+  const hasChannels = (channels.data ?? []).length > 0;
+  const sends = useQueries({
+    queries: channelSends.map((action) => ({
+      queryKey: ['home', 'channel-sends', action],
+      queryFn: () => api.audit({ action }),
+      enabled: hasChannels,
+      refetchInterval: channelSendsEvery,
+    })),
+  });
   const [adding, setAdding] = useState<{ host?: NetworkHost } | null>(null);
   const [hideSteps, setHideSteps] = useState(stepsHidden);
   const now = useNow();
@@ -123,6 +155,9 @@ export function HomePage() {
       platforms,
       pluginDevices,
       dashboardTokens: dashboardTokens.data,
+      cluster: cluster.data?.members,
+      usage: deviceUsage(deviceList, sparklines.data?.devices),
+      channels: hasChannels ? failingChannels(sends.flatMap((s) => s.data?.entries ?? []), channels.data ?? [], now) : undefined,
     },
     now,
   );
@@ -143,6 +178,8 @@ export function HomePage() {
   const fresh = steps?.[0]?.done === false && showSteps;
   // Once the first steps are done or hidden, Home is an overview: key figures, what needs you, the latest runs.
   const overview = steps !== undefined && !showSteps;
+  // While the first steps show, anything that needs you comes above them.
+  const inboxFirst = showSteps && !fresh && !devices.isPending && items.length > 0;
   // A hub with no automations has no runs of them: none, not unknown.
   const autoRuns = automations.data?.length === 0 ? [] : automationRuns.data;
   const kpis = overview
@@ -187,6 +224,9 @@ export function HomePage() {
         </div>
       ) : null}
 
+      {/* Problems come before the first steps: what needs you now goes first. */}
+      {inboxFirst ? <Inbox items={items} loading={devices.isPending} /> : null}
+
       {showSteps ? (
         <FirstSteps
           steps={steps}
@@ -206,7 +246,7 @@ export function HomePage() {
 
       {overview ? <Overview kpis={kpis} /> : null}
 
-      {fresh ? null : <Inbox items={items} loading={devices.isPending} />}
+      {fresh || inboxFirst ? null : <Inbox items={items} loading={devices.isPending} />}
 
       {overview ? (
         <RecentRuns

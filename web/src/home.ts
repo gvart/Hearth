@@ -3,12 +3,14 @@
 
 import type { AutomationRun } from './api/admin.ts';
 import type { AutomationSummary } from './api/automations.ts';
-import type { Approval, DashboardToken, Device, Runbook, RunbookRun } from './api/client.ts';
+import type { Approval, AuditEntry, DashboardToken, Device, MetricChart, NotifyChannel, Runbook, RunbookRun } from './api/client.ts';
 import type { InstalledPlugin } from './api/pluginregistry.ts';
 import { actorNames, actorText, requestLabel, startedByLabel, type ActorNames } from './audit.ts';
+import { downWord, membersDown, type ClusterMember } from './cluster.ts';
 import { errorSummary } from './components/pluginErrors.ts';
-import type { DeviceCounts } from './devices.ts';
-import { connectPlatformHash, deviceHash } from './nav.ts';
+import { mainDisks } from './devicepage.ts';
+import { diskUse, latest, type DeviceCounts } from './devices.ts';
+import { connectPlatformHash, deviceHash, navPage } from './nav.ts';
 
 /** attention: something went wrong or waits for you; update: something newer is ready. */
 export type ItemKind = 'attention' | 'update';
@@ -16,6 +18,10 @@ export type ItemKind = 'attention' | 'update';
 /** What an item is about: the health line counts each with its own noun. */
 export type AttentionGroup =
   | 'offline'
+  | 'hub'
+  | 'disk'
+  | 'memory'
+  | 'channel'
   | 'failed-automation'
   | 'failed-runbook'
   | 'approval'
@@ -57,6 +63,60 @@ export interface AttentionItem {
   href: string;
   /** The link's words: what clicking does. */
   action: string;
+  /** The device a disk or memory item is about: it does not count as healthy. */
+  device?: string;
+}
+
+/** How full a device is now, in whole percent; a share it does not report is absent. */
+export interface DeviceUsage {
+  disk?: number;
+  memory?: number;
+}
+
+/** From this share on, a disk or the memory needs a look: a warning to 95%, a problem from there. */
+export const usageLimit = 90;
+const usageDanger = 95;
+
+/**
+ * How full each online device is now, as its page's "Right now" meters read it: the newest point of
+ * its disk and memory charts (charts, by device id). A device without a disk chart is read from its
+ * facts: its fullest volume that matters (a snap loop is always full, so it never counts). An
+ * offline device's figures are old: it is left out.
+ */
+export function deviceUsage(devices: Device[], charts: Record<string, MetricChart[] | undefined> | undefined): Record<string, DeviceUsage> {
+  const out: Record<string, DeviceUsage> = {};
+  for (const d of devices) {
+    if (d.status !== 'online') {
+      continue;
+    }
+    const c = charts?.[d.id];
+    const fromFacts = mainDisks(d.facts.disks ?? []).shown.map(diskUse).filter((v) => v !== undefined);
+    const disk = latest(c, 'disk') ?? (fromFacts.length > 0 ? Math.max(...fromFacts) : undefined);
+    const memory = latest(c, 'memory');
+    out[d.id] = {
+      ...(disk === undefined ? {} : { disk: Math.round(disk) }),
+      ...(memory === undefined ? {} : { memory: Math.round(memory) }),
+    };
+  }
+  return out;
+}
+
+/**
+ * The channels whose last send failed, newest first: the last test, or the last message an
+ * automation sent through them, as the audit log recorded it ("error: …"). A later success clears
+ * one; a channel no longer set up is left out.
+ */
+export function failingChannels(entries: AuditEntry[], channels: NotifyChannel[], now: number): { channel: string; at: string; test: boolean; error: string }[] {
+  const names = new Set(channels.map((c) => c.name));
+  const last = newestBy(
+    entries.filter((e) => names.has(e.target) && (e.result === 'ok' || e.result.startsWith('error'))),
+    (e) => e.target,
+    (e) => e.ts,
+  );
+  return last
+    .filter((e) => e.result.startsWith('error') && now - Date.parse(e.ts) < failureWindow)
+    .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))
+    .map((e) => ({ channel: e.target, at: e.ts, test: e.action === 'notify.test', error: e.result.replace(/^error:\s*/, '') }));
 }
 
 /** What the inbox is built from. A source not loaded (or not on this hub) is undefined. */
@@ -72,6 +132,12 @@ export interface HomeSources {
   /** The devices plugins report, as the Devices list shows them. */
   pluginDevices?: PluginDeviceItem[];
   dashboardTokens?: DashboardToken[];
+  /** The members of this hub's AP cluster; undefined on a hub outside one. */
+  cluster?: ClusterMember[];
+  /** How full each online device is (deviceUsage). */
+  usage?: Record<string, DeviceUsage>;
+  /** The channels whose last send failed (failingChannels). */
+  channels?: ReturnType<typeof failingChannels>;
 }
 
 /** A plugin's device, for Home: its name, where it opens, its plugin, and the status the Devices filter reads. */
@@ -168,7 +234,8 @@ function inDays(iso: string, now: number): string {
 }
 
 /**
- * Everything that needs a look, most urgent first: offline devices, approvals, failed runs (one per
+ * Everything that needs a look, most urgent first: approvals, offline devices, hubs of the cluster
+ * that are down, disks and memory nearly full, channels that could not send, failed runs (one per
  * automation or runbook whose last run failed), files the hub cannot load, platforms and plugins in
  * trouble and tokens about to expire, then updates.
  */
@@ -218,6 +285,55 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         action: 'Open',
       });
     }
+  }
+  for (const m of membersDown(src.cluster ?? [])) {
+    const down = downWord(m);
+    out.push({
+      key: `hub/${m.id}`,
+      kind: 'attention',
+      group: 'hub',
+      tone: down === 'down' ? 'danger' : 'warn',
+      title: `Hub ${m.id} is ${down === 'down' ? 'unreachable' : down}`,
+      detail: m.roles.includes('storage')
+        ? 'Until it is back or removed, the records it stores have a copy fewer.'
+        : 'The other hubs go on serving the UI and the devices.',
+      href: navPage('cluster').hash,
+      action: 'Open Cluster',
+    });
+  }
+  for (const d of devices) {
+    const u = src.usage?.[d.id];
+    for (const [what, pct] of [
+      ['disk', u?.disk],
+      ['memory', u?.memory],
+    ] as const) {
+      if (pct !== undefined && pct >= usageLimit) {
+        out.push({
+          key: `${what}/${d.id}`,
+          kind: 'attention',
+          group: what,
+          tone: pct >= usageDanger ? 'danger' : 'warn',
+          title: what === 'disk' ? `${name(d)} is running out of disk space` : `${name(d)} is running out of memory`,
+          detail: what === 'disk' ? `Disk ${String(pct)}% full` : `Memory ${String(pct)}% in use`,
+          href: deviceHash(d.id),
+          action: 'Open',
+          device: d.id,
+        });
+      }
+    }
+  }
+  for (const c of src.channels ?? []) {
+    out.push({
+      key: `channel/${c.channel}`,
+      kind: 'attention',
+      group: 'channel',
+      tone: 'danger',
+      title: `Channel ${c.channel} could not send`,
+      detail: `${c.test ? 'The test message' : 'The last message'} failed ${ago(c.at, now)}: ${errorSummary(c.error)}`,
+      raw: c.error,
+      href: navPage('notifications').hash,
+      action: 'Open',
+    });
   }
   for (const r of src.runbookRuns ?? []) {
     if (r.status === 'waiting' && r.awaiting) {
@@ -388,7 +504,8 @@ export function health(items: AttentionItem[], devices: Pick<DeviceCounts, 'onli
   return {
     attention: items.filter((i) => i.kind === 'attention').length,
     updates: items.filter((i) => i.kind === 'update').length,
-    healthy: devices.online,
+    // A device online with a disk or its memory nearly full is not healthy.
+    healthy: devices.online - new Set(items.flatMap((i) => (i.device ? [i.device] : []))).size,
     devices: devices.total,
     counts,
   };
@@ -397,6 +514,10 @@ export function health(items: AttentionItem[], devices: Pick<DeviceCounts, 'onli
 /** Each group's count in words, singular and plural, in the order the health line says them. */
 const groupWords: [AttentionGroup, string, string][] = [
   ['offline', 'device offline', 'devices offline'],
+  ['hub', 'hub down', 'hubs down'],
+  ['disk', 'disk nearly full', 'disks nearly full'],
+  ['memory', 'device low on memory', 'devices low on memory'],
+  ['channel', 'channel failing', 'channels failing'],
   ['failed-automation', 'automation failing', 'automations failing'],
   ['failed-runbook', 'runbook failing', 'runbooks failing'],
   ['approval', 'approval waiting', 'approvals waiting'],
