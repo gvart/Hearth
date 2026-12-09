@@ -94,7 +94,8 @@ function statusOf(ev: Exclude<TerminalEvent, { type: 'recording_full' }>): Statu
 }
 
 export default function TerminalPage({ deviceId }: { deviceId: string }) {
-  const device = useDevices().data?.find((d) => d.id === deviceId);
+  const devices = useDevices();
+  const device = devices.data?.find((d) => d.id === deviceId);
   // This tab has no shell around it: it follows the device's status itself, so Connect turns on
   // again as soon as an offline device's agent is back.
   useDeviceEvents();
@@ -131,8 +132,11 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   const connect = (withRecording: boolean) => {
     setNotice('');
     setCancelled(false);
-    // Every session asks for the password before the WebSocket opens, unless
-    // the session entered it lately: the hub refuses a terminal without it.
+    start(withRecording);
+  };
+  // Every session asks for the password before the WebSocket opens, unless
+  // the session entered it lately: the hub refuses a terminal without it.
+  const start = (withRecording: boolean) => {
     withReauth(() => Promise.resolve())
       .then(() => {
         setSession({ record: withRecording, n: Date.now() });
@@ -143,14 +147,20 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   };
 
   // A launch connects once the password is in.
+  // It waits for the device list, so a device that is not online never opens the password prompt:
+  // its Connect is disabled with the reason instead.
   const launched = useRef(false);
+  const listed = !devices.isPending;
   useEffect(() => {
-    if (launch && allowed && !launched.current) {
+    if (launch && allowed && listed && !launched.current) {
       launched.current = true;
-      connect(launch.record);
+      // Nothing to reset on a launch: start, not connect.
+      if (!blocked) {
+        start(launch.record);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the launch
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the launch, once the list is in
+  }, [listed]);
 
   useEffect(() => {
     document.title = `${name} · Terminal · Hearth`;
