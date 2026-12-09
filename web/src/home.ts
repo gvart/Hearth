@@ -3,12 +3,14 @@
 
 import type { AutomationRun } from './api/admin.ts';
 import type { AutomationSummary } from './api/automations.ts';
-import type { Approval, DashboardToken, Device, Runbook, RunbookRun } from './api/client.ts';
+import type { Approval, AuditEntry, DashboardToken, Device, Disk, NotifyChannel, Runbook, RunbookRun } from './api/client.ts';
 import type { InstalledPlugin } from './api/pluginregistry.ts';
 import { actorNames, actorText, requestLabel, startedByLabel, type ActorNames } from './audit.ts';
+import { downWord, membersDown, type ClusterMember } from './cluster.ts';
 import { errorSummary } from './components/pluginErrors.ts';
-import type { DeviceCounts } from './devices.ts';
-import { connectPlatformHash, deviceHash } from './nav.ts';
+import { mainDisks } from './devicepage.ts';
+import { diskUse, type DeviceCounts } from './devices.ts';
+import { connectPlatformHash, deviceHash, navPage } from './nav.ts';
 
 /** attention: something went wrong or waits for you; update: something newer is ready. */
 export type ItemKind = 'attention' | 'update';
@@ -16,6 +18,9 @@ export type ItemKind = 'attention' | 'update';
 /** What an item is about: the health line counts each with its own noun. */
 export type AttentionGroup =
   | 'offline'
+  | 'hub'
+  | 'disk'
+  | 'channel'
   | 'failed-automation'
   | 'failed-runbook'
   | 'approval'
@@ -57,6 +62,106 @@ export interface AttentionItem {
   href: string;
   /** The link's words: what clicking does. */
   action: string;
+  /** The device a disk item is about: it does not count as healthy. */
+  device?: string;
+}
+
+/** How full a device's fullest disk is now, in whole percent; absent when it reports none. */
+export interface DeviceUsage {
+  disk?: number;
+  /** The volume of disk when it is not the root: "/data". */
+  diskMount?: string;
+}
+
+/** From this share on, a disk needs a look: a warning to 95%, a problem from there. */
+export const usageLimit = 90;
+const usageDanger = 95;
+
+/** Read-only image file systems (an ISO, a squashfs root): full by design, never running out. */
+const imageFS = new Set(['iso9660', 'udf', 'erofs', 'cramfs', 'squashfs']);
+
+/**
+ * Whether a volume's fill says something: not a read-only image, and not a macOS disk image or
+ * installer mounted under /Volumes at 100% (facts carry no read-only flag; a mounted .dmg is full).
+ */
+function counts(d: Pick<Disk, 'fstype' | 'mountpoint'>, pct: number): boolean {
+  return !imageFS.has(d.fstype) && !(d.mountpoint.startsWith('/Volumes/') && pct >= 100);
+}
+
+/**
+ * How full each online device's disks are now, from the facts the device list carries: the fullest
+ * volume that matters (mainDisks, so snap loops and system volumes never count; read-only images
+ * neither). An offline device's figures are old: it is left out. The device list carries no memory
+ * use, so Home does not judge memory.
+ */
+export function deviceUsage(devices: Device[]): Record<string, DeviceUsage> {
+  const out: Record<string, DeviceUsage> = {};
+  for (const d of devices) {
+    if (d.status !== 'online') {
+      continue;
+    }
+    let disk: { pct: number; mount: string } | undefined;
+    for (const v of mainDisks(d.facts.disks ?? []).shown) {
+      const pct = diskUse(v);
+      if (pct !== undefined && counts(v, pct) && (disk === undefined || pct > disk.pct)) {
+        disk = { pct, mount: v.mountpoint };
+      }
+    }
+    out[d.id] = disk === undefined ? {} : disk.mount === '/' ? { disk: disk.pct } : { disk: disk.pct, diskMount: disk.mount };
+  }
+  return out;
+}
+
+/** A channel whose last send failed: a test from the UI, or an automation's message. */
+export interface FailingChannel {
+  channel: string;
+  at: string;
+  test: boolean;
+  /** The automation that sent it, when one did. */
+  automation?: string;
+  error: string;
+}
+
+/**
+ * The channels whose last send failed, newest first: the last test, or the last message an
+ * automation sent through them, as the audit log recorded it ("error: …"). A later success clears
+ * one; a channel no longer set up is left out.
+ */
+export function failingChannels(entries: AuditEntry[], channels: NotifyChannel[], now: number): FailingChannel[] {
+  const names = new Set(channels.map((c) => c.name));
+  const last = newestBy(
+    entries.filter((e) => names.has(e.target) && (e.result === 'ok' || e.result.startsWith('error'))),
+    (e) => e.target,
+    (e) => e.ts,
+  );
+  return last
+    .filter((e) => e.result.startsWith('error') && now - Date.parse(e.ts) < failureWindow)
+    .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))
+    .map((e) => ({
+      channel: e.target,
+      at: e.ts,
+      test: e.action === 'notify.test',
+      ...(e.action === 'automation.notify' && e.actor_kind === 'automation' && e.actor_id ? { automation: e.actor_id } : {}),
+      error: e.result.replace(/^error:\s*/, ''),
+    }));
+}
+
+/** The audit actions that send through a channel: a test from the UI and an automation's message. */
+const channelSendActions = ['notify.test', 'automation.notify'];
+
+/** The query key of Home's reads of the channel sends, to read them again. */
+export const channelSendsKey = ['home', 'channel-sends'] as const;
+
+/**
+ * Home's reads of the channels' last sends, one per action, only when a channel is set up. Never
+ * polled: read on mount and on focus, and again when Home invalidates channelSendsKey.
+ */
+export function channelSendQueries<T>(read: (action: string) => Promise<T>, enabled: boolean) {
+  return channelSendActions.map((action) => ({
+    queryKey: [...channelSendsKey, action],
+    queryFn: () => read(action),
+    enabled,
+  }));
 }
 
 /** What the inbox is built from. A source not loaded (or not on this hub) is undefined. */
@@ -72,6 +177,12 @@ export interface HomeSources {
   /** The devices plugins report, as the Devices list shows them. */
   pluginDevices?: PluginDeviceItem[];
   dashboardTokens?: DashboardToken[];
+  /** The members of this hub's AP cluster; undefined on a hub outside one. */
+  cluster?: ClusterMember[];
+  /** How full each online device is (deviceUsage). */
+  usage?: Record<string, DeviceUsage>;
+  /** The channels whose last send failed (failingChannels). */
+  channels?: FailingChannel[];
 }
 
 /** A plugin's device, for Home: its name, where it opens, its plugin, and the status the Devices filter reads. */
@@ -168,7 +279,8 @@ function inDays(iso: string, now: number): string {
 }
 
 /**
- * Everything that needs a look, most urgent first: offline devices, approvals, failed runs (one per
+ * Everything that needs a look, most urgent first: approvals, offline devices, hubs of the cluster
+ * that are down, disks and memory nearly full, channels that could not send, failed runs (one per
  * automation or runbook whose last run failed), files the hub cannot load, platforms and plugins in
  * trouble and tokens about to expire, then updates.
  */
@@ -219,6 +331,68 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       });
     }
   }
+  for (const m of membersDown(src.cluster ?? [])) {
+    const down = downWord(m);
+    out.push({
+      key: `hub/${m.id}`,
+      kind: 'attention',
+      group: 'hub',
+      tone: down === 'down' ? 'danger' : 'warn',
+      title: `Hub ${m.id} is ${down === 'down' ? 'unreachable' : down}`,
+      detail: m.roles.includes('storage')
+        ? 'Until it is back or removed, the records it stores have a copy fewer.'
+        : 'The other hubs go on serving the UI and the devices.',
+      href: navPage('cluster').hash,
+      action: 'Open Cluster',
+    });
+  }
+  for (const d of devices) {
+    const u = src.usage?.[d.id];
+    const pct = u?.disk;
+    if (pct !== undefined && pct >= usageLimit) {
+      out.push({
+        key: `disk/${d.id}`,
+        kind: 'attention',
+        group: 'disk',
+        tone: pct >= usageDanger ? 'danger' : 'warn',
+        title: `${name(d)} is running out of disk space`,
+        detail: u?.diskMount ? `${u.diskMount} ${String(pct)}% full` : `Disk ${String(pct)}% full`,
+        href: deviceHash(d.id),
+        action: 'Open',
+        device: d.id,
+      });
+    }
+  }
+  for (const c of src.channels ?? []) {
+    if (c.automation) {
+      // An automation's message can fail before it reaches the channel (its template, a cancelled
+      // run): the title says only that it failed, the error is behind Show details.
+      const n = runName('Automation', c.automation, actors);
+      out.push({
+        key: `channel/${c.channel}`,
+        kind: 'attention',
+        group: 'channel',
+        tone: 'danger',
+        title: `Last message to ${c.channel} failed`,
+        detail: `Sent by ${n.title} ${ago(c.at, now)}`,
+        raw: c.error,
+        href: `#/automations/edit/${encodeURIComponent(c.automation)}`,
+        action: 'Open automation',
+      });
+      continue;
+    }
+    out.push({
+      key: `channel/${c.channel}`,
+      kind: 'attention',
+      group: 'channel',
+      tone: 'danger',
+      title: `Channel ${c.channel} could not send`,
+      detail: `${c.test ? 'The test message' : 'The last message'} failed ${ago(c.at, now)}: ${errorSummary(c.error)}`,
+      raw: c.error,
+      href: navPage('notifications').hash,
+      action: 'Open',
+    });
+  }
   for (const r of src.runbookRuns ?? []) {
     if (r.status === 'waiting' && r.awaiting) {
       const n = runName('Runbook', r.runbook_id, actors);
@@ -247,7 +421,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         kind: 'attention',
         group: 'failed-runbook',
         tone: 'danger',
-        title: `${n.title} ${r.status === 'rollback_failed' ? 'failed to roll back' : r.status === 'unknown' ? 'stopped: a step did not answer' : 'failed'}`,
+        title: `${r.status === 'rollback_failed' ? 'Rollback failed' : r.status === 'unknown' ? 'Run stopped, a step did not answer' : 'Run failed'}: ${n.title}`,
         detail: withId(n, r.error ? `${ago(at, now)}: ${runErrorText(r.error)}` : ago(at, now)),
         raw: r.error || undefined,
         href: `#/runbooks/run/${encodeURIComponent(r.id)}`,
@@ -269,7 +443,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
         kind: 'attention',
         group: 'failed-automation',
         tone: 'danger',
-        title: `${n.title} ${r.status === 'denied' ? 'was denied' : 'failed'}`,
+        title: `${r.status === 'denied' ? 'Run denied' : 'Run failed'}: ${n.title}`,
         detail: withId(n, r.error ? `${ago(r.finished_at, now)}: ${runErrorText(r.error)}` : ago(r.finished_at, now)),
         raw: r.error || undefined,
         href: `#/automations/edit/${encodeURIComponent(id)}`,
@@ -388,7 +562,8 @@ export function health(items: AttentionItem[], devices: Pick<DeviceCounts, 'onli
   return {
     attention: items.filter((i) => i.kind === 'attention').length,
     updates: items.filter((i) => i.kind === 'update').length,
-    healthy: devices.online,
+    // A device online with a disk or its memory nearly full is not healthy.
+    healthy: devices.online - new Set(items.flatMap((i) => (i.device ? [i.device] : []))).size,
     devices: devices.total,
     counts,
   };
@@ -397,6 +572,9 @@ export function health(items: AttentionItem[], devices: Pick<DeviceCounts, 'onli
 /** Each group's count in words, singular and plural, in the order the health line says them. */
 const groupWords: [AttentionGroup, string, string][] = [
   ['offline', 'device offline', 'devices offline'],
+  ['hub', 'hub down', 'hubs down'],
+  ['disk', 'disk nearly full', 'disks nearly full'],
+  ['channel', 'channel failing', 'channels failing'],
   ['failed-automation', 'automation failing', 'automations failing'],
   ['failed-runbook', 'runbook failing', 'runbooks failing'],
   ['approval', 'approval waiting', 'approvals waiting'],

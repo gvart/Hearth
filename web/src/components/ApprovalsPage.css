@@ -12,3 +12,8 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
+
+/* The ids of the run that asked, under Details: they tell runs apart, not what they do. */
+.approval-ids {
+  margin-top: var(--space-3);
+}

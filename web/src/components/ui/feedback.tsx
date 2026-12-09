@@ -4,8 +4,11 @@
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { dismissFlash, dropScopedFlashes, flashes, subscribeFlashes, type FlashItem } from './flashes.ts';
+import { buttonClass } from './classes.ts';
+import { pointsHere, stackFlashes, stackSummary } from './flashstack.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import './feedback.css';
+import './flashstack.css';
 
 export type StatusType = 'success' | 'error' | 'warning' | 'info' | 'stopped' | 'pending' | 'in-progress';
 
@@ -137,26 +140,53 @@ function Flash({ f }: { f: FlashItem }) {
  * The page's messages, raised with flash() from flashes.ts (a failure that must stay readable: until
  * dismissed) or toast() from toasts.ts (a success: it goes after a few seconds, never while hovered
  * or focused). Each stays across pages, except one scoped to a page: it goes once another opens,
- * as it is about another resource. Mounted once, by the
- * shell, at the top of the content. Each message announces itself by its own role (alert for an
- * error, status otherwise), so the container is no live region: nesting them would announce twice.
+ * as it is about another resource. A notice whose one button opens the page already open is
+ * hidden there (flashstack.ts pointsHere), and shows again elsewhere while it applies. Among three
+ * messages or more, notices stack into the newest one and a count; "Show all" opens them. A
+ * failure, a warning or a success always shows. Mounted once, by the shell, at the top of the
+ * content. Each message announces itself by its own role (alert for an error, status otherwise), so
+ * the container is no live region: nesting them would announce twice. A hidden message stays
+ * mounted, as it was.
  */
 export function Flashbar() {
-  const shown = useSyncExternalStore(subscribeFlashes, flashes);
+  const all = useSyncExternalStore(subscribeFlashes, flashes);
+  const [route, setRoute] = useState(() => window.location.hash);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const onHash = () => {
       dropScopedFlashes(window.location.hash);
+      setRoute(window.location.hash);
     };
     window.addEventListener('hashchange', onHash);
     return () => {
       window.removeEventListener('hashchange', onHash);
     };
   }, []);
+  const here = all.filter((f) => !pointsHere(f, route));
+  const { shown, top } = stackFlashes(here, expanded);
+  const visible = new Set(shown.map((f) => f.id));
+  // Opened, the stack keeps its "Show fewer" while it would still stack.
+  const stacks = stackFlashes(here, false).stacked.length > 0;
   return (
     <div className="flashbar">
-      {shown.map((f) => (
-        <Flash key={f.id} f={f} />
+      {all.map((f) => (
+        <div key={f.id} className={f === top ? 'flashbar-item flashbar-stack-top' : 'flashbar-item'} hidden={!visible.has(f.id)}>
+          <Flash f={f} />
+        </div>
       ))}
+      {stacks ? (
+        <button
+          type="button"
+          className={`${buttonClass('ghost', true)} flashbar-toggle`}
+          aria-expanded={expanded}
+          onClick={() => {
+            setExpanded(!expanded);
+          }}
+        >
+          <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} />
+          {expanded ? 'Show fewer' : `Show all (${stackSummary(here)})`}
+        </button>
+      ) : null}
     </div>
   );
 }
