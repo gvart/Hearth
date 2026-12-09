@@ -9,6 +9,8 @@ import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
 import { Alert, Button, EmptyState, StatusIndicator, Table } from './ui/index.tsx';
 
+const statusWords: Record<DashboardToken['status'], string> = { active: 'Active', expired: 'Expired', revoked: 'Revoked' };
+
 /**
  * Read-only tokens for dashboards such as Homepage: each reads device counts
  * and states, and nothing else (docs/homepage.md). Listed on Settings, Access & tokens, beside the
@@ -48,6 +50,7 @@ export function DashboardTokens() {
         filterText={(t) => t.name}
         filterPlaceholder="Find a token"
         preferencesKey="dashboard-tokens"
+        defaultSort={{ id: 'created', desc: true }}
         actions={
           <Button
             onClick={() => {
@@ -78,7 +81,7 @@ export function DashboardTokens() {
             sortingField: 'status',
             cell: (t) => (
               <StatusIndicator type={t.status === 'active' ? 'success' : 'stopped'}>
-                {t.status === 'active' ? 'Active' : t.status}
+                {statusWords[t.status]}
               </StatusIndicator>
             ),
           },

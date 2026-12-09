@@ -21,6 +21,7 @@
 /* The title, the count of rows chosen beside it, and the description under both. */
 .ui-table-title {
   display: flex;
+  flex: 1 1 20rem;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--space-2);
@@ -100,7 +101,7 @@
 }
 
 /* The Filters button the property filters fold into on a phone; wide, they sit in the row. */
-.ui-table-filters-open {
+.ui-table-filter.ui-table-filters-open {
   display: none;
   color: var(--text);
   font: inherit;
@@ -359,7 +360,7 @@
     display: none;
   }
 
-  .ui-table-filters-open {
+  .ui-table-filter.ui-table-filters-open {
     display: inline-flex;
     flex: none;
   }

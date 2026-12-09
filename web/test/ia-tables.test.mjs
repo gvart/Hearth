@@ -29,7 +29,7 @@ test('property filters fold into Filters on a phone, unless the page folds its o
 test('the Filters button shows on a phone only, and the filters row hides there', () => {
   const css = readFileSync(new URL('../src/components/ui/table.css', import.meta.url), 'utf8');
   const phone = css.slice(css.indexOf('@media (max-width: 600px)'));
-  assert.match(css, /\.ui-table-filters-open \{\n {2}display: none;/);
+  assert.match(css, /\.ui-table-filter\.ui-table-filters-open \{\n {2}display: none;/);
   assert.match(phone, /\.ui-table-tools-main > \.ui-table-filters \{\n {4}display: none;/);
-  assert.match(phone, /\.ui-table-filters-open \{\n {4}display: inline-flex;/);
+  assert.match(phone, /\.ui-table-filter\.ui-table-filters-open \{\n {4}display: inline-flex;/);
 });
