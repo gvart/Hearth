@@ -29,7 +29,10 @@ import {
   StatusIndicator,
   Wizard,
 } from './ui/index.tsx';
+import { leaveTo } from './ui/leave.ts';
 import { toast } from './ui/toasts.ts';
+import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
+import { loadErrorText } from '../pageerror.ts';
 
 /**
  * Guest and kiosk panels: a few devices and the restarts a guest may take on
@@ -128,7 +131,7 @@ export function PanelsPage({ creating = false }: { creating?: boolean }) {
               header="Could not load panels"
               action={<Button onClick={() => void panels.refetch()}>Retry</Button>}
             >
-              {panels.error.message}
+              {loadErrorText(panels.error)}
             </Alert>
           ) : panels.isPending ? (
             <p className="muted" role="status">
@@ -579,6 +582,10 @@ function NewPanel({ devices, onClose }: { devices: Device[]; onClose: () => void
     return d ? displayName(d) : entity;
   };
   const buttons = draft.widgets.reduce((n, w) => n + w.actions.length, 0);
+  // A device chosen in the select but not added yet: Next says so, so it is not left out unnoticed.
+  const picked = pick === '' ? undefined : byId.get(pick);
+  // Once anything is typed or chosen, leaving (a link, Back, Cancel) asks first. Nothing is kept as a draft.
+  const leaveGuard = useLeaveGuard(draft.name !== '' || draft.widgets.length > 0 || pick !== '', () => undefined, false);
 
   return (
     <main className="content">
@@ -599,7 +606,7 @@ function NewPanel({ devices, onClose }: { devices: Device[]; onClose: () => void
             {
               onSuccess: () => {
                 toast(`Created ${draft.name}`);
-                onClose();
+                leaveTo(navPage('panels').hash);
               },
             },
           );
@@ -608,7 +615,12 @@ function NewPanel({ devices, onClose }: { devices: Device[]; onClose: () => void
           {
             title: 'Name and devices',
             description: 'The devices this panel shows, in this order.',
-            invalidReason: draft.name.trim() === '' ? 'Give the panel a name.' : undefined,
+            invalidReason:
+              draft.name.trim() === ''
+                ? 'Give the panel a name.'
+                : picked
+                  ? `${displayName(picked)} is chosen but not added: press Add first.`
+                  : undefined,
             content: (
               <>
                 <FormField label="Name" constraintText="Up to 100 characters, such as Living room.">
@@ -741,6 +753,7 @@ function NewPanel({ devices, onClose }: { devices: Device[]; onClose: () => void
           />
         }
       />
+      {leaveGuard}
     </main>
   );
 }
