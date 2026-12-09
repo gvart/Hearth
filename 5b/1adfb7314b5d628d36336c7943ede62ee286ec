@@ -1,0 +1,54 @@
+web/test/names.test.mjs
+  s_18b57982fdff93::t_c19211ae035529 1-109
+web/src/audit.ts
+  s_18b57982fdff93::t_4a77645f85bdd7 504-510,514
+  s_18b57982fdff93::t_89d01f6a911f53 338-371,394,406-409,413,446-456,458-482,598,604-607
+web/src/components/DevicesPage.tsx
+  s_18b57982fdff93::t_da17608f880673 2,87,124-125,382,412,545
+  s_18b57982fdff93::t_a4a6c809243458 145,166-167
+web/src/homeoverview.ts
+  s_18b57982fdff93::t_d73bf857efedd0 1-4,8-9,30-31,34-35,41-42,44,49-53,57,66-67,71-86,110,112-113,119-128,134,146,161-162,164-175
+web/src/devices.ts
+  s_18b57982fdff93::t_65ad40dcaa27ac 83-85,87-92,96-153
+web/src/components/ApprovalsPage.tsx
+  s_18b57982fdff93::t_22323bd259ed7a 4
+  s_18b57982fdff93::t_62487f3220f87c 6-7
+  s_18b57982fdff93::t_e3f84bbba5161b 68-82
+  s_18b57982fdff93::t_6da98fd449f506 175-179,251-252,276,341,391,399,411,424
+  s_18b57982fdff93::t_64a22ac60ece92 97
+  s_18b57982fdff93::t_cec29d7b007f88 111
+web/src/components/HomePage.tsx
+  s_18b57982fdff93::t_9931c828960a2f 89-90,98,100
+  s_18b57982fdff93::t_b3abd54d5f2278 72-73
+  s_18b57982fdff93::t_df3656f0c1c6e3 13
+  s_18b57982fdff93::t_fac3f75e565354 186-191
+  s_18b57982fdff93::t_7af8c471b7b4ba 227
+  s_18b57982fdff93::t_262eef29130144 260-261
+  s_18b57982fdff93::t_dee1799b139c10 126-133
+web/src/tips.ts
+  s_18b57982fdff93::t_726be19baf7db3 230
+  s_18b57982fdff93::t_bf5d7fb2ac35a2 231
+web/test/audit.test.mjs
+  s_18b57982fdff93::t_38ac37c1f1294c 216
+web/src/home.ts
+  s_18b57982fdff93::t_c5634875b41704 6,8-9,16-44,68,70,74-87,156-158,163,172,194,200-201,214,218,220-221,236,240,242-243,264-277,279-280,367-368,372,379
+web/test/home.test.mjs
+  s_18b57982fdff93::t_207f0419b8b5c5 129,134,143,147,162
+  s_18b57982fdff93::t_1c328920f43f25 236-257,262-267,273-279,285-321,323,328-330,332,334,337-339,343,351,356,358-359,365,367,369,374-379
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5b1adfb7314b5d628d36336c7943ede62ee286ec",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
