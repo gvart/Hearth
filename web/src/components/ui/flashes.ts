@@ -43,10 +43,31 @@ export function flashes(): FlashItem[] {
   return list;
 }
 
-/** Shows a message that stays until dismissed. An item with an id already shown replaces it. Returns its id. */
+/** Past this many messages, the oldest passing ones (successes, toasts) go first. */
+const keep = 3;
+
+/** A message that only says something went by: a success, or a toast that goes by itself. */
+const passing = (f: FlashItem) => f.type === 'success' || f.autoDismiss === true;
+
+/**
+ * Shows a message that stays until dismissed. An item with an id already shown replaces it. Returns
+ * its id. Past three messages the oldest successes and toasts make room; a failure, a warning or a
+ * notice that waits on something (a held run) is never dropped: its owner or the viewer removes it,
+ * and the flashbar stacks the notices (flashstack.ts).
+ */
 export function flash(item: Omit<FlashItem, 'id'> & { id?: string }): string {
   const id = item.id ?? `flash-${String(next++)}`;
-  list = [...list.filter((f) => f.id !== id), { ...item, id }].slice(-3);
+  const added = { ...item, id };
+  let shown = [...list.filter((f) => f.id !== id), added];
+  for (let i = 0; shown.length > keep && i < shown.length; ) {
+    const f = shown[i];
+    if (f !== undefined && f !== added && passing(f)) {
+      shown = shown.filter((x) => x !== f);
+    } else {
+      i++;
+    }
+  }
+  list = shown;
   emit();
   return id;
 }

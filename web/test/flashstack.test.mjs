@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { dismissFlash, flash, flashes } from '../src/components/ui/flashes.ts';
 import { pointsHere, stackFlashes, stackSummary } from '../src/components/ui/flashstack.ts';
 
 /** A React element as a flash's action holds it: a link with its href in props. */
@@ -51,4 +52,33 @@ test('notices pile into the newest one from three messages on; failures, warning
 test('the stack says how many notices it holds', () => {
   assert.equal(stackSummary([{ type: 'info' }, { type: 'info' }, { type: 'error' }]), '2 notices');
   assert.equal(stackSummary([{ type: 'info' }, { type: 'in-progress' }, { type: 'in-progress' }]), '1 notice, 2 in progress');
+});
+
+test('a fourth held run pushes out no failure and no other held notice; only old successes make room', () => {
+  for (const f of flashes()) {
+    dismissFlash(f.id);
+  }
+  flash({ id: 'err', type: 'error', header: 'Save failed' });
+  flash({ id: 'held-1', type: 'info', header: 'Waiting for approval: one' });
+  flash({ id: 'held-2', type: 'info', header: 'Waiting for approval: two' });
+  flash({ id: 'held-3', type: 'info', header: 'Waiting for approval: three' });
+  assert.deepEqual(
+    flashes().map((f) => f.id),
+    ['err', 'held-1', 'held-2', 'held-3'],
+  );
+  // Past three, the oldest success and toast go first; the newest message always shows.
+  flash({ id: 'ok-old', type: 'success', content: 'Saved' });
+  flash({ id: 'toast', type: 'info', content: 'Copied', autoDismiss: true });
+  assert.deepEqual(
+    flashes().map((f) => f.id),
+    ['err', 'held-1', 'held-2', 'held-3', 'toast'],
+  );
+  flash({ id: 'warn', type: 'warning', header: 'Plain HTTP' });
+  assert.deepEqual(
+    flashes().map((f) => f.id),
+    ['err', 'held-1', 'held-2', 'held-3', 'warn'],
+  );
+  for (const f of flashes()) {
+    dismissFlash(f.id);
+  }
 });
