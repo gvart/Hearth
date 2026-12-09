@@ -11,12 +11,11 @@ import {
   actorKinds,
   actorNames,
   type ActorNames,
-  actorSource,
   decisionText,
   entryActionLabel,
-  entryActorLabel,
   entryRun,
   entryTargetLabel,
+  entryWho,
   isIdLike,
   outcomeOf,
   outcomeStatus,
@@ -24,7 +23,6 @@ import {
   type PluginNames,
   resultText,
   runLabel,
-  signInSource,
 } from '../audit.ts';
 import { displayName, relativeTime } from '../format.ts';
 import { auditDeviceOfHash, pageOf } from '../nav.ts';
@@ -329,9 +327,7 @@ export function AuditPage() {
       id: 'who',
       header: 'Who',
       cell: (e) => (
-        <span title={actorSource(e.actor_kind, e.actor_id) || `${e.actor_kind}/${e.actor_id}`}>
-          {entryActorLabel(e.actor_kind, e.actor_id, e.action, e, actors)}
-        </span>
+        <span title={entryWho(e, actors).raw}>{entryWho(e, actors).label}</span>
       ),
     },
     {
@@ -543,22 +539,14 @@ function Target({ entry: e, label }: { entry: AuditEntry; label: string }) {
 
 /** An entry in full: who and from where, how policy decided, the raw fields and the detail. */
 function Detail({ entry: e, actors }: { entry: AuditEntry; actors: ActorNames }) {
-  const source = actorSource(e.actor_kind, e.actor_id);
+  const who = entryWho(e, actors);
   const seal = verification[e.verification];
   return (
     <>
       <dl className="audit-raw small">
         <dt>Who</dt>
         <dd>
-          {entryActorLabel(e.actor_kind, e.actor_id, e.action, e, actors)}
-          {e.action === 'admin.login' ? (
-            signInSource(e) ? <span className="muted"> {signInSource(e)}</span> : null
-          ) : source ? (
-            <span className="muted"> · {source}</span>
-          ) : null}{' '}
-          <span className="mono muted">
-            ({e.actor_kind}/{e.actor_id})
-          </span>
+          {who.label} <span className="mono muted">({who.raw})</span>
         </dd>
         <dt>Policy</dt>
         <dd>

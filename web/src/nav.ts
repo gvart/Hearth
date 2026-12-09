@@ -178,6 +178,11 @@ export function canonicalHash(hash: string): string | undefined {
   if (hash === '#/settings/integrations') {
     return '#/integrations/all';
   }
+  // A device's Configuration tab was at #/devices/<id>/settings, named after no tab it has now.
+  const device = /^#\/devices\/([^/?]+)\/settings(\?.*)?$/.exec(hash);
+  if (device?.[1] && device[1] !== 'plugin') {
+    return `#/devices/${device[1]}/${configurationSegment}${device[2] ?? ''}`;
+  }
   // The Activity section has no page of its own: it opens on the audit log, as its entry does.
   if (hash === '#/activity' || hash === '#/activity/') {
     return '#/audit';
@@ -291,6 +296,34 @@ export function shownPage(page: Page): Page {
 }
 
 /**
+ * Whether a hash opens the Connect wizard for a notifier (?category=notify): Add channel opens it
+ * from Settings, Notifications, so it is shown there, though Platforms draws it.
+ */
+export function isNotifierWizardHash(hash: string): boolean {
+  const h = canonicalHash(hash) ?? hash;
+  const q = h.indexOf('?');
+  const path = q < 0 ? h : h.slice(0, q);
+  return (
+    (path === connectPlatformHash || path === `${connectPlatformHash}/`) &&
+    q >= 0 &&
+    new URLSearchParams(h.slice(q + 1)).get('category') === 'notify'
+  );
+}
+
+/** The page the navigation marks as open for a hash: shownPage, but the notifier wizard is Notifications'. */
+export function markedPageOfHash(hash: string): Page | undefined {
+  if (isUnknownHash(hash)) {
+    return undefined;
+  }
+  return isNotifierWizardHash(hash) ? 'notifications' : shownPage(pageOf(hash));
+}
+
+/** The section the navigation opens for a hash: the section of the page it marks. */
+export function sectionOfHash(hash: string): Section {
+  return sectionOf(markedPageOfHash(hash) ?? pageOf(hash));
+}
+
+/**
  * A section's pages as the navigation lists them. A page listed under another one is left out; the
  * Cluster page is offered on a cluster member only, and stays listed while it is open.
  */
@@ -300,9 +333,15 @@ export function pagesOf(section: Section, opts: { cluster: boolean; current: Pag
 
 const devicePrefix = '#/devices/';
 
-/** The tabs of a device's page; Overview is the bare device link. */
+/** The tabs of a device's page; Overview is the bare device link. settings is the Configuration tab. */
 export const deviceTabs = ['overview', 'metrics', 'containers', 'logs', 'plugins', 'settings'] as const;
 export type DeviceTab = (typeof deviceTabs)[number];
+
+/** The Configuration tab's link segment: named as the tab is. It was /settings before. */
+const configurationSegment = 'configuration';
+
+/** A tab's segment in a device link. */
+const tabSegment = (tab: DeviceTab): string => (tab === 'settings' ? configurationSegment : tab);
 
 /**
  * The link that opens a device on the Devices page, at one of its tabs. focus names a row of that
@@ -312,7 +351,7 @@ export function deviceHash(id: string, tab: DeviceTab = 'overview', focus?: stri
   return (
     devicePrefix +
     encodeURIComponent(id) +
-    (tab === 'overview' ? '' : `/${tab}`) +
+    (tab === 'overview' ? '' : `/${tabSegment(tab)}`) +
     (focus ? `?focus=${encodeURIComponent(focus)}` : '')
   );
 }
@@ -355,6 +394,9 @@ export function deviceTabOfHash(hash: string): DeviceTab {
     return 'overview';
   }
   const tab = devicePath(hash).split('/')[1] ?? '';
+  if (tab === configurationSegment) {
+    return 'settings';
+  }
   return (deviceTabs as readonly string[]).includes(tab) ? (tab as DeviceTab) : 'overview';
 }
 
@@ -459,6 +501,17 @@ export function breadcrumbs(hash: string, names: Record<string, string> = {}): C
   const h = canonicalHash(hash) ?? hash;
   if (isUnknownHash(h) || pageOf(h) === 'home') {
     return [];
+  }
+  if (isNotifierWizardHash(h)) {
+    // Opened by Add channel on Settings, Notifications: the trail leads back there.
+    const n = navPage('notifications');
+    const s = sectionOf('notifications');
+    return [
+      { label: rootLabel, hash: '#/' },
+      { label: s.label, hash: sectionHash(s) },
+      { label: n.label, hash: n.hash },
+      { label: 'New channel' },
+    ];
   }
   const page = pageOf(h);
   const np = navPage(page);

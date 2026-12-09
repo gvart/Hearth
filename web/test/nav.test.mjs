@@ -10,6 +10,9 @@ import {
   canonicalHash,
   documentTitle,
   isNewPanelHash,
+  isNotifierWizardHash,
+  markedPageOfHash,
+  sectionOfHash,
   isUnknownHash,
   listedUnderPlatforms,
   runNameKey,
@@ -197,7 +200,9 @@ test('a device link round-trips its id', () => {
 test('a device link names a tab, and an old link opens Overview', () => {
   const id = 'a/b c';
   assert.equal(deviceHash(id), '#/devices/a%2Fb%20c');
-  assert.equal(deviceHash(id, 'settings'), '#/devices/a%2Fb%20c/settings');
+  // The Configuration tab's link is named as the tab is.
+  assert.equal(deviceHash(id, 'settings'), '#/devices/a%2Fb%20c/configuration');
+  assert.equal(deviceTabOfHash(deviceHash(id, 'settings')), 'settings');
   assert.equal(deviceOfHash(deviceHash(id, 'metrics')), id);
   assert.equal(deviceTabOfHash(deviceHash(id, 'metrics')), 'metrics');
   assert.equal(deviceTabOfHash(deviceHash(id)), 'overview');
@@ -210,14 +215,14 @@ test('a device link names a tab, and an old link opens Overview', () => {
 test('a device link may bring a row of its tab into view', () => {
   const id = 'a/b c';
   const link = deviceHash(id, 'settings', 'shell');
-  assert.equal(link, '#/devices/a%2Fb%20c/settings?focus=shell');
+  assert.equal(link, '#/devices/a%2Fb%20c/configuration?focus=shell');
   assert.equal(deviceOfHash(link), id);
   assert.equal(deviceTabOfHash(link), 'settings');
   assert.equal(deviceFocusOfHash(link), 'shell');
   assert.equal(pageOf(link), 'devices');
   assert.equal(deviceOfHash('#/devices/abc?focus=shell'), 'abc');
   assert.equal(deviceFocusOfHash(deviceHash(id, 'settings')), undefined);
-  assert.equal(deviceFocusOfHash('#/devices/abc/settings?focus='), undefined);
+  assert.equal(deviceFocusOfHash('#/devices/abc/configuration?focus='), undefined);
   assert.equal(deviceFocusOfHash('#/network?focus=shell'), undefined);
 });
 
@@ -544,4 +549,53 @@ test("a runbook run's crumb says when it started, once known", () => {
   assert.equal(runOfHash('#/runbooks/run/r1/x'), '');
   assert.equal(trail('#/runbooks/run/r1'), 'Hearth > Automations > Runbooks > Run');
   assert.equal(trail('#/runbooks/run/r1', { [runNameKey('r1')]: 'Run of 9 Dec 2026, 14:32' }), 'Hearth > Automations > Runbooks > Run of 9 Dec 2026, 14:32');
+});
+
+test('an old link to a device\'s Configuration tab (/settings) opens it at /configuration', () => {
+  const cases = [
+    ['#/devices/abc/settings', '#/devices/abc/configuration'],
+    ['#/devices/a%2Fb/settings?focus=shell', '#/devices/a%2Fb/configuration?focus=shell'],
+  ];
+  for (const [old, now] of cases) {
+    assert.equal(canonicalHash(old), now, old);
+    assert.equal(pageOf(old), 'devices', old);
+    assert.equal(deviceTabOfHash(now), 'settings', now);
+    assert.equal(isUnknownHash(old), false, old);
+  }
+  assert.equal(deviceFocusOfHash(canonicalHash('#/devices/abc/settings?focus=shell')), 'shell');
+  // Bookmarks that were never rewritten still open the tab.
+  assert.equal(deviceTabOfHash('#/devices/abc/settings'), 'settings');
+  // Current links, and a plugin's device called settings, are left alone.
+  for (const hash of ['#/devices/abc/configuration', '#/devices/abc', '#/devices/plugin/lamps/settings', '#/devices/abc/settings/x', '#/settings']) {
+    assert.equal(canonicalHash(hash), undefined, hash);
+  }
+  assert.equal(trail('#/devices/abc/configuration', { abc: 'nas' }), 'Hearth > Devices > nas');
+});
+
+test('the notifier wizard sits under Settings, Notifications, though Platforms draws it', () => {
+  const notify = `${connectPlatformHash}?category=notify`;
+  for (const hash of [notify, `${notify}&return=${encodeURIComponent('#/automations/edit/x')}`, '#/platforms/connect?category=notify']) {
+    assert.equal(isNotifierWizardHash(hash), true, hash);
+    // Platforms still draws the wizard.
+    assert.equal(pageOf(hash), 'platforms', hash);
+    assert.equal(markedPageOfHash(hash), 'notifications', hash);
+    assert.equal(sectionOfHash(hash).id, 'settings', hash);
+    assert.equal(trail(hash), 'Hearth > Settings > Notifications > New channel', hash);
+  }
+  const crumbs = breadcrumbs(notify);
+  assert.deepEqual(crumbs.map((c) => c.hash), ['#/', '#/settings', '#/notifications', undefined]);
+  assert.equal(documentTitle(crumbs), 'New channel · Notifications · Settings · Hearth');
+  // Connect a platform stays a Platforms page.
+  for (const hash of [connectPlatformHash, `${connectPlatformHash}?category=ai`, '#/notifications']) {
+    assert.equal(isNotifierWizardHash(hash), false, hash);
+  }
+  assert.equal(markedPageOfHash(connectPlatformHash), 'platforms');
+  assert.equal(sectionOfHash(connectPlatformHash).id, 'integrations');
+  assert.equal(trail(connectPlatformHash), 'Hearth > Platforms > Connect');
+  // The marked page is shownPage's elsewhere, and none for a link to no page.
+  assert.equal(markedPageOfHash('#/settings/device-plugins'), 'plugins');
+  assert.equal(markedPageOfHash('#/devices/abc'), 'devices');
+  assert.equal(markedPageOfHash('#/nowhere'), undefined);
+  assert.equal(markedPageOfHash('#/settings/cluster'), undefined);
+  assert.equal(sectionOfHash('#/settings/cluster').id, 'settings');
 });

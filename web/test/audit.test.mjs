@@ -12,13 +12,13 @@ import {
   entryActionLabel,
   entryActorLabel,
   entryRun,
+  entryWho,
   isIdLike,
   outcomeOf,
   outcomeStatus,
   pluginEntryWords,
   runLabel,
   runLogText,
-  signInSource,
   startedByLabel,
   targetLabel,
 } from '../src/audit.ts';
@@ -90,25 +90,47 @@ test('a device id reads as its name; anything else stays as it is', () => {
   assert.equal(targetLabel('devices', names), 'devices');
 });
 
-test('the web UI is admin signed in; a sign-in reads as where it came from', () => {
-  assert.equal(entryActorLabel('web', '127.0.0.1', 'config.import'), 'admin');
+test('the Who column names who, then how and from where, in one shape', () => {
+  assert.equal(entryActorLabel('web', '127.0.0.1', 'config.import'), 'admin (web, 127.0.0.1)');
+  assert.equal(entryActorLabel('web', '', 'config.import'), 'admin (web)');
+  assert.equal(entryActorLabel('admin', 'v.gladis', 'config.import'), 'admin (CLI on the hub)');
+  assert.equal(entryActorLabel('admin', 'env:HEARTH_ADMIN_PASSWORD', 'admin.login'), 'admin (password from environment)');
+  assert.equal(entryActorLabel('admin', 'operator', 'config.import'), 'admin (configuration files)');
   // Asked before anyone is signed in: a wrong password is no admin.
-  assert.equal(entryActorLabel('web', '10.0.0.9', 'admin.login'), 'Web UI from 10.0.0.9');
+  assert.equal(entryActorLabel('web', '10.0.0.9', 'admin.login'), 'Not signed in (web, 10.0.0.9)');
   assert.equal(entryActorLabel('automation', 'runbook/fix', 'admin.login'), 'Runbook fix');
   // A sign-in that succeeded took the admin password: the web UI's one user signed in.
   const login = { actor_kind: 'web', actor_id: '127.0.0.1', action: 'admin.login', decision: 'allow', result: 'ok' };
-  assert.equal(entryActorLabel('web', '127.0.0.1', 'admin.login', login), 'admin');
-  assert.equal(signInSource(login), 'from 127.0.0.1 (Web UI)');
-  // A wrong password, a refusal, or one with no outcome yet is no admin: the address stays.
+  assert.equal(entryActorLabel('web', '127.0.0.1', 'admin.login', login), 'admin (web, 127.0.0.1)');
+  assert.deepEqual(entryWho(login), { label: 'admin (web, 127.0.0.1)', raw: 'web/127.0.0.1' });
+  // A wrong password, a refusal, or one with no outcome yet is no admin.
   for (const e of [
     { ...login, result: 'error: wrong password' },
     { ...login, decision: 'deny', result: 'denied by policy' },
     { ...login, result: 'started' },
   ]) {
-    assert.equal(entryActorLabel('web', '127.0.0.1', 'admin.login', e), 'Web UI from 127.0.0.1', JSON.stringify(e));
-    assert.equal(signInSource(e), '', JSON.stringify(e));
+    assert.equal(entryActorLabel('web', '127.0.0.1', 'admin.login', e), 'Not signed in (web, 127.0.0.1)', JSON.stringify(e));
   }
-  assert.equal(signInSource({ ...login, action: 'config.import' }), '');
+});
+
+test('a failed sign-in keeps its address in the row and in the detail', () => {
+  // The row's cell and the entry's detail both draw entryWho (AuditPage.tsx): where it came from
+  // is what matters on a failed sign-in or a refusal, so neither may lose it.
+  for (const e of [
+    { actor_kind: 'web', actor_id: '10.0.0.9', action: 'admin.login', decision: 'allow', result: 'error: wrong password' },
+    { actor_kind: 'web', actor_id: '10.0.0.9', action: 'admin.login', decision: 'deny', result: 'denied by policy' },
+    { actor_kind: 'web', actor_id: '10.0.0.9', action: 'device.exec', decision: 'deny', result: 'denied by policy' },
+  ]) {
+    const who = entryWho(e);
+    assert.ok(who.label.includes('10.0.0.9'), `cell: ${who.label}`);
+    assert.equal(who.raw, 'web/10.0.0.9');
+  }
+  const page = readFileSync(new URL('../src/components/AuditPage.tsx', import.meta.url), 'utf8');
+  assert.equal(page.match(/entryWho\(e, actors\)/g)?.length, 3, 'the cell (label and title) and the detail draw entryWho');
+  assert.match(page, /\{who\.label\} <span className="mono muted">\(\{who\.raw\}\)<\/span>/);
+});
+
+test('where the web UI and the CLI acted from', () => {
   assert.equal(actorSource('web', '127.0.0.1'), 'Web UI from 127.0.0.1');
   assert.equal(actorSource('automation', 'fix'), '');
   assert.equal(startedByLabel('web/127.0.0.1'), 'admin');
