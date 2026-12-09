@@ -13,6 +13,8 @@ export interface MenuItem {
   hint?: string;
   onSelect: () => void;
   disabled?: boolean;
+  /** A destructive action (revoke, delete): red, under a divider. Keeps its own confirmation. */
+  danger?: boolean;
 }
 
 /**
@@ -142,13 +144,15 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
                 }
               }}
             >
-              {items.map((it) => (
+              {items.map((it, i) => [
+                // A destructive action stands apart from the rest, under a divider.
+                it.danger && i > 0 ? <li key={`${it.label}-sep`} role="separator" className="ui-menu-divider" /> : null,
                 <li
                   key={it.label}
                   role="menuitem"
                   tabIndex={-1}
                   aria-disabled={it.disabled || undefined}
-                  className="ui-menu-item"
+                  className={it.danger ? 'ui-menu-item ui-menu-danger' : 'ui-menu-item'}
                   onClick={() => {
                     if (!it.disabled) {
                       close(true);
@@ -165,8 +169,8 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
                 >
                   <span className="ui-menu-label">{it.label}</span>
                   {it.hint ? <span className="ui-menu-hint">{it.hint}</span> : null}
-                </li>
-              ))}
+                </li>,
+              ])}
             </ul>,
             document.body,
           )

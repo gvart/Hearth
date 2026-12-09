@@ -675,6 +675,7 @@ function DeviceActions({ device }: { device: Device }) {
           {
             label: 'Revoke device…',
             hint: 'Cut it off for good',
+            danger: true,
             onSelect: () => {
               setDialog('revoke');
             },
