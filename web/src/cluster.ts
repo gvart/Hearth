@@ -103,29 +103,6 @@ export interface ClusterAction {
   label: string;
 }
 
-const roles: ClusterRole[] = ['storage', 'master'];
-
-/**
- * The actions offered on member m: promote to each role it allows and lacks,
- * demote from each it holds, and remove, except for the hub showing the page.
- * The hub refuses what it must (the last master, the last storage member, a
- * member's last role); the page does not second-guess it.
- */
-export function memberActions(m: ClusterMember, self: string): ClusterAction[] {
-  const out: ClusterAction[] = [];
-  for (const role of roles) {
-    if (m.roles.includes(role)) {
-      out.push({ op: 'demote', role, label: `Demote from ${role}` });
-    } else if (m.allowed_roles.includes(role)) {
-      out.push({ op: 'promote', role, label: `Promote to ${role}` });
-    }
-  }
-  if (m.id !== self) {
-    out.push({ op: 'remove', label: 'Remove' });
-  }
-  return out;
-}
-
 /** One of the two roles on a member's card: held, allowed and not taken (open), or not allowed (off). */
 export interface RoleSlot {
   role: ClusterRole;
@@ -162,9 +139,14 @@ export function roleSlots(m: ClusterMember): RoleSlot[] {
   });
 }
 
-/** How many members serve the UI, the API and agents. */
-export function masterCount(members: ClusterMember[]): number {
-  return members.filter((m) => m.roles.includes('master')).length;
+/**
+ * How many members holding role are up now (masters serve the UI, the API and agents), and the ids
+ * of those down; a member that left is neither.
+ */
+export function roleCount(members: ClusterMember[], role: ClusterRole): { up: number; down: string[] } {
+  const holding = members.filter((m) => m.roles.includes(role) && m.state !== 'left');
+  const down = membersDown(holding).map((m) => m.id);
+  return { up: holding.length - down.length, down };
 }
 
 /** What an action does, for its confirm dialog. */

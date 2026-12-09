@@ -9,8 +9,7 @@ import {
   caStepEffect,
   caSteps,
   hubProgress,
-  masterCount,
-  memberActions,
+  roleCount,
   memberState,
   membersDown,
   offeredActions,
@@ -31,26 +30,14 @@ const member = (over) => ({
   ...over,
 });
 
-test('memberActions demotes held roles, promotes allowed ones, and removes others', () => {
+test('offeredActions demotes held roles, promotes allowed ones, and removes others', () => {
   assert.deepEqual(
-    memberActions(member(), 'hub-a').map((a) => a.label),
-    ['Demote from storage', 'Demote from master', 'Remove'],
-  );
-  assert.deepEqual(
-    memberActions(member({ roles: ['master'] }), 'hub-a').map((a) => [a.op, a.role]),
+    offeredActions(member({ roles: ['master'] }), 'hub-a').map((o) => [o.action.op, o.action.role, o.disabledReason]),
     [
-      ['promote', 'storage'],
-      ['demote', 'master'],
-      ['remove', undefined],
+      ['demote', 'master', undefined],
+      ['promote', 'storage', undefined],
+      ['remove', undefined, undefined],
     ],
-  );
-});
-
-test('memberActions offers no role beyond --allow-roles and no self-removal', () => {
-  const m = member({ id: 'hub-a', roles: ['storage'], allowed_roles: ['storage'] });
-  assert.deepEqual(
-    memberActions(m, 'hub-a').map((a) => a.label),
-    ['Demote from storage'],
   );
 });
 
@@ -114,7 +101,7 @@ test('autoRemoval says roughly when a member down is removed', () => {
 });
 
 test('actionEffect names the member and what happens', () => {
-  for (const a of memberActions(member({ roles: [] }), 'hub-a').concat(memberActions(member(), 'hub-a'))) {
+  for (const { action: a } of offeredActions(member({ roles: [] }), 'hub-a').concat(offeredActions(member(), 'hub-a'))) {
     const text = actionEffect(a, 'hub-b');
     assert.ok(text.includes('hub-b'), text);
   }
@@ -222,9 +209,12 @@ test('roleSlots says what a storage member is doing while it syncs or drains', (
   assert.equal(storage({ draining: true, progress: 40 }), 'Handing its records to the other hubs.');
 });
 
-test('masterCount counts the members that serve the UI', () => {
-  assert.equal(masterCount([member({}), member({ id: 'c', roles: ['storage'] }), member({ id: 'd', roles: ['master'] })]), 2);
-  assert.equal(masterCount([]), 0);
+test('roleCount counts the members up in a role, and names those down', () => {
+  assert.deepEqual(roleCount([member({}), member({ id: 'c', roles: ['storage'] }), member({ id: 'd', roles: ['master'] })], 'master'), { up: 2, down: [] });
+  assert.deepEqual(roleCount([], 'master'), { up: 0, down: [] });
+  const ms = [member({ id: 'a' }), member({ id: 'b', state: 'dead' }), member({ id: 'c', state: 'left' })];
+  assert.deepEqual(roleCount(ms, 'master'), { up: 1, down: ['b'] });
+  assert.deepEqual(roleCount(ms, 'storage'), { up: 1, down: ['b'] });
 });
 
 test('safeToStopLine: green when safe, the reasons when not, nothing from an older hub', () => {

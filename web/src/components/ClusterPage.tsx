@@ -4,10 +4,10 @@ import { ApiError } from '../api/client.ts';
 import {
   actionEffect,
   autoRemoval,
-  masterCount,
   memberState,
   offeredActions,
   refusalMessage,
+  roleCount,
   roleSlots,
   runsAlone,
   safeToStopLine,
@@ -38,6 +38,9 @@ export function ClusterPage() {
   const alone = data !== undefined && runsAlone(members, rotating);
   const replicas = data?.replicas ?? 0;
   const survives = data ? survivesAStop(data) : undefined;
+  // Counted from the members up now: a hub that is down serves nothing and stores nothing.
+  const masters = roleCount(members, 'master');
+  const storage = roleCount(members, 'storage');
 
   const addHub = (
     <Button
@@ -57,13 +60,15 @@ export function ClusterPage() {
       <dl className="cluster-facts">
         <div className="cluster-fact">
           <dt>Hubs serving this page</dt>
-          <dd className="cluster-fact-n">{masterCount(members)}</dd>
-          <dd className="muted small">Masters: each serves the UI, the API and the agents. Open any of them.</dd>
+          <dd className="cluster-fact-n">{masters.up}</dd>
+          <dd className="muted small">
+            Masters: each serves the UI, the API and the agents. Open any of them.{downLine(masters.down)}
+          </dd>
         </div>
         <div className="cluster-fact">
           <dt>Hubs storing data</dt>
-          <dd className="cluster-fact-n">{data?.storage_members ?? 0}</dd>
-          <dd className="muted small">Each keeps a share of the records.</dd>
+          <dd className="cluster-fact-n">{storage.up}</dd>
+          <dd className="muted small">Each keeps a share of the records.{downLine(storage.down)}</dd>
         </div>
         <div className="cluster-fact">
           <dt>Copies of each record</dt>
@@ -160,6 +165,11 @@ export function ClusterPage() {
       ) : null}
     </main>
   );
+}
+
+/** The hubs of a role that are down, after the fact that counts the others. */
+function downLine(down: string[]): string {
+  return down.length === 0 ? '' : ` Not counted: ${down.join(', ')}, down.`;
 }
 
 /** Whether the hub showing the page can stop now: green, or what is missing. */
