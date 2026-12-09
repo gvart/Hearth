@@ -31,6 +31,7 @@ import { Modal } from './Modal.tsx';
 import { Alert, Button, EmptyState, PageHeader, StatusIndicator, Table } from './ui/index.tsx';
 import { flash } from './ui/flashes.ts';
 import { buttonClass } from './ui/classes.ts';
+import { loadErrorText } from '../pageerror.ts';
 
 const runHash = '#/runbooks/run/';
 const editHash = '#/runbooks/edit/';
@@ -188,7 +189,7 @@ function ListPage() {
               header="Could not load runbooks"
               action={<Button onClick={() => void runbooks.refetch()}>Retry</Button>}
             >
-              {runbooks.error.message}
+              {loadErrorText(runbooks.error)}
             </Alert>
           ) : undefined
         }
@@ -295,7 +296,7 @@ function ListPage() {
               header="Could not load runs"
               action={<Button onClick={() => void runs.refetch()}>Retry</Button>}
             >
-              {runs.error.message}
+              {loadErrorText(runs.error)}
             </Alert>
           ) : undefined
         }
@@ -430,7 +431,7 @@ function Plan({ id }: { id: string }) {
   if (plan.isError) {
     return (
       <p className="error" role="alert">
-        Could not test this runbook: {plan.error.message}
+        Could not test this runbook: {loadErrorText(plan.error)}
       </p>
     );
   }
@@ -496,8 +497,20 @@ function RunPage({ id }: { id: string }) {
   return (
     <main className="content">
       {run.isError ? (
-        <Alert type="error" header="Could not load this run">
-          {run.error.message}
+        <Alert
+          type="error"
+          header="Could not load this run"
+          action={
+            <Button
+              onClick={() => {
+                void run.refetch();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {loadErrorText(run.error)}
         </Alert>
       ) : !run.data ? (
         <p className="muted">Loading the run…</p>

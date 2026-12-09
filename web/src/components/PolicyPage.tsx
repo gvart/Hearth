@@ -32,10 +32,11 @@ import {
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { ProblemList } from './SettingsPage.tsx';
 import { Tip } from './Tip.tsx';
-import { Badge, Button, FormField, PageHeader, Section, type Tone } from './ui/index.tsx';
+import { Alert, Badge, Button, FormField, PageHeader, Section, type Tone } from './ui/index.tsx';
 import { Sheet } from './ui/Sheet.tsx';
 import './PolicyPage.css';
 import './SettingsPage.css';
+import { loadErrorText } from '../pageerror.ts';
 
 const modeTone: Record<Mode, Tone> = { allow: 'ok', confirm: 'warn', deny: 'danger' };
 
@@ -61,11 +62,27 @@ export function PolicyPage() {
     return (
       <main className="content policy-page">
         {header()}
-        <p className="error" role="alert">
-          {policy.error instanceof ApiError && policy.error.status === 404
-            ? 'This hub keeps its configuration in files: upgrade every hub of the cluster to edit it here.'
-            : `Could not load the policy: ${policy.error.message}`}
-        </p>
+        {policy.error instanceof ApiError && policy.error.status === 404 ? (
+          <Alert type="error" header="The policy cannot be edited here">
+            This hub keeps its configuration in files: upgrade every hub of the cluster to edit it here.
+          </Alert>
+        ) : (
+          <Alert
+            type="error"
+            header="Could not load the policy"
+            action={
+              <Button
+                onClick={() => {
+                  void policy.refetch();
+                }}
+              >
+                Retry
+              </Button>
+            }
+          >
+            {loadErrorText(policy.error)}
+          </Alert>
+        )}
       </main>
     );
   }
@@ -326,13 +343,13 @@ function PolicyForm({
               <button
                 type="button"
                 className="policy-rule"
-                aria-label={`${whoInfo[r.who].label}, ${classInfo[r.cls].label}: ${modeInfo[r.mode].label}. Edit`}
                 onClick={() => {
                   onEdit(r, false);
                 }}
               >
                 <RuleText rule={r} />
                 <ModeBadge mode={r.mode} />
+                <span className="sr-only">, edit</span>
                 <span className="policy-chevron" aria-hidden="true">
                   ›
                 </span>
@@ -344,13 +361,13 @@ function PolicyForm({
               <button
                 type="button"
                 className="policy-rule policy-rule-default"
-                aria-label={`Built-in default: ${whoInfo[r.who].label}, ${classInfo[r.cls].label}: ${modeInfo[r.mode].label}. Override`}
                 onClick={() => {
                   onEdit(r, true);
                 }}
               >
                 <RuleText rule={r} builtIn />
                 <ModeBadge mode={r.mode} />
+                <span className="sr-only">, override</span>
                 <span className="policy-chevron" aria-hidden="true">
                   ›
                 </span>
@@ -593,7 +610,7 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
               </option>
             ))}
           </select>
-          {automations.isError ? <span className="error small">Could not list the automations: {automations.error.message}</span> : null}
+          {automations.isError ? <span className="error small">Could not list the automations: {loadErrorText(automations.error)}</span> : null}
         </label>
         <Button type="submit" disabled={id === ''}>
           Trust

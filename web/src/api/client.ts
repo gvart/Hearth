@@ -659,6 +659,22 @@ export class ApiError extends Error {
   }
 }
 
+/** A request that never got an answer: the hub, or the network to it, is down. */
+export class NetworkError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'network error', { cause });
+    this.name = 'NetworkError';
+  }
+}
+
+/** A success whose body is not the hub's JSON: something in front of the hub answered instead. */
+export class NotHubError extends Error {
+  constructor() {
+    super("The hub answered with a page that isn't Hearth's (a sign-in proxy?): sign in again or reload.");
+    this.name = 'NotHubError';
+  }
+}
+
 const base = '/api/v1';
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -668,11 +684,27 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
-  const res = await fetch(base + path, init);
+  let res: Response;
+  try {
+    res = await fetch(base + path, init);
+  } catch (err) {
+    throw new NetworkError(err);
+  }
   if (res.status === 204) {
     return undefined as T;
   }
-  const data: unknown = await res.json().catch(() => null);
+  const text = await res.text().catch(() => '');
+  let data: unknown = null;
+  if (text.trim() !== '') {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // A success that is not JSON never comes from the hub's API: a proxy or a sign-in page answered.
+      if (res.ok) {
+        throw new NotHubError();
+      }
+    }
+  }
   if (!res.ok) {
     const err = (data ?? {}) as Partial<{ error: string; code: string }>;
     throw new ApiError(res.status, err.code ?? 'unknown', err.error ?? `request failed with status ${String(res.status)}`, data);

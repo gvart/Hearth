@@ -29,6 +29,7 @@ import { Alert, Button, PageHeader, StatusIndicator, Table, TableFilter, type Ta
 import { Icon } from './ui/Icon.tsx';
 import { Sheet } from './ui/Sheet.tsx';
 import './AuditPage.css';
+import { loadErrorText } from '../pageerror.ts';
 
 const ranges: { id: string; label: string; ms?: number }[] = [
   { id: '1h', label: 'Last hour', ms: 3_600_000 },
@@ -453,7 +454,7 @@ export function AuditPage() {
                 </Button>
               }
             >
-              {audit.error.message}
+              {loadErrorText(audit.error)}
             </Alert>
           ) : undefined
         }

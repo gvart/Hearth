@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNotifyConfig, useSaveNotifyChannel } from '../api/admin.ts';
-import { ApiError } from '../api/client.ts';
+import { ApiError, NetworkError } from '../api/client.ts';
 import { usePluginCommand, usePlugins, type Plugins } from '../api/plugins.ts';
 import {
   useInstallRegistryPlugin,
@@ -57,12 +57,15 @@ import {
   type SettingsSchema,
 } from '../pluginsettingsform.ts';
 import { parseUI, pluginPageHash } from '../pluginui.ts';
+import { loadErrorText } from '../pageerror.ts';
 import { changeError, pluginProblem } from './pluginErrors.ts';
 import { FieldInput } from './PluginInstanceForm.tsx';
 import { CustomNotice, RiskPill, TierBadge } from './PluginBits.tsx';
 import { Alert, Button, ExpandableSection, KeyValuePairs, PageHeader, Wizard, type WizardStep } from './ui/index.tsx';
 import { flash } from './ui/flashes.ts';
+import { leaveTo } from './ui/leave.ts';
 import { toast } from './ui/toasts.ts';
+import { useLeaveGuard } from './ui/useLeaveGuard.tsx';
 import './ConnectPlatformWizard.css';
 
 /** The page the user was on before the wizard: the wizard goes back there when it ends. */
@@ -178,6 +181,11 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
 
   const denied = reg.data?.decisions.install === 'deny' && needsInstall;
 
+  // Something typed or chosen past the first step: leaving (a link, Back, Cancel) asks first. Not while
+  // connecting, which ends by opening the next page itself, and keeps no draft to offer back.
+  const touchedAny = Object.keys(forms).length > 0 || Object.keys(ids).length > 0 || channelText !== undefined || reuse !== undefined;
+  const leaveGuard = useLeaveGuard(touchedAny && busy === undefined, () => undefined, false);
+
   const edit = (next: FormState) => {
     setForms({ ...forms, [selected]: next });
     setError(undefined);
@@ -195,12 +203,15 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
   };
 
   // Busy until the page changes: the review stays, its button loading, with nothing to press twice.
-  // An address that is the one open already changes no page, so busy ends here then.
+  // An address that is the one open already changes no page, so busy ends here then. The wizard's own
+  // move once it is done: the leave guard lets it through.
   const leave = (hash: string) => {
+    // An address that is open already is no move: leaveTo would leave the guard expecting one.
     if (window.location.hash === hash) {
       setBusy(undefined);
+      return;
     }
-    go(hash);
+    leaveTo(hash);
   };
 
   const run = async () => {
@@ -243,6 +254,10 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         await saveChannel.mutateAsync({ name: channel, edit: { plugin: selected, instance: instance ?? '' } });
         toast(`Channel ${channel} is ready. Send it a test from Notifications.`);
         void qc.invalidateQueries({ queryKey: ['notify'] });
+        // Left while the channel was saved: it is saved (the toast says so), but the viewer is not pulled back.
+        if (!alive.current) {
+          return;
+        }
         leave(withChannel(wizardEnd(query, previousHash), channel));
         return;
       }
@@ -313,7 +328,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
     content: (
       <Choose
         loading={reg.isPending || views.isPending}
-        error={reg.isError ? reg.error.message : undefined}
+        error={reg.isError ? loadErrorText(reg.error) : undefined}
         empty={catalogEmpty}
         choices={filterChoices(all, search)}
         total={all.length}
@@ -443,6 +458,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
             notify={notify}
             sections={[
               { title: chooseStep.title, number: steps.indexOf(chooseStep) + 1 },
+              ...(needsInstall ? [{ title: accessStep.title, number: steps.indexOf(accessStep) + 1 }] : []),
               { title: settingsStep.title, number: steps.indexOf(settingsStep) + 1 },
               ...(notify ? [{ title: channelStep.title, number: steps.indexOf(channelStep) + 1 }] : []),
             ]}
@@ -462,6 +478,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
           />
         )}
       />
+      {leaveGuard}
     </main>
   );
 }
@@ -484,7 +501,7 @@ function announce(label: string, instance: string | undefined, checked: Connecti
   if (checked.status === 'error' && alertShown) {
     flash({
       id: 'connect-result',
-      type: 'info',
+      type: 'warning',
       content: `${name} is set up, but its first check failed. The reason, and what to do, is below.`,
     });
     return;
@@ -525,6 +542,10 @@ function failure(err: unknown, schema: SettingsSchema | undefined): string {
       return `${schema?.properties[fe.field]?.title ?? fe.field}: ${fe.message} Go back to that step to change it.`;
     }
     return changeError(err) ?? err.message;
+  }
+  // Never reached the hub (the browser says "Failed to fetch"): connecting again skips what is done.
+  if (err instanceof NetworkError) {
+    return 'The hub did not answer. Check that it runs, then connect again: what is done already is not done twice.';
   }
   return err instanceof Error ? err.message : 'Something went wrong.';
 }
@@ -1019,7 +1040,7 @@ function Summary({
   checks,
   namedAfterChannel,
 }: {
-  /** The steps reviewed, in order: choose, settings, then the channel's for a notifier. */
+  /** The steps reviewed, in order: choose, review access when it installs, settings, then the channel's for a notifier. */
   sections: { title: string; number: number }[];
   onEdit?: (title: string) => void;
   notify: boolean;
@@ -1056,7 +1077,9 @@ function Summary({
         };
       });
   const plain = reusing ? [] : plainHTTPFields(formValues(form), schema);
-  const [chooseSec, settingsSec, channelSec] = sections;
+  const [chooseSec, ...rest] = sections;
+  const accessSec = needsInstall ? rest.shift() : undefined;
+  const [settingsSec, channelSec] = rest;
   return (
     <div className="connect-summary">
       <ReviewSection step={chooseSec} onEdit={onEdit}>
@@ -1068,6 +1091,17 @@ function Summary({
           ]}
         />
       </ReviewSection>
+      {accessSec ? (
+        <ReviewSection step={accessSec} onEdit={onEdit}>
+          <KeyValuePairs
+            columns={2}
+            items={[
+              { label: 'Install', value: `${choice.label} ${entry?.version ?? ''}`.trim() },
+              { label: 'Access', value: 'As reviewed in this step: its sandbox, the hosts it may reach and its commands' },
+            ]}
+          />
+        </ReviewSection>
+      ) : null}
       <ReviewSection step={settingsSec} onEdit={onEdit}>
         <KeyValuePairs
           columns={2}
