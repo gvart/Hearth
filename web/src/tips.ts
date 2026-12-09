@@ -16,6 +16,7 @@ export type TipId =
   | "cluster"
   | "devicehub"
   | "tokens"
+  | "access"
   | "capabilities"
   | "deviceplugins"
   | "plugins"
@@ -139,6 +140,14 @@ export const tips: Record<TipId, TipText> = {
       "Revoke one you handed out by mistake: no device can enroll with it. A hub-eligible token may make its device a hub, so revoking it asks for your password again, as creating it did.",
     ],
     docs: "security.md",
+  },
+  access: {
+    about: "access and tokens",
+    lines: [
+      "Who and what may sign in to the hub: the admin password, enrollment tokens no device has used yet, and the tokens of MCP clients such as AI assistants.",
+      "Each MCP token acts as mcp/<name> in policy and the audit log, never above its scope. Changing the password takes the current one; creating or revoking an MCP token asks for your password again.",
+    ],
+    docs: "mcp.md",
   },
   capabilities: {
     about: "capabilities",

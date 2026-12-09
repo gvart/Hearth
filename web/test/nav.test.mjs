@@ -98,8 +98,11 @@ test('old links still lead where they meant', () => {
     ['#/platforms', '#/integrations', 'platforms'],
     ['#/platforms/', '#/integrations', 'platforms'],
     ['#/platforms/connect', '#/integrations/connect', 'platforms'],
-    ['#/platforms/esphome/a%20b', '#/integrations/esphome/a%20b', 'platforms'],
-    ['#/platforms/unifi/u1', '#/integrations/unifi/u1', 'platforms'],
+    ['#/platforms/esphome/a%20b', '#/integrations/plugins/esphome', 'platforms'],
+    ['#/platforms/unifi/u1', '#/integrations/plugins/unifi/u1', 'platforms'],
+    // A plugin's pages before they moved under plugins/.
+    ['#/integrations/unifi', '#/integrations/plugins/unifi', 'platforms'],
+    ['#/integrations/ntfy/main/topics?x=1', '#/integrations/plugins/ntfy/main/topics?x=1', 'platforms'],
     // Before Platforms, Kubernetes and Proxmox had pages of their own. Kubernetes is the
     // Kubernetes plugin's now: every link to a built-in cluster leads to its page.
     ['#/kubernetes', '#/integrations/plugins/kubernetes', 'platforms'],
@@ -124,7 +127,7 @@ test('old links still lead where they meant', () => {
     assert.equal(pageOf(old), page, old);
   }
   // Current links, and links that never moved, are left alone.
-  for (const hash of ['', '#/', '#/devices/d1', '#/runbooks/plan/x', '#/settings/device-plugins', '#/approve/t', '#/terminal/d1', '#/kubernetesx', '#/integrations/kubernetesx', '#/platformsx', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
+  for (const hash of ['', '#/', '#/devices/d1', '#/runbooks/plan/x', '#/settings/device-plugins', '#/approve/t', '#/terminal/d1', '#/kubernetesx', '#/platformsx', '#/integrations/plugins/x', '#/integrations/connect?category=notify', ...sections.flatMap((s) => s.pages.map((p) => p.hash))]) {
     assert.equal(canonicalHash(hash), undefined, hash);
   }
 });
@@ -499,7 +502,6 @@ test('a link under a page that draws nothing there is no page, not the page abov
     '#/runbooks/run',
     '#/panels/abc',
     '#/panels/new/x',
-    '#/integrations/nope',
     '#/integrations/connect/x',
     '#/integrations/plugins',
     '#/integrations/all/x',

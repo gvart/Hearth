@@ -554,7 +554,7 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
                   ? pluginNav.map((p) => (
                       <a
                         key={p.name}
-                        className="rail-sub rail-plugin"
+                        className="rail-sub"
                         href={p.hash}
                         title={`${p.label}: a plugin`}
                         aria-current={openPlugin === p.name ? 'page' : undefined}

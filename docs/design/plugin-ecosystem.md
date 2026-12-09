@@ -590,7 +590,7 @@ the component does not know is dropped and logged once.
 
 **Routes and nav:** the Integrations page (`#/integrations`) lists installed plugins and their
 instances, with their tier badge and state, built from the API instead of the hard-coded list in
-`web/src/integrations.ts`. A plugin's pages are at `#/integrations/<plugin>/<instance>/<page>`, under
+`web/src/integrations.ts`. A plugin's pages are at `#/integrations/plugins/<plugin>/<instance>/<page>`, under
 the Integrations sheet, not as new top-level nav items. Device panels show on a device's page when
 one of that plugin's devices is linked to it. Platforms (today Kubernetes, Proxmox, ESPHome) becomes
 the plugins of kind `integration` that report hosts.

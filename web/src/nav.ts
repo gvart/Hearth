@@ -164,7 +164,16 @@ export function canonicalHash(hash: string): string | undefined {
     return '#/integrations';
   }
   if (hash.startsWith('#/platforms/')) {
-    return `#/integrations/${hash.slice('#/platforms/'.length)}`;
+    const moved = `#/integrations/${hash.slice('#/platforms/'.length)}`;
+    return canonicalHash(moved) ?? moved;
+  }
+  // A plugin's pages were at #/integrations/<plugin>/<instance>/<page> before they moved under plugins/.
+  if (hash.startsWith('#/integrations/')) {
+    const rest = hash.slice('#/integrations/'.length);
+    const first = rest.split(/[/?]/)[0] ?? '';
+    if (first !== '' && !['all', 'connect', 'plugins'].includes(first)) {
+      return `#/integrations/plugins/${rest}`;
+    }
   }
   if (hash === '#/settings/integrations') {
     return '#/integrations/all';
