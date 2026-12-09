@@ -5,6 +5,8 @@
 // sentence when it is one we know. Kept apart from the components so node --test can check it
 // (web/test/runbooklabels.test.mjs).
 
+import { refusalProblem } from './components/pluginErrors.ts';
+
 /** A step's name by its kind: an action's type, a check's type or a prompt's kind. */
 export const stepTitles = {
   restart: 'Restart a service',
@@ -201,13 +203,16 @@ export interface ExplainedError {
 
 /**
  * Leads a step's error with a plain sentence for the failures people meet most: a device without
- * the service manager or program, an agent that does not allow it, policy, a declined question,
- * nothing answering. An error we do not know is left as it is.
+ * the service manager or program, an agent that does not allow it, policy or an approval that did
+ * not go through, a command's exit status (refusalProblem), a declined question, nothing
+ * answering. An error we do not know is left as it is.
  */
 export function explainError(error: string, who: (actor: string) => string = (a) => a): ExplainedError {
   const device = /on device (\S+?):/.exec(error)?.[1] ?? /^device (\S+?):/.exec(error)?.[1];
   const it = device ?? 'The device';
   const missing = /exec: "([^"]+)": executable file not found/.exec(error)?.[1];
+  // A refusal by policy, an approval that did not go through, a ceiling, an exit status.
+  const refusal = refusalProblem(error, 'runbook', who);
   let lead: string | undefined;
   if (missing === 'systemctl') {
     lead = `${it} has no systemd, so it can't restart services this way.`;
@@ -215,10 +220,8 @@ export function explainError(error: string, who: (actor: string) => string = (a)
     lead = `${it} has no Docker, so it can't restart containers.`;
   } else if (missing) {
     lead = `${it} has no program ${missing.split('/').pop() ?? missing}.`;
-  } else if (error.includes("beyond the device's capability ceiling")) {
-    lead = `${device ? `${device}'s` : "The device's"} agent does not allow this. Allow it in the device's Capabilities, then retry.`;
-  } else if (error.includes('denied by policy')) {
-    lead = 'Policy denied this step, so it did not run.';
+  } else if (refusal) {
+    lead = refusal.hint ? `${refusal.title} ${refusal.hint}` : refusal.title;
   } else if (error.startsWith('declined by ')) {
     lead = `${who(error.slice('declined by '.length))} answered No, so the run stopped here.`;
   } else if (error.includes('agent not connected')) {

@@ -7,6 +7,8 @@ import { DeleteAutomationDialog, RunNowButton } from './AutomationRuns.tsx';
 import './AutomationsPage.css';
 import { builtInAutomations } from '../home.ts';
 import { newestRuns } from '../automations/lastrun.ts';
+import { heldRuns, type HeldRun } from '../automations/runlabels.ts';
+import { useApprovals } from '../api/hooks.ts';
 import { runNowBlockedReason } from '../automations/runnow.ts';
 import { relativeTime } from '../format.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
@@ -86,6 +88,19 @@ function AutomationList() {
   const runs = useAllAutomationRuns();
   const list = useMemo(() => automations.data ?? [], [automations.data]);
   const last = useMemo(() => newestRuns(runs.data ?? [], (r) => r.automation_id), [runs.data]);
+  // A run a step of which waits for an approval is not recorded yet: its pending approval says so.
+  const pending = useApprovals('pending').data;
+  const held = useMemo(() => {
+    const recorded = new Set((runs.data ?? []).map((r) => r.id));
+    const out = new Map<string, HeldRun>();
+    for (const a of list) {
+      const h = a.id ? heldRuns(pending ?? [], a.id, recorded)[0] : undefined;
+      if (h) {
+        out.set(a.id, h);
+      }
+    }
+    return out;
+  }, [pending, runs.data, list]);
   const [now] = useState(Date.now);
   // The hub's own new-device alerts do not count: with only them, the templates are still offered.
   const own = list.filter((a) => !builtInAutomations.has(a.id)).length;
@@ -240,10 +255,21 @@ function AutomationList() {
           {
             id: 'last',
             header: 'Last run',
-            sortingField: (a) => Date.parse(last.get(a.id)?.started_at ?? '') || 0,
+            sortingField: (a) => Date.parse(held.get(a.id)?.since ?? last.get(a.id)?.started_at ?? '') || 0,
             cell: (a) => {
               if (!a.id) {
                 return <span className="muted small">—</span>;
+              }
+              const h = held.get(a.id);
+              if (h) {
+                return (
+                  <span className="auto-last-run">
+                    <StatusIndicator type="pending">Waiting for approval</StatusIndicator>
+                    <a className="small" href="#/approvals">
+                      Review
+                    </a>
+                  </span>
+                );
               }
               if (runs.isPending) {
                 return <span className="muted small">Loading…</span>;

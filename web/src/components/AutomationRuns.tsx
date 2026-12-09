@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useAutomationRuns, useDeleteAutomation, type AutomationRun } from '../api/admin.ts';
+import { adminApi, useAutomationRuns, useDeleteAutomation, type AutomationRun } from '../api/admin.ts';
 import { api, ApiError } from '../api/client.ts';
 import { useApprovals } from '../api/hooks.ts';
 import { useRunAutomation } from '../api/automations.ts';
@@ -12,7 +12,8 @@ import { usePluginViews } from '../api/pluginviews.ts';
 import { formatDateTime, relativeTime } from '../format.ts';
 import { pluginNames } from '../pluginui.ts';
 import { stepSpecs } from '../automations/model.ts';
-import { heldRunLabel, heldRunRequest, heldRuns, runStepLabels, type HeldRun, type StepIn } from '../automations/runlabels.ts';
+import { heldRunLabel, heldRunRequest, heldRuns, runOutcome, runStepLabels, type HeldRun, type StepIn } from '../automations/runlabels.ts';
+import { startedByLabel } from '../audit.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Alert, Button, StatusIndicator, Table, TableFilter } from './ui/index.tsx';
@@ -41,7 +42,7 @@ function heldRow(h: HeldRun): RunRow {
 
 /** A failed step's error in words, for its tooltip. */
 function stepTitle(error: string | undefined): string | undefined {
-  return error ? stepProblem(error).title : undefined;
+  return error ? stepProblem(error, undefined, undefined, startedByLabel).title : undefined;
 }
 
 /** The recent runs of an automation, as `hearth automation runs` lists them: each step by what it did. */
@@ -167,7 +168,7 @@ export function AutomationRuns({ id, written }: { id: string; written: { trigger
                       Ran on the device{r.steps[0].hub_unreachable ? ' while the hub was unreachable' : ''}
                     </span>
                   ) : null}
-                  {r.error ? <ProblemText problem={stepProblem(r.error, r.steps.find((st) => st.error)?.id)} /> : null}
+                  {r.error ? <ProblemText problem={stepProblem(r.error, r.steps.find((st) => st.error)?.id, undefined, startedByLabel)} /> : null}
                   {r.steps
                     .filter((s) => s.output)
                     .map((s, _, withOutput) => (
@@ -188,56 +189,132 @@ const sleep = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-/** When, after a run by hand starts, its steps are looked at for one policy holds: a hold comes within seconds. */
-const holdLooks = [500, 1000, 1500, 2000, 3000];
+/** How long a run by hand is followed to its end, besides a hold: past it, Recent runs still says how it ended. */
+const followFor = 10 * 60_000;
 
-/** How often a held run's approval is read again while it waits. */
-const heldEvery = 5_000;
+/** How long after it started the run is read again: often at first, as most runs end within seconds. */
+const lookAfter = (elapsed: number) => (elapsed < 10_000 ? 1_000 : elapsed < 60_000 ? 2_000 : 5_000);
+
+/** Shows the runs of automation id: on its own page, scrolls to them; elsewhere, opens that page. */
+function showRuns(id: string) {
+  const page = `#/automations/edit/${encodeURIComponent(id)}`;
+  if (window.location.hash.split('?')[0] === page) {
+    document.getElementById('automation-runs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    window.location.hash = page;
+  }
+}
+
+/** The message on how a run by hand ended: done goes by itself; denied or failed stays, with what to do. */
+function flashOutcome(flashId: string, id: string, run: AutomationRun, called: string, warning?: string) {
+  const o = runOutcome(run, called);
+  const view = (
+    <Button
+      onClick={() => {
+        dismissFlash(flashId);
+        showRuns(id);
+      }}
+    >
+      View run
+    </Button>
+  );
+  flash({
+    id: flashId,
+    type: warning && o.type === 'success' ? 'warning' : o.type,
+    header: o.header,
+    content: (
+      <>
+        {o.problem ? <ProblemText problem={o.problem} className="" /> : null}
+        {warning ? <p>{warning}</p> : null}
+      </>
+    ),
+    action: o.policy ? (
+      <span className="page-actions">
+        <a className={buttonClass('secondary')} href="#/settings/policy">
+          Open Policy
+        </a>
+        {view}
+      </span>
+    ) : (
+      view
+    ),
+    autoDismiss: o.type === 'success' && !warning,
+  });
+}
 
 /**
- * Follows a run by hand that started: when policy holds one of its steps for approval, a message
- * says so (in place of the success message) and links to Approvals; once the approval is decided,
- * withdrawn or expired, the message goes and the automation's runs are read again. It lives on when
- * the button is gone (the person went to Approvals), and reads only the pending approvals.
+ * Follows a run by hand that started, as one loop over the pending approvals and the automation's
+ * runs, until the run is recorded (the hub records a run once it has finished): its outcome then
+ * replaces the message (done, or denied or failed with why and what to do). While policy holds one
+ * of its steps for approval, a message says so and links to Approvals; a run can be held again
+ * after one is decided. It lives on when the button is gone (the person went to Approvals); a read
+ * refused as signed out ends it.
  */
-async function followRun(qc: QueryClient, id: string, runId: string, called: string, startedFlash: string) {
-  let held: HeldRun | undefined;
-  for (const wait of holdLooks) {
-    await sleep(wait);
-    held = heldRuns(await api.approvals('pending').catch(() => []), id).find((h) => h.run === runId);
-    if (held) {
-      break;
-    }
-  }
-  if (!held) {
-    return;
-  }
-  const approval = held.approval;
+async function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string) {
+  const start = Date.now();
   const heldFlash = `run-held-${runId}`;
-  dismissFlash(startedFlash);
-  flash({
-    id: heldFlash,
-    type: 'info',
-    header: `Waiting for approval: ${called}`,
-    content: `${heldRunLabel(held)}. It goes on once someone approves it; until then Recent runs shows the run as waiting.`,
-    action: (
-      <a className={buttonClass('secondary')} href="#/approvals">
-        Review
-      </a>
-    ),
-  });
-  void qc.invalidateQueries({ queryKey: ['approvals'] });
-  // Until it is decided or withdrawn, at the latest until it expires; a read refused as signed out ends it too.
-  const expires = Date.parse(held.expires);
-  while (Date.now() < expires) {
-    await sleep(heldEvery);
-    const pending = await api.approvals('pending').catch((err: unknown) => (err instanceof ApiError && err.status === 401 ? [] : undefined));
-    if (pending && !pending.some((a) => a.id === approval)) {
-      break;
+  let shown: HeldRun | undefined;
+  const runsChanged = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['automations', 'runs', id] }),
+      qc.invalidateQueries({ queryKey: ['automations', 'all-runs'] }),
+    ]);
+  // A hold keeps it followed until its approval expires (the hub denies the step then), a decision a minute more.
+  let until = start + followFor;
+  while (Date.now() < until) {
+    await sleep(lookAfter(Date.now() - start));
+    let pending: Awaited<ReturnType<typeof api.approvals>>;
+    let runs: AutomationRun[];
+    try {
+      [pending, runs] = await Promise.all([api.approvals('pending'), adminApi.automationRuns(id)]);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        dismissFlash(heldFlash);
+        dismissFlash(flashId);
+        return;
+      }
+      continue;
+    }
+    const done = runs.find((r) => r.id === runId);
+    if (done) {
+      dismissFlash(heldFlash);
+      flashOutcome(flashId, id, done, called, warning);
+      void runsChanged();
+      if (shown) {
+        void qc.invalidateQueries({ queryKey: ['approvals'] });
+      }
+      return;
+    }
+    const held = heldRuns(pending, id).find((h) => h.run === runId);
+    if (held && held.approval !== shown?.approval) {
+      shown = held;
+      until = Math.max(until, Date.parse(held.expires) + 30_000);
+      dismissFlash(flashId);
+      flash({
+        id: heldFlash,
+        type: 'info',
+        header: `Waiting for approval: ${called}`,
+        content: `${heldRunLabel(held)}. It goes on once someone approves it; until then Recent runs shows the run as waiting.`,
+        action: (
+          <a className={buttonClass('secondary')} href="#/approvals">
+            Review
+          </a>
+        ),
+      });
+      void qc.invalidateQueries({ queryKey: ['approvals'] });
+    } else if (!held && shown) {
+      // Decided: the run goes on, or ends with the step denied. Its outcome follows.
+      shown = undefined;
+      until = Math.max(until, Date.now() + 60_000);
+      dismissFlash(heldFlash);
+      flash({ id: flashId, type: 'in-progress', header: `Running ${called}`, content: 'The approval was decided. Its outcome shows here once it finishes.' });
+      void qc.invalidateQueries({ queryKey: ['approvals'] });
     }
   }
+  // Still going after all this time: Recent runs shows how it ends.
   dismissFlash(heldFlash);
-  void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'automations' && q.queryKey[1] === 'runs' && q.queryKey[2] === id });
+  flash({ id: flashId, type: 'info', header: `Still running: ${called}`, content: 'It shows in Recent runs once it finishes.', autoDismiss: true });
+  void runsChanged();
 }
 
 /** While the run request itself is unanswered after this long, a hold of it is looked for. */
@@ -334,16 +411,16 @@ export function RunNowButton({
         run.mutateAsync({ id, revision }).then(
           (res) => {
             req.answered = true;
+            // Under way: how it ends replaces this message (followRun).
             flash({
               id: flashId,
-              type: res.warning ? 'warning' : 'success',
-              header: `Run started: ${called}`,
-              content: `It shows in Recent runs once it finishes.${res.warning ? ` ${res.warning}` : ''}`,
+              type: 'in-progress',
+              header: `Running ${called}`,
+              content: `Its outcome shows here once it finishes.${res.warning ? ` ${res.warning}` : ''}`,
               action: viewRuns,
-              autoDismiss: !res.warning,
               scope,
             });
-            void followRun(qc, id, res.id, called, flashId);
+            void followRun(qc, id, res.id, called, flashId, res.warning);
           },
           (err: unknown) => {
             req.answered = true;

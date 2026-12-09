@@ -121,17 +121,105 @@ export function aiProblem(err: Error): PluginProblem {
   return { title: err.message, details: err.message };
 }
 
+/** Why a step did not run or failed, in words: what the run outcome and its links say. */
+export type RefusalKind = 'not-granted' | 'ceiling' | 'approval-denied' | 'approval-expired' | 'approval-withdrawn' | 'policy' | 'exit';
+
+/** A refusal or a command's failure, in words, with what kind it is. */
+export interface RefusalProblem extends PluginProblem {
+  kind: RefusalKind;
+}
+
+/** The device an error names: "… on device nas-box: …" or "device nas-box: …". */
+const deviceOf = (raw: string) => /on device (\S+?):/.exec(raw)?.[1] ?? /^device (\S+?):/.exec(raw)?.[1];
+
 /**
- * A run step's failure for a person, as platform pages say theirs: a failure of the hub's own to
- * reach a host (dialling it, a URL, a name lookup) becomes a sentence and a hint ("Cannot reach
- * 127.0.0.1:9: nothing answers there."), with the step's own words kept as details. Anything else
- * keeps its own words (a policy denial, an expired approval, an exit status, a cancelled run), as
- * they are all there is. A run's error reads "step: error": given step, its id is left out.
+ * A step policy refused, an approval that did not go through, a device's ceiling or a command that
+ * exited non-zero, in plain words: what happened and why, the raw error kept as details. Each keeps
+ * its meaning (a refusal is never "cannot reach"). The order matters: a ceiling and an approval's
+ * outcome end in "denied by policy" too, and a command's stderr may name a URL or a refused
+ * connection. who names the one who denied an approval (web/127.0.0.1); undefined for anything
+ * else (a network error, a cancelled run).
  */
-export function stepProblem(raw: string, step?: string, label = 'The hub'): PluginProblem {
+export function refusalProblem(raw: string, what: 'automation' | 'runbook' = 'automation', who: (actor: string) => string = (a) => a): RefusalProblem | undefined {
+  const details = raw.trim();
+  const device = deviceOf(details);
+  if (/beyond the device's capability ceiling/.test(details)) {
+    return {
+      kind: 'ceiling',
+      title: `${device ? `${device}'s` : "The device's"} agent does not allow this, so the step was not run.`,
+      hint: "Allow it in the device's Capabilities, then run it again.",
+      details,
+    };
+  }
+  if (/dangerous action not granted/.test(details)) {
+    return {
+      kind: 'not-granted',
+      title: `Policy does not let this ${what} take risky actions on its own, so the step was not run.`,
+      hint: `Trust the ${what} on the Policy page, or have policy ask for approval.`,
+      details,
+    };
+  }
+  const by = /approval denied by (\S+?)(?::\s|$)/.exec(details)?.[1];
+  if (by) {
+    return { kind: 'approval-denied', title: `The approval was denied (by ${who(by)}), so the step was not run.`, details };
+  }
+  if (/approval expired/.test(details)) {
+    return {
+      kind: 'approval-expired',
+      title: 'Nobody decided the approval in time, so it expired and the step was not run.',
+      hint: 'Run it again and approve it in Approvals before it expires.',
+      details,
+    };
+  }
+  if (/approval withdrawn/.test(details)) {
+    return { kind: 'approval-withdrawn', title: 'The approval was withdrawn before anyone decided, so the step was not run.', details };
+  }
+  if (/needs approval, (which this hub cannot hold|but it could not be held)/.test(details)) {
+    return { kind: 'policy', title: 'Policy asks for an approval, but the hub could not hold one, so the step was not run.', details };
+  }
+  if (/denied by policy/.test(details)) {
+    // The clause before "denied by policy", without the action and actor policy names (x by kind/id).
+    const reason = details
+      .replace(/^.*\bby [\w-]+\/[^\s:]+:\s*/, '')
+      .split(/:?\s*\(?denied by policy\)?:?\s*/)
+      // An action's id alone (automation.exec) says nothing a person needs.
+      .filter((part) => part !== '' && !/^[a-z_]+(\.[a-z_]+)+$/.test(part))
+      .join(': ');
+    return {
+      kind: 'policy',
+      title: reason ? `Policy refused this step, so it was not run: ${reason}.` : 'Policy refused this step, so it was not run.',
+      details,
+    };
+  }
+  const exit = /exit status (\d+)(?::\s*([\s\S]*))?$/.exec(details);
+  if (exit) {
+    const said = exit[2]?.trim();
+    return {
+      kind: 'exit',
+      title: `The command${device ? ` on ${device}` : ''} failed: it exited with code ${exit[1] ?? ''}.`,
+      hint: said ? `It wrote: ${said.length > 160 ? `${said.slice(0, 159)}…` : said}` : undefined,
+      details,
+    };
+  }
+  return undefined;
+}
+
+/**
+ * A run step's failure for a person, as platform pages say theirs: a refusal by policy, an approval
+ * that did not go through or a command's exit status as refusalProblem says it; a failure of the hub's
+ * own to reach a host (dialling it, a URL, a name lookup) as a sentence and a hint ("Cannot reach
+ * 127.0.0.1:9: nothing answers there."), with the step's own words kept as details. Anything else
+ * keeps its own words (a cancelled run), as they are all there is. A run's error reads "step:
+ * error": given step, its id is left out. who names an approver (web/127.0.0.1).
+ */
+export function stepProblem(raw: string, step?: string, label = 'The hub', who?: (actor: string) => string): PluginProblem {
   let details = raw.trim();
   if (step && details.startsWith(`${step}: `)) {
     details = details.slice(step.length + 2);
+  }
+  const refusal = refusalProblem(details, 'automation', who);
+  if (refusal) {
+    return { title: refusal.title, hint: refusal.hint, details: refusal.details };
   }
   const title = errorSummary(details, label);
   if (title === details) {
