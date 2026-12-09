@@ -101,12 +101,16 @@ export function formatDateTime(iso: string | null): string {
   return Number.isNaN(t) || t <= 0 ? '—' : new Date(t).toLocaleString();
 }
 
-/** "4m 12s" left until iso, or "expired". */
+/** The time left until iso, "1 h 58 min", "4 min 12 s" or "42 s", or "expired". */
 export function timeLeft(iso: string, now: number): string {
   const secs = Math.floor((Date.parse(iso) - now) / 1000);
   if (Number.isNaN(secs) || secs <= 0) {
     return 'expired';
   }
-  const m = Math.floor(secs / 60);
-  return m > 0 ? `${String(m)}m ${String(secs % 60)}s` : `${String(secs)}s`;
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  if (h > 0) {
+    return m > 0 ? `${String(h)} h ${String(m)} min` : `${String(h)} h`;
+  }
+  return m > 0 ? `${String(m)} min ${String(secs % 60)} s` : `${String(secs)} s`;
 }

@@ -115,7 +115,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
   const out: AttentionItem[] = [];
   const names = new Map((src.devices ?? []).map((d) => [d.id, name(d)]));
   for (const a of src.approvals ?? []) {
-    const on = a.target ? ` on ${names.get(a.target) ?? a.target}` : '';
+    const on = a.target ? ` on ${a.target_name || names.get(a.target) || a.target}` : '';
     out.push({
       key: `approval/${a.id}`,
       kind: 'attention',

@@ -5,6 +5,83 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { denialReason, heldSteps, preflight } from '../src/runstatus.ts';
 import { actionsKey, detailPairs, planLabel, planValue, preflightDue, splitPending } from '../src/automations/session.ts';
+import { approvalFacts, approvalState, approvalTarget, approvalTargetParts, approvalTitle, closedByText } from '../src/approvals.ts';
+import { timeLeft } from '../src/format.ts';
+
+test('an approval reads as withdrawn when its requester stopped waiting, old rows too', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const exp = '2026-12-08T14:00:00Z';
+  assert.equal(approvalState({ status: 'withdrawn', expires_at: exp, decided_at: '2026-12-08T10:00:14Z', decided_by: 'web/10.0.0.2' }, now), 'withdrawn');
+  // A hub before the withdrawn status closed it as expired by "timeout", long before its expiry.
+  assert.equal(approvalState({ status: 'expired', expires_at: exp, decided_at: '2026-12-08T12:00:14Z', decided_by: 'timeout' }, now), 'withdrawn');
+  // A real expiry is closed at or after its expiry.
+  assert.equal(approvalState({ status: 'expired', expires_at: exp, decided_at: '2026-12-08T14:00:00.300Z', decided_by: 'timeout' }, now), 'expired');
+  assert.equal(approvalState({ status: 'expired', expires_at: exp, decided_by: 'timeout' }, now), 'expired');
+  // Closed early by someone else (a demoted master): still expired.
+  assert.equal(approvalState({ status: 'expired', expires_at: exp, decided_at: '2026-12-08T12:00:00Z', decided_by: 'master demoted' }, now), 'expired');
+  assert.equal(approvalState({ status: 'pending', expires_at: '2026-12-08T11:59:59Z' }, now), 'expired');
+  assert.equal(approvalState({ status: 'pending', expires_at: exp }, now), 'pending');
+  assert.equal(approvalState({ status: 'denied', expires_at: exp, decided_at: '2026-12-08T11:00:00Z', decided_by: 'web/10.0.0.2' }, now), 'denied');
+});
+
+test('who closed a request reads in words', () => {
+  assert.equal(closedByText('withdrawn', 'automation/disk-report'), 'The requester withdrew it');
+  assert.equal(closedByText('expired', 'timeout'), 'No one: it expired');
+  assert.equal(closedByText('denied', 'web/10.0.0.2'), 'admin from 10.0.0.2');
+  assert.equal(closedByText('denied', 'approval_link/10.0.0.4'), 'Approval link from 10.0.0.4');
+  assert.equal(closedByText('approved', undefined), '—');
+});
+
+test('a request names its target by name when the hub sends one', () => {
+  const dev = { action: 'device.revoke', target: '0f926dee926d13e938ec', target_name: 'old-laptop' };
+  assert.equal(approvalTarget(dev), 'old-laptop');
+  assert.equal(approvalTitle(dev), 'Revoke a device (old-laptop)');
+  // An approval link's view has no name: the id stays.
+  assert.equal(approvalTarget({ target: '0f926dee926d13e938ec' }), '0f926dee926d13e938ec');
+  assert.equal(approvalTitle({ action: 'config.import', target: '' }), 'Change the configuration');
+});
+
+test('a held request shows labelled facts, not policy keys', () => {
+  assert.deepEqual(approvalFacts({ documents: ['policy', 'notify'] }), [{ label: 'Documents', value: 'policy, notify' }]);
+  assert.deepEqual(
+    approvalFacts({ run: 'r1', step: 'restart', phase: 'forward', attempt: 1, started_by: 'web/127.0.0.1' }),
+    [
+      { label: 'Run', value: 'r1' },
+      { label: 'Step', value: 'restart' },
+      { label: 'Run started by', value: 'admin from 127.0.0.1' },
+    ],
+  );
+  assert.deepEqual(approvalFacts({ phase: 'rollback', attempt: 2 }), [
+    { label: 'Phase', value: 'Rolling back' },
+    { label: 'Attempt', value: '2' },
+  ]);
+  // Keys without words still show, as words: nothing the approver should see is hidden.
+  assert.deepEqual(approvalFacts({ allow_shell: true, empty: '' }), [{ label: 'Allow shell', value: 'true' }]);
+  // A nested value is JSON in code type: a ", " or ": " inside it cannot pass for a separator.
+  assert.deepEqual(approvalFacts({ env: { A: 'x, B: y' }, hosts: ['a', 'b'] }), [
+    { label: 'Env', value: '{"A":"x, B: y"}', mono: true },
+    { label: 'Hosts', value: 'a, b' },
+  ]);
+  assert.deepEqual(approvalFacts({ steps: [{ id: 's1' }] }), [{ label: 'Steps', value: '[{"id":"s1"}]', mono: true }]);
+});
+
+test('an approver reads the target by name and by id: names are not unique', () => {
+  assert.deepEqual(approvalTargetParts({ target: '0f926dee', target_name: 'old-laptop' }), { name: 'old-laptop', id: '0f926dee' });
+  assert.deepEqual(approvalTargetParts({ target: 'pi', target_name: 'pi' }), { name: 'pi' });
+  // An approval link's view has no name.
+  assert.deepEqual(approvalTargetParts({ target: '0f926dee' }), { name: '0f926dee' });
+});
+
+test('time left reads in hours and minutes', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const at = (s) => new Date(now + s * 1000).toISOString();
+  assert.equal(timeLeft(at(7071), now), '1 h 57 min');
+  assert.equal(timeLeft(at(7200), now), '2 h');
+  assert.equal(timeLeft(at(252), now), '4 min 12 s');
+  assert.equal(timeLeft(at(42), now), '42 s');
+  assert.equal(timeLeft(at(0), now), 'expired');
+  assert.equal(timeLeft('nonsense', now), 'expired');
+});
 
 test('preflight splits the steps policy denies from those it holds', () => {
   const p = preflight([

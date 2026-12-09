@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ApiError } from '../api/client.ts';
+import { ApiError, type ApprovalStatus } from '../api/client.ts';
 import { useApprovalLink, useDenyApprovalLink } from '../api/hooks.ts';
+import { approvalState, closedByText } from '../approvals.ts';
 import { timeLeft } from '../format.ts';
 import { ApprovalDetails, StatusPill } from './ApprovalsPage.tsx';
 import { Logo } from './Logo.tsx';
@@ -17,6 +18,19 @@ function useNow(): number {
     };
   }, []);
   return now;
+}
+
+/** Who closed a request, as a sentence: "Decided by admin from 10.0.0.4." */
+function closedText(state: ApprovalStatus, decidedBy: string | undefined): string {
+  switch (state) {
+    case 'pending':
+    case 'expired':
+      return 'No one answered in time.';
+    case 'withdrawn':
+      return 'The requester stopped waiting for an answer.';
+  }
+  const by = closedByText(state, decidedBy);
+  return by === '—' ? '' : `Decided by ${by}.`;
 }
 
 /**
@@ -94,8 +108,8 @@ export function ApproveLinkPage({ token }: { token: string }) {
           </>
         ) : (
           <p>
-            This approval is <StatusPill status={ap.status === 'pending' ? 'expired' : ap.status} />
-            {ap.decided_by ? ` by ${ap.decided_by}` : ''}.
+            This request is <StatusPill status={approvalState(ap, now) === 'pending' ? 'expired' : approvalState(ap, now)} />.{' '}
+            <span className="muted">{closedText(approvalState(ap, now), ap.decided_by)}</span>
           </p>
         )}
       </>

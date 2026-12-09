@@ -501,18 +501,20 @@ func TestConfirmNegative(t *testing.T) {
 		decide     func(t *testing.T, e *Engine, id string)
 		wantResult string
 		wantStatus string
+		wantBy     string
 	}{
 		{
 			name: "denied by an operator", timeout: time.Minute, decide: denyIt,
-			wantResult: "approval denied by admin/root", wantStatus: store.ApprovalDenied,
+			wantResult: "approval denied by admin/root", wantStatus: store.ApprovalDenied, wantBy: "admin/root",
 		},
 		{
 			name: "expires unapproved", timeout: 50 * time.Millisecond,
-			wantResult: "approval expired", wantStatus: store.ApprovalExpired,
+			wantResult: "approval expired", wantStatus: store.ApprovalExpired, wantBy: "timeout",
 		},
 		{
+			// Not an expiry: the audit log and the approval say who ended it.
 			name: "requester gives up", timeout: time.Minute, cancel: true,
-			wantResult: "approval cancelled", wantStatus: store.ApprovalExpired,
+			wantResult: "approval withdrawn by the requester", wantStatus: store.ApprovalWithdrawn, wantBy: "automation/a",
 		},
 	}
 	for _, tt := range tests {
@@ -547,8 +549,8 @@ func TestConfirmNegative(t *testing.T) {
 				t.Errorf("final audit = %+v, want deny %q", last, tt.wantResult)
 			}
 			ap, err := s.Approvals().Get(t.Context(), id)
-			if err != nil || ap.Status != tt.wantStatus {
-				t.Errorf("approval = %+v, %v; want %s", ap, err, tt.wantStatus)
+			if err != nil || ap.Status != tt.wantStatus || ap.DecidedBy != tt.wantBy {
+				t.Errorf("approval = %+v, %v; want %s by %s", ap, err, tt.wantStatus, tt.wantBy)
 			}
 			// An expired or decided approval can no longer be approved.
 			if err := e.Decide(t.Context(), ActorAdmin, "root", id, true, reauthed); !errors.Is(err, store.ErrApprovalClosed) {

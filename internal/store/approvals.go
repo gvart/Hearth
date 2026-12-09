@@ -31,6 +31,10 @@ const (
 	ApprovalApproved = "approved"
 	ApprovalDenied   = "denied"
 	ApprovalExpired  = "expired"
+	// ApprovalWithdrawn closes a request whose requester stopped waiting
+	// (a cancelled CLI command, a closed terminal) before anyone decided.
+	// Rows written before it existed read as expired, decided by "timeout".
+	ApprovalWithdrawn = "withdrawn"
 )
 
 // ErrApprovalClosed is returned when deciding an approval that is no longer
@@ -50,7 +54,8 @@ type Approval struct {
 	// Detail is the request's audit detail, as JSON; nil is stored as {}.
 	Detail json.RawMessage
 	Status string
-	// DecidedBy is who approved or denied it, as kind/id, or "timeout".
+	// DecidedBy is who approved or denied it, as kind/id, or "timeout"; for
+	// a withdrawn request, the requester.
 	DecidedBy string
 	DecidedAt time.Time
 }
@@ -84,13 +89,13 @@ func (r Approvals) Create(ctx context.Context, a Approval) error {
 	return nil
 }
 
-// Decide closes a pending approval with status (approved, denied or
-// expired) at time at, by decider. It fails with ErrNotFound for an unknown
-// id, and with ErrApprovalClosed when the approval is no longer pending or,
-// for an approve or deny, has expired by at.
+// Decide closes a pending approval with status (approved, denied, expired
+// or withdrawn) at time at, by decider. It fails with ErrNotFound for an
+// unknown id, and with ErrApprovalClosed when the approval is no longer
+// pending or, for an approve or deny, has expired by at.
 func (r Approvals) Decide(ctx context.Context, id, status, decider string, at time.Time) error {
 	switch status {
-	case ApprovalApproved, ApprovalDenied, ApprovalExpired:
+	case ApprovalApproved, ApprovalDenied, ApprovalExpired, ApprovalWithdrawn:
 	default:
 		return fmt.Errorf("decide approval %s: invalid status %q", id, status)
 	}
@@ -235,7 +240,8 @@ func (c CreateApproval) apply(ctx context.Context, w *writer) (Result, error) {
 
 // DecideApproval closes a pending approval. Approving or denying one that
 // expired by At fails with ErrApprovalClosed, as does deciding one that is
-// not pending; an unknown id fails with ErrNotFound.
+// not pending; an unknown id fails with ErrNotFound. Withdrawing one, which
+// only its owner does, works until it is closed: it only stops an action.
 type DecideApproval struct {
 	Stamp
 	ID     string `json:"id"`
@@ -268,7 +274,7 @@ func (c DecideApproval) apply(ctx context.Context, w *writer) (Result, error) {
 	if status := r.str("status"); status != ApprovalPending {
 		return Result{}, fmt.Errorf("%w: it is %s", ErrApprovalClosed, status)
 	}
-	if c.Status != ApprovalExpired && c.At >= r.int("expires_at") {
+	if (c.Status == ApprovalApproved || c.Status == ApprovalDenied) && c.At >= r.int("expires_at") {
 		return Result{}, fmt.Errorf("%w: it has expired", ErrApprovalClosed)
 	}
 	// The plan can hold secrets from command arguments and a decided approval

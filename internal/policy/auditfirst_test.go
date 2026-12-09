@@ -363,3 +363,19 @@ func TestRefusalKeepsTheCause(t *testing.T) {
 		t.Errorf("err = %v, want it to explain the cluster's state", err)
 	}
 }
+
+// TestUnauditedHoldIsClosedByNoOne: a hold whose audit entry cannot be
+// written is closed at once, as neither a timeout nor a withdrawal.
+func TestUnauditedHoldIsClosedByNoOne(t *testing.T) {
+	s := openStore(t)
+	e := NewWithConfig(&scriptedAudit{failFrom: 1, err: errAuditDown}, s.Approvals(), confirmAll(time.Hour))
+	err := e.Do(t.Context(), Request{ActorKind: ActorAdmin, ActorID: "root", Action: DeviceRevoke},
+		func(context.Context) error { t.Error("the action ran"); return nil })
+	if !errors.Is(err, errAuditDown) {
+		t.Fatalf("err = %v, want the audit failure", err)
+	}
+	aps, err := s.Approvals().List(t.Context(), "", 10)
+	if err != nil || len(aps) != 1 || aps[0].Status != store.ApprovalExpired || aps[0].DecidedBy != UnauditedHold {
+		t.Errorf("approvals = %+v, %v; want one expired by %q", aps, err, UnauditedHold)
+	}
+}

@@ -291,3 +291,57 @@ func TestApprovalsOverdue(t *testing.T) {
 		})
 	}
 }
+
+// A requester that stops waiting withdraws its request: closed as withdrawn,
+// by its owner only, even past its expiry, and never decided again.
+func TestApprovalsWithdraw(t *testing.T) {
+	ctx := t.Context()
+	s := openTest(t)
+	now := time.UnixMilli(1_700_000_000_000).UTC()
+	for _, id := range []string{"w", "late", "other", "done"} {
+		if _, err := s.apply(ctx, CreateApproval{
+			ID: id, CreatedAt: toMillis(now), ExpiresAt: toMillis(now.Add(time.Minute)), ActorKind: "web", ActorID: "10.0.0.2",
+			Action: "device.shell", Class: "dangerous", Target: "dev-1", Detail: "{}", Owner: "a",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.apply(ctx, DecideApproval{ID: "done", Status: ApprovalDenied, By: "web/x", At: toMillis(now), Master: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		id      string
+		status  string
+		at      time.Time
+		master  string
+		wantErr error
+	}{
+		{"withdrawn by another master", "other", ApprovalWithdrawn, now, "b", ErrNotOwner},
+		{"withdraw a decided one", "done", ApprovalWithdrawn, now, "a", ErrApprovalClosed},
+		{"withdraw", "w", ApprovalWithdrawn, now.Add(time.Second), "a", nil},
+		{"withdraw again", "w", ApprovalWithdrawn, now.Add(time.Second), "a", ErrApprovalClosed},
+		{"approve a withdrawn one", "w", ApprovalApproved, now.Add(time.Second), "a", ErrApprovalClosed},
+		{"expire a withdrawn one", "w", ApprovalExpired, now.Add(time.Hour), "a", ErrApprovalClosed},
+		{"withdraw past expiry", "late", ApprovalWithdrawn, now.Add(time.Hour), "a", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := s.apply(ctx, DecideApproval{ID: tt.id, Status: tt.status, By: "web/10.0.0.2", At: toMillis(tt.at), Master: tt.master})
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("decide = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+	w, err := s.Approvals().Get(ctx, "w")
+	if err != nil || w.Status != ApprovalWithdrawn || w.DecidedBy != "web/10.0.0.2" || !w.DecidedAt.Equal(now.Add(time.Second)) {
+		t.Errorf("w = %+v, %v; want withdrawn by its requester", w, err)
+	}
+	list, err := s.Approvals().List(ctx, ApprovalWithdrawn, 10)
+	if err != nil || len(list) != 2 {
+		t.Errorf("List(withdrawn) = %+v, %v; want w and late", list, err)
+	}
+	if err := s.Approvals().Decide(ctx, "other", ApprovalWithdrawn, "web/10.0.0.2", now); err != nil {
+		t.Errorf("Decide(withdrawn) = %v", err)
+	}
+}
