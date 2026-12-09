@@ -17,6 +17,13 @@ test('a step that cannot reach a host reads as a sentence, with the raw error as
   // A webhook's URL that does not resolve.
   const w = stepProblem('Post "http://nas.lan/hook": dial tcp: lookup nas.lan: no such host');
   assert.equal(w.title, 'The name nas.lan does not resolve.');
+  // A refusal or an untrusted certificate reads as a sentence, without a plugin's "in its settings" hint.
+  const refused = stepProblem('hook: webhook https://ntfy.lan/x: 401 Unauthorized', 'hook');
+  assert.equal(refused.title, 'The hub was refused: the credential is wrong or expired.');
+  assert.equal(refused.hint, undefined);
+  const cert = stepProblem('Get "https://nas.lan/health": tls: failed to verify certificate: x509: certificate signed by unknown authority');
+  assert.equal(cert.title, 'The hub does not trust the certificate of nas.lan.');
+  assert.equal(cert.hint, undefined);
 });
 
 test('other step errors keep their own words, only without the step id', () => {

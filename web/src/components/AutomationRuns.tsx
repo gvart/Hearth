@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAutomationRuns, useDeleteAutomation, type AutomationRun } from '../api/admin.ts';
-import { api } from '../api/client.ts';
+import { api, ApiError } from '../api/client.ts';
 import { useApprovals } from '../api/hooks.ts';
 import { useRunAutomation } from '../api/automations.ts';
 import { runRefusal } from '../automations/runnow.ts';
@@ -227,10 +227,12 @@ async function followRun(qc: QueryClient, id: string, runId: string, called: str
     ),
   });
   void qc.invalidateQueries({ queryKey: ['approvals'] });
-  for (;;) {
+  // Until it is decided or withdrawn, at the latest until it expires; a read refused as signed out ends it too.
+  const expires = Date.parse(held.expires);
+  while (Date.now() < expires) {
     await sleep(heldEvery);
-    const pending = await api.approvals('pending').catch(() => undefined);
-    if (pending && !pending.some((a) => a.id === approval && Date.parse(a.expires_at) > Date.now())) {
+    const pending = await api.approvals('pending').catch((err: unknown) => (err instanceof ApiError && err.status === 401 ? [] : undefined));
+    if (pending && !pending.some((a) => a.id === approval)) {
       break;
     }
   }
@@ -295,7 +297,8 @@ export function RunNowButton({
       onClick={() => {
         // The page the run was asked on: the run's success is about this automation, and goes once another page opens.
         const scope = window.location.hash;
-        let answered = false;
+        const req = { answered: false };
+        const answered = () => req.answered;
         flash({
           id: flashId,
           type: 'in-progress',
@@ -304,10 +307,12 @@ export function RunNowButton({
           dismissible: false,
         });
         // Still unanswered: policy may hold the request itself. The message then says so and links to it.
-        void sleep(requestHoldLook)
-          .then(() => (answered ? [] : api.approvals('pending')))
-          .then((pending) => {
-            if (!answered && heldRunRequest(pending, id)) {
+        // It is looked for until the request is answered (a password asked first delays the hold).
+        void (async () => {
+          while (!answered()) {
+            await sleep(requestHoldLook);
+            const pending = await api.approvals('pending').catch(() => []);
+            if (!answered() && heldRunRequest(pending, id)) {
               flash({
                 id: flashId,
                 type: 'info',
@@ -320,13 +325,14 @@ export function RunNowButton({
                 ),
                 dismissible: false,
               });
+              return;
             }
-          })
-          .catch(() => undefined);
+          }
+        })();
         // Answered also when this button is gone meanwhile, such as after a long hold.
         run.mutateAsync({ id, revision }).then(
           (res) => {
-            answered = true;
+            req.answered = true;
             flash({
               id: flashId,
               type: res.warning ? 'warning' : 'success',
@@ -339,7 +345,7 @@ export function RunNowButton({
             void followRun(qc, id, res.id, called, flashId);
           },
           (err: unknown) => {
-            answered = true;
+            req.answered = true;
             const message = err instanceof Error ? err.message : '';
             flash({ id: flashId, type: 'error', header: `${called} did not run`, content: runRefusal(message) });
           },

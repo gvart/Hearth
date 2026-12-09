@@ -145,6 +145,8 @@ export interface HeldRun {
   approval: string;
   /** When the step was held: the run started before. */
   since: string;
+  /** When the approval expires: the step is then denied. */
+  expires: string;
   /** What the step asks for, in words: "Run a command (lab-node-2)". */
   what: string;
 }
@@ -162,7 +164,7 @@ export function heldRuns(pending: readonly HeldRequest[], id: string, recorded: 
       continue;
     }
     if (!out.has(run)) {
-      out.set(run, { run, step: typeof step === 'string' ? step : '', approval: a.id, since: a.created_at, what: approvalTitle(a) });
+      out.set(run, { run, step: typeof step === 'string' ? step : '', approval: a.id, since: a.created_at, expires: a.expires_at, what: approvalTitle(a) });
     }
   }
   return [...out.values()].sort((x, y) => Date.parse(y.since) - Date.parse(x.since));

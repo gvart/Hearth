@@ -137,7 +137,12 @@ export function stepProblem(raw: string, step?: string, label = 'The hub'): Plug
   if (title === details) {
     return { title: details, details };
   }
-  return knownProblem(details, label) ?? { title, details };
+  const known = knownProblem(details, label);
+  // A credential or a certificate is set in the step, not in "its settings": that hint is a plugin's.
+  if (!known || /credential|certificate|may not read/.test(known.title)) {
+    return { title, details };
+  }
+  return known;
 }
 
 /** The failures pluginProblem knows by their words, undefined for any other. */
