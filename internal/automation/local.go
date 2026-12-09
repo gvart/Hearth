@@ -5,6 +5,7 @@ package automation
 import (
 	"encoding/hex"
 	"errors"
+	"slices"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -123,13 +124,9 @@ func (a *Automation) LocalRule() (*agentv1.LocalRule, error) {
 // Local returns the local automations this runtime loaded: the hub pushes
 // them to their devices' agents and watches none of their triggers.
 func (r *Runtime) Local() []*Automation {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []*Automation
-	for _, in := range r.live {
-		if in.a.Local {
-			out = append(out, in.a)
-		}
+	p := r.local.Load()
+	if p == nil {
+		return nil
 	}
-	return out
+	return slices.Clone(*p)
 }

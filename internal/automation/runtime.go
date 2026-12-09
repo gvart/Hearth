@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gvart/hearth/internal/policy"
@@ -102,6 +103,10 @@ type Runtime struct {
 
 	mu   sync.Mutex
 	live map[string]*instance
+	// local is the local automations of the latest reload, for Local: read
+	// on every agent heartbeat, it never waits on mu, which a reload holds
+	// while runs stop (#579).
+	local atomic.Pointer[[]*Automation]
 }
 
 // New returns a runtime. Run starts it.
@@ -239,6 +244,13 @@ func fingerprint(dir string) (string, error) {
 func (r *Runtime) reconcile(ctx context.Context, set []*Automation) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	var local []*Automation
+	for _, a := range set {
+		if a.Local {
+			local = append(local, a)
+		}
+	}
+	r.local.Store(&local)
 	next := map[string]*instance{}
 	var start []*Automation
 	for _, a := range set {
