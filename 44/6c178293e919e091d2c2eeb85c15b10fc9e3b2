@@ -1,0 +1,68 @@
+web/test/integrations.test.mjs
+  s_18b57982fdff93::t_6a1a673b5116bc 39
+web/test/cluster.test.mjs
+  s_18b57982fdff93::t_f2a52d230c385f 68-70,85-87,221-222
+web/src/components/ConfirmDialog.tsx
+  s_18b57982fdff93::t_8b8d99c9cce0a5 69
+  s_18b57982fdff93::t_55d95a37617da9 36-41,60
+  s_18b57982fdff93::t_d01ad2405b8d81 150
+  s_18b57982fdff93::t_d6b390c4576aae 3
+web/src/platforms.ts
+  s_18b57982fdff93::t_ad63ea024bbcfc 102
+  s_18b57982fdff93::t_1d50f3bdf851a2 84-85,87
+  s_18b57982fdff93::t_b1abef24eac9e0 130-133
+web/test/collections.test.mjs
+  s_18b57982fdff93::t_489bd93e3b2fa1 123-124
+web/src/components/IntegrationsPage.tsx
+  s_18b57982fdff93::t_254f40fc1138b4 3,36,45,81
+web/src/components/confirmword.ts
+  s_18b57982fdff93::t_be68a7507bc2ed 19-34
+web/src/components/PlatformsPage.tsx
+  s_18b57982fdff93::t_4a72cc6ccca8ac 26
+web/src/components/PluginInstanceForm.tsx
+  s_18b57982fdff93::t_55d95a37617da9 200,203-204
+web/src/cluster.ts
+  s_18b57982fdff93::t_26eb77cb59f69a 236-237
+  s_18b57982fdff93::t_7d78c99bdda8c9 143-144,148,152-154
+  s_18b57982fdff93::t_972dd01c0b7561 213,216
+  s_18b57982fdff93::t_3a9bda170fc164 221
+  s_18b57982fdff93::t_aa9b4d401092ee 253-259
+  s_18b57982fdff93::t_1302c93bc6b0d5 220
+  s_18b57982fdff93::t_a3dbbb7e4fb891 241
+  s_18b57982fdff93::t_ffa48e6bed0df8 155-156
+web/src/components/DeviceHub.tsx
+  s_18b57982fdff93::t_254f40fc1138b4 132
+web/test/platforms.test.mjs
+  s_18b57982fdff93::t_0a2d78abc716d9 39
+  s_18b57982fdff93::t_f5dbe86aae8730 89-98
+web/src/integrations.ts
+  s_18b57982fdff93::t_5cc0e948d8f2f2 34-35
+  s_18b57982fdff93::t_be4430291e0deb 99
+web/src/components/ClusterPage.tsx
+  s_18b57982fdff93::t_1e5ee7d9ad0b6b 172
+web/src/pluginactionguard.ts
+  s_18b57982fdff93::t_489bd93e3b2fa1 18-23
+web/test/dialogs.test.mjs
+  s_18b57982fdff93::t_a3dc32fac5b844 10-22
+  s_18b57982fdff93::t_11c934c43888a4 6
+web/src/components/PluginPage.tsx
+  s_18b57982fdff93::t_e90a7e08b22909 67,70,72-74,78
+  s_18b57982fdff93::t_4a72cc6ccca8ac 34
+  s_18b57982fdff93::t_e12473bc30e299 65-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "446c178293e919e091d2c2eeb85c15b10fc9e3b2",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
