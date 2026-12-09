@@ -1,0 +1,30 @@
+/* Tabs that do not fit: an arrow at each edge with more beyond it, over a fade. Tokens only. */
+
+.ui-tabs-scroll {
+  position: relative;
+}
+
+.ui-tabs-more {
+  position: absolute;
+  top: calc(var(--space-2) * -1);
+  bottom: var(--space-6);
+  display: inline-flex;
+  align-items: center;
+  width: var(--space-8);
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ui-tabs-more-start {
+  left: 0;
+  justify-content: flex-start;
+  background: linear-gradient(to right, var(--bg) 50%, transparent);
+}
+
+.ui-tabs-more-end {
+  right: 0;
+  justify-content: flex-end;
+  background: linear-gradient(to left, var(--bg) 50%, transparent);
+}

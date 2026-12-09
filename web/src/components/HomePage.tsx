@@ -18,6 +18,9 @@ import { pluginPlatformCards } from '../platforms.ts';
 import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
 import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, type AttentionItem, type FirstStep } from '../home.ts';
 import { hostKinds } from '../hostkinds.ts';
+import { overviewKpis, platformHealth, recentRuns, type Kpi, type RecentRun } from '../homeoverview.ts';
+import { relativeTime } from '../format.ts';
+import { indicatorOf, runStatus } from '../runstatus.ts';
 import { navPage } from '../nav.ts';
 import { AddDeviceDialog } from './AddDeviceDialog.tsx';
 import { NetworkScanButton, NetworkScanResult } from './NetworkScan.tsx';
@@ -25,7 +28,7 @@ import { TelemetryPrompt } from './TelemetryPrompt.tsx';
 import { HostActions } from './UnmanagedHosts.tsx';
 import { buttonClass } from './ui/classes.ts';
 import { Icon } from './ui/Icon.tsx';
-import { Button, Card, ExpandableSection, PageHeader } from './ui/index.tsx';
+import { Button, Card, ExpandableSection, PageHeader, StatusIndicator } from './ui/index.tsx';
 import './HomePage.css';
 
 /** How many hosts the tray shows; the rest are a link away, on Network. */
@@ -108,11 +111,29 @@ export function HomePage() {
   const showSteps = steps !== undefined && steps.length > 0 && !hideSteps;
   // Before the first device, the first step is the page's one action.
   const fresh = steps?.[0]?.done === false && showSteps;
+  // Once the first steps are done or hidden, Home is an overview: key figures, what needs you, the latest runs.
+  const overview = steps !== undefined && !showSteps;
+  // A hub with no automations has no runs of them: none, not unknown.
+  const autoRuns = automations.data?.length === 0 ? [] : automationRuns.data;
+  const platformCards = pluginViews.data && pluginRuntime.data ? pluginPlatformCards(pluginViews.data.plugins, pluginRuntime.data.plugins) : undefined;
+  const kpis = overview
+    ? overviewKpis(
+        {
+          devices: devices.data,
+          approvals: approvals.data,
+          runbookRuns: runbookRuns.data,
+          automationRuns: autoRuns,
+          platforms: platformCards && pluginRuntime.data ? platformHealth(platformCards, pluginRuntime.data.plugins) : undefined,
+        },
+        now,
+      )
+    : [];
 
   return (
     <main className="content home">
       <PageHeader
         title="Home"
+        info="home"
         description={
           devices.data ? <HealthLine line={healthLine(h)} attention={h.attention} devices={h.devices} /> : null
         }
@@ -154,7 +175,11 @@ export function HomePage() {
         />
       ) : null}
 
+      {overview ? <Overview kpis={kpis} /> : null}
+
       {fresh ? null : <Inbox items={items} loading={devices.isPending} />}
+
+      {overview ? <RecentRuns runs={recentRuns({ runbookRuns: runbookRuns.data, automationRuns: autoRuns })} now={now} /> : null}
 
       <HostTray
         hosts={hosts.data}
@@ -175,6 +200,63 @@ export function HomePage() {
         />
       ) : null}
     </main>
+  );
+}
+
+/** The key figures of the lab, each a link to the list it counts. */
+function Overview({ kpis }: { kpis: Kpi[] }) {
+  return (
+    <section className="home-kpis" aria-labelledby="overview-title">
+      <h2 id="overview-title" className="sr-only">
+        Overview
+      </h2>
+      <ul>
+        {kpis.map((k) => (
+          <li key={k.id}>
+            <a className="home-kpi" href={k.href}>
+              <span className="home-kpi-label">{k.label}</span>
+              <span className="home-kpi-value">{k.value === undefined ? '—' : k.value}</span>
+              {k.detail ? (
+                <span className="home-kpi-detail">
+                  {k.tone === 'attention' ? <span className="dot dot-warn" aria-hidden="true" /> : null}
+                  {k.detail}
+                </span>
+              ) : null}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The latest runs of automations and runbooks, newest first. */
+function RecentRuns({ runs, now }: { runs: RecentRun[]; now: number }) {
+  return (
+    <Card className="home-runs" labelledBy="runs-title" title="Recent runs">
+      {runs.length === 0 ? (
+        <p className="muted small">No runs yet. An automation or a runbook that runs shows up here.</p>
+      ) : (
+        <ul className="home-items">
+          {runs.map((r) => {
+            const st = runStatus(r.status);
+            return (
+              <li key={r.key} className="home-item home-run">
+                <StatusIndicator type={indicatorOf(r.status)}>{st.label}</StatusIndicator>
+                <span className="home-item-text">
+                  <a className="home-item-title" href={r.href}>
+                    {r.name}
+                  </a>
+                  <span className="muted small home-item-detail">
+                    {r.kind} · {relativeTime(r.at, now)}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 }
 

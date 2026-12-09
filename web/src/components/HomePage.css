@@ -230,3 +230,62 @@
 .home-item .ui-expandable-body {
   padding-top: var(--space-1);
 }
+
+/* Overview: the key figures, each a link to its list (after the first steps) */
+
+.home-kpis ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 900px) {
+  .home-kpis ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.home-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-4);
+  border: var(--line-1) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.home-kpi:hover {
+  border-color: var(--line);
+}
+
+.home-kpi-label {
+  color: var(--muted);
+  font-size: var(--type-13);
+  font-weight: var(--weight-medium);
+}
+
+.home-kpi-value {
+  font-size: var(--type-28);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.home-kpi-detail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-12);
+}
+
+.home-run .status {
+  flex: none;
+  min-width: 9rem;
+}

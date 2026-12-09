@@ -2,7 +2,11 @@
 // pages look alike. Their rules are in ui.css; several reuse the classes older markup already has
 // (.page-head, .panel-card, .empty, .pill, .btn), so a page not yet moved to them looks the same.
 
-import { Children, isValidElement, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { fieldIds } from './fieldids.ts';
+import { Icon } from './Icon.tsx';
+import { tabsOverflow } from './tablelogic.ts';
+import './tabs.css';
 import { Tip } from '../Tip.tsx';
 import type { TipId } from '../../tips.ts';
 
@@ -154,7 +158,12 @@ export function EmptyState({ title, children, action }: { title: ReactNode; chil
   );
 }
 
-/** A labelled control, with a hint under it, the error that replaces the hint, and the constraint text. */
+/**
+ * A labelled control, after Cloudscape's form field: the label holds the field's name only, the
+ * description (hint) sits under it, the control, then the error and the constraint text under the
+ * control. The control (one element) gets an id for the label and aria-describedby for the
+ * description, the error and the constraint, so its accessible name stays its name.
+ */
 export function FormField({
   label,
   hint,
@@ -163,38 +172,129 @@ export function FormField({
   children,
 }: {
   label: ReactNode;
+  /** What the field is for, under the label. */
   hint?: ReactNode;
   /** The rule the value must meet ("Up to 63 letters, digits and dashes"), shown always, with any error. */
   constraintText?: ReactNode;
   error?: ReactNode;
   children: ReactNode;
 }) {
+  const base = useId();
+  const only = Children.count(children) === 1 && isValidElement<ControlProps>(children) ? children : undefined;
+  const controlId = only?.props.id ?? `${base}-control`;
+  const ids = fieldIds(base, { hint: hint !== undefined && hint !== null, error: Boolean(error), constraint: Boolean(constraintText) });
+  const describedBy = [only?.props['aria-describedby'], ids.describedBy].filter(Boolean).join(' ') || undefined;
   return (
-    <label className="field">
-      <span className="field-label">{label}</span>
-      {children}
-      {error ? (
-        <span className="error" role="alert">
+    <div className="field">
+      {only ? (
+        <label className="field-label" htmlFor={controlId}>
+          {label}
+        </label>
+      ) : (
+        <span className="field-label">{label}</span>
+      )}
+      {ids.hint ? (
+        <span id={ids.hint} className="field-description">
+          {hint}
+        </span>
+      ) : null}
+      {only
+        ? cloneElement(only, {
+            id: controlId,
+            'aria-describedby': describedBy,
+            'aria-invalid': only.props['aria-invalid'] ?? (error ? true : undefined),
+          })
+        : children}
+      {ids.error ? (
+        <span id={ids.error} className="error" role="alert">
           {error}
         </span>
-      ) : hint ? (
-        <span className="muted small">{hint}</span>
       ) : null}
-      {constraintText ? <span className="field-constraint">{constraintText}</span> : null}
-    </label>
+      {ids.constraint ? (
+        <span id={ids.constraint} className="field-constraint">
+          {constraintText}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
-/** Links between the pages of one thing, the open one marked. */
+interface ControlProps {
+  id?: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean | 'true' | 'false';
+}
+
+/**
+ * Links between the pages of one thing, the open one marked. When they do not fit (a phone), they
+ * scroll sideways: the open one is scrolled into sight, and an arrow at each edge with more beyond it
+ * says so and scrolls (a pointer's shortcut: the keyboard reaches every link with Tab).
+ */
 export function Tabs({ label, items }: { label: string; items: { href: string; label: ReactNode; current: boolean }[] }) {
+  const ref = useRef<HTMLElement>(null);
+  const [more, setMore] = useState({ start: false, end: false });
+  const current = items.findIndex((t) => t.current);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) {
+      return;
+    }
+    const open = el.querySelector<HTMLElement>('[aria-current="page"]');
+    if (open && (open.offsetLeft < el.scrollLeft || open.offsetLeft + open.offsetWidth > el.scrollLeft + el.clientWidth)) {
+      el.scrollLeft = open.offsetLeft - (el.clientWidth - open.offsetWidth) / 2;
+    }
+    const update = () => {
+      setMore(tabsOverflow(el.scrollLeft, el.clientWidth, el.scrollWidth));
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const seen = new ResizeObserver(update);
+    seen.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      seen.disconnect();
+    };
+  }, [current, items.length]);
+  const scroll = (dir: 1 | -1) => {
+    const el = ref.current;
+    el?.scrollBy({ left: dir * el.clientWidth * 0.6, behavior: 'smooth' });
+  };
   return (
-    <nav className="ui-tabs" aria-label={label}>
-      {items.map((t) => (
-        <a key={t.href} href={t.href} aria-current={t.current ? 'page' : undefined}>
-          {t.label}
-        </a>
-      ))}
-    </nav>
+    <div className="ui-tabs-scroll" data-more-start={more.start || undefined} data-more-end={more.end || undefined}>
+      <nav ref={ref} className="ui-tabs" aria-label={label}>
+        {items.map((t) => (
+          <a key={t.href} href={t.href} aria-current={t.current ? 'page' : undefined}>
+            {t.label}
+          </a>
+        ))}
+      </nav>
+      {more.start ? (
+        <button
+          type="button"
+          className="ui-tabs-more ui-tabs-more-start"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => {
+            scroll(-1);
+          }}
+        >
+          <Icon name="chevron-left" size={16} />
+        </button>
+      ) : null}
+      {more.end ? (
+        <button
+          type="button"
+          className="ui-tabs-more ui-tabs-more-end"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => {
+            scroll(1);
+          }}
+        >
+          <Icon name="chevron-right" size={16} />
+        </button>
+      ) : null}
+    </div>
   );
 }
 

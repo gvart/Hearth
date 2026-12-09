@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, returningHome, runErrorText } from '../src/home.ts';
 import { pluginPlatformCards } from '../src/platforms.ts';
+import { overviewKpis, platformHealth, recentRuns } from '../src/homeoverview.ts';
 
 const now = Date.parse('2026-11-29T12:00:00Z');
 const ago = (ms) => new Date(now - ms).toISOString();
@@ -229,4 +230,98 @@ test('a run error reads in plain words, never as policy ids or Go wrapping', () 
     assert.equal(runErrorText(raw), want, raw);
     assert.doesNotMatch(runErrorText(raw), /automation\.exec|automation\/|:\s*denied by policy/);
   }
+});
+
+test('the overview counts devices without the revoked, failed runs of the last day, approvals and erring platforms', () => {
+  const kpis = overviewKpis(
+    {
+      devices: [device('a', 'online'), device('b', 'online'), device('c', 'offline'), device('d', 'revoked')],
+      approvals: [{ id: 'x', status: 'pending' }],
+      runbookRuns: [
+        { id: 'r1', runbook_id: 'rb', status: 'failed', started_at: ago(2 * 60 * min), updated_at: ago(60 * min), finished_at: ago(60 * min) },
+        { id: 'r2', runbook_id: 'rb', status: 'failed', started_at: ago(2 * day), updated_at: ago(2 * day), finished_at: ago(2 * day) },
+      ],
+      automationRuns: [
+        { id: 'a1', automation_id: 'au', status: 'denied', started_at: ago(10 * min), finished_at: ago(9 * min), trigger_id: 't', steps: [] },
+        { id: 'a2', automation_id: 'au', status: 'succeeded', started_at: ago(5 * min), finished_at: ago(4 * min), trigger_id: 't', steps: [] },
+      ],
+      platforms: [
+        { setUp: true, error: true },
+        { setUp: true, error: false },
+        { setUp: false, error: true },
+      ],
+    },
+    now,
+  );
+  const by = Object.fromEntries(kpis.map((k) => [k.id, k]));
+  assert.equal(by.devices.value, 2);
+  assert.equal(by.devices.detail, '1 offline');
+  assert.equal(by.devices.tone, 'attention');
+  assert.equal(by.runs.value, 2, 'one runbook and one automation in the last 24 h, the older one not');
+  assert.equal(by.runs.href, '#/automations');
+  assert.equal(by.approvals.value, 1);
+  assert.equal(by.approvals.href, '#/approvals');
+  assert.equal(by.platforms.value, 1, 'a platform not set up is not counted');
+  assert.equal(by.platforms.detail, 'of 2 connected');
+  for (const k of kpis) {
+    assert.ok(k.href.startsWith('#/'), k.id);
+  }
+});
+
+test('a source not loaded has no figure, never a zero', () => {
+  const kpis = overviewKpis({}, now);
+  for (const k of kpis) {
+    assert.equal(k.value, undefined, k.id);
+    assert.equal(k.tone, 'calm', k.id);
+  }
+  const calm = Object.fromEntries(overviewKpis({ devices: [device('a', 'online')], runbookRuns: [], automationRuns: [], approvals: [], platforms: [] }, now).map((k) => [k.id, k]));
+  assert.equal(calm.devices.detail, 'of 1');
+  assert.equal(calm.runs.value, 0);
+  assert.equal(calm.runs.detail, 'None failed');
+});
+
+test('failed runbooks only send the figure to Runbooks', () => {
+  const kpis = overviewKpis(
+    { runbookRuns: [{ id: 'r', runbook_id: 'rb', status: 'rollback_failed', started_at: ago(min), updated_at: ago(min) }], automationRuns: [] },
+    now,
+  );
+  assert.equal(kpis.find((k) => k.id === 'runs').href, '#/runbooks');
+});
+
+test('recent runs are the newest first, across automations and runbooks', () => {
+  const runs = recentRuns(
+    {
+      runbookRuns: [{ id: 'r1', runbook_id: 'check-nas', status: 'succeeded', started_at: ago(30 * min) }],
+      automationRuns: [
+        { id: 'a1', automation_id: 'nightly', status: 'failed', started_at: ago(10 * min) },
+        { id: 'a0', status: 'failed', started_at: ago(min) },
+      ],
+    },
+    5,
+  );
+  assert.deepEqual(
+    runs.map((r) => [r.kind, r.name, r.href]),
+    [
+      ['Automation', 'nightly', '#/automations/edit/nightly'],
+      ['Runbook', 'check-nas', '#/runbooks/run/r1'],
+    ],
+  );
+});
+
+test('a platform is in error when its plugin is unreachable or a read of its connection failed', () => {
+  const health = platformHealth(
+    [
+      { name: 'pihole', setUp: true, state: 'connected' },
+      { name: 'kube', setUp: true, state: 'unreachable' },
+      { name: 'ok', setUp: true, state: 'connected' },
+    ],
+    [
+      { name: 'pihole', instances: [{ health: { status: 'error' } }] },
+      { name: 'ok', instances: [{ health: { status: 'ok' } }] },
+    ],
+  );
+  assert.deepEqual(
+    health.map((h) => h.error),
+    [true, true, false],
+  );
 });

@@ -25,7 +25,9 @@ export type TipId =
   | "aidraft"
   | "airecord"
   | "notifications"
-  | "connect";
+  | "connect"
+  | "home"
+  | "settings";
 
 export interface TipText {
   /** What the Info link is about, for a screen reader: "About runbooks". */
@@ -221,5 +223,21 @@ export const tips: Record<TipId, TipText> = {
       "Hearth reads the platform through its own API and changes something only when you ask it to. Nothing is installed on the platform.",
     ],
     docs: "plugins.md",
+  },
+  home: {
+    about: "Home",
+    lines: [
+      "Home is the lab at a glance: devices online, runs that failed in the last day, approvals waiting and platforms with errors, each a link to its list.",
+      "Needs attention lists what wants you, most urgent first. A new hub shows the first steps here until they are done or hidden.",
+    ],
+    docs: "getting-started.md",
+  },
+  settings: {
+    about: "general settings",
+    lines: [
+      "General holds how this browser shows Hearth (the theme), the hub it talks to (version, HTTPS certificate, CA fingerprint), its Tailscale node and the anonymous usage stats choice.",
+      "The theme is kept in this browser only. The usage stats choice is the hub's, for every viewer, and changing it is audited.",
+    ],
+    docs: "telemetry.md",
   },
 };

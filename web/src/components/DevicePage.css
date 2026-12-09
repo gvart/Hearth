@@ -112,13 +112,6 @@
   list-style: none;
 }
 
-/* Tabs that do not fit a phone fade at the edge, as a cue that they scroll */
-@media (max-width: 640px) {
-  .device-page .ui-tabs {
-    mask-image: linear-gradient(to right, var(--text) calc(100% - var(--space-8)), transparent);
-  }
-}
-
 .device-facts .status {
   vertical-align: middle;
 }

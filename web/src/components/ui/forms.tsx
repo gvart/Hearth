@@ -251,7 +251,7 @@ export function KeyValuePairs({
       {items.map((it, i) => (
         <div key={i} className="ui-kvp-item">
           <dt>{it.label}</dt>
-          <dd>{it.value === undefined || it.value === null || it.value === '' ? <span className="muted">-</span> : it.value}</dd>
+          <dd>{it.value === undefined || it.value === null || it.value === '' ? <span className="muted">—</span> : it.value}</dd>
         </div>
       ))}
     </dl>

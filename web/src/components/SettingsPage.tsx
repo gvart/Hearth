@@ -38,14 +38,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   const { title, lead } = sections[section];
   return (
     <main className="content">
-      <PageHeader
-        title={
-          <>
-            {title} {section === 'ai' ? <Tip id="ai" /> : null}
-          </>
-        }
-        description={lead}
-      />
+      <PageHeader title={title} info={section === 'ai' ? 'ai' : section === 'settings' ? 'settings' : undefined} description={lead} />
       <div className="settings">
         {section === 'settings' ? (
           <>
