@@ -3,13 +3,13 @@
 
 import type { AutomationRun } from './api/admin.ts';
 import type { AutomationSummary } from './api/automations.ts';
-import type { Approval, AuditEntry, DashboardToken, Device, MetricChart, NotifyChannel, Runbook, RunbookRun } from './api/client.ts';
+import type { Approval, AuditEntry, DashboardToken, Device, Disk, NotifyChannel, Runbook, RunbookRun } from './api/client.ts';
 import type { InstalledPlugin } from './api/pluginregistry.ts';
 import { actorNames, actorText, requestLabel, startedByLabel, type ActorNames } from './audit.ts';
 import { downWord, membersDown, type ClusterMember } from './cluster.ts';
 import { errorSummary } from './components/pluginErrors.ts';
 import { mainDisks } from './devicepage.ts';
-import { diskUse, latest, type DeviceCounts } from './devices.ts';
+import { diskUse, type DeviceCounts } from './devices.ts';
 import { connectPlatformHash, deviceHash, navPage } from './nav.ts';
 
 /** attention: something went wrong or waits for you; update: something newer is ready. */
@@ -20,7 +20,6 @@ export type AttentionGroup =
   | 'offline'
   | 'hub'
   | 'disk'
-  | 'memory'
   | 'channel'
   | 'failed-automation'
   | 'failed-runbook'
@@ -63,51 +62,64 @@ export interface AttentionItem {
   href: string;
   /** The link's words: what clicking does. */
   action: string;
-  /** The device a disk or memory item is about: it does not count as healthy. */
+  /** The device a disk item is about: it does not count as healthy. */
   device?: string;
 }
 
-/** How full a device is now, in whole percent; a share it does not report is absent. */
+/** How full a device's fullest disk is now, in whole percent; absent when it reports none. */
 export interface DeviceUsage {
   disk?: number;
   /** The volume of disk when it is not the root: "/data". */
   diskMount?: string;
-  memory?: number;
 }
 
-/** From this share on, a disk or the memory needs a look: a warning to 95%, a problem from there. */
+/** From this share on, a disk needs a look: a warning to 95%, a problem from there. */
 export const usageLimit = 90;
 const usageDanger = 95;
 
+/** Read-only image file systems (an ISO, a squashfs root): full by design, never running out. */
+const imageFS = new Set(['iso9660', 'udf', 'erofs', 'cramfs', 'squashfs']);
+
 /**
- * How full each online device is now, as its page draws it: the newest point of its disk (the
- * root) and memory charts (charts, by device id), and each volume that matters in its facts (a snap
- * loop is always full, so it never counts). The fullest disk is the device's. An offline device's
- * figures are old: it is left out.
+ * Whether a volume's fill says something: not a read-only image, and not a macOS disk image or
+ * installer mounted under /Volumes at 100% (facts carry no read-only flag; a mounted .dmg is full).
  */
-export function deviceUsage(devices: Device[], charts: Record<string, MetricChart[] | undefined> | undefined): Record<string, DeviceUsage> {
+function counts(d: Pick<Disk, 'fstype' | 'mountpoint'>, pct: number): boolean {
+  return !imageFS.has(d.fstype) && !(d.mountpoint.startsWith('/Volumes/') && pct >= 100);
+}
+
+/**
+ * How full each online device's disks are now, from the facts the device list carries: the fullest
+ * volume that matters (mainDisks, so snap loops and system volumes never count; read-only images
+ * neither). An offline device's figures are old: it is left out. The device list carries no memory
+ * use, so Home does not judge memory.
+ */
+export function deviceUsage(devices: Device[]): Record<string, DeviceUsage> {
   const out: Record<string, DeviceUsage> = {};
   for (const d of devices) {
     if (d.status !== 'online') {
       continue;
     }
-    const c = charts?.[d.id];
-    const root = latest(c, 'disk');
-    let disk: { pct: number; mount: string } | undefined = root === undefined ? undefined : { pct: Math.round(root), mount: '/' };
+    let disk: { pct: number; mount: string } | undefined;
     for (const v of mainDisks(d.facts.disks ?? []).shown) {
       const pct = diskUse(v);
-      if (pct !== undefined && (disk === undefined || pct > disk.pct)) {
+      if (pct !== undefined && counts(v, pct) && (disk === undefined || pct > disk.pct)) {
         disk = { pct, mount: v.mountpoint };
       }
     }
-    const memory = latest(c, 'memory');
-    out[d.id] = {
-      ...(disk === undefined ? {} : { disk: disk.pct }),
-      ...(disk === undefined || disk.mount === '/' ? {} : { diskMount: disk.mount }),
-      ...(memory === undefined ? {} : { memory: Math.round(memory) }),
-    };
+    out[d.id] = disk === undefined ? {} : disk.mount === '/' ? { disk: disk.pct } : { disk: disk.pct, diskMount: disk.mount };
   }
   return out;
+}
+
+/** A channel whose last send failed: a test from the UI, or an automation's message. */
+export interface FailingChannel {
+  channel: string;
+  at: string;
+  test: boolean;
+  /** The automation that sent it, when one did. */
+  automation?: string;
+  error: string;
 }
 
 /**
@@ -115,7 +127,7 @@ export function deviceUsage(devices: Device[], charts: Record<string, MetricChar
  * automation sent through them, as the audit log recorded it ("error: …"). A later success clears
  * one; a channel no longer set up is left out.
  */
-export function failingChannels(entries: AuditEntry[], channels: NotifyChannel[], now: number): { channel: string; at: string; test: boolean; error: string }[] {
+export function failingChannels(entries: AuditEntry[], channels: NotifyChannel[], now: number): FailingChannel[] {
   const names = new Set(channels.map((c) => c.name));
   const last = newestBy(
     entries.filter((e) => names.has(e.target) && (e.result === 'ok' || e.result.startsWith('error'))),
@@ -125,7 +137,31 @@ export function failingChannels(entries: AuditEntry[], channels: NotifyChannel[]
   return last
     .filter((e) => e.result.startsWith('error') && now - Date.parse(e.ts) < failureWindow)
     .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))
-    .map((e) => ({ channel: e.target, at: e.ts, test: e.action === 'notify.test', error: e.result.replace(/^error:\s*/, '') }));
+    .map((e) => ({
+      channel: e.target,
+      at: e.ts,
+      test: e.action === 'notify.test',
+      ...(e.action === 'automation.notify' && e.actor_kind === 'automation' && e.actor_id ? { automation: e.actor_id } : {}),
+      error: e.result.replace(/^error:\s*/, ''),
+    }));
+}
+
+/** The audit actions that send through a channel: a test from the UI and an automation's message. */
+const channelSendActions = ['notify.test', 'automation.notify'];
+
+/** The query key of Home's reads of the channel sends, to read them again. */
+export const channelSendsKey = ['home', 'channel-sends'] as const;
+
+/**
+ * Home's reads of the channels' last sends, one per action, only when a channel is set up. Never
+ * polled: read on mount and on focus, and again when Home invalidates channelSendsKey.
+ */
+export function channelSendQueries<T>(read: (action: string) => Promise<T>, enabled: boolean) {
+  return channelSendActions.map((action) => ({
+    queryKey: [...channelSendsKey, action],
+    queryFn: () => read(action),
+    enabled,
+  }));
 }
 
 /** What the inbox is built from. A source not loaded (or not on this hub) is undefined. */
@@ -146,7 +182,7 @@ export interface HomeSources {
   /** How full each online device is (deviceUsage). */
   usage?: Record<string, DeviceUsage>;
   /** The channels whose last send failed (failingChannels). */
-  channels?: ReturnType<typeof failingChannels>;
+  channels?: FailingChannel[];
 }
 
 /** A plugin's device, for Home: its name, where it opens, its plugin, and the status the Devices filter reads. */
@@ -312,26 +348,39 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
   }
   for (const d of devices) {
     const u = src.usage?.[d.id];
-    for (const [what, pct] of [
-      ['disk', u?.disk],
-      ['memory', u?.memory],
-    ] as const) {
-      if (pct !== undefined && pct >= usageLimit) {
-        out.push({
-          key: `${what}/${d.id}`,
-          kind: 'attention',
-          group: what,
-          tone: pct >= usageDanger ? 'danger' : 'warn',
-          title: what === 'disk' ? `${name(d)} is running out of disk space` : `${name(d)} is running out of memory`,
-          detail: what === 'memory' ? `Memory ${String(pct)}% in use` : u?.diskMount ? `${u.diskMount} ${String(pct)}% full` : `Disk ${String(pct)}% full`,
-          href: deviceHash(d.id),
-          action: 'Open',
-          device: d.id,
-        });
-      }
+    const pct = u?.disk;
+    if (pct !== undefined && pct >= usageLimit) {
+      out.push({
+        key: `disk/${d.id}`,
+        kind: 'attention',
+        group: 'disk',
+        tone: pct >= usageDanger ? 'danger' : 'warn',
+        title: `${name(d)} is running out of disk space`,
+        detail: u?.diskMount ? `${u.diskMount} ${String(pct)}% full` : `Disk ${String(pct)}% full`,
+        href: deviceHash(d.id),
+        action: 'Open',
+        device: d.id,
+      });
     }
   }
   for (const c of src.channels ?? []) {
+    if (c.automation) {
+      // An automation's message can fail before it reaches the channel (its template, a cancelled
+      // run): the title says only that it failed, the error is behind Show details.
+      const n = runName('Automation', c.automation, actors);
+      out.push({
+        key: `channel/${c.channel}`,
+        kind: 'attention',
+        group: 'channel',
+        tone: 'danger',
+        title: `Last message to ${c.channel} failed`,
+        detail: `Sent by ${n.title} ${ago(c.at, now)}`,
+        raw: c.error,
+        href: `#/automations/edit/${encodeURIComponent(c.automation)}`,
+        action: 'Open automation',
+      });
+      continue;
+    }
     out.push({
       key: `channel/${c.channel}`,
       kind: 'attention',
@@ -525,7 +574,6 @@ const groupWords: [AttentionGroup, string, string][] = [
   ['offline', 'device offline', 'devices offline'],
   ['hub', 'hub down', 'hubs down'],
   ['disk', 'disk nearly full', 'disks nearly full'],
-  ['memory', 'device low on memory', 'devices low on memory'],
   ['channel', 'channel failing', 'channels failing'],
   ['failed-automation', 'automation failing', 'automations failing'],
   ['failed-runbook', 'runbook failing', 'runbooks failing'],

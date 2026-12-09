@@ -82,3 +82,26 @@ test('a fourth held run pushes out no failure and no other held notice; only old
     dismissFlash(f.id);
   }
 });
+
+test('a failure raised again, under its id or with the same words, stays one message', () => {
+  for (const f of flashes()) {
+    dismissFlash(f.id);
+  }
+  for (let i = 0; i < 5; i++) {
+    flash({ id: 'save-error', type: 'error', header: 'Save failed', content: `try ${String(i)}` });
+    flash({ type: 'error', header: 'Cannot reach the hub' });
+  }
+  assert.deepEqual(
+    flashes().map((f) => [f.header, f.content]),
+    [
+      ['Save failed', 'try 4'],
+      ['Cannot reach the hub', undefined],
+    ],
+  );
+  // Other words are another message.
+  flash({ type: 'error', header: 'Delete failed' });
+  assert.equal(flashes().length, 3);
+  for (const f of flashes()) {
+    dismissFlash(f.id);
+  }
+});

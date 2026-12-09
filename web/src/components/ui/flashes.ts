@@ -46,6 +46,14 @@ export function flashes(): FlashItem[] {
 /** Past this many messages, the oldest passing ones (successes, toasts) go first. */
 const keep = 3;
 
+/** Two messages of one kind whose header and content are the same text. */
+const sameWords = (a: Omit<FlashItem, 'id'>, b: Omit<FlashItem, 'id'>) =>
+  a.type === b.type &&
+  (typeof a.header === 'string' || a.header === undefined) &&
+  (typeof a.content === 'string' || a.content === undefined) &&
+  a.header === b.header &&
+  a.content === b.content;
+
 /** A message that only says something went by: a success, or a toast that goes by itself. */
 const passing = (f: FlashItem) => f.type === 'success' || f.autoDismiss === true;
 
@@ -58,7 +66,9 @@ const passing = (f: FlashItem) => f.type === 'success' || f.autoDismiss === true
 export function flash(item: Omit<FlashItem, 'id'> & { id?: string }): string {
   const id = item.id ?? `flash-${String(next++)}`;
   const added = { ...item, id };
-  let shown = [...list.filter((f) => f.id !== id), added];
+  // The same id replaces the message shown; so does the same words of the same kind raised without
+  // one, so a failure raised again and again stays one message, not a growing list.
+  let shown = [...list.filter((f) => f.id !== id && !(item.id === undefined && sameWords(f, item))), added];
   for (let i = 0; shown.length > keep && i < shown.length; ) {
     const f = shown[i];
     if (f !== undefined && f !== added && passing(f)) {

@@ -1,4 +1,4 @@
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useAllAutomationRuns } from '../api/admin.ts';
 import { useAutomations } from '../api/automations.ts';
@@ -8,7 +8,6 @@ import {
   useApprovals,
   useDashboardTokens,
   useDevices,
-  useMetricsSparklines,
   useNetworkHosts,
   useNotifyChannels,
   useNetworkScan,
@@ -27,6 +26,8 @@ import { adoptedHosts, hostActionsLegend, hostName } from '../adopt.ts';
 import {
   attentionItems,
   connectedPlatforms,
+  channelSendQueries,
+  channelSendsKey,
   deviceUsage,
   failingChannels,
   firstSteps,
@@ -54,10 +55,6 @@ import './HomePage.css';
 const trayMax = 5;
 /** How many inbox rows show before "Show all". */
 const inboxMax = 8;
-/** The audit actions that send through a channel: a test from the UI and an automation's message. */
-const channelSends = ['notify.test', 'automation.notify'];
-/** How often Home reads again whether a channel's last send failed. */
-const channelSendsEvery = 60_000;
 
 /** The current time, read again every minute so "3 h ago" stays true. */
 function useNow(): number {
@@ -105,18 +102,14 @@ export function HomePage() {
   const pluginRuntime = usePlugins();
   // A hub outside an AP cluster answers 404: it has no hubs to be down.
   const cluster = useClusterMembers();
-  // How full each device is, as its page's "Right now" meters read it.
-  const sparklines = useMetricsSparklines();
-  // Whether each channel's last send failed, from the audit log; a channel set up asks it.
+  // Whether each channel's last send failed, from the audit log; a channel set up asks it. Read on
+  // mount and on focus, and again when the runs or the channels Home holds change: never polled.
   const hasChannels = (channels.data ?? []).length > 0;
-  const sends = useQueries({
-    queries: channelSends.map((action) => ({
-      queryKey: ['home', 'channel-sends', action],
-      queryFn: () => api.audit({ action }),
-      enabled: hasChannels,
-      refetchInterval: channelSendsEvery,
-    })),
-  });
+  const sends = useQueries({ queries: channelSendQueries((action) => api.audit({ action }), hasChannels) });
+  const qc = useQueryClient();
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: channelSendsKey });
+  }, [qc, automationRuns.dataUpdatedAt, channels.dataUpdatedAt]);
   const [adding, setAdding] = useState<{ host?: NetworkHost } | null>(null);
   const [hideSteps, setHideSteps] = useState(stepsHidden);
   const now = useNow();
@@ -156,7 +149,7 @@ export function HomePage() {
       pluginDevices,
       dashboardTokens: dashboardTokens.data,
       cluster: cluster.data?.members,
-      usage: deviceUsage(deviceList, sparklines.data?.devices),
+      usage: deviceUsage(deviceList),
       channels: hasChannels ? failingChannels(sends.flatMap((s) => s.data?.entries ?? []), channels.data ?? [], now) : undefined,
     },
     now,
