@@ -60,14 +60,17 @@ export class ErrorBoundary extends Component<Props, State> {
           header={text.header}
           action={
             <span className="page-error-actions">
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  window.location.reload();
-                }}
-              >
-                Reload Hearth
-              </Button>
+              {/* A reload while the hub is down would land on the browser's own error page. */}
+              {this.props.hubDown ? null : (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    window.location.reload();
+                  }}
+                >
+                  Reload Hearth
+                </Button>
+              )}
               <Button onClick={this.retry}>Retry</Button>
             </span>
           }

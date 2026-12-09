@@ -287,7 +287,9 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         return;
       }
       // A plugin with pages of its own opens on one, under an alert that says why a check failed.
-      const alertShown = view ? parseUI(view.ui, view.name, view.commands).pages.length > 0 : false;
+      // A plugin installed in the same go has a view only once the views are read again.
+      const shownView = view ?? (await views.refetch().catch(() => undefined))?.data?.plugins.find((v) => v.name === selected);
+      const alertShown = shownView ? parseUI(shownView.ui, shownView.name, shownView.commands).pages.length > 0 : false;
       announce(choice.label, instance, checked, alertShown);
       leave(pluginPageHash(selected, instance));
     } catch (err) {

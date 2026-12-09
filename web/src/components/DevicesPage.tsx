@@ -222,7 +222,8 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
       cell: ({ device: d }) =>
         d ? (
           <span className="muted">
-            {d.status === 'unknown' ? '—' : d.status === 'online' && !hubDown ? 'now' : relativeTime(d.last_seen, now)}
+            {/* Online when the hub stopped answering: when it was last seen is not known. */}
+            {d.status === 'unknown' || (d.status === 'online' && hubDown) ? '—' : d.status === 'online' ? 'now' : relativeTime(d.last_seen, now)}
           </span>
         ) : (
           none
