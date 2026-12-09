@@ -101,6 +101,10 @@ export function pluginProblem(raw: string, label = 'The plugin'): PluginProblem 
  */
 export function errorSummary(raw: string, label = 'The hub'): string {
   const details = raw.trim();
+  // A refusal of the hub's own (a pinned certificate, plain http to a pinned host) says why itself.
+  if (/denied by policy/i.test(details)) {
+    return details;
+  }
   // Only a network error of the hub's own: dialling a host, a URL or a name lookup.
   return /dial tcp|https?:\/\/|lookup /i.test(details) && hostOf(details) ? (knownProblem(details, label)?.title ?? details) : details;
 }
@@ -116,8 +120,17 @@ function knownProblem(details: string, label: string): PluginProblem | undefined
   if (/\b401\b|unauthori[sz]ed|authentication failed|invalid (token|password|api key|credentials)|wrong password/.test(m)) {
     return { title: `${label} was refused: the credential is wrong or expired.`, hint: 'Check the token or password in its settings.', details };
   }
-  if (/\b403\b|forbidden|permission denied/.test(m)) {
+  // An HTTP refusal only: a socket's "connect: permission denied" is not one.
+  if (/\b403\b|forbidden/.test(m)) {
     return { title: `${label} signed in but may not read this.`, hint: 'Give its account or token read access.', details };
+  }
+  // The server refused the certificate the hub showed it, not the other way round.
+  if (/remote error: tls: (bad|unknown|expired|revoked|unsupported) certificate|certificate required/.test(m)) {
+    return {
+      title: `${host ?? 'The server'} refused the client certificate ${label === 'The hub' ? 'the hub' : label} sent.`,
+      hint: 'Check the client certificate and key in its settings.',
+      details,
+    };
   }
   if (/x509|certificate|tls:|handshake failure|pin mismatch|fingerprint/.test(m)) {
     return {

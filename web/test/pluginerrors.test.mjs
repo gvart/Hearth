@@ -41,4 +41,22 @@ test('errorSummary names a host it could not reach, and leaves other errors as t
   assert.equal(errorSummary('exit status 1'), 'exit status 1');
   const docker = 'cannot reach the Docker engine at /var/run/docker.sock: dial unix /var/run/docker.sock: connect: connection refused';
   assert.equal(errorSummary(docker), docker);
+  // A hub refusal keeps its own words.
+  for (const refused of [
+    'plugin command failed: Get "https://nas:443/": dial nas:443: tls: the certificate is not the one pinned: denied by policy',
+    'plugin command failed: Get "http://nas:80/": dial nas:80: plain http to a host whose certificate is pinned: denied by policy',
+  ]) {
+    assert.equal(errorSummary(refused), refused);
+  }
+  // A socket's permission denied is not an HTTP 403.
+  const eacces = 'Get "http://10.0.0.9:80/": dial tcp 10.0.0.9:80: connect: permission denied';
+  assert.equal(errorSummary(eacces), eacces);
+  assert.doesNotMatch(pluginProblem(eacces, 'NAS').title, /may not read/);
+  assert.equal(pluginProblem('api: 403 Forbidden', 'NAS').title, 'NAS signed in but may not read this.');
+  // The server refused the client certificate: not a certificate the hub distrusts.
+  assert.equal(
+    errorSummary('Get "https://pve.lan:8006/api": remote error: tls: bad certificate', 'Proxmox VE'),
+    'pve.lan:8006 refused the client certificate Proxmox VE sent.',
+  );
+  assert.equal(errorSummary('Post "https://hooks.example/x": remote error: tls: bad certificate'), 'hooks.example refused the client certificate the hub sent.');
 });
