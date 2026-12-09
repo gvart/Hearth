@@ -219,7 +219,7 @@ async function followRun(qc: QueryClient, id: string, runId: string, called: str
     id: heldFlash,
     type: 'info',
     header: `Waiting for approval: ${called}`,
-    content: `${heldRunLabel(held)}. The run goes on once someone approves it; until then Recent runs shows it as waiting.`,
+    content: `${heldRunLabel(held)}. It goes on once someone approves it; until then Recent runs shows the run as waiting.`,
     action: (
       <a className={buttonClass('secondary')} href="#/approvals">
         Review

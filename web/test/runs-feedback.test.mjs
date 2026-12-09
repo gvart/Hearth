@@ -82,8 +82,8 @@ test("an automation's runs held for approval come from its pending approvals", (
     ],
   );
   assert.equal(held[1].what, 'Run a program (lab-node-2)');
-  assert.equal(heldRunLabel(held[1]), 'Waiting for approval of step ls: Run a program (lab-node-2)');
-  assert.equal(heldRunLabel({ step: '', what: 'Run a command' }), 'Waiting for approval: Run a command');
+  assert.equal(heldRunLabel(held[1]), 'Step ls: Run a program (lab-node-2)');
+  assert.equal(heldRunLabel({ step: '', what: 'Run a command' }), 'Run a command');
   // A run already recorded has finished: it is not shown twice.
   assert.deepEqual(
     heldRuns(pending, 'list-files', new Set(['r2'])).map((h) => h.run),

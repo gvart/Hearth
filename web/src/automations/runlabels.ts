@@ -173,7 +173,7 @@ export function heldRunRequest(pending: readonly HeldRequest[], id: string): Hel
   return pending.find((a) => a.action === 'automation.run' && a.target === id);
 }
 
-/** What a held run waits for, as a line: "Waiting for approval of step ls: Run a command (lab-node-2)". */
+/** The step a held run waits on, as a line: "Step ls: Run a program (lab-node-2)". */
 export function heldRunLabel(h: Pick<HeldRun, 'step' | 'what'>): string {
-  return h.step ? `Waiting for approval of step ${h.step}: ${h.what}` : `Waiting for approval: ${h.what}`;
+  return h.step ? `Step ${h.step}: ${h.what}` : h.what;
 }
