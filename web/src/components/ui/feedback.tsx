@@ -140,12 +140,13 @@ function Flash({ f }: { f: FlashItem }) {
  * The page's messages, raised with flash() from flashes.ts (a failure that must stay readable: until
  * dismissed) or toast() from toasts.ts (a success: it goes after a few seconds, never while hovered
  * or focused). Each stays across pages, except one scoped to a page: it goes once another opens,
- * as it is about another resource. A message whose one button opens the page already open is
- * hidden there (flashstack.ts pointsHere), and shows again elsewhere while it applies. Three or
- * more stack into the most pressing one and a count; "Show all" opens them. Mounted once, by the
- * shell, at the top of the content. Each message announces itself by its own role (alert for an
- * error, status otherwise), so the container is no live region: nesting them would announce twice.
- * A hidden message stays mounted, so a success stacked away still goes by itself.
+ * as it is about another resource. A notice whose one button opens the page already open is
+ * hidden there (flashstack.ts pointsHere), and shows again elsewhere while it applies. Among three
+ * messages or more, notices stack into the newest one and a count; "Show all" opens them. A
+ * failure, a warning or a success always shows. Mounted once, by the shell, at the top of the
+ * content. Each message announces itself by its own role (alert for an error, status otherwise), so
+ * the container is no live region: nesting them would announce twice. A hidden message stays
+ * mounted, as it was.
  */
 export function Flashbar() {
   const all = useSyncExternalStore(subscribeFlashes, flashes);
@@ -162,14 +163,14 @@ export function Flashbar() {
     };
   }, []);
   const here = all.filter((f) => !pointsHere(f, route));
-  const { shown, stacked } = stackFlashes(here, expanded);
+  const { shown, top } = stackFlashes(here, expanded);
   const visible = new Set(shown.map((f) => f.id));
   // Opened, the stack keeps its "Show fewer" while it would still stack.
   const stacks = stackFlashes(here, false).stacked.length > 0;
   return (
-    <div className={stacked.length > 0 ? 'flashbar flashbar-stacked' : 'flashbar'}>
+    <div className="flashbar">
       {all.map((f) => (
-        <div key={f.id} className="flashbar-item" hidden={!visible.has(f.id)}>
+        <div key={f.id} className={f === top ? 'flashbar-item flashbar-stack-top' : 'flashbar-item'} hidden={!visible.has(f.id)}>
           <Flash f={f} />
         </div>
       ))}
@@ -183,7 +184,7 @@ export function Flashbar() {
           }}
         >
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} />
-          {expanded ? 'Show fewer' : `Show all ${stackSummary(here)}`}
+          {expanded ? 'Show fewer' : `Show all (${stackSummary(here)})`}
         </button>
       ) : null}
     </div>

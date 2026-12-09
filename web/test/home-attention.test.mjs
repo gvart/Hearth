@@ -31,8 +31,16 @@ test('usage reads the newest disk and memory points of online devices, a disk wi
     device('old', 'offline', { disks: [{ device: '/dev/sda1', mountpoint: '/', fstype: 'ext4', total_bytes: 10, used_bytes: 10 }] }),
   ];
   const usage = deviceUsage(devices, { nas: [chart('cpu', 5), chart('memory', 91.6), chart('disk', 97.2)], old: [chart('disk', 99)] });
-  assert.deepEqual(usage, { nas: { disk: 97, memory: 92 }, pi: { disk: 93 } });
-  assert.deepEqual(deviceUsage(devices, undefined).pi, { disk: 93 });
+  assert.deepEqual(usage, { nas: { disk: 97, memory: 92 }, pi: { disk: 93, diskMount: '/data' } });
+  // The root chart at 40% does not hide a full data volume, which the device page draws red.
+  assert.deepEqual(deviceUsage(devices, { pi: [chart('disk', 40)] }).pi, { disk: 93, diskMount: '/data' });
+  // A root fuller than every volume is the root.
+  assert.deepEqual(deviceUsage(devices, { pi: [chart('disk', 96)] }).pi, { disk: 96 });
+  const items = attentionItems({ devices, usage }, now);
+  assert.deepEqual(
+    items.filter((i) => i.group === 'disk').map((i) => i.detail),
+    ['Disk 97% full', '/data 93% full'],
+  );
 });
 
 test('a disk or memory from 90% needs a look, and that device is no longer counted healthy', () => {

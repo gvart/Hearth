@@ -1,11 +1,12 @@
 // Which flashbar messages show (Flashbar in feedback.tsx), apart from the component so node --test
-// can check it (web/test/flashstack.test.mjs). A message whose one button opens the page already
-// open says nothing new there, and three or more stack into one with a count, as Cloudscape's
-// Flashbar does.
+// can check it (web/test/flashstack.test.mjs). A notice whose one button opens the page already
+// open says nothing new there, and notices that pile up stack into one with a count, as
+// Cloudscape's Flashbar does. Failures, warnings and successes always show: they are the outcome
+// of what someone just did.
 
 import type { FlashItem } from './flashes.ts';
 
-/** From this many messages on, they stack: the most pressing shows, the rest behind "Show all". */
+/** From this many messages on, notices stack: the newest shows, the rest behind "Show all". */
 export const stackFrom = 3;
 
 /** The route a location hash names: without its query, "#/" for none. */
@@ -21,55 +22,46 @@ function actionHref(f: Pick<FlashItem, 'action'>): string | undefined {
 }
 
 /**
- * Whether a message only points at the page open now (route, a location hash): "Waiting for
- * approval… Review" on Approvals, where the request is listed already. It is hidden there, not
- * dismissed: it shows again on another page while it still applies. A failure or a warning always
- * shows.
+ * A notice that waits on something (info or in-progress, staying until it is over): the kind that
+ * piles up, such as "Waiting for approval". A failure, a warning or a success (a toast, which goes
+ * by itself) is the outcome of an action and is never stacked or hidden.
  */
-export function pointsHere(f: Pick<FlashItem, 'type' | 'action'>, route: string): boolean {
-  if (f.type === 'error' || f.type === 'warning') {
+function notice(f: Pick<FlashItem, 'type' | 'autoDismiss'>): boolean {
+  return (f.type === 'info' || f.type === 'in-progress') && !f.autoDismiss;
+}
+
+/**
+ * Whether a notice only points at the page open now (route, a location hash): "Waiting for
+ * approval… Review" on Approvals, where the request is listed already. It is hidden there, not
+ * dismissed: it shows again on another page while it still applies.
+ */
+export function pointsHere(f: Pick<FlashItem, 'type' | 'autoDismiss' | 'action'>, route: string): boolean {
+  if (!notice(f)) {
     return false;
   }
   const href = actionHref(f);
   return href !== undefined && href.startsWith('#') && routeOf(href) === routeOf(route);
 }
 
-const severity: Record<FlashItem['type'], number> = { error: 4, warning: 3, info: 2, 'in-progress': 1, success: 0 };
-
 /**
- * The messages to show and those stacked behind them. Under stackFrom, or expanded, all show.
- * Stacked, the most pressing shows (the newest failure, else the newest message) and the rest wait
- * behind the count.
+ * The messages to show and the notices stacked behind them. With stackFrom messages or more and two
+ * notices or more, only the newest notice (top) shows and the other notices wait behind the count;
+ * every other message shows. Expanded, all show.
  */
-export function stackFlashes<T extends Pick<FlashItem, 'id' | 'type'>>(items: T[], expanded: boolean): { shown: T[]; stacked: T[] } {
-  if (expanded || items.length < stackFrom) {
+export function stackFlashes<T extends Pick<FlashItem, 'id' | 'type' | 'autoDismiss'>>(items: T[], expanded: boolean): { shown: T[]; stacked: T[]; top?: T } {
+  const notices = items.filter(notice);
+  if (expanded || items.length < stackFrom || notices.length < 2) {
     return { shown: items, stacked: [] };
   }
-  let top: T | undefined;
-  for (const f of items) {
-    if (top === undefined || severity[f.type] >= severity[top.type]) {
-      top = f;
-    }
-  }
-  return { shown: top ? [top] : [], stacked: items.filter((f) => f !== top) };
+  const stacked = notices.slice(0, -1);
+  return { shown: items.filter((f) => !stacked.includes(f)), stacked, top: notices[notices.length - 1] };
 }
 
-const typeWords: [FlashItem['type'], string, string][] = [
-  ['error', 'error', 'errors'],
-  ['warning', 'warning', 'warnings'],
-  ['info', 'notice', 'notices'],
-  ['in-progress', 'in progress', 'in progress'],
-  ['success', 'success', 'successes'],
-];
-
-/** The stack's count in words: "3 messages: 1 error, 2 notices". */
-export function stackSummary(items: Pick<FlashItem, 'type'>[]): string {
-  const parts: string[] = [];
-  for (const [type, one, many] of typeWords) {
-    const n = items.filter((f) => f.type === type).length;
-    if (n > 0) {
-      parts.push(`${String(n)} ${n === 1 ? one : many}`);
-    }
-  }
-  return `${String(items.length)} messages: ${parts.join(', ')}`;
+/** The notices of a stack in words: "3 notices", "2 notices, 1 in progress". */
+export function stackSummary(items: Pick<FlashItem, 'type' | 'autoDismiss'>[]): string {
+  const waiting = items.filter(notice);
+  const info = waiting.filter((f) => f.type === 'info').length;
+  const going = waiting.length - info;
+  const parts = [info > 0 ? `${String(info)} ${info === 1 ? 'notice' : 'notices'}` : '', going > 0 ? `${String(going)} in progress` : ''];
+  return parts.filter((p) => p !== '').join(', ');
 }

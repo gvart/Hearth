@@ -178,8 +178,8 @@ export function HomePage() {
   const fresh = steps?.[0]?.done === false && showSteps;
   // Once the first steps are done or hidden, Home is an overview: key figures, what needs you, the latest runs.
   const overview = steps !== undefined && !showSteps;
-  // While the first steps show, anything that needs you comes above them.
-  const inboxFirst = showSteps && !fresh && !devices.isPending && items.length > 0;
+  // While the first steps show, anything that needs you comes above them, before the first device too.
+  const inboxFirst = showSteps && !devices.isPending && items.length > 0;
   // A hub with no automations has no runs of them: none, not unknown.
   const autoRuns = automations.data?.length === 0 ? [] : automationRuns.data;
   const kpis = overview

@@ -16,29 +16,39 @@ test('a message whose button opens the page open is hidden there, and only there
   // A failure or a warning stays readable wherever it points.
   assert.equal(pointsHere({ type: 'error', action: link('#/approvals') }, '#/approvals'), false);
   assert.equal(pointsHere({ type: 'warning', action: link('#/approvals') }, '#/approvals'), false);
+  // A success is the outcome of what someone just did there: it shows.
+  assert.equal(pointsHere({ type: 'success', action: link('#/approvals') }, '#/approvals'), false);
+  assert.equal(pointsHere({ type: 'info', autoDismiss: true, action: link('#/approvals') }, '#/approvals'), false);
   // No link, a button, or a link off the app: it shows.
   assert.equal(pointsHere({ type: 'info' }, '#/approvals'), false);
   assert.equal(pointsHere({ type: 'info', action: { type: 'button', props: { onClick() {} } } }, '#/approvals'), false);
   assert.equal(pointsHere({ type: 'info', action: link('https://example.invalid/approvals') }, '#/approvals'), false);
 });
 
-test('one or two messages show as they are; three stack behind the most pressing one', () => {
+test('notices pile into the newest one from three messages on; failures, warnings and successes always show', () => {
   const a = { id: 'a', type: 'info' };
-  const b = { id: 'b', type: 'success' };
+  const b = { id: 'b', type: 'in-progress' };
   const c = { id: 'c', type: 'info' };
-  assert.deepEqual(stackFlashes([a, b], false), { shown: [a, b], stacked: [] });
-  // The newest shows when nothing failed.
-  assert.deepEqual(stackFlashes([a, b, c], false), { shown: [c], stacked: [a, b] });
-  // A failure is never stacked away under a notice, even an older one.
+  // Two messages: nothing stacks.
+  assert.deepEqual(stackFlashes([a, c], false), { shown: [a, c], stacked: [] });
+  // Three notices: the newest shows, on top of the other two.
+  assert.deepEqual(stackFlashes([a, b, c], false), { shown: [c], stacked: [a, b], top: c });
+  // A failure or a warning is never stacked away, nor a success (a toast that goes by itself).
   const e = { id: 'e', type: 'error' };
-  assert.deepEqual(stackFlashes([e, a, c], false), { shown: [e], stacked: [a, c] });
   const w = { id: 'w', type: 'warning' };
-  assert.deepEqual(stackFlashes([a, w, c], false).shown, [w]);
+  const s = { id: 's', type: 'success', autoDismiss: true };
+  assert.deepEqual(stackFlashes([e, a, c], false), { shown: [e, c], stacked: [a], top: c });
+  assert.deepEqual(stackFlashes([a, c, s], false), { shown: [c, s], stacked: [a], top: c });
+  assert.deepEqual(stackFlashes([e, w, a], false), { shown: [e, w, a], stacked: [] });
+  assert.deepEqual(stackFlashes([e, e, e], false).stacked, []);
+  // An info toast goes by itself too: it is not a notice that piles up.
+  const t = { id: 't', type: 'info', autoDismiss: true };
+  assert.deepEqual(stackFlashes([a, t, e], false).stacked, []);
   // Opened, every message shows.
   assert.deepEqual(stackFlashes([a, b, c], true), { shown: [a, b, c], stacked: [] });
 });
 
-test('the stack says how many messages of each kind it holds', () => {
-  assert.equal(stackSummary([{ type: 'info' }, { type: 'info' }, { type: 'error' }]), '3 messages: 1 error, 2 notices');
-  assert.equal(stackSummary([{ type: 'success' }, { type: 'warning' }, { type: 'in-progress' }]), '3 messages: 1 warning, 1 in progress, 1 success');
+test('the stack says how many notices it holds', () => {
+  assert.equal(stackSummary([{ type: 'info' }, { type: 'info' }, { type: 'error' }]), '2 notices');
+  assert.equal(stackSummary([{ type: 'info' }, { type: 'in-progress' }, { type: 'in-progress' }]), '1 notice, 2 in progress');
 });

@@ -70,6 +70,8 @@ export interface AttentionItem {
 /** How full a device is now, in whole percent; a share it does not report is absent. */
 export interface DeviceUsage {
   disk?: number;
+  /** The volume of disk when it is not the root: "/data". */
+  diskMount?: string;
   memory?: number;
 }
 
@@ -78,10 +80,10 @@ export const usageLimit = 90;
 const usageDanger = 95;
 
 /**
- * How full each online device is now, as its page's "Right now" meters read it: the newest point of
- * its disk and memory charts (charts, by device id). A device without a disk chart is read from its
- * facts: its fullest volume that matters (a snap loop is always full, so it never counts). An
- * offline device's figures are old: it is left out.
+ * How full each online device is now, as its page draws it: the newest point of its disk (the
+ * root) and memory charts (charts, by device id), and each volume that matters in its facts (a snap
+ * loop is always full, so it never counts). The fullest disk is the device's. An offline device's
+ * figures are old: it is left out.
  */
 export function deviceUsage(devices: Device[], charts: Record<string, MetricChart[] | undefined> | undefined): Record<string, DeviceUsage> {
   const out: Record<string, DeviceUsage> = {};
@@ -90,11 +92,18 @@ export function deviceUsage(devices: Device[], charts: Record<string, MetricChar
       continue;
     }
     const c = charts?.[d.id];
-    const fromFacts = mainDisks(d.facts.disks ?? []).shown.map(diskUse).filter((v) => v !== undefined);
-    const disk = latest(c, 'disk') ?? (fromFacts.length > 0 ? Math.max(...fromFacts) : undefined);
+    const root = latest(c, 'disk');
+    let disk: { pct: number; mount: string } | undefined = root === undefined ? undefined : { pct: Math.round(root), mount: '/' };
+    for (const v of mainDisks(d.facts.disks ?? []).shown) {
+      const pct = diskUse(v);
+      if (pct !== undefined && (disk === undefined || pct > disk.pct)) {
+        disk = { pct, mount: v.mountpoint };
+      }
+    }
     const memory = latest(c, 'memory');
     out[d.id] = {
-      ...(disk === undefined ? {} : { disk: Math.round(disk) }),
+      ...(disk === undefined ? {} : { disk: disk.pct }),
+      ...(disk === undefined || disk.mount === '/' ? {} : { diskMount: disk.mount }),
       ...(memory === undefined ? {} : { memory: Math.round(memory) }),
     };
   }
@@ -314,7 +323,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
           group: what,
           tone: pct >= usageDanger ? 'danger' : 'warn',
           title: what === 'disk' ? `${name(d)} is running out of disk space` : `${name(d)} is running out of memory`,
-          detail: what === 'disk' ? `Disk ${String(pct)}% full` : `Memory ${String(pct)}% in use`,
+          detail: what === 'memory' ? `Memory ${String(pct)}% in use` : u?.diskMount ? `${u.diskMount} ${String(pct)}% full` : `Disk ${String(pct)}% full`,
           href: deviceHash(d.id),
           action: 'Open',
           device: d.id,
