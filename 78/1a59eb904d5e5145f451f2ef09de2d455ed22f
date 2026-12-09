@@ -1,0 +1,26 @@
+web/test/tip.test.mjs
+  s_18b57982fdff93::t_10cf671c83578e 1-11
+web/src/components/ui/helpcontext.ts
+  s_18b57982fdff93::t_285d56fbef53e0 20-30
+web/src/components/Tip.tsx
+  s_18b57982fdff93::t_285d56fbef53e0 4,57
+web/src/components/ui/HelpPanel.tsx
+  s_18b57982fdff93::t_285d56fbef53e0 27
+  s_18b57982fdff93::t_c535d2b417f223 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "781a59eb904d5e5145f451f2ef09de2d455ed22f",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
