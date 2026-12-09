@@ -318,7 +318,7 @@ async function followRun(qc: QueryClient, id: string, runId: string, called: str
       shown = undefined;
       until = Math.max(until, Date.now() + 60_000);
       dismissFlash(heldFlash);
-      flash({ id: flashId, type: 'in-progress', header: `Running ${called}`, content: 'The approval was decided. Its outcome shows here once it finishes.' });
+      flash({ id: flashId, type: 'in-progress', header: `Running ${called}`, content: 'The approval is no longer waiting. How the run ends shows here.' });
       void qc.invalidateQueries({ queryKey: ['approvals'] });
     }
   }
@@ -333,8 +333,9 @@ const requestHoldLook = 1_500;
 
 /**
  * Runs an automation now, by its manual trigger, as `hearth automation run` does. While policy holds
- * the run for approval a message says so; once it starts, a message links to its runs, and if policy
- * then holds one of its steps, a message says which and links to Approvals.
+ * the run for approval a message says so; once it starts, a message says it runs and links to its
+ * runs; if policy then holds one of its steps, a message says which and links to Approvals; once it
+ * ends, a message says how (followRun).
  */
 export function RunNowButton({
   id,

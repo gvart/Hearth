@@ -60,6 +60,12 @@ test('a refusal or a failed command never reads as a host that cannot be reached
   }
   // The stderr of a failed command is its hint.
   assert.match(stepProblem(raws[4]).hint ?? '', /^It wrote: curl: \(7\)/);
+  // A command that ran and wrote words of a refusal still failed: it was run.
+  for (const said of ['denied by policy', 'approval expired', "beyond the device's capability ceiling"]) {
+    const p = refusalProblem(`run ["/opt/check.sh"] on device pi: exit status 2: ${said}`);
+    assert.equal(p?.kind, 'exit', said);
+    assert.equal(p?.title, 'The command on pi failed: it exited with code 2.');
+  }
   // A certificate error keeps its meaning.
   assert.match(stepProblem('Get "https://nas.lan/x": tls: failed to verify certificate: x509: certificate signed by unknown authority').title, /does not trust the certificate/);
 });
@@ -120,7 +126,7 @@ test('a step policy denied reads as not run, not as done', () => {
 test('a runbook step leads with the same sentence, the raw error as the detail', () => {
   const raw = 'automation.exec by automation/runbook/fix: dangerous action not granted to this automation: denied by policy';
   const e = explainError(raw);
-  assert.match(e.lead, /^Policy does not let this runbook take risky actions on its own, so the step was not run\. Trust the runbook/);
+  assert.match(e.lead, /^Policy does not let this runbook take risky actions on its own, so the step was not run\. Add runbook\/fix to dangerous_automations in the policy/);
   assert.equal(e.detail, raw);
   assert.equal(explainError('run ["/bin/false"] on device pi: exit status 3').lead, 'The command on pi failed: it exited with code 3.');
 });

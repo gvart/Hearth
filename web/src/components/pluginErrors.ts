@@ -135,14 +135,25 @@ const deviceOf = (raw: string) => /on device (\S+?):/.exec(raw)?.[1] ?? /^device
 /**
  * A step policy refused, an approval that did not go through, a device's ceiling or a command that
  * exited non-zero, in plain words: what happened and why, the raw error kept as details. Each keeps
- * its meaning (a refusal is never "cannot reach"). The order matters: a ceiling and an approval's
- * outcome end in "denied by policy" too, and a command's stderr may name a URL or a refused
- * connection. who names the one who denied an approval (web/127.0.0.1); undefined for anything
+ * its meaning (a refusal is never "cannot reach"). The order matters: a command's stderr, after
+ * its exit status, may say anything (a URL, a refused connection, "denied by policy"), and a
+ * ceiling and an approval's outcome end in "denied by policy" too. who names the one who denied an approval (web/127.0.0.1); undefined for anything
  * else (a network error, a cancelled run).
  */
 export function refusalProblem(raw: string, what: 'automation' | 'runbook' = 'automation', who: (actor: string) => string = (a) => a): RefusalProblem | undefined {
   const details = raw.trim();
   const device = deviceOf(details);
+  // First: what follows the exit status is the command's own stderr, which may say anything.
+  const exit = /exit status (\d+)(?::\s*([\s\S]*))?$/.exec(details);
+  if (exit) {
+    const said = exit[2]?.trim();
+    return {
+      kind: 'exit',
+      title: `The command${device ? ` on ${device}` : ''} failed: it exited with code ${exit[1] ?? ''}.`,
+      hint: said ? `It wrote: ${said.length > 160 ? `${said.slice(0, 159)}…` : said}` : undefined,
+      details,
+    };
+  }
   if (/beyond the device's capability ceiling/.test(details)) {
     return {
       kind: 'ceiling',
@@ -152,10 +163,15 @@ export function refusalProblem(raw: string, what: 'automation' | 'runbook' = 'au
     };
   }
   if (/dangerous action not granted/.test(details)) {
+    // The Policy page trusts automations; a runbook is granted in the policy file, by its actor id.
+    const runbook = /by automation\/(runbook\/[^\s:]+):/.exec(details)?.[1] ?? 'runbook/<id>';
     return {
       kind: 'not-granted',
       title: `Policy does not let this ${what} take risky actions on its own, so the step was not run.`,
-      hint: `Trust the ${what} on the Policy page, or have policy ask for approval.`,
+      hint:
+        what === 'runbook'
+          ? `Add ${runbook} to dangerous_automations in the policy, or have policy ask for approval.`
+          : 'Trust the automation on the Policy page, or have policy ask for approval.',
       details,
     };
   }
@@ -188,16 +204,6 @@ export function refusalProblem(raw: string, what: 'automation' | 'runbook' = 'au
     return {
       kind: 'policy',
       title: reason ? `Policy refused this step, so it was not run: ${reason}.` : 'Policy refused this step, so it was not run.',
-      details,
-    };
-  }
-  const exit = /exit status (\d+)(?::\s*([\s\S]*))?$/.exec(details);
-  if (exit) {
-    const said = exit[2]?.trim();
-    return {
-      kind: 'exit',
-      title: `The command${device ? ` on ${device}` : ''} failed: it exited with code ${exit[1] ?? ''}.`,
-      hint: said ? `It wrote: ${said.length > 160 ? `${said.slice(0, 159)}…` : said}` : undefined,
       details,
     };
   }
