@@ -1,0 +1,53 @@
+cmd/hearth/automation.go
+  s_18b57982fdff93::t_45fb42ae02a402 28
+internal/hub/api.go
+  s_18b57982fdff93::t_18a3e568914f71 106,329
+  s_18b57982fdff93::t_2a51f0abda1cd4 327
+internal/hub/automations_run_test.go
+  s_18b57982fdff93::t_2dab13d55d055a 346-417
+  s_18b57982fdff93::t_0d029853c24b57 67
+  s_18b57982fdff93::t_ff16602724cd1f 16
+  s_18b57982fdff93::t_df21e8321f06a2 9
+cmd/hearth/hub.go
+  s_18b57982fdff93::t_e0df3a35078429 419-421
+  s_18b57982fdff93::t_2a1efc3b34c42d 21
+  s_18b57982fdff93::t_68c048df92d60c 971-973,977-992
+  s_18b57982fdff93::t_612d4a6da516ac 475-477,974-976
+  s_18b57982fdff93::t_e5d0b0e047576d 474
+  s_18b57982fdff93::t_8d481e9162037f 645
+  s_18b57982fdff93::t_4d7cc4ab3ff053 657
+docs/automations.md
+  s_18b57982fdff93::t_3eaca4065b3bb1 357-358
+  s_18b57982fdff93::t_f11f8767ac06ce 261-266
+  s_18b57982fdff93::t_a7e85fd568204a 254-255
+web/src/api/automations.ts
+  s_18b57982fdff93::t_ec427c8d1495be 168-170,173,178-179
+internal/automation/runtime_test.go
+  s_18b57982fdff93::t_f79698c442e366 167-202
+internal/hub/automations.go
+  s_18b57982fdff93::t_eca3771214c8f7 197,238,279-280,284-289,293,296,298-303,307,322-323,329-360,365,370-371
+cmd/hearth/automation_run_test.go
+  s_18b57982fdff93::t_d37030272e743c 1-84
+internal/automation/runtime.go
+  s_18b57982fdff93::t_7b47d67b7bf31a 298-309,314-317,324-326
+  s_18b57982fdff93::t_eca3771214c8f7 278-282
+  s_18b57982fdff93::t_1c1aaf6f5652ca 8
+internal/hub/server.go
+  s_18b57982fdff93::t_99bc0c1dbc0102 146-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b7deebc4f56e5d15fe6713f7a620eddaece07aa4",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
