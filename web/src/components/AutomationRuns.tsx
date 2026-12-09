@@ -16,7 +16,7 @@ import { heldRunLabel, heldRunRequest, heldRuns, runOutcome, runStepLabels, type
 import { startedByLabel } from '../audit.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { Alert, Button, StatusIndicator, Table, TableFilter } from './ui/index.tsx';
+import { Alert, Button, ExpandableSection, StatusIndicator, Table, TableFilter } from './ui/index.tsx';
 import { CommandOutput, ProblemText } from './RunOutput.tsx';
 import { stepProblem } from './pluginErrors.ts';
 import { leaveTo } from './ui/leave.ts';
@@ -222,22 +222,33 @@ function flashOutcome(flashId: string, id: string, run: AutomationRun, called: s
     id: flashId,
     type: warning && o.type === 'success' ? 'warning' : o.type,
     header: o.header,
+    // What happened, what to do, and the hub's own words behind Show details.
     content: (
       <>
-        {o.problem ? <ProblemText problem={o.problem} className="" /> : null}
+        {o.problem ? <p>{o.problem.title}</p> : null}
+        {o.problem?.hint ? (
+          <p className="muted small">
+            {o.problem.hint}
+            {/* The fix of a missing grant is on the Policy page: one link there, the flash's button views the run. */}
+            {o.policy ? (
+              <>
+                {' '}
+                <a href="#/settings/policy">Open Policy</a>
+              </>
+            ) : null}
+          </p>
+        ) : null}
         {warning ? <p>{warning}</p> : null}
+        {o.problem && o.problem.details !== o.problem.title ? (
+          <ExpandableSection header="Show details">
+            <pre className="run-output-text" tabIndex={0} aria-label="Error details">
+              {o.problem.details}
+            </pre>
+          </ExpandableSection>
+        ) : null}
       </>
     ),
-    action: o.policy ? (
-      <span className="page-actions">
-        <a className={buttonClass('secondary')} href="#/settings/policy">
-          Open Policy
-        </a>
-        {view}
-      </span>
-    ) : (
-      view
-    ),
+    action: view,
     autoDismiss: o.type === 'success' && !warning,
   });
 }
