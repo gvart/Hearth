@@ -109,6 +109,46 @@ export function errorSummary(raw: string, label = 'The hub'): string {
   return /dial tcp|https?:\/\/|lookup /i.test(details) && hostOf(details) ? (knownProblem(details, label)?.title ?? details) : details;
 }
 
+/**
+ * Why the model gave no answer, for a person: a failure of the model's plugin (ai_error,
+ * ai_unavailable, ai_timeout) as pluginProblem says it, with the raw chain as details; any other
+ * refusal (AI off, policy, a bad request) in the hub's own words.
+ */
+export function aiProblem(err: Error): PluginProblem {
+  if (err instanceof ApiError && (err.code === 'ai_error' || err.code === 'ai_unavailable' || err.code === 'ai_timeout')) {
+    return pluginProblem(err.message, 'The model');
+  }
+  return { title: err.message, details: err.message };
+}
+
+/**
+ * A run step's failure for a person, as platform pages say theirs: a failure of the hub's own to
+ * reach a host (dialling it, a URL, a name lookup) becomes a sentence and a hint ("Cannot reach
+ * 127.0.0.1:9: nothing answers there."), with the step's own words kept as details. Anything else
+ * keeps its own words (a policy denial, an expired approval, an exit status, a cancelled run), as
+ * they are all there is. A run's error reads "step: error": given step, its id is left out.
+ */
+export function stepProblem(raw: string, step?: string, label = 'The hub'): PluginProblem {
+  let details = raw.trim();
+  if (step && details.startsWith(`${step}: `)) {
+    details = details.slice(step.length + 2);
+  }
+  const title = errorSummary(details, label);
+  if (title === details) {
+    return { title: details, details };
+  }
+  const known = knownProblem(details, label);
+  // A step signs in as nothing the hub knows of: a 403 is the server's refusal, not an account's reach.
+  if (known && /may not read/.test(known.title)) {
+    return { title: `${hostOf(details) ?? 'The server'} refused the request (403).`, details };
+  }
+  // A credential or a certificate is set in the step, not in "its settings": that hint is a plugin's.
+  if (!known || /credential|certificate/.test(known.title)) {
+    return { title, details };
+  }
+  return known;
+}
+
 /** The failures pluginProblem knows by their words, undefined for any other. */
 function knownProblem(details: string, label: string): PluginProblem | undefined {
   const m = details.toLowerCase();

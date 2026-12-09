@@ -3,7 +3,7 @@
 // go by themselves). Their rules are in feedback.css.
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { dismissFlash, flashes, subscribeFlashes, type FlashItem } from './flashes.ts';
+import { dismissFlash, dropScopedFlashes, flashes, subscribeFlashes, type FlashItem } from './flashes.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import './feedback.css';
 
@@ -32,12 +32,12 @@ export function StatusIndicator({ type, children }: { type: StatusType; children
   );
 }
 
-export type AlertType = 'info' | 'success' | 'warning' | 'error';
+export type AlertType = 'info' | 'success' | 'warning' | 'error' | 'in-progress';
 
 /**
  * A message that stays in the page, where it applies: what went wrong, what to know first. An error
- * is announced at once, the rest politely. action is one button at the end (Retry); onDismiss adds
- * a close button.
+ * is announced at once, the rest politely. in-progress is something under way: an info message
+ * whose icon turns. action is one button at the end (Retry); onDismiss adds a close button.
  */
 export function Alert({
   type = 'info',
@@ -53,8 +53,14 @@ export function Alert({
   children?: ReactNode;
 }) {
   return (
-    <div className={`alert alert-${type}`} role={type === 'error' ? 'alert' : 'status'}>
-      <Icon name={type} size={20} />
+    <div className={`alert alert-${type === 'in-progress' ? 'info' : type}`} role={type === 'error' ? 'alert' : 'status'}>
+      {type === 'in-progress' ? (
+        <span className="status-in-progress">
+          <Icon name="progress" size={20} />
+        </span>
+      ) : (
+        <Icon name={type} size={20} />
+      )}
       <div className="alert-body">
         {header ? <p className="alert-header">{header}</p> : null}
         {children ? <div className="alert-text">{children}</div> : null}
@@ -130,12 +136,22 @@ function Flash({ f }: { f: FlashItem }) {
 /**
  * The page's messages, raised with flash() from flashes.ts (a failure that must stay readable: until
  * dismissed) or toast() from toasts.ts (a success: it goes after a few seconds, never while hovered
- * or focused). Each stays across pages. Mounted once, by the
+ * or focused). Each stays across pages, except one scoped to a page: it goes once another opens,
+ * as it is about another resource. Mounted once, by the
  * shell, at the top of the content. Each message announces itself by its own role (alert for an
  * error, status otherwise), so the container is no live region: nesting them would announce twice.
  */
 export function Flashbar() {
   const shown = useSyncExternalStore(subscribeFlashes, flashes);
+  useEffect(() => {
+    const onHash = () => {
+      dropScopedFlashes(window.location.hash);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+    };
+  }, []);
   return (
     <div className="flashbar">
       {shown.map((f) => (
