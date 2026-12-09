@@ -7,7 +7,7 @@ import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, useState } from 'react';
 import { useAIConfig, useRecordings } from '../api/ai.ts';
-import { useDevices } from '../api/hooks.ts';
+import { useDeviceEvents, useDevices } from '../api/hooks.ts';
 import { useForgetReauth, useWithReauth } from '../api/reauth.ts';
 import {
   consumeTerminalLaunch,
@@ -19,11 +19,12 @@ import {
 import { displayName, timeLeft } from '../format.ts';
 import { Logo } from './Logo.tsx';
 import { MakeRunbook } from './RecordingRunbook.tsx';
-import { StatusIndicator } from './ui/index.tsx';
+import { Button, StatusIndicator } from './ui/index.tsx';
 import { ReauthHost } from './ReauthDialog.tsx';
 import { currentTheme, token } from '../theme.ts';
 import { darkAnsi, lightAnsi, minimumContrast } from '../terminaltheme.ts';
-import { devicesHash } from '../nav.ts';
+import { deviceHash, devicesHash } from '../nav.ts';
+import { terminalBlocked } from '../devicedetail.ts';
 import './TerminalPage.css';
 import './RecordingRunbook.css';
 
@@ -93,7 +94,11 @@ function statusOf(ev: Exclude<TerminalEvent, { type: 'recording_full' }>): Statu
 }
 
 export default function TerminalPage({ deviceId }: { deviceId: string }) {
-  const device = useDevices().data?.find((d) => d.id === deviceId);
+  const devices = useDevices();
+  const device = devices.data?.find((d) => d.id === deviceId);
+  // This tab has no shell around it: it follows the device's status itself, so Connect turns on
+  // again as soon as an offline device's agent is back.
+  useDeviceEvents();
   const ai = useAIConfig();
   const withReauth = useWithReauth();
   const forgetReauth = useForgetReauth();
@@ -114,6 +119,8 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   const armed = allowed && session !== null;
   const aiOn = ai.data?.enabled === true;
   const name = device ? displayName(device) : deviceId;
+  // A device the hub does not hear from cannot start a shell: say so before asking for the password.
+  const blocked = terminalBlocked(device, name);
   const ended = status.kind === 'ended';
   // With the hub gone, the hint to turn AI on would lead nowhere: it shows again once the hub is back.
   const lost = status.kind === 'ended' && status.lost === true;
@@ -125,8 +132,11 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   const connect = (withRecording: boolean) => {
     setNotice('');
     setCancelled(false);
-    // Every session asks for the password before the WebSocket opens, unless
-    // the session entered it lately: the hub refuses a terminal without it.
+    start(withRecording);
+  };
+  // Every session asks for the password before the WebSocket opens, unless
+  // the session entered it lately: the hub refuses a terminal without it.
+  const start = (withRecording: boolean) => {
     withReauth(() => Promise.resolve())
       .then(() => {
         setSession({ record: withRecording, n: Date.now() });
@@ -137,14 +147,20 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
   };
 
   // A launch connects once the password is in.
+  // It waits for the device list, so a device that is not online never opens the password prompt:
+  // its Connect is disabled with the reason instead.
   const launched = useRef(false);
+  const listed = !devices.isPending;
   useEffect(() => {
-    if (launch && allowed && !launched.current) {
+    if (launch && allowed && listed && !launched.current) {
       launched.current = true;
-      connect(launch.record);
+      // Nothing to reset on a launch: start, not connect.
+      if (!blocked) {
+        start(launch.record);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the launch
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the launch, once the list is in
+  }, [listed]);
 
   useEffect(() => {
     document.title = `${name} · Terminal · Hearth`;
@@ -263,6 +279,8 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
               </span>
             ) : notice ? (
               <span className="danger-text">{notice}</span>
+            ) : !armed && blocked ? (
+              <span className="muted">{blocked}.</span>
             ) : !armed && cancelled ? (
               <span className="muted">You cancelled the request: no terminal was opened.</span>
             ) : !armed ? (
@@ -293,27 +311,30 @@ export default function TerminalPage({ deviceId }: { deviceId: string }) {
             {recording.full ? 'Recording full: the rest is not recorded' : 'Recording for a runbook'}
           </span>
         ) : null}
+        <a className="small terminal-back" href={deviceHash(deviceId)}>
+          Back to {name}
+        </a>
         {allowed && (!armed || ended) ? recordToggle : null}
         {allowed && !armed ? (
-          <button
-            className="btn btn-primary"
-            type="button"
+          <Button
+            variant="primary"
+            disabledReason={blocked || undefined}
             onClick={() => {
               connect(record);
             }}
           >
             Connect
-          </button>
+          </Button>
         ) : armed && ended ? (
-          <button
-            className="btn btn-primary"
-            type="button"
+          <Button
+            variant="primary"
+            disabledReason={blocked || undefined}
             onClick={() => {
               connect(record);
             }}
           >
             Reconnect
-          </button>
+          </Button>
         ) : (
           <button
             className="btn"

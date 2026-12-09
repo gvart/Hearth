@@ -48,8 +48,11 @@ test('a terminal asks for the password before its WebSocket opens', () => {
   const arms = [...text.matchAll(/setSession\((?!null\))/g)];
   assert.equal(arms.length, 1, 'one place arms a session');
   assert.match(text, /withReauth\(\(\) => Promise\.resolve\(\)\)\s*\.then\(\(\) => \{\s*setSession\(\{ record: withRecording/);
-  // A launch, recorded or not, goes through connect, so through the prompt.
-  assert.match(text, /if \(launch && allowed && !launched\.current\) \{[^}]*connect\(launch\.record\)/);
+  // A launch, recorded or not, goes through start, so through the prompt, and only once the device
+  // list says the device may open one; connect goes through start too.
+  assert.match(text, /const start = \(withRecording: boolean\) => \{\s*withReauth\(\(\) => Promise\.resolve\(\)\)/);
+  assert.match(text, /const connect = \(withRecording: boolean\) => \{[^}]*start\(withRecording\);/);
+  assert.match(text, /if \(launch && allowed && listed && !launched\.current\) \{[^}]*if \(!blocked\) \{[^}]*start\(launch\.record\)/);
   // The WebSocket opens only for an armed session.
   assert.match(text, /if \(!el \|\| !armed\) \{\s*return;/);
 });

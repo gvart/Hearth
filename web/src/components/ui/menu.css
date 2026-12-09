@@ -48,6 +48,16 @@
   opacity: var(--opacity-disabled);
 }
 
+/* A destructive action: red label, set apart by a divider above it. */
+.ui-menu-divider {
+  margin: var(--space-1) 0;
+  border-top: var(--line-1) solid var(--border);
+}
+
+.ui-menu-danger .ui-menu-label {
+  color: var(--danger);
+}
+
 .ui-menu-label {
   font-size: var(--type-14);
   font-weight: var(--weight-medium);

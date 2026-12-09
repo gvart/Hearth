@@ -37,6 +37,14 @@
   white-space: nowrap;
 }
 
+/* An offline device's card: when its last report was, quietly beside the title. */
+.device-page .card-note {
+  margin-left: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-12);
+  font-weight: var(--weight-regular);
+}
+
 .show-all {
   display: block;
   margin-top: var(--space-2);

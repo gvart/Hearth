@@ -5,7 +5,7 @@ import type { Device } from "../api/client.ts";
 import { aiProblem } from "./pluginErrors.ts";
 import { ProblemText } from "./RunOutput.tsx";
 import { Tip } from "./Tip.tsx";
-import { Alert } from "./ui/index.tsx";
+import { Alert, Button } from "./ui/index.tsx";
 import "./DeviceExplain.css";
 
 function previewSeen(): boolean {
@@ -170,24 +170,20 @@ function ExplainResult({
   return (
     <div className="explain-result" aria-live="polite">
       {res.preview ? (
-        <div className="notice" role="status">
-          <p>
-            This is what would be sent to <span className="mono">{where}</span>:{" "}
-            {res.sent_bytes} bytes, {res.redactions} value
-            {res.redactions === 1 ? "" : "s"} redacted. Nothing has been sent
-            yet.
-          </p>
-          <div className="explain-actions">
-            <button
-              className="btn btn-primary btn-small"
-              type="button"
-              disabled={pending}
-              onClick={onSend}
-            >
+        // A preview, not a problem: a neutral info alert, with sending it as its action.
+        <Alert
+          type="info"
+          header="Nothing has been sent yet"
+          action={
+            <Button variant="primary" small disabled={pending} onClick={onSend}>
               {pending ? "Asking…" : "Send it"}
-            </button>
-          </div>
-        </div>
+            </Button>
+          }
+        >
+          This is what would be sent to <span className="mono">{where}</span>:{" "}
+          {res.sent_bytes} bytes, {res.redactions} value
+          {res.redactions === 1 ? "" : "s"} redacted.
+        </Alert>
       ) : (
         <>
           <pre className="explain-answer">{res.answer}</pre>
