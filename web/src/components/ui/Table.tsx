@@ -25,7 +25,8 @@ import {
   type SortState,
   type TablePrefs,
 } from './logic.ts';
-import { collapsesFilters, isActionColumn, pagerText, showsCounts, sortsColumn } from './tablelogic.ts';
+import { collapsesFilters, sortsColumn } from './tablefold.ts';
+import { isActionColumn, pagerText, showsCounts } from './tablelogic.ts';
 import './table.css';
 
 export interface TableColumn<T> {
@@ -266,9 +267,9 @@ export function Table<T>({
   const headActions = tools || !selection ? actions : null;
   // On a phone the property filters fold into one Filters button, as the audit log's do (it folds its own).
   const folds = collapsesFilters(propertyFilter);
-  const filterBox = (controls: ReactNode) => (
+  const filterBox = (controls: ReactNode, folding = false) => (
     <div
-      className="ui-table-filters"
+      className={folding ? 'ui-table-filters is-folding' : 'ui-table-filters'}
       onChange={() => {
         setFilterChanges((n) => n + 1);
       }}
@@ -359,7 +360,7 @@ export function Table<T>({
             />
           </label>
         ) : null}
-        {propertyFilter ? filterBox(propertyFilter.controls) : null}
+        {propertyFilter ? filterBox(propertyFilter.controls, folds) : null}
         {folds ? (
           <button
             type="button"

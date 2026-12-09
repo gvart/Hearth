@@ -356,7 +356,7 @@
  * column's name, so nothing scrolls sideways. The box of a selectable row sits beside the title.
  */
 @media (max-width: 600px) {
-  .ui-table-tools-main > .ui-table-filters {
+  .ui-table-tools-main > .ui-table-filters.is-folding {
     display: none;
   }
 

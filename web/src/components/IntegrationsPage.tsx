@@ -46,6 +46,7 @@ export function IntegrationsPage() {
   });
   const list = [...fromPlugins, ...builtIn];
   const loading = [plugins, hosts].some((q) => q.isPending);
+  const failing = list.filter((i) => i.state === 'trouble').length;
 
   return (
     <main className="content">
@@ -54,9 +55,11 @@ export function IntegrationsPage() {
         description={
           loading
             ? 'Reading what the hub is connected to…'
-            : list.some((i) => i.state === 'on' || i.state === 'trouble')
+            : list.some((i) => i.state === 'on')
               ? integrationSummary(list)
-              : 'Nothing turned on yet'
+              : failing > 0
+                ? `${String(failing)} failing, none working`
+                : 'Nothing turned on yet'
         }
       />
       <p className="muted small integrations-lead">
