@@ -9,9 +9,12 @@ import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
 import { Alert, Button, EmptyState, StatusIndicator, Table } from './ui/index.tsx';
 
+const statusWords: Record<DashboardToken['status'], string> = { active: 'Active', expired: 'Expired', revoked: 'Revoked' };
+
 /**
  * Read-only tokens for dashboards such as Homepage: each reads device counts
- * and states, and nothing else (docs/homepage.md).
+ * and states, and nothing else (docs/homepage.md). Listed on Settings, Access & tokens, beside the
+ * MCP tokens.
  */
 export function DashboardTokens() {
   const tokens = useDashboardTokens();
@@ -21,13 +24,15 @@ export function DashboardTokens() {
   const list = tokens.data ?? [];
 
   return (
-    <section aria-label="Dashboard tokens">
-      <p className="muted">
-        For Homepage and other dashboards: a token reads device counts and states, and nothing else. Each read is
-        decided by the hub&apos;s policy (the <code>dashboard</code> actor) and audited.
-      </p>
+    <section className="settings-table" aria-label="Dashboard tokens">
       <Table<DashboardToken>
         label="Dashboard tokens"
+        description={
+          <>
+            For Homepage and other dashboards: a token reads device counts and states, and nothing else. Each read is
+            decided by the hub&apos;s policy (the <code>dashboard</code> actor) and audited.
+          </>
+        }
         items={list}
         rowKey={(t) => t.id}
         loading={tokens.isPending}
@@ -45,9 +50,9 @@ export function DashboardTokens() {
         filterText={(t) => t.name}
         filterPlaceholder="Find a token"
         preferencesKey="dashboard-tokens"
+        defaultSort={{ id: 'created', desc: true }}
         actions={
           <Button
-            variant="primary"
             onClick={() => {
               setCreating(true);
             }}
@@ -76,7 +81,7 @@ export function DashboardTokens() {
             sortingField: 'status',
             cell: (t) => (
               <StatusIndicator type={t.status === 'active' ? 'success' : 'stopped'}>
-                {t.status === 'active' ? 'Active' : t.status}
+                {statusWords[t.status]}
               </StatusIndicator>
             ),
           },

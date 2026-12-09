@@ -12,7 +12,7 @@ states, and nothing else. It cannot open the web UI or the API, MCP, or a panel.
 
 ## Create a token
 
-1. In the web UI, open **Panels**. Under **Dashboard tokens**, choose **New token**.
+1. In the web UI, open **Settings → Access & tokens**. Under **Dashboard tokens**, choose **New token**.
 2. Name it (for example `homepage`) and choose how long it lasts.
 3. Copy the token, or the ready `services.yaml` entry shown next to it. **It is shown only this
    once.** The hub keeps only a SHA-256 hash of it.
@@ -114,5 +114,5 @@ Reads are rate-limited per token: a burst of 20, then one a second. Past that, t
 
 ## Revoke
 
-Choose **Revoke** next to the token under **Panels → Dashboard tokens**. The next read gets `401`,
+Choose **Revoke** next to the token under **Settings → Access & tokens → Dashboard tokens**. The next read gets `401`,
 and Homepage shows an error on the card. A revoked token cannot be brought back. Create a new one.

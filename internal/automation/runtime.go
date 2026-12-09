@@ -546,10 +546,12 @@ func (r *Runtime) execute(ctx context.Context, a *Automation, ev Event) string {
 				step.Status = stepOK
 				steps = append(steps, step)
 				continue
+			case ctx.Err() != nil:
+				// Before a denial: a hold the run withdrew as it was
+				// cancelled ends denied, but no one denied it.
+				fail(StatusCancelled, step, err)
 			case errors.Is(err, policy.ErrDenied):
 				fail(StatusDenied, step, err)
-			case ctx.Err() != nil:
-				fail(StatusCancelled, step, err)
 			default:
 				fail(StatusFailed, step, err)
 			}
@@ -597,7 +599,14 @@ func (r *Runtime) act(ctx context.Context, a *Automation, s Step[Action], runID 
 	withApprovalPlan(&req, s.Impl)
 	// A script action calls policy itself, as the automation of this run.
 	runCtx := withCaller(withOutput(ctx, output, nil), caller{policy: r.cfg.Policy, req: req})
-	err = doAction(context.WithoutCancel(ctx), runCtx, r.cfg.Policy, req, s.Impl, ev, s.Impl.Run)
+	// Held for approval, the step waits only while its run lives: a run
+	// cancelled (its automation deleted, changed or stopped) withdraws the
+	// hold, and never keeps a reload, and every heartbeat behind it, waiting
+	// on an approval no one may give (#579).
+	decideCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	req.OnHold = func(string, time.Time) { context.AfterFunc(ctx, cancel) }
+	err = doAction(decideCtx, runCtx, r.cfg.Policy, req, s.Impl, ev, s.Impl.Run)
 	p, ok := s.Impl.(planner)
 	if err != nil || !r.cfg.DryRun || !ok {
 		return "", err

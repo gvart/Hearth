@@ -15,7 +15,6 @@ import { navPage, newPanelHash } from '../nav.ts';
 import { addDevice, linkExpiries, moveWidget, restartServices, shareURL, toggleRestart, toInput } from '../panels.ts';
 import { Command } from './AddDeviceDialog.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { DashboardTokens } from './DashboardTokens.tsx';
 import { Modal } from './Modal.tsx';
 import { StatusDot } from './StatusDot.tsx';
 import './PanelsPage.css';
@@ -43,7 +42,6 @@ export function PanelsPage({ creating = false }: { creating?: boolean }) {
   const devices = useDevices();
   const [editing, setEditing] = useState<Panel | null>(null);
   const [sharing, setSharing] = useState<Panel | null>(null);
-  const [tab, setTab] = useState<'panels' | 'tokens'>('panels');
   // The delete lives here, not on the card, so its reach is still shown
   // once the deleted panel's card is gone.
   const del = useDeletePanel();
@@ -68,116 +66,79 @@ export function PanelsPage({ creating = false }: { creating?: boolean }) {
       <PageHeader
         title="Panels"
         info="panels"
-        description="Pages for a wall screen or a guest, opened by a link, and read-only tokens for dashboards."
+        description={
+          <>
+            Pages for a wall screen or a guest, opened by a link. Read-only tokens for dashboards such as Homepage are on{' '}
+            <a href={navPage('access').hash}>Access &amp; tokens</a>.
+          </>
+        }
         actions={
-          tab === 'panels' ? (
+          <Button
+            variant="primary"
+            onClick={() => {
+              window.location.hash = newPanelHash;
+            }}
+          >
+            New panel
+          </Button>
+        }
+      />
+      {del.isSuccess && del.data ? (
+        <p className="notice small" role="status">
+          Deleted {deletedName}: {del.data.message}.
+        </p>
+      ) : null}
+
+      {panels.isError ? (
+        <Alert
+          type="error"
+          header="Could not load panels"
+          action={<Button onClick={() => void panels.refetch()}>Retry</Button>}
+        >
+          {loadErrorText(panels.error)}
+        </Alert>
+      ) : panels.isPending ? (
+        <p className="muted" role="status">
+          Loading panels…
+        </p>
+      ) : list.length === 0 ? (
+        <EmptyState
+          title="No panels yet"
+          action={
             <Button
-              variant="primary"
               onClick={() => {
                 window.location.hash = newPanelHash;
               }}
             >
               New panel
             </Button>
-          ) : undefined
-        }
-      />
-      <div className="ui-tabs" role="tablist" aria-label="Panels or dashboard tokens">
-        {(
-          [
-            { id: 'panels', label: 'Panels' },
-            { id: 'tokens', label: 'Dashboard tokens' },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`panels-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls="panels-tabpanel"
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => {
-              setTab(t.id);
-            }}
-            onKeyDown={(e) => {
-              // Arrow keys move between the two tabs, as a tab list does.
-              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                const next = tab === 'panels' ? 'tokens' : 'panels';
-                setTab(next);
-                document.getElementById(`panels-tab-${next}`)?.focus();
-              }
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div id="panels-tabpanel" role="tabpanel" aria-labelledby={`panels-tab-${tab}`}>
-
-      {tab === 'tokens' ? (
-        <DashboardTokens />
+          }
+        >
+          Build one with the devices a guest or a wall screen should see, then share it. Guests can only take the
+          restarts you allow, and the hub&apos;s policy decides each one again.
+        </EmptyState>
       ) : (
-        <>
-          {del.isSuccess && del.data ? (
-            <p className="notice small" role="status">
-              Deleted {deletedName}: {del.data.message}.
-            </p>
-          ) : null}
-
-          {panels.isError ? (
-            <Alert
-              type="error"
-              header="Could not load panels"
-              action={<Button onClick={() => void panels.refetch()}>Retry</Button>}
-            >
-              {loadErrorText(panels.error)}
-            </Alert>
-          ) : panels.isPending ? (
-            <p className="muted" role="status">
-              Loading panels…
-            </p>
-          ) : list.length === 0 ? (
-            <EmptyState
-              title="No panels yet"
-              action={
-                <Button
-                  onClick={() => {
-                    window.location.hash = newPanelHash;
-                  }}
-                >
-                  New panel
-                </Button>
-              }
-            >
-              Build one with the devices a guest or a wall screen should see, then share it. Guests can only take the
-              restarts you allow, and the hub&apos;s policy decides each one again.
-            </EmptyState>
-          ) : (
-            <div className="panel-list">
-              {list.map((p) => (
-                <PanelCard
-                  key={p.id}
-                  panel={p}
-                  devices={byId}
-                  onEdit={() => {
-                    setEditing(p);
-                  }}
-                  onShare={() => {
-                    setSharing(p);
-                  }}
-                  del={del}
-                  onDelete={() => {
-                    setDeletedName(p.name);
-                    del.mutate(p.id);
-                  }}
-                />
-              ))}
-            </div>
-          )}
-        </>
+        <div className="panel-list">
+          {list.map((p) => (
+            <PanelCard
+              key={p.id}
+              panel={p}
+              devices={byId}
+              onEdit={() => {
+                setEditing(p);
+              }}
+              onShare={() => {
+                setSharing(p);
+              }}
+              del={del}
+              onDelete={() => {
+                setDeletedName(p.name);
+                del.mutate(p.id);
+              }}
+            />
+          ))}
+        </div>
       )}
-      </div>
 
       {editing ? (
         <PanelEditor

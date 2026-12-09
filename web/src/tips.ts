@@ -28,7 +28,8 @@ export type TipId =
   | "notifications"
   | "connect"
   | "home"
-  | "settings";
+  | "settings"
+  | "backup";
 
 export interface TipText {
   /** What the Info link is about, for a screen reader: "About runbooks". */
@@ -146,6 +147,7 @@ export const tips: Record<TipId, TipText> = {
     lines: [
       "Who and what may sign in to the hub: the admin password, enrollment tokens no device has used yet, and the tokens of MCP clients such as AI assistants.",
       "Each MCP token acts as mcp/<name> in policy and the audit log, never above its scope. Changing the password takes the current one; creating or revoking an MCP token asks for your password again.",
+      "A dashboard token lets Homepage or another dashboard read device counts and states, and nothing else.",
     ],
     docs: "mcp.md",
   },
@@ -248,5 +250,13 @@ export const tips: Record<TipId, TipText> = {
       "The theme is kept in this browser only. The usage stats choice is the hub's, for every viewer, and changing it is audited.",
     ],
     docs: "telemetry.md",
+  },
+  backup: {
+    about: "backups",
+    lines: [
+      "A backup is one encrypted file with the hub's CA (its private key included), database and configuration: what hearth backup writes. Enrolled agents keep their identity after a restore.",
+      "Downloading one is a risky action: it asks for your password again and is audited. Restore it into an empty data dir with hearth restore.",
+    ],
+    docs: "backup.md",
   },
 };

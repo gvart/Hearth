@@ -20,9 +20,9 @@ import {
   runNameKey,
   runOfHash,
   sectionHash,
-  sectionOf,
+  sectionOfHash,
   sections,
-  shownPage,
+  markedPageOfHash,
   type Page,
   type Section,
   type SectionId,
@@ -353,9 +353,9 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
   const deviceId = page === 'devices' && !pluginDevice ? deviceOfHash(hash) : undefined;
   // A hub plugin's pages (#/integrations/plugins/<name>/...) are drawn from its declared ui.
   const pluginPage = page === 'platforms' ? pluginPageOfHash(hash) : undefined;
-  const section = sectionOf(page);
+  const section = sectionOfHash(hash);
   // A link to no page marks no page as open, though its section stays expanded.
-  const marked = isUnknownHash(hash) ? undefined : shownPage(page);
+  const marked = markedPageOfHash(hash);
   const waiting = useApprovals('pending').data?.length ?? 0;
   // The Cluster page is offered on a member of an AP cluster only.
   const cluster = useClusterMembers();

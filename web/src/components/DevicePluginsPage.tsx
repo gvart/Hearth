@@ -13,7 +13,6 @@ import { classPill } from '../plugincommands.ts';
 import { commandTitle } from '../pluginregistry.ts';
 import { formatBytes, formatDateTime } from '../format.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { Tip } from './Tip.tsx';
 import './PanelsPage.css';
 import './SettingsPage.css';
 import './DevicePluginsPage.css';
@@ -41,11 +40,8 @@ export function DevicePluginsPage() {
   return (
     <main className="content">
       <PageHeader
-        title={
-          <>
-            Plugins <Tip id="deviceplugins" />
-          </>
-        }
+        title="Device plugins"
+        info="deviceplugins"
         description="Programs the hub sends to devices, to run their commands there."
       />
       <PluginTabs current="deviceplugins" />

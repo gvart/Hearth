@@ -21,6 +21,7 @@
 /* The title, the count of rows chosen beside it, and the description under both. */
 .ui-table-title {
   display: flex;
+  flex: 1 1 20rem;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--space-2);
@@ -97,6 +98,33 @@
 /* The property filters sit in the tools row as if they were its own children. */
 .ui-table-filters {
   display: contents;
+}
+
+/* The Filters button the property filters fold into on a phone; wide, they sit in the row. */
+.ui-table-filter.ui-table-filters-open {
+  display: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-14);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+/* In the Filters sheet: one filter a line, the whole width. */
+.ui-table-filters-sheet > .ui-table-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ui-table-filters-sheet .ui-table-filter {
+  justify-content: space-between;
+  height: var(--control-lg);
+}
+
+.ui-table-filters-sheet .ui-table-filter select {
+  max-width: 60%;
+  text-align: right;
 }
 
 /* A property filter (TableFilter): its name and value in one control, as tall as the text filter. */
@@ -328,6 +356,20 @@
  * column's name, so nothing scrolls sideways. The box of a selectable row sits beside the title.
  */
 @media (max-width: 600px) {
+  .ui-table-tools-main > .ui-table-filters.is-folding {
+    display: none;
+  }
+
+  .ui-table-filter.ui-table-filters-open {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .ui-table-tools-main > .ui-table-find {
+    flex: 1;
+    min-width: 0;
+  }
+
   .ui-table-wrap {
     overflow-x: visible;
     border: 0;

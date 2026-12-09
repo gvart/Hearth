@@ -171,8 +171,15 @@ export function NotificationsPage() {
         onSelectionChange={setChosen}
         selectionActions={(rows) => {
           const c = rows[0];
+          // Shown before a choice too, so the page says what can be done to a channel.
           if (!c) {
-            return null;
+            const pick = 'Select a channel first.';
+            return (
+              <>
+                <Button disabledReason={pick}>Delete</Button>
+                <Button disabledReason={pick}>Edit</Button>
+              </>
+            );
           }
           const cfg = config.data?.channels.find((x) => x.name === c.name);
           const fileReason = 'This hub keeps its channels in a file: change them there.';
