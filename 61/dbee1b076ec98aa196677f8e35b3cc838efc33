@@ -1,0 +1,39 @@
+web/src/components/Shell.tsx
+  s_18b57982fdff93::t_e9710e48330eea 1,50,57,60-62,416-422,564-565,605,609
+web/src/App.tsx
+  s_18b57982fdff93::t_04ce2841d9b819 143
+  s_18b57982fdff93::t_0b9851bc275703 2,6,13,22-23,154-157
+  s_18b57982fdff93::t_472ec22c3554e4 145-153
+web/src/components/ui/ErrorBoundary.tsx
+  s_18b57982fdff93::t_4807c95030e412 8,56,58
+  s_18b57982fdff93::t_2cf06713efe14c 4,37
+  s_18b57982fdff93::t_134ebe64f5b827 1-3,5-7,9-36,38-55,57,59-74
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_387bfe2aa3fabe 59,289-291,472-473,475,481-486
+  s_18b57982fdff93::t_cdf1bd735bb8a9 487-488
+web/src/pageerror.ts
+  s_18b57982fdff93::t_b30d96994851db 1-61
+web/src/components/ui/errorboundary.css
+  s_18b57982fdff93::t_4807c95030e412 1-7
+web/test/shell.test.mjs
+  s_18b57982fdff93::t_e0ccb014870d38 7-9
+  s_18b57982fdff93::t_8787553e158963 73-127
+web/src/components/DevicesPage.tsx
+  s_18b57982fdff93::t_f5a16d9c9fef36 59-63,65,69-73,84,87,110-114,191,223-229,410,430-431,433,464-470,509,512,514,533,543,546
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "61dbee1b076ec98aa196677f8e35b3cc838efc33",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
