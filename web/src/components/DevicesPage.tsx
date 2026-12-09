@@ -82,13 +82,13 @@ function DeviceStatus({ device, stale = false }: { device: Device; stale?: boole
 }
 
 /** The one state of a plugin's device, and what went wrong on a line under it, clipped, in full on hover. */
-function PluginStatus({ status, stale = false }: { status: PluginDeviceStatus; stale?: boolean }) {
+function PluginStatus({ status, label, stale = false }: { status: PluginDeviceStatus; label: string; stale?: boolean }) {
   return (
     <span className="device-status">
       {stale ? <LastKnown label={status.label} /> : <StatusIndicator type={status.type}>{status.label}</StatusIndicator>}
       {status.error ? (
         <span className="device-status-error muted small" title={status.error}>
-          {errorSummary(status.error)}
+          {errorSummary(status.error, label)}
         </span>
       ) : null}
     </span>
@@ -189,7 +189,7 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
       id: 'status',
       header: 'Status',
       sortingField: (r) => statusRank(r.device ? r.device.status : (r.status.as ?? 'unknown')),
-      cell: (r) => (r.device ? <DeviceStatus device={r.device} stale={hubDown} /> : <PluginStatus status={r.status} stale={hubDown} />),
+      cell: (r) => (r.device ? <DeviceStatus device={r.device} stale={hubDown} /> : <PluginStatus status={r.status} label={r.plugin.label} stale={hubDown} />),
     },
     {
       id: 'source',
@@ -545,7 +545,7 @@ function PluginBlock({ row, status, stale }: { row: PluginDeviceRow; status: Plu
       aria-label={`${name}, ${stale ? 'last known ' : ''}${status.label}`}
     >
       <span className="dev-block-head">
-        <PluginStatus status={status} stale={stale} />
+        <PluginStatus status={status} label={row.label} stale={stale} />
       </span>
       <span className="dev-block-name">{name}</span>
       <span className="pins">
