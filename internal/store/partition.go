@@ -107,7 +107,8 @@ var masterTables = map[string]bool{
 	"audit_keys":       true,
 }
 
-// criticalTables are written with W = min(2, N) acknowledgements.
+// criticalTables are written with W = min(2, N) acknowledgements (W = 1
+// in a cluster of at most two members: cluster.writeQuorum).
 var criticalTables = map[string]bool{
 	auditTable:           true,
 	"certs":              true,
@@ -143,7 +144,7 @@ func MasterTable(table string) bool { return masterTables[table] }
 func MasterTables() []string { return slices.Sorted(maps.Keys(masterTables)) }
 
 // CriticalTable reports whether writes to table wait for W = min(2, N)
-// replicas.
+// replicas (one in a cluster of at most two members).
 func CriticalTable(table string) bool { return criticalTables[table] }
 
 // ReplicatedTables are the replicated tables, the audit log included, in
@@ -317,7 +318,8 @@ type Route struct {
 	Kind RouteKind
 	// Key is the partition key of a RouteKey command.
 	Key string
-	// Critical commands wait for W = min(2, N) replicas.
+	// Critical commands wait for W = min(2, N) replicas (one in a cluster
+	// of at most two members).
 	Critical bool
 	// Majority commands of a Master route (a runbook run's start, saves and
 	// re-seal) need a strict majority of the masters, each counted only once

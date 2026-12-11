@@ -44,7 +44,17 @@ const (
 type SafeStop struct {
 	Safe    bool             `json:"safe"`
 	Reasons []SafeStopReason `json:"reasons,omitempty"`
+	// Alone: this is a cluster of two hubs, both up, so once this hub
+	// stops, the other is left with no member to reach (#587). It keeps sign-in, re-auth, the audit log, plugin pages
+	// and safe actions, writing alone, and once it has been alone for
+	// IsolationBound it refuses dangerous actions, enrollments and joins
+	// (floor:isolated) until this hub is back.
+	Alone bool `json:"alone,omitempty"`
 }
+
+// SafeStopAloneMessage says what SafeStop.Alone means, for the CLI.
+const SafeStopAloneMessage = "once it stops, the other hub runs alone: it keeps sign-in, re-auth, the audit log, " +
+	"plugin pages and safe actions, and after 60 s alone refuses dangerous actions, enrollments and joins until this hub is back"
 
 // SafeStopReason is one thing missing before this hub can stop.
 type SafeStopReason struct {
@@ -114,9 +124,13 @@ func safeToStop(in safeStopInput) SafeStop {
 	peers := map[string]safeStopPeer{}
 	var reasons []SafeStopReason
 	master := false
+	live := 0
 	for _, p := range in.Peers {
 		peers[p.ID] = p
 		master = master || (p.Master && p.Live)
+		if p.Live {
+			live++
+		}
 	}
 	if !master {
 		reasons = append(reasons, SafeStopReason{
@@ -204,7 +218,9 @@ func safeToStop(in safeStopInput) SafeStop {
 			Message: fmt.Sprintf("%d write%s still being sent to other replicas", in.InFlight, plural(in.InFlight, "s")),
 		})
 	}
-	return SafeStop{Safe: len(reasons) == 0, Reasons: reasons}
+	// Alone only in a cluster of two: of three with one down, the one left
+	// still needs two copies of a critical row (writeQuorum).
+	return SafeStop{Safe: len(reasons) == 0, Reasons: reasons, Alone: len(in.Peers) == 1 && live == 1}
 }
 
 func plural(n int, suffix string) string {
