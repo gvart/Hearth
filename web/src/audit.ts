@@ -2,6 +2,7 @@
 // action and target stay in a tooltip, since the CLI and policy files use them. Kept apart from
 // the components so node --test can check it (web/test/audit.test.mjs).
 
+import { webActorLabel } from './actor.ts';
 import { clusterDownProblem, errorSummary, isClusterDown, refusalProblem } from './components/pluginErrors.ts';
 
 /** What an action did, in a few words. An action not named here is spelled out from its name. */
@@ -337,11 +338,11 @@ export function requestLabel(action: string): string {
 }
 
 /**
- * Who acted, with where from when the web UI acted: "admin from 192.168.1.5". The one vocabulary
+ * Who acted, with where from when the web UI acted: "admin (web, 192.168.1.5)". The one vocabulary
  * for a request's asker or decider; actorLabel otherwise.
  */
 export function actorText(kind: string, id: string, names?: ActorNames): string {
-  return kind === 'web' && id ? `admin from ${id}` : actorLabel(kind, id, names);
+  return kind === 'web' && id ? webActorLabel(id) : actorLabel(kind, id, names);
 }
 
 /** What people call an automation or a runbook, by its id: its description. Undefined when it has none or is not known. */
@@ -531,7 +532,7 @@ export function entryActorLabel(
 ): string {
   if (kind === 'web') {
     const who = action === 'admin.login' && !signedIn(outcome) ? 'Not signed in' : 'admin';
-    return id ? `${who} (web, ${id})` : `${who} (web)`;
+    return webActorLabel(id, who);
   }
   if (kind === 'admin' && actorSource(kind, id) !== '') {
     return 'admin (CLI on the hub)';

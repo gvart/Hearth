@@ -27,7 +27,7 @@ test('an approval reads as withdrawn when its requester stopped waiting, old row
 test('who closed a request reads in words', () => {
   assert.equal(closedByText('withdrawn', 'automation/disk-report'), 'The requester withdrew it');
   assert.equal(closedByText('expired', 'timeout'), 'No one: it expired');
-  assert.equal(closedByText('denied', 'web/10.0.0.2'), 'admin from 10.0.0.2');
+  assert.equal(closedByText('denied', 'web/10.0.0.2'), 'admin (web, 10.0.0.2)');
   assert.equal(closedByText('denied', 'approval_link/10.0.0.4'), 'Approval link from 10.0.0.4');
   assert.equal(closedByText('approved', undefined), '—');
 });
@@ -48,7 +48,7 @@ test('a held request shows labelled facts, not policy keys', () => {
     [
       { label: 'Run', value: 'r1' },
       { label: 'Step', value: 'restart' },
-      { label: 'Run started by', value: 'admin from 127.0.0.1' },
+      { label: 'Run started by', value: 'admin (web, 127.0.0.1)' },
     ],
   );
   assert.deepEqual(approvalFacts({ phase: 'rollback', attempt: 2 }), [
