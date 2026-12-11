@@ -557,8 +557,15 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
   const offered = [...new Set((automations.data ?? []).map((a) => a.id).filter((a) => a !== '' && !model.grants.includes(a)))].sort();
   // Named by description where it is known and unique, else with the id beside it (grantLabel).
   const runbooks = useRunbooks().data?.runbooks;
-  const automationNames = displayNames((automations.data ?? []).filter((a) => a.id !== ''));
-  const runbookNames = displayNames(runbooks ?? []);
+  // A grant whose automation is gone is shown by its id: no name may read as it.
+  const automationNames = displayNames(
+    (automations.data ?? []).filter((a) => a.id !== ''),
+    model.grants.filter((g) => !g.startsWith('runbook/')),
+  );
+  const runbookNames = displayNames(
+    runbooks ?? [],
+    model.grants.filter((g) => g.startsWith('runbook/')).map((g) => g.slice('runbook/'.length)),
+  );
   const label = (g: string) => grantLabel(g, automationNames, runbookNames);
   const byLabel = (a: string, b: string) => label(a).localeCompare(label(b));
   const add = () => {

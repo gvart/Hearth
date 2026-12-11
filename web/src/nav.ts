@@ -185,7 +185,7 @@ export function canonicalHash(hash: string): string | undefined {
   }
   // The runbook editor was at #/runbooks/edit/<id>.yaml: the extension says nothing a name does not.
   const editor = /^#\/runbooks\/edit\/([^/?]+)\.yaml(\?.*)?$/.exec(hash);
-  if (editor?.[1]) {
+  if (editor?.[1] && !/\.(yml|yaml)$/.test(decode(editor[1]))) {
     return `${runbookEditPrefix}${editor[1]}${editor[2] ?? ''}`;
   }
   // The Activity section has no page of its own: it opens on the audit log, as its entry does.
@@ -271,7 +271,9 @@ const runbookEditPrefix = '#/runbooks/edit/';
  * A .yml file keeps its extension, so the link still names that file.
  */
 export function runbookEditHash(file: string): string {
-  return runbookEditPrefix + encodeURIComponent(file.endsWith('.yaml') ? file.slice(0, -'.yaml'.length) : file);
+  const stem = file.endsWith('.yaml') ? file.slice(0, -'.yaml'.length) : file;
+  // foo.yml.yaml keeps its name: without .yaml it would read as foo.yml.
+  return runbookEditPrefix + encodeURIComponent(stem.endsWith('.yml') || stem.endsWith('.yaml') ? file : stem);
 }
 
 /** The runbook file an editor link opens (disk-check.yaml for #/runbooks/edit/disk-check), or undefined. */

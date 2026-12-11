@@ -25,6 +25,24 @@ test('a name replaces an id only where it is known and unique, else both are sho
   });
 });
 
+test('a name that is another one\'s id, or a grant\'s, is shown with its own id', () => {
+  // One with no name shows its id: another named that id would read the same.
+  assert.deepEqual(Object.fromEntries(displayNames([{ id: 'backup' }, { id: 'nightly', description: 'backup' }])), {
+    backup: 'backup',
+    nightly: 'backup (nightly)',
+  });
+  // A grant whose automation is gone is shown by its id.
+  assert.deepEqual(Object.fromEntries(displayNames([{ id: 'nightly', description: 'old-job' }], ['old-job', 'nightly'])), {
+    nightly: 'old-job (nightly)',
+  });
+  // Its own id as its name is no clash.
+  assert.deepEqual(Object.fromEntries(displayNames([{ id: 'hello', description: 'hello' }], ['hello'])), { hello: 'hello' });
+  // Every label differs from every other label and every other id shown.
+  const items = [{ id: 'a', description: 'b' }, { id: 'b', description: 'a' }, { id: 'c', description: 'x' }, { id: 'd', description: 'x' }];
+  const labels = [...displayNames(items, ['gone']).values(), 'gone'];
+  assert.equal(new Set(labels).size, labels.length);
+});
+
 test('the web UI user reads as the audit log names them', () => {
   assert.equal(webActorLabel('10.0.0.2'), 'admin (web, 10.0.0.2)');
   assert.equal(webActorLabel(''), 'admin (web)');

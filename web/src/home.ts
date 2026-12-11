@@ -45,8 +45,8 @@ export interface PlatformHealth {
   /** The error as the plugin or the hub said it, for "Show details". */
   raw?: string;
   href: string;
-  /** Its connections set up, as Platforms lists them (one row each); 1 when not given. */
-  connections?: number;
+  /** Its connections that are Connected, as Platforms counts "N connected"; when not given, 1 if set up and not in error. */
+  connected?: number;
   /** Its connections in Error, as Platforms counts them; 1 when in error and not given. */
   errors?: number;
 }
@@ -70,13 +70,13 @@ export function platformHealthOf(rows: readonly PlatformRow[]): PlatformHealth[]
         error: bad,
         raw: (bad && r.error) || undefined,
         href: bad ? r.hash : pluginPageHash(r.plugin),
-        connections: setUp ? 1 : 0,
+        connected: r.status === 'connected' ? 1 : 0,
         errors: bad ? 1 : 0,
       });
       continue;
     }
     p.setUp ||= setUp;
-    p.connections = (p.connections ?? 0) + (setUp ? 1 : 0);
+    p.connected = (p.connected ?? 0) + (r.status === 'connected' ? 1 : 0);
     if (bad) {
       p.errors = (p.errors ?? 0) + 1;
       if (!p.error) {

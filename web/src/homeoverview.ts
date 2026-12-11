@@ -58,8 +58,8 @@ export function overviewKpis(src: OverviewSources): Kpi[] {
   const failing = known ? failingAutomations + failingRunbooks : undefined;
 
   const waiting = src.approvals?.filter((a) => a.status === 'pending').length;
-  // Counted as Platforms counts its rows: each connection set up, and each in Error.
-  const setUp = src.platforms?.filter((p) => p.setUp).reduce((n, p) => n + (p.connections ?? 1), 0);
+  // Counted as Platforms counts its rows: "N connected" (Connected only), and each in Error.
+  const connected = src.platforms?.reduce((n, p) => n + (p.connected ?? (p.setUp && !p.error ? 1 : 0)), 0);
   const erring = src.platforms === undefined ? undefined : erringPlatforms(src.platforms).reduce((n, p) => n + (p.errors ?? 1), 0);
 
   return [
@@ -103,7 +103,7 @@ export function overviewKpis(src: OverviewSources): Kpi[] {
       id: 'platforms',
       label: 'Platforms with errors',
       value: erring,
-      detail: setUp === undefined ? undefined : `of ${String(setUp)} connected`,
+      detail: connected === undefined ? undefined : `${String(connected)} connected`,
       tone: (erring ?? 0) > 0 ? 'attention' : 'calm',
       href: navPage('platforms').hash,
     },

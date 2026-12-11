@@ -576,13 +576,18 @@ test('crumbs name automations and runbooks, and a run its runbook, once known', 
 test('the runbook editor link names the runbook without .yaml, and old links still open it', () => {
   assert.equal(runbookEditHash('maintenance-window.yaml'), '#/runbooks/edit/maintenance-window');
   assert.equal(runbookEditHash('old.yml'), '#/runbooks/edit/old.yml');
+  // Without .yaml, foo.yml.yaml would read as foo.yml: it keeps its whole name.
+  assert.equal(runbookEditHash('foo.yml.yaml'), '#/runbooks/edit/foo.yml.yaml');
+  assert.equal(runbookFileOfHash('#/runbooks/edit/foo.yml.yaml'), 'foo.yml.yaml');
+  assert.equal(canonicalHash('#/runbooks/edit/foo.yml.yaml'), undefined);
+  assert.equal(canonicalHash('#/runbooks/edit/foo.yaml.yaml'), undefined);
   assert.equal(runbookFileOfHash('#/runbooks/edit/maintenance-window'), 'maintenance-window.yaml');
   assert.equal(runbookFileOfHash('#/runbooks/edit/old.yml'), 'old.yml');
   assert.equal(runbookFileOfHash('#/runbooks/edit/maintenance-window.yaml'), 'maintenance-window.yaml');
   assert.equal(runbookFileOfHash('#/runbooks/edit/a%20b'), 'a b.yaml');
   assert.equal(runbookFileOfHash('#/runbooks/edit/'), undefined);
   assert.equal(runbookFileOfHash('#/runbooks/plan/x'), undefined);
-  for (const file of ['maintenance-window.yaml', 'old.yml', 'a b.yaml']) {
+  for (const file of ['maintenance-window.yaml', 'old.yml', 'a b.yaml', 'foo.yml.yaml', 'foo.yaml.yaml']) {
     assert.equal(runbookFileOfHash(runbookEditHash(file)), file, file);
   }
   assert.equal(canonicalHash('#/runbooks/edit/maintenance-window.yaml'), '#/runbooks/edit/maintenance-window');

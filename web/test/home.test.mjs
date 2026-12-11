@@ -270,7 +270,7 @@ test('the overview counts devices without the revoked, what Needs attention list
   assert.equal(by.approvals.value, 1);
   assert.equal(by.approvals.href, '#/approvals');
   assert.equal(by.platforms.value, 1, 'a platform not set up is not counted');
-  assert.equal(by.platforms.detail, 'of 2 connected');
+  assert.equal(by.platforms.detail, '1 connected', 'Connected only, as Platforms says it');
   const platform = items.filter((i) => i.group === 'platform');
   assert.equal(platform.length, by.platforms.value, 'Needs attention lists the platforms the figure counts');
   assert.equal(platform[0].title, 'Pi-hole cannot be read');
@@ -399,7 +399,8 @@ test('Home counts platforms with errors as Platforms does, from the same rows', 
   assert.equal(bad, 6);
   assert.match(platformSummary(rows), /6 with errors/);
   assert.equal(kpi.value, bad, 'the figure is what Platforms counts');
-  assert.equal(kpi.detail, `of ${String(rows.filter((r) => r.status !== 'unset').length)} connected`);
+  assert.equal(kpi.detail, `${String(rows.filter((r) => r.status === 'connected').length)} connected`);
+  assert.match(platformSummary(rows), new RegExp(`^${kpi.detail} · `), 'the same "N connected" as Platforms');
   const items = attentionItems({ platforms }, Date.parse(at));
   assert.deepEqual(
     items.filter((i) => i.group === 'platform').map((i) => i.key).sort(),
@@ -411,3 +412,25 @@ test('Home counts platforms with errors as Platforms does, from the same rows', 
   assert.equal(kube.href, '#/integrations/plugins/kube/prod');
 });
 
+
+test("Home's platform figures match Platforms' summary with every row status", () => {
+  const view = (name, over = {}) => ({ name, version: '1.0.0', tier: 'official', kinds: ['integration'], protocol: 2, instances: 'many', settings: true, configured: 1, commands: [{ name: 'status', class: 'read' }], ...over });
+  const at = '2026-12-08T10:00:00Z';
+  const views = [view('ok'), view('err'), view('down'), view('starting'), view('unchecked'), view('unset', { configured: 0 })];
+  const runtime = [
+    { name: 'ok', state: 'running', devices: [], instances: [{ id: 'default', health: { status: 'ok', command: 'status', at } }] },
+    { name: 'err', state: 'running', devices: [], instances: [{ id: 'default', health: { status: 'error', error: 'refused', command: 'status', at } }] },
+    { name: 'down', state: 'stopped', error: 'exit status 1', devices: [] },
+    { name: 'starting', state: 'starting', devices: [] },
+    { name: 'unchecked', state: 'running', devices: [], instances: [{ id: 'default' }] },
+  ];
+  const rows = platformRows(views, runtime);
+  assert.deepEqual(
+    rows.map((r) => r.status).sort(),
+    ['connected', 'connecting', 'error', 'unchecked', 'unreachable', 'unset'],
+  );
+  const kpi = overviewKpis({ platforms: platformHealthOf(rows) }).find((k) => k.id === 'platforms');
+  assert.equal(platformSummary(rows), '1 connected · 2 with errors · 1 not set up');
+  assert.equal(kpi.value, 2);
+  assert.equal(kpi.detail, '1 connected');
+});
