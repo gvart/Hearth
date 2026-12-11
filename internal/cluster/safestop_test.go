@@ -295,8 +295,9 @@ func TestSafeToStopTwoMembers(t *testing.T) {
 	}
 }
 
-// TestSafeToStopAlone: Alone says one hub would be left with no other to
-// reach (#587), whatever else holds; with two others live it is false.
+// TestSafeToStopAlone: Alone says this is a cluster of two hubs, both up,
+// so the other would be left alone (#587); with a third member, live or
+// down, it is false.
 func TestSafeToStopAlone(t *testing.T) {
 	up := func(id string) safeStopPeer { return safeStopPeer{ID: id, Master: true, Live: true, Synced: true} }
 	down := safeStopPeer{ID: "c", Master: true}
@@ -306,7 +307,7 @@ func TestSafeToStopAlone(t *testing.T) {
 		want  bool
 	}{
 		{"two hubs", []safeStopPeer{up("b")}, true},
-		{"three hubs, one down", []safeStopPeer{up("b"), down}, true},
+		{"three hubs, one down", []safeStopPeer{up("b"), down}, false}, // the one left still needs two copies
 		{"three hubs", []safeStopPeer{up("b"), up("c")}, false},
 		{"no other hub live", []safeStopPeer{down}, false},
 	} {

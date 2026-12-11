@@ -5,9 +5,14 @@ package cluster
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/gvart/hearth/internal/pki"
 	"github.com/gvart/hearth/internal/policy"
 	"github.com/gvart/hearth/internal/store"
 )
@@ -40,19 +45,20 @@ func setCrashed(an *apNet, id string, crashed bool) {
 
 func TestWriteQuorum(t *testing.T) {
 	for _, tc := range []struct {
-		critical   bool
-		n, holders int
-		want       int
+		critical             bool
+		n, holders, everyone int
+		want                 int
 	}{
-		{false, 2, 5, 1},
-		{true, 1, 1, 1},
-		{true, 2, 2, 1}, // two hubs: the survivor writes alone
-		{true, 2, 3, 2},
-		{true, 3, 3, 2},
-		{true, 2, 10, 2},
+		{false, 2, 5, 5, 1},
+		{true, 1, 1, 1, 1},
+		{true, 2, 2, 2, 1}, // two hubs: the survivor writes alone
+		{true, 2, 2, 3, 2}, // a third member, holding none of the row: W = 2
+		{true, 2, 3, 3, 2},
+		{true, 3, 3, 3, 2},
+		{true, 2, 10, 10, 2},
 	} {
-		if got := writeQuorum(tc.critical, tc.n, tc.holders); got != tc.want {
-			t.Errorf("writeQuorum(%v, %d, %d) = %d, want %d", tc.critical, tc.n, tc.holders, got, tc.want)
+		if got := writeQuorum(tc.critical, tc.n, tc.holders, tc.everyone); got != tc.want {
+			t.Errorf("writeQuorum(%v, %d, %d, %d) = %d, want %d", tc.critical, tc.n, tc.holders, tc.everyone, got, tc.want)
 		}
 	}
 }
@@ -238,39 +244,112 @@ func TestTwoHubSurvivorPolicy(t *testing.T) {
 	}
 }
 
-// TestTwoRealHubsOneStops: two hubs on real gossip; one stops. The one left
-// writes its audit entries, and it counts as isolated once it has reached no
-// other member for IsolationBound, a stopped peer included: the isolated
-// floor applies to it unchanged (#587).
-func TestTwoRealHubsOneStops(t *testing.T) {
-	ctx := t.Context()
-	c := newAPTestCluster(t, 2,
-		apSpec{"a", storageMaster, storageMaster},
-		apSpec{"b", storageMaster, storageMaster},
-	)
-	a := c["a"]
-	c["b"].stop()
-	waitUntil(t, 15*time.Second, "an audit entry on a with b stopped", func() bool {
-		_, err := a.st.Audit().Append(ctx, store.AuditEntry{
-			TS: time.Now(), ActorKind: "web", ActorID: "192.0.2.1", Action: "admin.reauth", Decision: "allow", Result: "ok",
-		})
-		return err == nil
-	})
-	iso := a.node.isolated
-	if iso.Isolated() {
-		t.Fatal("isolated right after the stop")
+// cuttableDial dials normally until cut, then refuses, and cut closes every
+// connection it made: to the other end, the member crashed (no leave).
+type cuttableDial struct {
+	mu    sync.Mutex
+	cut   bool
+	conns []net.Conn
+}
+
+func (d *cuttableDial) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cut {
+		return nil, fmt.Errorf("dial %s: cut", addr)
 	}
-	iso.Now = func() time.Time { return time.Now().Add(IsolationBound + time.Second) }
-	if !iso.Isolated() {
-		t.Error("not isolated after IsolationBound alone: the floor would not apply")
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+	if err == nil {
+		d.conns = append(d.conns, conn)
+	}
+	return conn, err
+}
+
+func (d *cuttableDial) cutAll() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.cut = true
+	for _, c := range d.conns {
+		_ = c.Close()
 	}
 }
 
-// TestTwoHoldersOfThreeHubs: the rule counts the members that hold a row,
-// not the hubs. Of three hubs with one off the ring (left: a doesn't count
-// it) the two left are two holders; with a master that stores nothing, the
-// two storage members are the sharded rows' holders, while the global rows
-// have three and keep W = 2.
+// TestTwoRealHubsOneStops: two hubs on real gossip; one stops cleanly (off
+// the ring: it wrote at N = 1 before #587 too) or crashes (no leave: seen
+// dead, still on the ring, so W = 1 is what lets the survivor write). The
+// one left writes its audit entries, and it counts as isolated once it has
+// reached no other member for IsolationBound: the isolated floor applies to
+// it unchanged (#587).
+func TestTwoRealHubsOneStops(t *testing.T) {
+	for _, crash := range []bool{false, true} {
+		t.Run(map[bool]string{false: "clean stop", true: "crash"}[crash], func(t *testing.T) {
+			ctx := t.Context()
+			ca, err := pki.LoadOrCreateCA(t.TempDir(), time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			dials := map[string]*cuttableDial{}
+			c := map[string]*apTestNode{}
+			seed := ""
+			for _, id := range []string{"a", "b"} {
+				tn := prepareAPTestNode(t, ca, apSpec{id, storageMaster, storageMaster})
+				dials[id] = &cuttableDial{}
+				tn.dial = dials[id].dial
+				tn.start(t, 2, seed)
+				if seed == "" {
+					seed = tn.addr
+				}
+				c[id] = tn
+			}
+			for _, tn := range c {
+				waitUntil(t, 10*time.Second, tn.id+" to see every member", func() bool {
+					alive := 0
+					for _, m := range tn.node.Membership().Members() {
+						if m.State == MemberAlive {
+							alive++
+						}
+					}
+					return alive == len(c)
+				})
+			}
+			a := c["a"]
+			if crash {
+				dials["a"].cutAll()
+				dials["b"].cutAll()
+				waitUntil(t, 15*time.Second, "a to see b dead", func() bool {
+					return c["b"].memberOn(a).State == MemberDead
+				})
+			} else {
+				c["b"].stop()
+			}
+			waitUntil(t, 15*time.Second, "an audit entry on a with b gone", func() bool {
+				_, err := a.st.Audit().Append(ctx, store.AuditEntry{
+					TS: time.Now(), ActorKind: "web", ActorID: "192.0.2.1", Action: "admin.reauth", Decision: "allow", Result: "ok",
+				})
+				return err == nil
+			})
+			if crash {
+				if got := a.node.rep.view().ring.Size(); got != 2 {
+					t.Errorf("ring of %d after the crash, want 2: a crashed member stays on it", got)
+				}
+			}
+			iso := a.node.isolated
+			if iso.Isolated() {
+				t.Fatal("isolated right after b went")
+			}
+			iso.Now = func() time.Time { return time.Now().Add(IsolationBound + time.Second) }
+			if !iso.Isolated() {
+				t.Error("not isolated after IsolationBound alone: the floor would not apply")
+			}
+		})
+	}
+}
+
+// TestTwoHoldersOfThreeHubs: W = 1 needs a cluster of at most two members.
+// Of three hubs with one off the ring (left: a doesn't count it) the two
+// left write alone; with a master that stores nothing, the third member
+// keeps W = 2 for every row, sharded ones included: a survivor that reaches
+// it is never isolated, so it must not write alone either.
 func TestTwoHoldersOfThreeHubs(t *testing.T) {
 	ctx := t.Context()
 	t.Run("one left, one down", func(t *testing.T) {
@@ -290,8 +369,11 @@ func TestTwoHoldersOfThreeHubs(t *testing.T) {
 		an.mu.Unlock()
 		an.m("m").rep.SetLocal(false, false)
 		an.setDown("b", true)
-		if err := appendAudit(ctx, an.m("a"), "a"); err != nil {
-			t.Fatalf("sharded audit with b down: %v", err)
+		if err := appendAudit(ctx, an.m("a"), "a"); !errors.Is(err, store.ErrUnavailable) {
+			t.Fatalf("sharded audit with b down and m live: %v, want ErrUnavailable", err)
+		}
+		if n := localAuditCount(t, an.m("a")); n != 0 {
+			t.Errorf("a refused audit entry was written")
 		}
 		set := func() error {
 			return an.m("a").st.DeviceCeilings().Set(ctx, "pi", []byte(`{}`), "user/admin", time.Now())
@@ -302,6 +384,91 @@ func TestTwoHoldersOfThreeHubs(t *testing.T) {
 		an.setDown("m", true)
 		if err := set(); !errors.Is(err, store.ErrUnavailable) {
 			t.Fatalf("global write with 1 of 3 holders: %v, want ErrUnavailable", err)
+		}
+	})
+}
+
+// TestTwoHubSplitEnrollment: in a split of two hubs, an enrollment or join
+// token is used once only, by its owner: the owner writes the use alone
+// (W = 1), the other side refuses it naming the owner, and after the heal
+// the token is spent on both. A device's revocation taken on one side wins
+// over the other side's copy on the heal (deny wins).
+func TestTwoHubSplitEnrollment(t *testing.T) {
+	exp := time.Now().Add(time.Hour)
+	heal := func(an *apNet) {
+		an.split([]string{"hub-a"}, []string{"hub-b"}, false)
+		for _, id := range []string{"hub-a", "hub-b"} {
+			an.m(id).rep.deliverHints(t.Context())
+		}
+		for _, id := range []string{"hub-a", "hub-b"} {
+			an.m(id).rep.antiEntropy(t.Context())
+		}
+	}
+	notOwner := func(t *testing.T, err error) {
+		t.Helper()
+		if !errors.Is(err, store.ErrNotOwner) || !strings.Contains(err.Error(), "hub-a") {
+			t.Fatalf("use on hub-b: %v, want ErrNotOwner naming hub-a", err)
+		}
+	}
+	t.Run("enrollment token", func(t *testing.T) {
+		ctx := t.Context()
+		an := newAPNet(t, 0, "hub-a", "hub-b")
+		if err := an.m("hub-a").st.Tokens().Create(ctx, "enroll", nil, exp); err != nil {
+			t.Fatal(err)
+		}
+		an.split([]string{"hub-a"}, []string{"hub-b"}, true)
+		if _, err := an.m("hub-a").st.Tokens().Consume(ctx, "enroll", time.Now()); err != nil {
+			t.Fatalf("use on its owner during the split: %v", err)
+		}
+		_, err := an.m("hub-b").st.Tokens().Consume(ctx, "enroll", time.Now())
+		notOwner(t, err)
+		heal(an)
+		if _, err := an.m("hub-a").st.Tokens().Consume(ctx, "enroll", time.Now()); !errors.Is(err, store.ErrTokenUsed) {
+			t.Fatalf("use after the heal: %v, want ErrTokenUsed", err)
+		}
+	})
+	t.Run("join token", func(t *testing.T) {
+		ctx := t.Context()
+		an := newAPNet(t, 0, "hub-a", "hub-b")
+		if err := an.m("hub-a").st.JoinTokens().Create(ctx, "join", exp, "storage,master"); err != nil {
+			t.Fatal(err)
+		}
+		an.split([]string{"hub-a"}, []string{"hub-b"}, true)
+		if _, err := an.m("hub-a").st.JoinTokens().Use(ctx, "join", "hub-c", time.Now()); err != nil {
+			t.Fatalf("use on its owner during the split: %v", err)
+		}
+		_, err := an.m("hub-b").st.JoinTokens().Use(ctx, "join", "hub-d", time.Now())
+		notOwner(t, err)
+		heal(an)
+		if _, err := an.m("hub-a").st.JoinTokens().Use(ctx, "join", "hub-e", time.Now()); !errors.Is(err, store.ErrTokenUsed) {
+			t.Fatalf("use after the heal: %v, want ErrTokenUsed", err)
+		}
+	})
+	t.Run("device revocation", func(t *testing.T) {
+		ctx := t.Context()
+		an := newAPNet(t, 0, "hub-a", "hub-b")
+		if err := an.m("hub-a").st.Devices().Upsert(ctx, device("pi", "pi")); err != nil {
+			t.Fatal(err)
+		}
+		if err := an.m("hub-a").st.Certs().Create(ctx, "serial-1", "pi"); err != nil {
+			t.Fatal(err)
+		}
+		an.split([]string{"hub-a"}, []string{"hub-b"}, true)
+		if n, err := an.m("hub-a").st.Certs().RevokeDevice(ctx, "pi", time.Now()); err != nil || n != 1 {
+			t.Fatalf("revoke on hub-a during the split = %d, %v", n, err)
+		}
+		// hub-b, cut off, still holds it unrevoked and writes the device again.
+		if err := an.m("hub-b").st.Certs().Check(ctx, "serial-1", "pi"); err != nil {
+			t.Fatalf("check on hub-b during the split: %v", err)
+		}
+		if err := an.m("hub-b").st.Devices().Upsert(ctx, device("pi", "pi-renamed")); err != nil {
+			t.Fatal(err)
+		}
+		heal(an)
+		for _, id := range []string{"hub-a", "hub-b"} {
+			if err := an.m(id).st.Certs().Check(ctx, "serial-1", "pi"); !errors.Is(err, store.ErrCertRevoked) {
+				t.Errorf("check on %s after the heal: %v, want revoked", id, err)
+			}
 		}
 	})
 }

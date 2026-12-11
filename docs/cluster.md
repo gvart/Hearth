@@ -218,8 +218,8 @@ dir and join it again.
   member**: see [Who may write what](#who-may-write-what).
 - **Writes.** Audit entries, certificates, revocations, tokens, approvals and configuration
   documents are **critical**: they need W = min(2, N) replicas and fail at once with 503
-  `cluster_unavailable` when fewer are reachable, unless at most two members hold the row: then the
-  one left writes it alone (see [Two hubs: the one left keeps working](#two-hubs-the-one-left-keeps-working)).
+  `cluster_unavailable` when fewer are reachable, unless the cluster has at most two members: then
+  the one left writes it alone (see [Two hubs: the one left keeps working](#two-hubs-the-one-left-keeps-working)).
   The rows only masters hold need no quorum. A sign-in,
   a new MCP or dashboard token, a panel or a share link is written on the master that runs it and sent
   to the other masters, each of them that is down (or left the gossip) getting it from a hint, so any
@@ -481,13 +481,13 @@ let every runbook run finish, or stop it.
 ## Guarantees
 
 - **No lost critical write while one storage member is down.** A critical write is acknowledged only
-  once two replicas hold it (when N ≥ 2 and three or more members hold the row). With two holders, the
+  once two replicas hold it (when N ≥ 2, in a cluster of three or more members). In a cluster of two, the
   one left takes it alone and the other gets it when it is back: a critical write made while one of two
   hubs was down is lost if the one left then loses its disk before the other is back
   ([Two hubs](#two-hubs-the-one-left-keeps-working)).
 - **Writes on both sides of a split.** Each side keeps writing to the replicas it reaches; the sides
   converge by last writer wins when the split heals. Critical writes still need two replicas on the
-  writer's side, except where two members hold the row in all.
+  writer's side, except in a cluster of two.
 - **Cut off, fail closed.** A master that has reached no other member for 60 seconds refuses
   `dangerous` actions and new enrollments and joins (each denial audited with the reason); reads and
   `safe` actions keep working, and the block lifts as soon as a peer answers. A cluster of one is never
@@ -507,23 +507,23 @@ one is down there is no third member to take a second copy. Asking for two copie
 left from writing its audit entries, so it could not sign in again, re-authenticate, start a plugin or
 show a plugin page. It writes alone instead:
 
-- **The rule.** A critical row needs W = min(2, N) copies when three or more members hold it (the
-  storage members on the ring, for a sharded row such as an audit entry or a certificate; every
-  storage member and master, for a global row such as a configuration document). When at most two
-  hold it, W = 1. The write still goes to the other holder and waits for it if it is live, so with both
+- **The rule.** A critical row needs W = min(2, N) copies unless the cluster has at most two
+  members (the storage members and masters that have not left); then at most two hold the row, and
+  W = 1. The write still goes to the other holder and waits for it if it is live, so with both
   up every row is on both. If the other is down, or fails as the write goes, the write is kept in this
   hub's database and as a hint for the other, and the global rows' "another master must take it" check
-  passes over a master that has just failed. Three or more holders keep W = 2: one of three storage
-  members left alone still refuses critical writes. The count is of holders, not hubs: a member that
-  left cleanly is off the ring, so of three hubs with one stopped cleanly the other two are two
-  holders; and with two storage members and a master that stores nothing, the sharded rows have two
-  holders while the global rows have three. A hub that has not found its cluster since it started (the first 30
-  seconds, `seeking`) still refuses them, so a hub restarted with a stale database does not become the
-  only writer. Runbook runs keep their majority of masters.
+  passes over a master that has just failed. Three or more members keep W = 2: one of three left
+  alone still refuses critical writes. A member that left cleanly is not counted, so of three hubs with
+  one stopped cleanly the other two are a cluster of two. A third member keeps W = 2 even if it holds
+  none of the row (two storage members and a master that stores nothing): a hub that reaches it is never
+  isolated, so it must not write alone either. A hub that has just started and not found its cluster
+  yet (`seeking`) refuses critical writes for the first 30 seconds; it then starts alone (and logs it)
+  and writes like any hub left alone, so a hub restarted with a stale database waits those 30 seconds
+  for the other first. Runbook runs keep their majority of masters.
 - **Audit first.** The policy engine writes the audit entry before the action runs, as before: the
   entry is committed to the local SQLite database before the write returns, and an
-  action whose entry cannot be written (no store, `seeking`, a disk error) is refused and does not
-  run. The entry reaches the other hub from the hint when it is back, or from anti-entropy if the hint
+  action whose entry cannot be written (no store, a hub still `seeking` in its first 30 seconds, a
+  disk error) is refused and does not run. The entry reaches the other hub from the hint when it is back, or from anti-entropy if the hint
   was dropped (the hints are bounded).
 - **What the one left does.** It cannot tell the other hub stopped from a split in the network, so
   the [isolated floor](#guarantees) applies unchanged: it keeps reads, sign-in, re-auth, the audit log,
@@ -547,7 +547,7 @@ show a plugin page. It writes alone instead:
   | Enrollment and join tokens, approvals | their owner only | owner-decided: single use holds without a quorum |
   | Device certificates | enrollment: refused after 60 s | distinct rows; a fingerprint is set once and two merge into a conflict that stays |
   | Configuration documents, ceilings, plugin installs, admin password | dangerous actions: refused after 60 s | last writer wins (a password reset raises the session epoch; the higher wins) |
-  | CA rotation | needs every member alive | refused on both sides |
+  | CA rotation | starting one needs every member alive: refused on both sides | a rotation already under way can be finished alone with `ca finish --force` in the first 60 s (dangerous: refused once isolated) |
 
   So in the first 60 seconds of a split, two dangerous changes of the same configuration document,
   one on each side, merge with last writer wins and one is lost, as with three or more hubs split.
@@ -1028,7 +1028,7 @@ certificate (never with a device or admin credential), and rows it sends are mer
 decision.
 
 An action's audit entry is written before the action runs, so a master that cannot place it on two
-replicas (one, when two members hold it in all) refuses the action, and says why. Agent heartbeats, the check of a signed-in session and what
+replicas (one, in a cluster of two) refuses the action, and says why. Agent heartbeats, the check of a signed-in session and what
 the web UI reads write no audit entry, so this refusal does not affect them.
 
 An action that was already running when the replicas went keeps the entry reporting how it ended. The

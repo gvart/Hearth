@@ -44,8 +44,8 @@ const (
 type SafeStop struct {
 	Safe    bool             `json:"safe"`
 	Reasons []SafeStopReason `json:"reasons,omitempty"`
-	// Alone: once this hub stops, one hub is left, with no other member to
-	// reach (#587). It keeps sign-in, re-auth, the audit log, plugin pages
+	// Alone: this is a cluster of two hubs, both up, so once this hub
+	// stops, the other is left with no member to reach (#587). It keeps sign-in, re-auth, the audit log, plugin pages
 	// and safe actions, writing alone, and once it has been alone for
 	// IsolationBound it refuses dangerous actions, enrollments and joins
 	// (floor:isolated) until this hub is back.
@@ -218,7 +218,9 @@ func safeToStop(in safeStopInput) SafeStop {
 			Message: fmt.Sprintf("%d write%s still being sent to other replicas", in.InFlight, plural(in.InFlight, "s")),
 		})
 	}
-	return SafeStop{Safe: len(reasons) == 0, Reasons: reasons, Alone: live == 1}
+	// Alone only in a cluster of two: of three with one down, the one left
+	// still needs two copies of a critical row (writeQuorum).
+	return SafeStop{Safe: len(reasons) == 0, Reasons: reasons, Alone: len(in.Peers) == 1 && live == 1}
 }
 
 func plural(n int, suffix string) string {
