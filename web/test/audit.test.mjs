@@ -141,7 +141,7 @@ test('where the web UI and the CLI acted from', () => {
 
 test('a runbook step reads as the runbook’s, not as an automation’s', () => {
   assert.equal(entryActionLabel('automation.restart', 'automation', 'runbook/restart-and-verify'), 'Runbook restarted a service');
-  assert.equal(entryActionLabel('automation.exec', 'automation', 'runbook/x'), 'Runbook ran a program');
+  assert.equal(entryActionLabel('automation.exec', 'automation', 'runbook/x'), 'Runbook ran a command');
   assert.equal(entryActionLabel('automation.restart', 'automation', 'offline-alert'), 'Automation restarted a service');
   assert.equal(entryActionLabel('automation.notify', 'automation', 'runbook/x'), 'Sent a notification');
   assert.equal(entryActionLabel('device.restart', 'web', '127.0.0.1'), 'Restarted a service');
@@ -274,7 +274,7 @@ test('an outcome tone is shown as a status with a word', () => {
 
 test('an approval request reads as what it asks to do, and who asked in one vocabulary', async () => {
   const { requestLabel, actorText } = await import('../src/audit.ts');
-  assert.equal(requestLabel('automation.exec'), 'Run a program');
+  assert.equal(requestLabel('automation.exec'), 'Run a command');
   assert.equal(requestLabel('device.restart'), 'Restart a service');
   assert.equal(requestLabel('network.topology'), 'Viewed the network map');
   assert.equal(actorText('web', '127.0.0.1'), 'admin from 127.0.0.1');

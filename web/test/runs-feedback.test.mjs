@@ -90,8 +90,8 @@ test("an automation's runs held for approval come from its pending approvals", (
       ['r1', 'ls', 'ap1'],
     ],
   );
-  assert.equal(held[1].what, 'Run a program (lab-node-2)');
-  assert.equal(heldRunLabel(held[1]), 'Run a program (lab-node-2)');
+  assert.equal(held[1].what, 'Run a command (lab-node-2)');
+  assert.equal(heldRunLabel(held[1]), 'Run a command (lab-node-2)');
   assert.equal(heldRunLabel({ step: '', what: 'Run a command' }), 'Run a command');
   // A run already recorded has finished: it is not shown twice.
   assert.deepEqual(

@@ -335,7 +335,7 @@ export function AuditPage() {
       header: 'What',
       cell: (e) => {
         const words = pluginEntryWords(e, plugins);
-        return <span title={e.action}>{words?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id)}</span>;
+        return <span title={e.action}>{words?.what ?? entryActionLabel(e.action, e.actor_kind, e.actor_id, e)}</span>;
       },
     },
     {

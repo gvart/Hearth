@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { aiWhere, parseLogSources, previewSeenKey } from "../ai.ts";
 import { useAIConfig, useExplain, type Explanation } from "../api/ai.ts";
@@ -33,6 +34,7 @@ function rememberPreview() {
 export function DeviceExplain({ device }: { device: Device }) {
   const config = useAIConfig();
   const explain = useExplain(device.id);
+  const qc = useQueryClient();
   const [question, setQuestion] = useState("");
   const [logs, setLogs] = useState("");
   const parsed = parseLogSources(logs);
@@ -47,6 +49,10 @@ export function DeviceExplain({ device }: { device: Device }) {
           if (res.preview) {
             rememberPreview();
           }
+        },
+        // The device's Recent activity lists this question, and how it ended: read it again.
+        onSettled: () => {
+          void qc.invalidateQueries({ queryKey: ["audit", { device: device.id }] });
         },
       },
     );
