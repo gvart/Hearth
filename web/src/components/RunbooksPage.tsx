@@ -25,7 +25,7 @@ import { runbookTemplates, templateOf, type Template } from '../templates.ts';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { TemplateStart } from './TemplateSetup.tsx';
 import { ResumeDrafts } from './ResumeDrafts.tsx';
-import { heldSteps, indicatorOf, runStatus } from '../runstatus.ts';
+import { heldSteps, indicatorOf, runStatus, stepStatus } from '../runstatus.ts';
 import { CommandOutput, HeldStatus } from './RunOutput.tsx';
 import { actionDetail, explainError, sentence, stepDetail, stepTitle } from '../runbooklabels.ts';
 import { Modal } from './Modal.tsx';
@@ -86,8 +86,8 @@ function useOpenRun(): string {
   return id;
 }
 
-function Status({ status }: { status: string }) {
-  return <StatusIndicator type={indicatorOf(status)}>{runStatus(status).label}</StatusIndicator>;
+function Status({ status, step = false }: { status: string; step?: boolean }) {
+  return <StatusIndicator type={indicatorOf(status)}>{(step ? stepStatus(status) : runStatus(status)).label}</StatusIndicator>;
 }
 
 /** A runbook's name: its description, or its id when it has none. */
@@ -619,7 +619,7 @@ function Step({ step, no, held }: { step: RunbookStep; no: number; held?: boolea
             {step.description ? <span className="muted small">{step.description}</span> : null}
           </span>
         </span>
-        {held ? <HeldStatus /> : <Status status={step.status} />}
+        {held ? <HeldStatus /> : <Status status={step.status} step />}
       </div>
       {step.attempts > 1 ? <span className="muted small">{step.attempts} attempts</span> : null}
       {step.error ? <Explained error={step.error} /> : null}
@@ -628,7 +628,7 @@ function Step({ step, no, held }: { step: RunbookStep; no: number; held?: boolea
         <div className="runbook-sub">
           <div className="runbook-row">
             <span className="muted small">Undo: {actionDetail('', rollback.what)}</span>
-            <Status status={rollback.status} />
+            <Status status={rollback.status} step />
           </div>
           {rollback.error ? <Explained error={rollback.error} /> : null}
         </div>

@@ -131,7 +131,7 @@ test('the inbox lists what needs a look, then updates, and the health line count
   assert.equal(items[3].detail, '2 days ago: A step failed.');
   assert.equal(items[3].raw, 'node busy');
   // An approval reads as what it asks to do, on the device's name, asked by whom.
-  assert.equal(items[0].title, 'Run a program on pi: waiting for approval');
+  assert.equal(items[0].title, 'Run a command on pi: waiting for approval');
   assert.equal(items[0].detail, 'Requested by Automation x 5 min ago');
   assert.equal(items[2].detail, 'Started just now by admin');
   assert.equal(items.find((i) => i.key === 'plugin-error/broken').raw, 'no memory');

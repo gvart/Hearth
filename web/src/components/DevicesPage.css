@@ -241,3 +241,9 @@
   flex-wrap: wrap;
   row-gap: var(--space-1);
 }
+
+/* A plugin's raw error, behind Show details */
+.devices-raw-error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

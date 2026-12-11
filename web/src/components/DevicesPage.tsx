@@ -27,10 +27,14 @@ import { NetworkDevices } from './NetworkDevices.tsx';
 import { NetworkScanButton, NetworkScanResult } from './NetworkScan.tsx';
 import { PluginCommandDialog } from './PluginCommandDialog.tsx';
 import { PluginDeviceCommands, PluginDeviceNotes } from './PluginDevices.tsx';
-import { errorSummary } from './pluginErrors.ts';
+import { clusterDownPluginsText, errorSummary, splitClusterDown, type FailingPlugin } from './pluginErrors.ts';
+import { useClusterMembers } from '../api/cluster.ts';
+import { downWord, membersDown } from '../cluster.ts';
+import { isClusterUnavailable } from '../pageerror.ts';
+import { LoadError } from './LoadError.tsx';
 import { usePluginDevices, type PickedCommand, type PluginDeviceRow } from './pluginDeviceRows.ts';
 import './DevicesPage.css';
-import { Alert, Button, EmptyState, PageHeader, SegmentedControl, StatusIndicator, Table, TableFilter, type TableColumn } from './ui/index.tsx';
+import { Alert, Button, EmptyState, ExpandableSection, PageHeader, SegmentedControl, StatusIndicator, Table, TableFilter, type TableColumn } from './ui/index.tsx';
 
 /** The current time, re-read every interval so relative times stay fresh. */
 function useNow(intervalMs: number) {
@@ -94,6 +98,49 @@ function PluginStatus({ status, label, stale = false }: { status: PluginDeviceSt
   );
 }
 
+/**
+ * The plugins a hub cluster keeps from starting while a hub is down, as one message: how many, which
+ * hub, a way to Cluster, and each plugin's raw error behind Show details. The members are read only
+ * while this shows.
+ */
+function ClusterDownPlugins({ failing }: { failing: FailingPlugin[] }) {
+  const members = useClusterMembers();
+  const down = membersDown(members.data?.members ?? []).map((m) => ({ id: m.id, word: downWord(m) }));
+  const { header, text } = clusterDownPluginsText(
+    failing.map((p) => p.name),
+    down,
+  );
+  return (
+    <Alert type="error" header={header}>
+      <p>
+        {text} <a href="#/cluster">Open Cluster</a>
+      </p>
+      <ExpandableSection header="Show details">
+        <pre className="mono small devices-raw-error">{failing.map((p) => `${p.name}: ${p.error ?? ''}`).join('\n\n')}</pre>
+      </ExpandableSection>
+    </Alert>
+  );
+}
+
+/** Phones: the table folds into cards, and the search box is narrow. */
+const phoneQuery = '(max-width: 600px)';
+
+/** Whether a media query matches, kept in step as the window changes. */
+function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const change = () => {
+      setOn(m.matches);
+    };
+    m.addEventListener('change', change);
+    return () => {
+      m.removeEventListener('change', change);
+    };
+  }, [query]);
+  return on;
+}
+
 /** One fact of a device block: a label, a dotted leader and the value. */
 function Pin({ label, value }: { label: string; value: string }) {
   return (
@@ -125,6 +172,11 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
   const [filter, setFilter] = useState<DeviceFilter>(() => ({ ...noDeviceFilter, status: statusFromHash(window.location.hash) }));
   const [bulk, setBulk] = useState<{ what: 'upgrade' | 'panel'; rows: Device[] } | undefined>();
   const [picked, setPicked] = useState<PickedCommand>();
+  const narrow = useMedia(phoneQuery);
+  // Plugins that cannot start only because a hub is down read as one message, not one alert each.
+  const clusterDown = useMemo(() => splitClusterDown(fromPlugins.failing), [fromPlugins.failing]);
+  // While the hub does not answer, the shell's banner says so once: no second alert for the same cause.
+  const pluginsError = hubDown ? undefined : fromPlugins.error;
 
   const list = useMemo(
     () => (devices.data ?? []).slice().sort((a, b) => statusRank(a.status) - statusRank(b.status) || displayName(a).localeCompare(displayName(b))),
@@ -429,8 +481,17 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
           }
         />
 
-        {/* While the hub does not answer, the shell's banner says so once: no second alert for the same cause. */}
-        <PluginDeviceNotes unset={fromPlugins.unset} failing={fromPlugins.failing} error={hubDown ? undefined : fromPlugins.error} />
+        {pluginsError && isClusterUnavailable(pluginsError) ? (
+          <Alert type="error" header="Could not load devices from plugins">
+            <LoadError error={pluginsError} />
+          </Alert>
+        ) : null}
+        {clusterDown.cluster.length > 0 ? <ClusterDownPlugins failing={clusterDown.cluster} /> : null}
+        <PluginDeviceNotes
+          unset={fromPlugins.unset}
+          failing={clusterDown.other}
+          error={pluginsError && !isClusterUnavailable(pluginsError) ? pluginsError : undefined}
+        />
 
         {devices.isError && !(hubDown && devices.data) ? (
           <Alert type="error" header="Could not load devices">
@@ -451,7 +512,7 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
                 ? deviceFilterText(r.device, (r.device.facts.interfaces ?? []).flatMap((i) => i.ips).join(' '))
                 : `${rowName(r)} ${r.plugin.device.id} ${r.plugin.label} ${r.plugin.plugin.name}`
             }
-            filterPlaceholder="Find a device by name, address or label"
+            filterPlaceholder={narrow ? 'Find a device' : 'Find a device by name, address or label'}
             propertyFilter={propertyFilter}
             selection="multi"
             selectionActions={selectionActions}
