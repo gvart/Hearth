@@ -1,0 +1,36 @@
+web/src/components/NotificationsPage.tsx
+  s_18b57982fdff93::t_5580b0d463611e 54
+web/test/runs-feedback.test.mjs
+  s_18b57982fdff93::t_ecbccc1b79291e 9,130,135,142,144
+web/src/components/ui/flashes.ts
+  s_18b57982fdff93::t_c1768bf80ec31e 18-20,22,27-28,69,71,85,92,96-105,112-116,118-142,145
+web/src/components/AutomationEditor.tsx
+  s_18b57982fdff93::t_5580b0d463611e 269
+web/src/components/AutomationRuns.tsx
+  s_18b57982fdff93::t_7b7401f9e8f07f 304-305
+  s_18b57982fdff93::t_0a496fa9f1f591 209,253-254,264-265,306,308,349,496
+web/src/components/ApprovalsPage.tsx
+  s_18b57982fdff93::t_e66f71edecc9d3 2,11,28,428-459,463,488-490
+web/test/flashscope.test.mjs
+  s_18b57982fdff93::t_73c8830a45c73e 1-95
+web/src/components/ui/feedback.tsx
+  s_18b57982fdff93::t_ecbccc1b79291e 6,142-145,159,167
+web/src/components/ConnectPlatformWizard.tsx
+  s_18b57982fdff93::t_5580b0d463611e 311,504,513,523,540
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "688c7b27e018250de5e6a5a41963d87d7ea02a0d",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
