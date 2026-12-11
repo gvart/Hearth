@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { reauthenticate, settleReauthPrompt, useReauthPrompt, useRememberReauth } from '../api/reauth.ts';
 import { reauthErrorText } from '../pageerror.ts';
 import { Modal } from './Modal.tsx';
+import { reauthCheck } from './reauthcheck.ts';
 import { ExpandableSection } from './ui/index.tsx';
 
 /**
@@ -18,7 +19,7 @@ function ReauthDialog() {
   const [password, setPassword] = useState('');
   const remember = useRememberReauth();
   const check = useMutation({
-    mutationFn: reauthenticate,
+    ...reauthCheck(() => reauthenticate(password)),
     onSuccess: (r) => {
       remember(r);
       settleReauthPrompt(true);
@@ -50,7 +51,7 @@ function ReauthDialog() {
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          check.mutate(password);
+          check.mutate();
         }}
       >
         <p className="muted small">
