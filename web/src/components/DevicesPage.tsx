@@ -29,7 +29,7 @@ import { PluginCommandDialog } from './PluginCommandDialog.tsx';
 import { PluginDeviceCommands, PluginDeviceNotes } from './PluginDevices.tsx';
 import { clusterDownPluginsText, errorSummary, splitClusterDown, type FailingPlugin } from './pluginErrors.ts';
 import { useClusterMembers } from '../api/cluster.ts';
-import { membersDown } from '../cluster.ts';
+import { downWord, membersDown } from '../cluster.ts';
 import { isClusterUnavailable } from '../pageerror.ts';
 import { LoadError } from './LoadError.tsx';
 import { usePluginDevices, type PickedCommand, type PluginDeviceRow } from './pluginDeviceRows.ts';
@@ -105,7 +105,7 @@ function PluginStatus({ status, label, stale = false }: { status: PluginDeviceSt
  */
 function ClusterDownPlugins({ failing }: { failing: FailingPlugin[] }) {
   const members = useClusterMembers();
-  const down = membersDown(members.data?.members ?? []).map((m) => m.id);
+  const down = membersDown(members.data?.members ?? []).map((m) => ({ id: m.id, word: downWord(m) }));
   const { header, text } = clusterDownPluginsText(
     failing.map((p) => p.name),
     down,
@@ -482,7 +482,7 @@ export function DevicesPage({ hubDown = false }: { hubDown?: boolean }) {
         />
 
         {pluginsError && isClusterUnavailable(pluginsError) ? (
-          <Alert type="error" header="Could not load the devices plugins report">
+          <Alert type="error" header="Could not load devices from plugins">
             <LoadError error={pluginsError} />
           </Alert>
         ) : null}

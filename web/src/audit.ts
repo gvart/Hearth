@@ -385,7 +385,8 @@ const runbookActions: Record<string, string> = {
 /**
  * What one entry did: actionLabel, except that a runbook's step reads as the runbook's, not as an
  * automation's ("Runbook restarted a service"). Given its outcome, an action policy denied or held
- * for approval reads as asked for, since it did not run (then): "Automation tried to run a command";
+ * for approval reads as asked for, since it did not run (then): "Automation tried to run a command",
+ * "Automation asked to run a command" while held;
  * and an AI explanation that was only previewed reads as such.
  */
 export function entryActionLabel(action: string, actorKind: string, actorId: string, outcome?: { decision: string; detail?: unknown }): string {
@@ -396,7 +397,9 @@ export function entryActionLabel(action: string, actorKind: string, actorId: str
   if ((outcome?.decision === 'deny' || outcome?.decision === 'confirm') && hasRequestName(action)) {
     const asked = requestLabel(action);
     const what = asked.charAt(0).toLowerCase() + asked.slice(1);
-    return actorKind === 'automation' ? `${runbook ? 'Runbook' : 'Automation'} tried to ${what}` : `Tried to ${what}`;
+    // Held, it waits for a person: it asked; denied (or withdrawn), it tried.
+    const verb = outcome.decision === 'confirm' ? 'asked to' : 'tried to';
+    return actorKind === 'automation' ? `${runbook ? 'Runbook' : 'Automation'} ${verb} ${what}` : `${verb === 'asked to' ? 'Asked' : 'Tried'} to ${what}`;
   }
   return (runbook ? runbookActions[action] : undefined) ?? actionLabel(action);
 }

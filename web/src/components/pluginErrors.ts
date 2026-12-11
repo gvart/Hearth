@@ -303,11 +303,11 @@ function knownProblem(details: string, label: string): PluginProblem | undefined
 
 /**
  * Whether an error is the cluster refusing something because a hub it needs is down: too few of the
- * hubs holding a record answer ("1 of 2 replicas reachable, 2 needed", "too few replicas reachable"),
- * or the hub answered 503 cluster_unavailable.
+ * hubs holding a record answer ("1 of 2 replicas reachable, 2 needed", "too few replicas reachable").
  */
 export function isClusterDown(raw: string): boolean {
-  return /too few replicas reachable|\d+ of \d+ replicas reachable|cluster unavailable|cluster_unavailable/i.test(raw);
+  // Only the hub cluster's own words: a Kubernetes or Talos plugin may say "cluster unavailable" of its cluster.
+  return /too few replicas reachable|\d+ of \d+ replicas reachable/i.test(raw);
 }
 
 /** The cluster refusing something while a hub is down, in words: nothing was done, and where to look. */
@@ -336,17 +336,28 @@ export function splitClusterDown<T extends FailingPlugin>(failing: readonly T[])
 
 /**
  * One message for every plugin the cluster keeps from starting: how many, which hub is down (by its
- * id; "another hub" when no member is known to be down) and why. down lists the hubs that are down.
+ * id; "another hub" when no member is known to be down) and why. down lists the hubs that are not
+ * up, each with how it is said (downWord: "down", or "not answering" while it may come back).
  */
-export function clusterDownPluginsText(names: readonly string[], down: readonly string[]): { header: string; text: string } {
+export function clusterDownPluginsText(
+  names: readonly string[],
+  down: readonly { id: string; word: string }[],
+): { header: string; text: string } {
+  const words = [...new Set(down.map((d) => d.word))];
+  const word = words.length === 1 ? (words[0] ?? 'down') : 'unreachable';
+  const first = down[0];
   const hub =
-    down.length === 1 && down[0] ? `hub ${down[0]} is` : down.length > 1 ? `hubs ${down.join(' and ')} are` : 'another hub of the cluster is';
+    down.length === 1 && first
+      ? `hub ${first.id} is ${first.word}`
+      : down.length > 1
+        ? `hubs ${down.map((d) => d.id).join(' and ')} are ${word}`
+        : 'another hub of the cluster is down';
   const one = names.length === 1;
   const many = down.length > 1;
   const which = names.length === 1 ? `Plugin ${names[0] ?? ''} cannot` : `${String(names.length)} plugins cannot`;
   const list = names.length > 1 ? ` (${listWords(names)})` : '';
   return {
-    header: `${which} start while ${hub} down`,
+    header: `${which} start while ${hub}`,
     text: `The cluster needs ${many ? 'those hubs' : 'that hub'} to record ${one ? 'its' : 'their'} start${list}. ${one ? 'It starts by itself' : 'They start by themselves'} once ${many ? 'they are' : 'it is'} back, or after removing ${many ? 'them' : 'it'} on the Cluster page.`,
   };
 }

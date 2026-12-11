@@ -19,7 +19,9 @@ const pluginStart =
 test('a cluster that cannot record a write reads as a hub of the cluster down, never as cannot reach', () => {
   assert.ok(isClusterDown(pluginStart));
   assert.ok(isClusterDown('apply append_audit: 1 of 3 replicas reachable, 2 needed'));
-  assert.ok(isClusterDown('cluster unavailable'));
+  // A platform plugin's own cluster is not the hub cluster.
+  assert.ok(!isClusterDown('kubernetes: cluster unavailable'));
+  assert.ok(!isClusterDown('cluster_unavailable'));
   assert.ok(!isClusterDown('dial tcp 127.0.0.1:9: connect: connection refused'));
   const want = "Another hub of the cluster can't be reached, so the cluster refused this and nothing was done.";
   assert.equal(errorSummary(pluginStart, 'ntfy'), want);
@@ -58,6 +60,7 @@ test('plugins the cluster keeps from starting are one message, with a count and 
     { name: 'ntfy', state: 'restarting', error: pluginStart },
     { name: 'pihole', state: 'restarting', error: pluginStart.replaceAll('ntfy', 'pihole') },
     { name: 'k8s', state: 'failed', error: 'x509: certificate signed by unknown authority' },
+    { name: 'kubernetes', state: 'failed', error: 'kubernetes: cluster unavailable' },
   ];
   const { cluster, other } = splitClusterDown(failing);
   assert.deepEqual(
@@ -66,11 +69,12 @@ test('plugins the cluster keeps from starting are one message, with a count and 
   );
   assert.deepEqual(
     other.map((p) => p.name),
-    ['k8s'],
+    ['k8s', 'kubernetes'],
   );
 
-  const two = clusterDownPluginsText(['ntfy', 'openai', 'pihole'], ['hub-b']);
+  const two = clusterDownPluginsText(['ntfy', 'openai', 'pihole'], [{ id: 'hub-b', word: 'down' }]);
   assert.equal(two.header, '3 plugins cannot start while hub hub-b is down');
+  assert.equal(clusterDownPluginsText(['ntfy'], [{ id: 'hub-b', word: 'not answering' }]).header, 'Plugin ntfy cannot start while hub hub-b is not answering');
   assert.equal(
     two.text,
     'The cluster needs that hub to record their start (ntfy, openai and pihole). They start by themselves once it is back, or after removing it on the Cluster page.',
@@ -78,7 +82,10 @@ test('plugins the cluster keeps from starting are one message, with a count and 
   const one = clusterDownPluginsText(['ntfy'], []);
   assert.equal(one.header, 'Plugin ntfy cannot start while another hub of the cluster is down');
   assert.match(one.text, /^The cluster needs that hub to record its start\. It starts by itself once it is back/);
-  const hubs = clusterDownPluginsText(['ntfy', 'openai'], ['hub-b', 'hub-c']);
+  const hubs = clusterDownPluginsText(['ntfy', 'openai'], [
+    { id: 'hub-b', word: 'down' },
+    { id: 'hub-c', word: 'down' },
+  ]);
   assert.equal(hubs.header, '2 plugins cannot start while hubs hub-b and hub-c are down');
   assert.match(hubs.text, /those hubs .* once they are back, or after removing them/);
 });
@@ -91,7 +98,8 @@ test('exec has one verb: Run a command, and an exec that did not run reads as tr
   const allowed = { decision: 'allow', result: 'ok' };
   assert.equal(entryActionLabel('automation.exec', 'automation', 'disk-report', allowed), 'Automation ran a command');
   assert.equal(entryActionLabel('automation.exec', 'automation', 'disk-report', { decision: 'deny' }), 'Automation tried to run a command');
-  assert.equal(entryActionLabel('automation.exec', 'automation', 'disk-report', { decision: 'confirm' }), 'Automation tried to run a command');
+  assert.equal(entryActionLabel('automation.exec', 'automation', 'disk-report', { decision: 'confirm' }), 'Automation asked to run a command');
+  assert.equal(entryActionLabel('device.exec', 'web', '127.0.0.1', { decision: 'confirm' }), 'Asked to run a command');
   assert.equal(entryActionLabel('automation.exec', 'automation', 'runbook/backup', { decision: 'deny' }), 'Runbook tried to run a command');
   assert.equal(entryActionLabel('automation.restart', 'automation', 'runbook/backup', allowed), 'Runbook restarted a service');
   assert.equal(entryActionLabel('device.exec', 'web', '127.0.0.1', { decision: 'deny' }), 'Tried to run a command');
