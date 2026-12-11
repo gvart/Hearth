@@ -206,7 +206,7 @@ function showRuns(id: string) {
 }
 
 /** The message on how a run by hand ended: done goes by itself; denied or failed stays, with what to do. */
-function flashOutcome(flashId: string, id: string, run: AutomationRun, called: string, warning?: string) {
+function flashOutcome(flashId: string, id: string, run: AutomationRun, called: string, warning?: string, asked?: string) {
   const o = runOutcome(run, called);
   const view = (
     <Button
@@ -250,6 +250,8 @@ function flashOutcome(flashId: string, id: string, run: AutomationRun, called: s
     ),
     action: view,
     autoDismiss: o.type === 'success' && !warning,
+    // About this automation: shown on its page, on Automations and where it was asked; hidden elsewhere until dismissed.
+    scope: [`#/automations/edit/${encodeURIComponent(id)}`, '#/automations', ...(asked ? [asked] : [])],
   });
 }
 
@@ -259,6 +261,8 @@ interface Followed {
   called: string;
   flashId: string;
   warning?: string;
+  /** The page it was asked on: its outcome shows there too. */
+  asked?: string;
   started: number;
   /** Followed until then: a hold moves it to the approval's expiry, a decision a minute on. */
   until: number;
@@ -297,9 +301,11 @@ function whenShown(): Promise<void> {
  * hidden (its deadlines do not move). It lives on when the button is gone (the person went to
  * Approvals); a read refused as signed out ends it.
  */
-function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string) {
+// Approvals follows an approved run with the same loop; moving it out would move this file's whole follow-up.
+// eslint-disable-next-line react-refresh/only-export-components
+export function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string, asked?: string) {
   const now = Date.now();
-  const f: Followed = { runId, called, flashId, warning, started: now, until: now + followFor };
+  const f: Followed = { runId, called, flashId, warning, asked, started: now, until: now + followFor };
   const runs = following.get(id);
   if (runs) {
     runs.set(runId, f);
@@ -340,7 +346,7 @@ async function followLoop(qc: QueryClient, id: string, followed: Map<string, Fol
       if (done) {
         followed.delete(f.runId);
         dismissFlash(heldFlash);
-        flashOutcome(f.flashId, id, done, f.called, f.warning);
+        flashOutcome(f.flashId, id, done, f.called, f.warning, f.asked);
         void runsChanged();
         if (f.shown) {
           void qc.invalidateQueries({ queryKey: ['approvals'] });
@@ -487,7 +493,7 @@ export function RunNowButton({
               action: viewRuns,
               scope,
             });
-            followRun(qc, id, res.id, called, flashId, res.warning);
+            followRun(qc, id, res.id, called, flashId, res.warning, scope);
           },
           (err: unknown) => {
             req.answered = true;

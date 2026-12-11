@@ -3,7 +3,7 @@
 // go by themselves). Their rules are in feedback.css.
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { dismissFlash, dropScopedFlashes, flashes, subscribeFlashes, type FlashItem } from './flashes.ts';
+import { dismissFlash, flashes, inScope, pageOpened, subscribeFlashes, type FlashItem } from './flashes.ts';
 import { buttonClass } from './classes.ts';
 import { pointsHere, stackFlashes, stackSummary } from './flashstack.ts';
 import { Icon, type IconName } from './Icon.tsx';
@@ -139,8 +139,10 @@ function Flash({ f }: { f: FlashItem }) {
 /**
  * The page's messages, raised with flash() from flashes.ts (a failure that must stay readable: until
  * dismissed) or toast() from toasts.ts (a success: it goes after a few seconds, never while hovered
- * or focused). Each stays across pages, except one scoped to a page: it goes once another opens,
- * as it is about another resource. A notice whose one button opens the page already open is
+ * or focused). A success or a toast goes once another page opens (one raised just before goes
+ * along: a save that moves to its new address); a failure, a warning or a notice stays. One scoped
+ * to some pages (a run's outcome: its automation, Automations, where it was asked) is about them:
+ * elsewhere a success goes, the rest is hidden and shows again there until dismissed. A notice whose one button opens the page already open is
  * hidden there (flashstack.ts pointsHere), and shows again elsewhere while it applies. Among three
  * messages or more, notices stack into the newest one and a count; "Show all" opens them. A
  * failure, a warning or a success always shows. Mounted once, by the shell, at the top of the
@@ -154,7 +156,7 @@ export function Flashbar() {
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const onHash = () => {
-      dropScopedFlashes(window.location.hash);
+      pageOpened(window.location.hash);
       setRoute(window.location.hash);
     };
     window.addEventListener('hashchange', onHash);
@@ -162,7 +164,7 @@ export function Flashbar() {
       window.removeEventListener('hashchange', onHash);
     };
   }, []);
-  const here = all.filter((f) => !pointsHere(f, route));
+  const here = all.filter((f) => inScope(f, route) && !pointsHere(f, route));
   const { shown, top } = stackFlashes(here, expanded);
   const visible = new Set(shown.map((f) => f.id));
   // Opened, the stack keeps its "Show fewer" while it would still stack.

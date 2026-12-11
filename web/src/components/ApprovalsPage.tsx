@@ -1,4 +1,5 @@
 import { classHint, classLabel, classTone } from '../actionclass.ts';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, type Approval, type ApprovalStatus } from '../api/client.ts';
 import { useApprovals, useDecideApproval, useRunbooks } from '../api/hooks.ts';
@@ -7,6 +8,7 @@ import { useAutomations } from '../api/automations.ts';
 import { actorNames, actorParts, actorText, requestLabel, type ActorNames } from '../audit.ts';
 import { approvalDetail, planLabel, planValue, splitPending } from '../automations/session.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
+import { followRun } from './AutomationRuns.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
 import './ApprovalsPage.css';
@@ -23,6 +25,7 @@ import {
   type StatusType,
   type TableColumn,
 } from './ui/index.tsx';
+import { buttonClass } from './ui/classes.ts';
 import { flash } from './ui/flashes.ts';
 import { toast } from './ui/toasts.ts';
 
@@ -422,9 +425,42 @@ export function ApprovalsPage() {
   );
 }
 
+/** The automation run an approval holds mid-way (a step of it): its automation and run ids. */
+function heldStep(a: Approval): { automation: string; run: string } | undefined {
+  const run = a.detail.run;
+  return a.actor_kind === 'automation' && a.actor_id && typeof run === 'string' && run !== '' ? { automation: a.actor_id, run } : undefined;
+}
+
+/**
+ * Approved a step of an automation's run: the run goes on, and how it ends shows here too, as after
+ * Run now (followRun: the same message, the same loop for the automation).
+ */
+function followApproved(qc: ReturnType<typeof useQueryClient>, a: Approval, names: ActorNames): boolean {
+  const held = heldStep(a);
+  if (!held) {
+    return false;
+  }
+  const called = names.automation(held.automation) ?? held.automation;
+  const flashId = `run-automation-${held.automation}`;
+  flash({
+    id: flashId,
+    type: 'in-progress',
+    header: `Running ${called}`,
+    content: `Approved: ${approvalTitle(a)}. How the run ends shows here.`,
+    action: (
+      <a className={buttonClass('secondary')} href={`#/automations/edit/${encodeURIComponent(held.automation)}`}>
+        View runs
+      </a>
+    ),
+  });
+  followRun(qc, held.automation, held.run, called, flashId, undefined, window.location.hash);
+  return true;
+}
+
 /** The plan of a held action and the admin password again: approving runs it at once. */
 function ApproveDialog({ approval, names, onClose }: { approval: Approval; names: ActorNames; onClose: () => void }) {
   const decide = useDecideApproval();
+  const qc = useQueryClient();
   const [password, setPassword] = useState('');
   const wrongPassword = decide.error instanceof ApiError && decide.error.code === 'reauth_failed';
 
@@ -449,7 +485,9 @@ function ApproveDialog({ approval, names, onClose }: { approval: Approval; names
             {
               onSuccess: () => {
                 onClose();
-                toast(`Approved: ${approvalTitle(approval)}. It runs now.`);
+                if (!followApproved(qc, approval, names)) {
+                  toast(`Approved: ${approvalTitle(approval)}. It runs now.`);
+                }
               },
               onError: (err) => {
                 setPassword('');

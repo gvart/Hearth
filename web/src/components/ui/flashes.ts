@@ -15,14 +15,17 @@ export interface FlashItem {
   /** A success that goes by itself after a few seconds, not while hovered or focused (toast()). */
   autoDismiss?: boolean;
   /**
-   * The page it is about (a route such as #/automations/edit/x): it goes once another page opens.
-   * Unset, it stays across pages.
+   * The pages it is about (routes such as #/automations/edit/x; a query is ignored). Elsewhere a
+   * success or a toast goes once another page opens; a failure, a warning or a notice is only hidden
+   * there, and shows again on its pages until dismissed. Unset, it shows on every page.
    */
-  scope?: string;
+  scope?: string | string[];
 }
 
 let list: FlashItem[] = [];
 let next = 1;
+/** When each message was raised (ms), by id: a toast raised just before a page opens goes along. */
+const raised = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -63,8 +66,9 @@ const passing = (f: FlashItem) => f.type === 'success' || f.autoDismiss === true
  * notice that waits on something (a held run) is never dropped: its owner or the viewer removes it,
  * and the flashbar stacks the notices (flashstack.ts).
  */
-export function flash(item: Omit<FlashItem, 'id'> & { id?: string }): string {
+export function flash(item: Omit<FlashItem, 'id'> & { id?: string }, now: number = Date.now()): string {
   const id = item.id ?? `flash-${String(next++)}`;
+  raised.set(id, now);
   const added = { ...item, id };
   // The same id replaces the message shown; so does the same words of the same kind raised without
   // one, so a failure raised again and again stays one message, not a growing list.
@@ -78,13 +82,25 @@ export function flash(item: Omit<FlashItem, 'id'> & { id?: string }): string {
     }
   }
   list = shown;
+  forgetGone();
   emit();
   return id;
 }
 
 export function dismissFlash(id: string) {
   list = list.filter((f) => f.id !== id);
+  forgetGone();
   emit();
+}
+
+/** Forgets when the messages no longer shown were raised. */
+function forgetGone() {
+  const ids = new Set(list.map((f) => f.id));
+  for (const id of raised.keys()) {
+    if (!ids.has(id)) {
+      raised.delete(id);
+    }
+  }
 }
 
 /** The route a scope or a location hash names: without its query, "#/" for none. */
@@ -93,12 +109,40 @@ function routeOf(hash: string): string {
   return path === '' || path === '#' ? '#/' : path;
 }
 
-/** Drops the messages scoped to a page other than route (a location hash): they are about another resource. */
-export function dropScopedFlashes(route: string) {
+/** Whether a message is about the page of route (a location hash): its scope names it, or it has none. */
+export function inScope(f: Pick<FlashItem, 'scope'>, route: string): boolean {
+  if (f.scope === undefined) {
+    return true;
+  }
   const here = routeOf(route);
-  const kept = list.filter((f) => f.scope === undefined || routeOf(f.scope) === here);
+  return (typeof f.scope === 'string' ? [f.scope] : f.scope).some((s) => routeOf(s) === here);
+}
+
+/**
+ * A toast raised this shortly before a page opens goes along to it: a save that moves to the saved
+ * file's address, a revoke that goes back to the list.
+ */
+export const redirectGrace = 1_500;
+
+/**
+ * What changes once the page of route (a location hash) opens: the successes and toasts of the page
+ * left go ("Saved" is about that page), apart from those scoped to this page too and a toast raised
+ * just before (redirectGrace). A failure, a warning or a notice stays: one scoped elsewhere is only
+ * hidden here (inScope), never dropped, and shows again on its pages until dismissed.
+ */
+export function pageOpened(route: string, now: number = Date.now()) {
+  const kept = list.filter((f) => {
+    if (!passing(f)) {
+      return true;
+    }
+    if (f.scope !== undefined) {
+      return inScope(f, route);
+    }
+    return now - (raised.get(f.id) ?? 0) < redirectGrace;
+  });
   if (kept.length !== list.length) {
     list = kept;
+    forgetGone();
     emit();
   }
 }
