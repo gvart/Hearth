@@ -158,6 +158,11 @@ const done: Record<string, string> = {
   resume: 'Resumed',
 };
 
+/** An AI explanation's entry that only previewed what would be sent (its detail's preview). */
+function isAIPreview(e: { action?: string; detail?: unknown }): boolean {
+  return e.action === 'ai.explain' && detailOf(e).preview === true;
+}
+
 function detailOf(e: { detail?: unknown }): Record<string, unknown> {
   return e.detail && typeof e.detail === 'object' ? (e.detail as Record<string, unknown>) : {};
 }
@@ -380,9 +385,13 @@ const runbookActions: Record<string, string> = {
 /**
  * What one entry did: actionLabel, except that a runbook's step reads as the runbook's, not as an
  * automation's ("Runbook restarted a service"). Given its outcome, an action policy denied or held
- * for approval reads as asked for, since it did not run (then): "Automation tried to run a command".
+ * for approval reads as asked for, since it did not run (then): "Automation tried to run a command";
+ * and an AI explanation that was only previewed reads as such.
  */
-export function entryActionLabel(action: string, actorKind: string, actorId: string, outcome?: { decision: string }): string {
+export function entryActionLabel(action: string, actorKind: string, actorId: string, outcome?: { decision: string; detail?: unknown }): string {
+  if (outcome && isAIPreview({ action, detail: outcome.detail })) {
+    return 'Previewed what AI would be sent';
+  }
   const runbook = actorKind === 'automation' && actorId.startsWith('runbook/');
   if ((outcome?.decision === 'deny' || outcome?.decision === 'confirm') && hasRequestName(action)) {
     const asked = requestLabel(action);
@@ -638,10 +647,10 @@ export interface Outcome {
 /**
  * One outcome for an entry, from its decision and result: Done, Failed, Denied, Withdrawn, Waiting for
  * approval (a hold still pending; pending holds the ids of the approvals that wait), Held for
- * approval (a hold since decided or expired: a later entry says how), Test or No outcome
- * recorded.
+ * approval (a hold since decided or expired: a later entry says how), Test, Preview (an AI
+ * explanation only previewed, given the entry's action and detail) or No outcome recorded.
  */
-export function outcomeOf(e: { decision: string; result: string }, pending: ReadonlySet<string> = new Set()): Outcome {
+export function outcomeOf(e: { decision: string; result: string; action?: string; detail?: unknown }, pending: ReadonlySet<string> = new Set()): Outcome {
   // A held request whose requester stopped waiting (a run cancelled, an automation deleted): no one refused it.
   if (e.decision === 'deny' && e.result.startsWith('approval withdrawn by the requester')) {
     return { label: 'Withdrawn', tone: 'neutral', title: 'The requester stopped waiting before anyone decided: nothing ran.' };
@@ -657,6 +666,10 @@ export function outcomeOf(e: { decision: string; result: string }, pending: Read
   }
   if (e.result.startsWith('error:')) {
     return { label: 'Failed', tone: 'danger', title: 'Policy allowed it, and it failed while it ran.' };
+  }
+  // Only what would be sent was shown: the model was not asked, so the outcome is not the explanation's.
+  if (e.decision === 'allow' && e.result === 'ok' && isAIPreview(e)) {
+    return { label: 'Preview', tone: 'neutral', title: 'Only what would be sent was shown: nothing went to the model.' };
   }
   if (e.result.startsWith('dry-run')) {
     return { label: 'Test', tone: 'neutral', title: 'Policy allowed it; it was only a test, nothing ran.' };

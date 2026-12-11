@@ -10,7 +10,7 @@ import {
   splitClusterDown,
   stepProblem,
 } from '../src/components/pluginErrors.ts';
-import { entryActionLabel, requestLabel, runLogText } from '../src/audit.ts';
+import { entryActionLabel, outcomeOf, requestLabel, runLogText } from '../src/audit.ts';
 import { runStatus, stepStatus } from '../src/runstatus.ts';
 
 const pluginStart =
@@ -127,4 +127,17 @@ test('a denied step says it did not run; a denied run stays Denied', () => {
   assert.equal(stepStatus('denied').label, 'Denied, not run');
   assert.equal(stepStatus('ok').label, 'Done');
   assert.equal(runStatus('denied').label, 'Denied');
+});
+
+test('an AI explanation reads as its own outcome: a preview is not the explanation, a failure is Failed', () => {
+  const preview = { action: 'ai.explain', decision: 'allow', result: 'ok', detail: { preview: true, plugin: 'openai' } };
+  const failed = { action: 'ai.explain', decision: 'allow', result: 'error: plugin command failed: cannot reach 127.0.0.1:9', detail: { preview: false } };
+  const answered = { action: 'ai.explain', decision: 'allow', result: 'ok', detail: { preview: false } };
+  assert.equal(outcomeOf(preview).label, 'Preview');
+  assert.equal(entryActionLabel(preview.action, 'web', '127.0.0.1', preview), 'Previewed what AI would be sent');
+  assert.equal(outcomeOf(failed).label, 'Failed');
+  assert.equal(entryActionLabel(failed.action, 'web', '127.0.0.1', failed), 'Asked AI to explain a device');
+  assert.equal(outcomeOf(answered).label, 'Done');
+  // A denied preview is still Denied.
+  assert.equal(outcomeOf({ ...preview, decision: 'deny', result: 'denied' }).label, 'Denied');
 });
