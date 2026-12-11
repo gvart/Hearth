@@ -45,7 +45,14 @@ export interface SafeToStopReason {
 export interface SafeToStop {
   safe: boolean;
   reasons?: SafeToStopReason[];
+  /** Once this hub stops, one hub is left with no other to reach: it runs alone, with limits (#587). */
+  alone?: boolean;
 }
+
+/** What the one hub left of two keeps doing, and what it refuses after 60 s alone (#587). */
+export const ALONE_TEXT =
+  'it keeps sign-in, re-auth, the audit log, plugin pages and safe actions. After 60 s alone it refuses risky actions ' +
+  '(terminal, exec, restarts, plugin starts, runbook steps, adding devices or hubs) until the other hub is back.';
 
 /**
  * Whether the Cluster page shows the calm "runs on its own" card: one hub, nothing under way.
@@ -95,11 +102,11 @@ export function safeToStopLine(s: ClusterStatus): { ok: boolean; title: string; 
     return undefined;
   }
   if (ss.safe) {
-    return {
-      ok: true,
-      title: 'Safe to stop this hub',
-      reasons: ['Every record it keeps is also on another running hub, and another hub serves this page.'],
-    };
+    const reasons = ['Every record it keeps is also on another running hub, and another hub serves this page.'];
+    if (ss.alone) {
+      reasons.push(`Once it stops, the other hub runs alone: ${ALONE_TEXT}`);
+    }
+    return { ok: true, title: 'Safe to stop this hub', reasons };
   }
   return { ok: false, title: 'Not safe to stop this hub yet', reasons: (ss.reasons ?? []).map((r) => safeToStopReason(r, s.members)) };
 }
@@ -218,7 +225,15 @@ const catchingUp = new Set(['replica_behind', 'only_copy', 'hand_off', 'writes_i
  * while every member is up. With one down, some records already have a copy fewer, so another hub
  * stopping could lose them.
  */
-export function survivesAStop(s: ClusterStatus): { ok: boolean; title: string; text: string; summary: string; syncing?: boolean } {
+export function survivesAStop(s: ClusterStatus): {
+  ok: boolean;
+  title: string;
+  text: string;
+  summary: string;
+  syncing?: boolean;
+  /** Keeps working, but the hub left alone refuses risky actions after 60 s (2 hubs). */
+  limited?: boolean;
+} {
   if (!s.highly_available) {
     return { ok: false, title: 'Not yet', text: 'It needs 2 hubs that store data, and 2 copies of each record.', summary: 'not yet protected against a hub stopping' };
   }
@@ -250,6 +265,17 @@ export function survivesAStop(s: ClusterStatus): { ok: boolean; title: string; t
       title: 'Not yet',
       text: 'Only this hub serves this page and the agents: promote another hub to master.',
       summary: 'not yet protected against a hub stopping',
+    };
+  }
+  // With 2 hubs, the one left cannot tell a stop from a split: it runs alone, with the isolated floor.
+  const hubs = (s.members ?? []).filter((m) => m.state !== 'left' && (m.roles.includes('storage') || m.roles.includes('master')));
+  if (hubs.length === 2) {
+    return {
+      ok: true,
+      limited: true,
+      title: 'Yes, with limits',
+      text: `Either hub can stop and nothing is lost. The one left runs alone: ${ALONE_TEXT} Run 3 hubs to keep those too.`,
+      summary: 'keeps working, with limits, if a hub stops',
     };
   }
   return { ok: true, title: 'Yes', text: 'Any one hub can stop and nothing is lost.', summary: 'keeps working if a hub stops' };

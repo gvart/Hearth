@@ -32,8 +32,9 @@ import (
 // a write meant for a replica that is down goes to the next live member of
 // the preference list instead, and the coordinator keeps a hint (hints.go)
 // that delivers it to the replica once it is back. Critical writes wait for
-// W = min(2, N) replicas, and fail fast with store.ErrUnavailable when fewer
-// are live; every other write waits for the coordinator alone and is copied
+// W = min(2, N) replicas (W = 1 when at most two members hold the row:
+// writeQuorum), and fail fast with store.ErrUnavailable when fewer are
+// live; every other write waits for the coordinator alone and is copied
 // in the background.
 //
 // Members talk over the gossip port's mutual TLS (gossipReplica
@@ -512,14 +513,23 @@ func (v view) otherLiveMasters() []string {
 	return out
 }
 
-// writeQuorum is W for a write to replicas targets: min(2, N) for a
-// critical one, else 1.
-func writeQuorum(critical bool, n int) int {
-	if critical {
+// writeQuorum is W for a write of a row with n replicas, held by holders
+// members in all (the storage members on the ring for a sharded row, every
+// member holding the global rows for a global one): min(2, n) for a
+// critical one, else 1. A critical row that at most two members hold takes
+// W = 1 (#587): with one of the two down there is no stand-in to take a
+// second copy, so the survivor writes it alone, waits for the other if it
+// is live, and hints it otherwise. Three or more holders keep W = 2.
+func writeQuorum(critical bool, n, holders int) int {
+	if critical && holders > 2 {
 		return min(2, n)
 	}
 	return 1
 }
+
+// survivorWrites reports whether a critical row that holders members hold
+// is written by one of them alone when the other is down (writeQuorum).
+func survivorWrites(holders int) bool { return holders <= 2 }
 
 // majority is W for a write that needs a strict majority of its n replicas
 // (store.Route.Majority): two such writes always share a replica.
@@ -636,7 +646,7 @@ func (r *Replicator) applyRouted(ctx context.Context, cmd store.Command) (store.
 	if slices.Contains(live, v.self) {
 		return r.applyHere(ctx, cmd, route, v)
 	}
-	if len(live) < writeQuorum(route.Critical, v.n) {
+	if len(live) < writeQuorum(route.Critical, v.n, v.ring.Size()) {
 		return store.Result{}, fmt.Errorf("apply %s: %d of %d replicas reachable: %w", cmd.Op(), len(live), v.n, store.ErrUnavailable)
 	}
 	var lastErr error
@@ -785,12 +795,12 @@ func (r *Replicator) applyHere(ctx context.Context, cmd store.Command, route sto
 		}
 		for _, k := range keys {
 			live, _ := v.globals()
-			n := len(v.everyone)
+			n, holders := len(v.everyone), len(v.everyone)
 			if route.Kind == store.RouteKey || route.Kind == store.RouteSplit {
 				live, _ = v.targets(store.BucketOf(store.Token(k)))
-				n = v.n
+				n, holders = v.n, v.ring.Size()
 			}
-			if w := writeQuorum(true, n); len(live) < w {
+			if w := writeQuorum(true, n, holders); len(live) < w {
 				return store.Result{}, fmt.Errorf("apply %s: %d of %d replicas reachable, %d needed: %w",
 					cmd.Op(), len(live), n, w, store.ErrUnavailable)
 			}
@@ -1009,6 +1019,11 @@ func (r *Replicator) replicate(ctx context.Context, muts []store.Mutation, route
 			delete(live, m)
 		}
 		v.live = live
+		if survivorWrites(len(v.everyone)) {
+			// Of two holders, the other master died as the write went: it
+			// got a hint, and this one writes alone (#587).
+			v.liveMasters = slices.DeleteFunc(slices.Clone(v.liveMasters), func(m string) bool { return failed[m] })
+		}
 		if batches, _, groups, err = r.plan(ctx, muts, critical, v); err != nil {
 			return err
 		}
@@ -1075,14 +1090,14 @@ func (r *Replicator) plan(ctx context.Context, muts []store.Mutation, critical b
 			continue
 		}
 		live, down := v.placementTargets(p)
-		n := v.n
+		n, holders := v.n, v.ring.Size()
 		switch {
 		case p.Master:
-			n = len(v.masterSet)
+			n, holders = len(v.masterSet), len(v.masterSet)
 		case p.Global:
-			n = len(v.everyone)
+			n, holders = len(v.everyone), len(v.everyone)
 		}
-		g := writeGroup{live: live, w: writeQuorum(critical, n)}
+		g := writeGroup{live: live, w: writeQuorum(critical, n, holders)}
 		if critical && p.Global {
 			g.masters = v.liveMasters
 		}

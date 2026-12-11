@@ -57,7 +57,7 @@ test('survivesAStop counts the members down, not only the roles the hub counts',
   const a = member({ id: 'hub-a' });
   assert.deepEqual(
     [survivesAStop({ ...ha, members: [a, member()] }).ok, survivesAStop({ ...ha, members: [a, member()] }).title],
-    [true, 'Yes'],
+    [true, 'Yes, with limits'],
   );
   const down = survivesAStop({ ...ha, members: [a, member({ state: 'dead' })] });
   assert.equal(down.ok, false);
@@ -267,7 +267,8 @@ test('survivesAStop never says Yes while this hub is not safe to stop', () => {
   assert.deepEqual([syncing.ok, syncing.title, syncing.syncing], [false, 'Syncing', true]);
   const lone = survivesAStop({ ...ha, members: up, safe_to_stop: { safe: false, reasons: [{ kind: 'no_other_master', message: '' }] } });
   assert.deepEqual([lone.ok, lone.title], [false, 'Not yet']);
-  assert.equal(survivesAStop({ ...ha, members: up, safe_to_stop: { safe: true } }).title, 'Yes');
+  assert.equal(survivesAStop({ ...ha, members: up, safe_to_stop: { safe: true } }).title, 'Yes, with limits');
+  assert.equal(survivesAStop({ ...ha, members: [...up, member({ id: 'hub-c' })], safe_to_stop: { safe: true } }).title, 'Yes');
   // A member down still says so first.
   assert.equal(survivesAStop({ ...ha, members: [up[0], member({ state: 'dead' })], safe_to_stop: behind }).title, 'Not now');
 });
@@ -306,4 +307,30 @@ test('safeToStopLine: a hub that is up and behind is syncing, one that is down i
   assert.match(line('alive'), /^Hub hub-b is still syncing:/);
   assert.match(line('dead'), /^Hub hub-b is down, so/);
   assert.match(line('suspect'), /^Hub hub-b is not answering, so/);
+});
+
+test('survivesAStop with 2 hubs says what the one left does alone (#587)', () => {
+  const ha = { node_id: 'hub-a', storage_members: 2, replicas: 2, highly_available: true };
+  const a = member({ id: 'hub-a' });
+  const two = survivesAStop({ ...ha, members: [a, member()], safe_to_stop: { safe: true, alone: true } });
+  assert.deepEqual([two.ok, two.limited, two.title], [true, true, 'Yes, with limits']);
+  assert.match(two.text, /keeps sign-in, re-auth, the audit log, plugin pages and safe actions/);
+  assert.match(two.text, /After 60 s alone it refuses risky actions/);
+  assert.match(two.text, /Run 3 hubs/);
+  // A hub that left, or an agent host, is not one of the hubs.
+  const three = survivesAStop({ ...ha, members: [a, member(), member({ id: 'hub-c' })] });
+  assert.deepEqual([three.ok, three.limited, three.title], [true, undefined, 'Yes']);
+  const left = survivesAStop({ ...ha, members: [a, member(), member({ id: 'hub-c', state: 'left' })] });
+  assert.equal(left.title, 'Yes, with limits');
+  const agent = survivesAStop({ ...ha, members: [a, member(), member({ id: 'pi', roles: ['node'] })] });
+  assert.equal(agent.title, 'Yes, with limits');
+});
+
+test('safeToStopLine says the other hub runs alone once this one stops (#587)', () => {
+  const alone = safeToStopLine({ node_id: 'a', safe_to_stop: { safe: true, alone: true } });
+  assert.equal(alone.ok, true);
+  assert.equal(alone.reasons.length, 2);
+  assert.match(alone.reasons[1], /^Once it stops, the other hub runs alone: it keeps sign-in, re-auth/);
+  assert.match(alone.reasons[1], /until the other hub is back\.$/);
+  assert.equal(safeToStopLine({ node_id: 'a', safe_to_stop: { safe: true } }).reasons.length, 1);
 });

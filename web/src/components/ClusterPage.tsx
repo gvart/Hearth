@@ -80,7 +80,7 @@ export function ClusterPage() {
         <div className="cluster-fact">
           <dt>Keeps working if a hub stops</dt>
           <dd>
-            <StatusIndicator type={survives?.ok ? 'success' : survives?.syncing ? 'in-progress' : 'warning'}>
+            <StatusIndicator type={survives?.limited ? 'info' : survives?.ok ? 'success' : survives?.syncing ? 'in-progress' : 'warning'}>
               {survives?.title ?? 'Not yet'}
             </StatusIndicator>
           </dd>
@@ -187,7 +187,11 @@ function SafeToStopLine({ status }: { status: ClusterStatus }) {
         <strong>{line.title}</strong> <span className="muted">({status.node_id})</span>
       </p>
       {line.ok ? (
-        <p className="muted small">{line.reasons[0]}</p>
+        line.reasons.map((r) => (
+          <p key={r} className="muted small">
+            {r}
+          </p>
+        ))
       ) : (
         <ul className="safe-stop-reasons">
           {line.reasons.map((r) => (

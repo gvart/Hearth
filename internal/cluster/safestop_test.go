@@ -40,6 +40,8 @@ func TestSafeToStop(t *testing.T) {
 		member string
 		// says is a part of a reason's message.
 		says string
+		// alone: one hub would be left, with no other to reach (#587).
+		alone bool
 	}{
 		{
 			name:  "single hub: only copy and no other master",
@@ -58,7 +60,7 @@ func TestSafeToStop(t *testing.T) {
 				Self: "a", Ring: NewRing([]string{"a", "b"}), N: 2, Held: allBuckets, HoldsGlobal: true,
 				Peers: []safeStopPeer{caughtUp("b", true)},
 			},
-			safe: true,
+			safe: true, alone: true,
 		},
 		{
 			name: "a master's global rows: a caught-up storage member does not hold them for the other master",
@@ -199,6 +201,9 @@ func TestSafeToStop(t *testing.T) {
 			if !said {
 				t.Errorf("no reason says %q: %+v", tt.says, got.Reasons)
 			}
+			if tt.alone && !got.Alone {
+				t.Error("alone = false, want true: one hub would be left")
+			}
 		})
 	}
 }
@@ -287,5 +292,27 @@ func TestSafeToStopTwoMembers(t *testing.T) {
 	a.rep.antiEntropy(ctx)
 	if ss := check(); !ss.Safe {
 		t.Fatalf("not safe after a round with b: %+v", ss.Reasons)
+	}
+}
+
+// TestSafeToStopAlone: Alone says one hub would be left with no other to
+// reach (#587), whatever else holds; with two others live it is false.
+func TestSafeToStopAlone(t *testing.T) {
+	up := func(id string) safeStopPeer { return safeStopPeer{ID: id, Master: true, Live: true, Synced: true} }
+	down := safeStopPeer{ID: "c", Master: true}
+	for _, tc := range []struct {
+		name  string
+		peers []safeStopPeer
+		want  bool
+	}{
+		{"two hubs", []safeStopPeer{up("b")}, true},
+		{"three hubs, one down", []safeStopPeer{up("b"), down}, true},
+		{"three hubs", []safeStopPeer{up("b"), up("c")}, false},
+		{"no other hub live", []safeStopPeer{down}, false},
+	} {
+		ring := NewRing([]string{"a", "b", "c"})
+		if got := safeToStop(safeStopInput{Self: "a", Ring: ring, N: 2, Peers: tc.peers}).Alone; got != tc.want {
+			t.Errorf("%s: alone = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

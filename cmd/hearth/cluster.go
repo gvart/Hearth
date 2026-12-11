@@ -240,6 +240,9 @@ func writeStatus(out io.Writer, st cluster.Status) error {
 	if ss := st.SafeToStop; ss != nil {
 		if ss.Safe {
 			_, _ = fmt.Fprintln(tw, "Safe to stop this hub:\tyes")
+			if ss.Alone {
+				_, _ = fmt.Fprintf(tw, "  - %s\n", cluster.SafeStopAloneMessage)
+			}
 		} else {
 			_, _ = fmt.Fprintln(tw, "Safe to stop this hub:\tno")
 			for _, r := range ss.Reasons {

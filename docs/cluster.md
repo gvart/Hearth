@@ -218,7 +218,9 @@ dir and join it again.
   member**: see [Who may write what](#who-may-write-what).
 - **Writes.** Audit entries, certificates, revocations, tokens, approvals and configuration
   documents are **critical**: they need W = min(2, N) replicas and fail at once with 503
-  `cluster_unavailable` when fewer are reachable. The rows only masters hold need no quorum. A sign-in,
+  `cluster_unavailable` when fewer are reachable, unless at most two members hold the row: then the
+  one left writes it alone (see [Two hubs: the one left keeps working](#two-hubs-the-one-left-keeps-working)).
+  The rows only masters hold need no quorum. A sign-in,
   a new MCP or dashboard token, a panel or a share link is written on the master that runs it and sent
   to the other masters, each of them that is down (or left the gossip) getting it from a hint, so any
   one master signs in alone, one of two included. A sign-in on a master that dies before another has it
@@ -479,10 +481,13 @@ let every runbook run finish, or stop it.
 ## Guarantees
 
 - **No lost critical write while one storage member is down.** A critical write is acknowledged only
-  once two replicas hold it (when N ≥ 2).
+  once two replicas hold it (when N ≥ 2 and three or more members hold the row). With two holders, the
+  one left takes it alone and the other gets it when it is back: a critical write made while one of two
+  hubs was down is lost if the one left then loses its disk before the other is back
+  ([Two hubs](#two-hubs-the-one-left-keeps-working)).
 - **Writes on both sides of a split.** Each side keeps writing to the replicas it reaches; the sides
   converge by last writer wins when the split heals. Critical writes still need two replicas on the
-  writer's side.
+  writer's side, except where two members hold the row in all.
 - **Cut off, fail closed.** A master that has reached no other member for 60 seconds refuses
   `dangerous` actions and new enrollments and joins (each denial audited with the reason); reads and
   `safe` actions keep working, and the block lifts as soon as a peer answers. A cluster of one is never
@@ -494,6 +499,60 @@ let every runbook run finish, or stop it.
 - **Every action is decided and audited.** An action is decided by the master that received it, and its
   audit entry is a critical write made before the action runs. A cluster that cannot place that entry
   refuses the action and says why.
+
+## Two hubs: the one left keeps working
+
+([#587](https://github.com/gvart/hearth/issues/587)) With two hubs, each row is held by both, and when
+one is down there is no third member to take a second copy. Asking for two copies would stop the one
+left from writing its audit entries, so it could not sign in again, re-authenticate, start a plugin or
+show a plugin page. It writes alone instead:
+
+- **The rule.** A critical row needs W = min(2, N) copies when three or more members hold it (the
+  storage members on the ring, for a sharded row such as an audit entry or a certificate; every
+  storage member and master, for a global row such as a configuration document). When at most two
+  hold it, W = 1. The write still goes to the other holder and waits for it if it is live, so with both
+  up every row is on both. If the other is down, or fails as the write goes, the write is kept in this
+  hub's database and as a hint for the other, and the global rows' "another master must take it" check
+  passes over a master that has just failed. Three or more hubs keep W = 2: one of three left alone
+  still refuses critical writes. A hub that has not found its cluster since it started (the first 30
+  seconds, `seeking`) still refuses them, so a hub restarted with a stale database does not become the
+  only writer. Runbook runs keep their majority of masters.
+- **Audit first.** The policy engine writes the audit entry before the action runs, as before: the
+  entry is committed to the local SQLite database before the write returns, and an
+  action whose entry cannot be written (no store, `seeking`, a disk error) is refused and does not
+  run. The entry reaches the other hub from the hint when it is back, or from anti-entropy if the hint
+  was dropped (the hints are bounded).
+- **What the one left does.** It cannot tell the other hub stopped from a split in the network, so
+  the [isolated floor](#guarantees) applies unchanged: it keeps reads, sign-in, re-auth, the audit log,
+  plugin pages, safe actions and plugins already running. Once it has reached no other member for 60
+  seconds it refuses, audited as `floor:isolated`, every dangerous action (terminal, exec, restart,
+  Docker control, starting or restarting a plugin, a runbook step, a configuration import, a ceiling
+  raise, a password change) and every enrollment and join, until the other hub answers. This is the
+  case whether the other hub stopped cleanly or crashed. Run three hubs to keep those too.
+- **A split.** Both hubs up but cut off from each other each write alone. That is no worse than
+  before: before, neither side could write an audit entry, so neither could act; now both act as a
+  hub alone does, and after 60 seconds both are isolated and refuse what the floor refuses, which
+  bounds the lag of a revocation as the [guarantees](#guarantees) say. On the critical rows a split can
+  touch:
+
+  | Rows | Changed by, during a split | On the heal |
+  |---|---|---|
+  | Audit entries | every decision | append-only, each master its own sealed chain: both sides' entries are kept |
+  | Sign-in sessions, MCP and dashboard tokens, panel links | sign-in (safe), as before | master rows, unchanged: a deletion wins over an older copy |
+  | Revocations (certificates, tokens, plugins) | take access away | deny wins: a revocation is never cleared |
+  | Enrollment and join tokens, approvals | their owner only | owner-decided: single use holds without a quorum |
+  | Device certificates | enrollment: refused after 60 s | distinct rows; a fingerprint is set once and two merge into a conflict that stays |
+  | Configuration documents, ceilings, plugin installs, admin password | dangerous actions: refused after 60 s | last writer wins (a password reset raises the session epoch; the higher wins) |
+  | CA rotation | needs every member alive | refused on both sides |
+
+  So in the first 60 seconds of a split, two dangerous changes of the same configuration document,
+  one on each side, merge with last writer wins and one is lost, as with three or more hubs split.
+- **Why the merge is safe.** Audit entries are only ever added: two copies of the log merge into the
+  union, and each master's chain (node ID, sequence number, seal) still verifies, so nothing is lost or
+  reordered. Sessions and the other master rows were already written on one master alone and merged by
+  HLC; a sign-out or reset wins over a copy created before it, whatever the clocks. A row written alone
+  is lost only if the hub that wrote it loses its database before the other has it, as with a sign-in
+  on one master today.
 
 ## Promote, demote and remove
 
@@ -589,6 +648,12 @@ promote one to storage), `replica_behind` (with the member: down, syncing, hints
 anti-entropy round yet), `hand_off` and `writes_in_flight`. `--json` and `GET /api/v1/cluster/members`
 carry them under `safe_to_stop`.
 
+With two hubs, the line says what the other does once this one stops (`"alone": true` under
+`safe_to_stop`): it keeps sign-in, re-auth, the audit log, plugin pages and safe actions, and after 60
+seconds alone refuses dangerous actions, enrollments and joins until this hub is back
+([Two hubs](#two-hubs-the-one-left-keeps-working)). The Cluster page's "Keeps working if a hub stops"
+says **Yes, with limits** for two hubs, and **Yes** from three.
+
 A hub that has just joined counts as catching up until its first anti-entropy round with this hub, which
 runs every 30 seconds: wait for the green line. A single hub is never safe to stop, as it holds the only
 copy of everything and is the only master. The check counts rows by shard bucket (65,536 of them), not
@@ -631,7 +696,11 @@ it to `dangerous_automations` in `policy.yaml` and import that.
   masters. Devices whose agents are back stay online.
 - **A storage member dies.** Reads and writes go to the other replicas, and the dead member's writes
   wait as hints. With N = 2 and two or more other storage members live, critical writes keep working.
-- **Too few storage members are left** for a critical write (fewer than 2 when N ≥ 2): logging in,
+- **One of two hubs dies.** The one left keeps sign-in, re-auth, the audit log, plugin pages and
+  safe actions, and after 60 seconds alone refuses dangerous actions, enrollments and joins until the
+  other is back ([Two hubs](#two-hubs-the-one-left-keeps-working)).
+- **Too few storage members are left** for a critical write (fewer than 2 when N ≥ 2, of three or
+  more storage members): logging in,
   creating a token or enrolling fails with HTTP 503 `cluster_unavailable` (or a "cluster unavailable"
   CLI error); nothing is written. Reads and non-critical writes keep working. Bring a member back and
   everything resumes.
@@ -950,7 +1019,7 @@ certificate (never with a device or admin credential), and rows it sends are mer
 decision.
 
 An action's audit entry is written before the action runs, so a master that cannot place it on two
-replicas refuses the action, and says why. Agent heartbeats, the check of a signed-in session and what
+replicas (one, when two members hold it in all) refuses the action, and says why. Agent heartbeats, the check of a signed-in session and what
 the web UI reads write no audit entry, so this refusal does not affect them.
 
 An action that was already running when the replicas went keeps the entry reporting how it ended. The
