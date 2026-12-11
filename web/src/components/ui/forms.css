@@ -1,38 +1,9 @@
 /* Button reasons, forms, the wizard, key-value pairs and expandable sections. Tokens only. */
 
-/* A disabled button that says why: dimmed, still focusable, the reason on hover and focus */
-.btn-reason-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
+/* A disabled button that says why: dimmed, still focusable, the reason in a Tooltip on hover and focus */
 .btn.btn-disabled {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
-}
-
-.btn-reason {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + var(--space-2));
-  z-index: var(--z-bar);
-  width: max-content;
-  max-width: min(var(--measure), calc(100vw - var(--space-8)));
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius);
-  background: var(--text);
-  color: var(--bg);
-  font-size: var(--type-13);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-normal);
-  text-align: left;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.btn-reason-wrap:hover .btn-reason,
-.btn-reason-wrap:focus-within .btn-reason {
-  visibility: visible;
 }
 
 /* The constraint text under a field, always shown beside any error */

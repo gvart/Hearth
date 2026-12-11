@@ -1,5 +1,6 @@
 import { useId, type ButtonHTMLAttributes, type MouseEvent } from 'react';
 import { buttonClass, type ButtonVariant } from './classes.ts';
+import { Tooltip } from './Tooltip.tsx';
 import './forms.css';
 
 /**
@@ -29,7 +30,7 @@ export function Button({
     e.preventDefault();
   };
   return (
-    <span className="btn-reason-wrap">
+    <Tooltip id={reasonId} text={disabledReason} className="btn-reason-wrap">
       <button
         type={type}
         className={`${full} btn-disabled`}
@@ -38,9 +39,6 @@ export function Button({
         onClick={block}
         {...rest}
       />
-      <span id={reasonId} role="tooltip" className="btn-reason">
-        {disabledReason}
-      </span>
-    </span>
+    </Tooltip>
   );
 }

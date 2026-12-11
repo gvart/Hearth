@@ -1,4 +1,5 @@
 import type { Device, DeviceStatus } from './api/client.ts';
+import { fullDate } from './time.ts';
 
 const statusLabels: Record<DeviceStatus, string> = {
   online: 'Online',
@@ -96,9 +97,9 @@ export function formatBytes(n: number | undefined): string {
   return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${steps[i] ?? ''}`;
 }
 
+/** A moment in full, as everywhere in the UI: see time.ts. */
 export function formatDateTime(iso: string | null): string {
-  const t = iso ? Date.parse(iso) : NaN;
-  return Number.isNaN(t) || t <= 0 ? '—' : new Date(t).toLocaleString();
+  return fullDate(iso);
 }
 
 /** The time left until iso, "1 h 58 min", "4 min 12 s" or "42 s", or "expired". */

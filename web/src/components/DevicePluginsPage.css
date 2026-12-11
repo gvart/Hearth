@@ -279,3 +279,34 @@
   background: var(--warn-soft);
   border: var(--line-1) solid var(--warn);
 }
+
+/* Device plugins, Upload: a file field as a button and the chosen file's name. */
+.file-pick {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.file-pick > span {
+  overflow-wrap: anywhere;
+}
+
+/* The input stays in the page, for the keyboard and a screen reader; its label is what shows. */
+.file-pick .file-pick-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.file-pick .file-pick-input:focus-visible + label {
+  outline: var(--line-2) solid var(--focus);
+  outline-offset: var(--line-2);
+}

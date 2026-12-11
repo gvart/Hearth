@@ -7,7 +7,7 @@ import { linkExpiries } from '../panels.ts';
 import { Command } from './AddDeviceDialog.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
-import { Alert, Button, EmptyState, StatusIndicator, Table } from './ui/index.tsx';
+import { Alert, Button, StatusIndicator, Table } from './ui/index.tsx';
 
 const statusWords: Record<DashboardToken['status'], string> = { active: 'Active', expired: 'Expired', revoked: 'Revoked' };
 
@@ -61,17 +61,7 @@ export function DashboardTokens() {
           </Button>
         }
         empty={
-          <EmptyState title="No tokens yet" action={
-              <Button
-                onClick={() => {
-                  setCreating(true);
-                }}
-              >
-                New token
-              </Button>
-            }>
-            Create one when a dashboard such as Homepage should read the state of your devices.
-          </EmptyState>
+          <p className="muted">No tokens yet. Create one when a dashboard such as Homepage should read the state of your devices.</p>
         }
         columns={[
           { id: 'name', header: 'Name', alwaysVisible: true, sortingField: 'name', cell: (t) => <strong>{t.name}</strong> },
