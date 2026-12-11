@@ -1,0 +1,34 @@
+internal/cluster/replicate.go
+  s_18b57982fdff93::t_a4503cae2b0c66 518-528,534-537,654,808,1027,1105
+  s_18b57982fdff93::t_eaa4740ef90d8d 35
+docs/cluster.md
+  s_18b57982fdff93::t_cc8d528b03e25a 510-512,515-522,525-526,550
+  s_18b57982fdff93::t_f21c1943966cf0 221-222,484,490,1031
+internal/cluster/safestop.go
+  s_18b57982fdff93::t_c0d7aa3714a943 47-48,221-223
+internal/cluster/safestop_test.go
+  s_18b57982fdff93::t_c0d7aa3714a943 298-300,310
+internal/cluster/survivor_test.go
+  s_18b57982fdff93::t_df0b06b8e875b4 10,390-473
+  s_18b57982fdff93::t_2b9f54d6bc7753 48-50,52-58,60-61,348-352,372-376
+  s_18b57982fdff93::t_1d00729bd81535 8-9,11,15,247-282,284-343,474
+internal/store/partition.go
+  s_18b57982fdff93::t_81e6574e02323c 111,147
+  s_18b57982fdff93::t_2b9f54d6bc7753 321-322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "aca006c4b4791c34dabcb4410864591be15cb227",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
