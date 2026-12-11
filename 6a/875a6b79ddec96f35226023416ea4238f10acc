@@ -1,0 +1,23 @@
+docs/comparison.md
+  s_18b57982fdff93::t_40957dccac93f2 28
+docs/getting-started.md
+  s_18b57982fdff93::t_2db5037bece374 18,28,45,78,114,164,196,358-361,370
+site/src/content/docs/index.mdx
+  s_18b57982fdff93::t_ec0b154c9c4b51 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6a875a6b79ddec96f35226023416ea4238f10acc",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
