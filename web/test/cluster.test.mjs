@@ -316,6 +316,7 @@ test('survivesAStop with 2 hubs says what the one left does alone (#587)', () =>
   assert.deepEqual([two.ok, two.limited, two.title], [true, true, 'Yes, with limits']);
   assert.match(two.text, /keeps sign-in, re-auth, the audit log, plugin pages and safe actions/);
   assert.match(two.text, /After 60 s alone it refuses risky actions/);
+  assert.match(two.text, /runbook runs also wait/);
   assert.match(two.text, /Run 3 hubs/);
   // A hub that left, or an agent host, is not one of the hubs.
   const three = survivesAStop({ ...ha, members: [a, member(), member({ id: 'hub-c' })] });

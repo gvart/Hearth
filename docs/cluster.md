@@ -513,8 +513,11 @@ show a plugin page. It writes alone instead:
   hold it, W = 1. The write still goes to the other holder and waits for it if it is live, so with both
   up every row is on both. If the other is down, or fails as the write goes, the write is kept in this
   hub's database and as a hint for the other, and the global rows' "another master must take it" check
-  passes over a master that has just failed. Three or more hubs keep W = 2: one of three left alone
-  still refuses critical writes. A hub that has not found its cluster since it started (the first 30
+  passes over a master that has just failed. Three or more holders keep W = 2: one of three storage
+  members left alone still refuses critical writes. The count is of holders, not hubs: a member that
+  left cleanly is off the ring, so of three hubs with one stopped cleanly the other two are two
+  holders; and with two storage members and a master that stores nothing, the sharded rows have two
+  holders while the global rows have three. A hub that has not found its cluster since it started (the first 30
   seconds, `seeking`) still refuses them, so a hub restarted with a stale database does not become the
   only writer. Runbook runs keep their majority of masters.
 - **Audit first.** The policy engine writes the audit entry before the action runs, as before: the
@@ -525,10 +528,11 @@ show a plugin page. It writes alone instead:
 - **What the one left does.** It cannot tell the other hub stopped from a split in the network, so
   the [isolated floor](#guarantees) applies unchanged: it keeps reads, sign-in, re-auth, the audit log,
   plugin pages, safe actions and plugins already running. Once it has reached no other member for 60
-  seconds it refuses, audited as `floor:isolated`, every dangerous action (terminal, exec, restart,
-  Docker control, starting or restarting a plugin, a runbook step, a configuration import, a ceiling
-  raise, a password change) and every enrollment and join, until the other hub answers. This is the
-  case whether the other hub stopped cleanly or crashed. Run three hubs to keep those too.
+  seconds it refuses, audited as `floor:isolated`, every dangerous action (a terminal, exec, starting
+  or restarting a plugin, a configuration import, a ceiling raise, a password change) and every
+  enrollment and join, until the other hub answers. This is the case whether the other hub stopped
+  cleanly or crashed. Runbook runs keep their own rule: with two masters, one that crashed stops every
+  run at once ([Runbook runs across a split](#how-data-is-kept)). Run three hubs to keep those too.
 - **A split.** Both hubs up but cut off from each other each write alone. That is no worse than
   before: before, neither side could write an audit entry, so neither could act; now both act as a
   hub alone does, and after 60 seconds both are isolated and refuse what the floor refuses, which
@@ -553,6 +557,11 @@ show a plugin page. It writes alone instead:
   HLC; a sign-out or reset wins over a copy created before it, whatever the clocks. A row written alone
   is lost only if the hub that wrote it loses its database before the other has it, as with a sign-in
   on one master today.
+- **A revocation taken alone.** A device certificate revoked on the one left is now taken (before, it
+  was refused). If that hub then goes down and the other comes back first, the other starts alone
+  without it and accepts the certificate until the first hub is back (or 60 seconds, after which it
+  is isolated and refuses dangerous actions). Bring back the hub that took the revocation first, or
+  revoke again.
 
 ## Promote, demote and remove
 

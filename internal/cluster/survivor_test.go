@@ -237,3 +237,71 @@ func TestTwoHubSurvivorPolicy(t *testing.T) {
 		})
 	}
 }
+
+// TestTwoRealHubsOneStops: two hubs on real gossip; one stops. The one left
+// writes its audit entries, and it counts as isolated once it has reached no
+// other member for IsolationBound, a stopped peer included: the isolated
+// floor applies to it unchanged (#587).
+func TestTwoRealHubsOneStops(t *testing.T) {
+	ctx := t.Context()
+	c := newAPTestCluster(t, 2,
+		apSpec{"a", storageMaster, storageMaster},
+		apSpec{"b", storageMaster, storageMaster},
+	)
+	a := c["a"]
+	c["b"].stop()
+	waitUntil(t, 15*time.Second, "an audit entry on a with b stopped", func() bool {
+		_, err := a.st.Audit().Append(ctx, store.AuditEntry{
+			TS: time.Now(), ActorKind: "web", ActorID: "192.0.2.1", Action: "admin.reauth", Decision: "allow", Result: "ok",
+		})
+		return err == nil
+	})
+	iso := a.node.isolated
+	if iso.Isolated() {
+		t.Fatal("isolated right after the stop")
+	}
+	iso.Now = func() time.Time { return time.Now().Add(IsolationBound + time.Second) }
+	if !iso.Isolated() {
+		t.Error("not isolated after IsolationBound alone: the floor would not apply")
+	}
+}
+
+// TestTwoHoldersOfThreeHubs: the rule counts the members that hold a row,
+// not the hubs. Of three hubs with one off the ring (left: a doesn't count
+// it) the two left are two holders; with a master that stores nothing, the
+// two storage members are the sharded rows' holders, while the global rows
+// have three and keep W = 2.
+func TestTwoHoldersOfThreeHubs(t *testing.T) {
+	ctx := t.Context()
+	t.Run("one left, one down", func(t *testing.T) {
+		an := newAPNet(t, 0, "a", "b", "c")
+		an.mu.Lock()
+		an.unknown[[2]string{"a", "c"}] = true
+		an.mu.Unlock()
+		an.setDown("b", true)
+		if err := appendAudit(ctx, an.m("a"), "a"); err != nil {
+			t.Fatalf("audit with c off the ring and b down: %v", err)
+		}
+	})
+	t.Run("master that stores nothing", func(t *testing.T) {
+		an := newAPNet(t, 0, "a", "b", "m")
+		an.mu.Lock()
+		an.roles["m"] = masterOnly
+		an.mu.Unlock()
+		an.m("m").rep.SetLocal(false, false)
+		an.setDown("b", true)
+		if err := appendAudit(ctx, an.m("a"), "a"); err != nil {
+			t.Fatalf("sharded audit with b down: %v", err)
+		}
+		set := func() error {
+			return an.m("a").st.DeviceCeilings().Set(ctx, "pi", []byte(`{}`), "user/admin", time.Now())
+		}
+		if err := set(); err != nil {
+			t.Fatalf("global write with m taking the second copy: %v", err)
+		}
+		an.setDown("m", true)
+		if err := set(); !errors.Is(err, store.ErrUnavailable) {
+			t.Fatalf("global write with 1 of 3 holders: %v, want ErrUnavailable", err)
+		}
+	})
+}

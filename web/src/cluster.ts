@@ -52,7 +52,7 @@ export interface SafeToStop {
 /** What the one hub left of two keeps doing, and what it refuses after 60 s alone (#587). */
 export const ALONE_TEXT =
   'it keeps sign-in, re-auth, the audit log, plugin pages and safe actions. After 60 s alone it refuses risky actions ' +
-  '(terminal, exec, restarts, plugin starts, runbook steps, adding devices or hubs) until the other hub is back.';
+  '(terminal, exec, starting plugins, configuration changes, adding devices or hubs) until the other hub is back.';
 
 /**
  * Whether the Cluster page shows the calm "runs on its own" card: one hub, nothing under way.
@@ -274,7 +274,7 @@ export function survivesAStop(s: ClusterStatus): {
       ok: true,
       limited: true,
       title: 'Yes, with limits',
-      text: `Either hub can stop and nothing is lost. The one left runs alone: ${ALONE_TEXT} Run 3 hubs to keep those too.`,
+      text: `Either hub can stop and nothing is lost. The one left runs alone: ${ALONE_TEXT} If a hub crashes rather than stops, runbook runs also wait for it. Run 3 hubs to keep all of it.`,
       summary: 'keeps working, with limits, if a hub stops',
     };
   }
