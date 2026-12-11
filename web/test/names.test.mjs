@@ -22,7 +22,7 @@ test('an automation or a runbook reads as its name, its id beside it', () => {
   assert.equal(actorLabel('automation', 'runbook/drain'), 'Runbook drain');
   assert.equal(actorParts('web', '10.0.0.2', names), undefined);
   assert.equal(actorText('automation', 'check-fail', names), 'Check a dead port (automation check-fail)');
-  assert.equal(actorText('web', '10.0.0.2', names), 'admin from 10.0.0.2');
+  assert.equal(actorText('web', '10.0.0.2', names), 'admin (web, 10.0.0.2)');
   assert.equal(entryActorLabel('automation', 'check-fail', 'automation.exec', undefined, names), 'Check a dead port (automation check-fail)');
 });
 

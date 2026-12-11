@@ -277,7 +277,7 @@ test('an approval request reads as what it asks to do, and who asked in one voca
   assert.equal(requestLabel('automation.exec'), 'Run a command');
   assert.equal(requestLabel('device.restart'), 'Restart a service');
   assert.equal(requestLabel('network.topology'), 'Viewed the network map');
-  assert.equal(actorText('web', '127.0.0.1'), 'admin from 127.0.0.1');
+  assert.equal(actorText('web', '127.0.0.1'), 'admin (web, 127.0.0.1)');
   assert.equal(actorText('automation', 'runbook/disk-check'), 'Runbook disk-check');
   assert.equal(actorText('automation', 'disk-report'), 'Automation disk-report');
 });

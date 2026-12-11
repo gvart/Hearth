@@ -66,7 +66,7 @@ function approvalLabel(a: Approval): string {
   return requestLabel(a.action);
 }
 
-/** Who asked: "Disk report (automation disk-report)", "admin from 192.168.1.5". */
+/** Who asked: "Disk report (automation disk-report)", "admin (web, 192.168.1.5)". */
 const byOf = (a: Approval, names?: ActorNames) => actorText(a.actor_kind, a.actor_id, names);
 
 /** Who asked, for a cell: an automation's or a runbook's name, its id under it in muted text. */
@@ -88,7 +88,7 @@ type Closed = Approval & { state: ApprovalStatus };
 /** When a request was decided, ran out of time or was withdrawn. */
 const whenOf = (a: Closed) => a.decided_at ?? (a.state === 'expired' ? a.expires_at : a.created_at);
 
-/** Who closed it: "admin from 192.168.1.5", "No one: it expired", "The requester withdrew it". */
+/** Who closed it: "admin (web, 192.168.1.5)", "No one: it expired", "The requester withdrew it". */
 const closedBy = (a: Closed) => closedByText(a.state, a.decided_by);
 
 /** The actions that run on a device name it as their target. */

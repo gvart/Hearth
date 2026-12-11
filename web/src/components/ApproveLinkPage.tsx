@@ -20,7 +20,7 @@ function useNow(): number {
   return now;
 }
 
-/** Who closed a request, as a sentence: "Decided by admin from 10.0.0.4." */
+/** Who closed a request, as a sentence: "Decided by admin (web, 10.0.0.4)." */
 function closedText(state: ApprovalStatus, decidedBy: string | undefined): string {
   switch (state) {
     case 'pending':
