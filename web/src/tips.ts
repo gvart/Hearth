@@ -72,7 +72,7 @@ export const tips: Record<TipId, TipText> = {
     about: "automations",
     lines: [
       "An automation is a trigger, conditions and actions in one YAML file: when this happens and that holds, do these.",
-      "Every action goes through policy. By default a dangerous action of an automation is denied.",
+      "Every action goes through policy. By default a Risky action of an automation is denied, until Policy trusts the automation with it.",
       "Run on the device: a check from one device and a restart there keep working while the hub is down.",
     ],
     docs: "automations.md",

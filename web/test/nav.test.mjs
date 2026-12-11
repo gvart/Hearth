@@ -17,6 +17,12 @@ import {
   listedUnderPlatforms,
   runNameKey,
   runOfHash,
+  automationNameKey,
+  runbookEditHash,
+  runbookFileNameKey,
+  runbookFileOfHash,
+  runbookNameKey,
+  runRunbookKey,
   newPanelHash,
   connectPlatformHash,
   deviceFocusOfHash,
@@ -551,10 +557,55 @@ test("a runbook run's crumb says when it started, once known", () => {
   assert.equal(trail('#/runbooks/run/r1', { [runNameKey('r1')]: 'Run of 9 Dec 2026, 14:32' }), 'Hearth > Automations > Runbooks > Run of 9 Dec 2026, 14:32');
 });
 
+test('crumbs name automations and runbooks, and a run its runbook, once known', () => {
+  assert.equal(trail('#/automations/edit/disk-report', { [automationNameKey('disk-report')]: 'Disk report' }), 'Hearth > Automations > Disk report');
+  // A device or a plugin with the same id is not taken for the automation.
+  assert.equal(trail('#/automations/edit/pihole', { pihole: 'Pi-hole' }), 'Hearth > Automations > pihole');
+  assert.equal(trail('#/runbooks/plan/restart', { [runbookNameKey('restart')]: 'Restart the NAS' }), 'Hearth > Automations > Runbooks > Restart the NAS');
+  assert.equal(
+    trail('#/runbooks/edit/restart', { [runbookFileNameKey('restart.yaml')]: 'Restart the NAS' }),
+    'Hearth > Automations > Runbooks > Restart the NAS',
+  );
+  const names = { [runNameKey('r1')]: 'Run of 9 Dec 2026, 14:32', [runRunbookKey('r1')]: 'restart', [runbookNameKey('restart')]: 'Restart the NAS' };
+  assert.equal(trail('#/runbooks/run/r1', names), 'Hearth > Automations > Runbooks > Restart the NAS > Run of 9 Dec 2026, 14:32');
+  assert.equal(breadcrumbs('#/runbooks/run/r1', names).at(-2).hash, '#/runbooks/plan/restart', 'the runbook crumb opens its plan');
+  // A runbook not known by name is named by its id.
+  assert.equal(trail('#/runbooks/run/r1', { [runRunbookKey('r1')]: 'restart' }), 'Hearth > Automations > Runbooks > restart > Run');
+});
+
+test('the runbook editor link names the runbook without .yaml, and old links still open it', () => {
+  assert.equal(runbookEditHash('maintenance-window.yaml'), '#/runbooks/edit/maintenance-window');
+  assert.equal(runbookEditHash('old.yml'), '#/runbooks/edit/old.yml');
+  // Without .yaml, foo.yml.yaml would read as foo.yml: it keeps its whole name.
+  assert.equal(runbookEditHash('foo.yml.yaml'), '#/runbooks/edit/foo.yml.yaml');
+  assert.equal(runbookFileOfHash('#/runbooks/edit/foo.yml.yaml'), 'foo.yml.yaml');
+  assert.equal(canonicalHash('#/runbooks/edit/foo.yml.yaml'), undefined);
+  assert.equal(canonicalHash('#/runbooks/edit/foo.yaml.yaml'), undefined);
+  assert.equal(runbookFileOfHash('#/runbooks/edit/maintenance-window'), 'maintenance-window.yaml');
+  assert.equal(runbookFileOfHash('#/runbooks/edit/old.yml'), 'old.yml');
+  assert.equal(runbookFileOfHash('#/runbooks/edit/maintenance-window.yaml'), 'maintenance-window.yaml');
+  assert.equal(runbookFileOfHash('#/runbooks/edit/a%20b'), 'a b.yaml');
+  assert.equal(runbookFileOfHash('#/runbooks/edit/'), undefined);
+  assert.equal(runbookFileOfHash('#/runbooks/plan/x'), undefined);
+  for (const file of ['maintenance-window.yaml', 'old.yml', 'a b.yaml', 'foo.yml.yaml', 'foo.yaml.yaml']) {
+    assert.equal(runbookFileOfHash(runbookEditHash(file)), file, file);
+  }
+  assert.equal(canonicalHash('#/runbooks/edit/maintenance-window.yaml'), '#/runbooks/edit/maintenance-window');
+  assert.equal(canonicalHash('#/runbooks/edit/x.yaml?y=1'), '#/runbooks/edit/x?y=1');
+  assert.equal(canonicalHash('#/runbooks/edit/maintenance-window'), undefined);
+  assert.equal(canonicalHash('#/runbooks/edit/old.yml'), undefined);
+  assert.equal(pageOf('#/runbooks/edit/x.yaml'), 'runbooks');
+  assert.equal(isUnknownHash('#/runbooks/edit/x'), false);
+  assert.equal(trail('#/runbooks/edit/x.yaml'), 'Hearth > Automations > Runbooks > x');
+});
+
 test('an old link to a device\'s Configuration tab (/settings) opens it at /configuration', () => {
   const cases = [
     ['#/devices/abc/settings', '#/devices/abc/configuration'],
     ['#/devices/a%2Fb/settings?focus=shell', '#/devices/a%2Fb/configuration?focus=shell'],
+    // With a trailing slash too.
+    ['#/devices/abc/settings/', '#/devices/abc/configuration'],
+    ['#/devices/abc/settings/?focus=shell', '#/devices/abc/configuration?focus=shell'],
   ];
   for (const [old, now] of cases) {
     assert.equal(canonicalHash(old), now, old);

@@ -5,12 +5,15 @@ import type { AutomationRun } from './api/admin.ts';
 import type { AutomationSummary } from './api/automations.ts';
 import type { Approval, AuditEntry, DashboardToken, Device, Disk, NotifyChannel, Runbook, RunbookRun } from './api/client.ts';
 import type { InstalledPlugin } from './api/pluginregistry.ts';
+import { webActorLabel } from './actor.ts';
 import { actorNames, actorText, requestLabel, startedByLabel, type ActorNames } from './audit.ts';
 import { downWord, membersDown, type ClusterMember } from './cluster.ts';
 import { errorSummary } from './components/pluginErrors.ts';
 import { mainDisks } from './devicepage.ts';
 import { diskUse, type DeviceCounts } from './devices.ts';
 import { connectPlatformHash, deviceHash, navPage } from './nav.ts';
+import type { PlatformRow } from './platforms.ts';
+import { pluginPageHash } from './pluginui.ts';
 
 /** attention: something went wrong or waits for you; update: something newer is ready. */
 export type ItemKind = 'attention' | 'update';
@@ -31,7 +34,7 @@ export type AttentionGroup =
   | 'token'
   | 'update';
 
-/** A platform as Home counts it: set up, and whether it reports an error (homeoverview.ts platformHealth). */
+/** A platform as Home counts it: set up, and whether it reports an error (platformHealthOf). */
 export interface PlatformHealth {
   /** The plugin that provides it. */
   name: string;
@@ -42,6 +45,53 @@ export interface PlatformHealth {
   /** The error as the plugin or the hub said it, for "Show details". */
   raw?: string;
   href: string;
+  /** Its connections that are Connected, as Platforms counts "N connected"; when not given, 1 if set up and not in error. */
+  connected?: number;
+  /** Its connections in Error, as Platforms counts them; 1 when in error and not given. */
+  errors?: number;
+}
+
+/**
+ * Home's platforms from the rows of the Platforms list, one per plugin: in error when any of its
+ * connections is (Error, or its plugin not running), as Platforms counts "with errors". The figure
+ * counts the connections, as Platforms does; Needs attention lists the plugin once.
+ */
+export function platformHealthOf(rows: readonly PlatformRow[]): PlatformHealth[] {
+  const out: PlatformHealth[] = [];
+  for (const r of rows) {
+    const bad = r.status === 'error' || r.status === 'unreachable';
+    const setUp = r.status !== 'unset';
+    const p = out.find((x) => x.name === r.plugin);
+    if (!p) {
+      out.push({
+        name: r.plugin,
+        label: r.label,
+        setUp,
+        error: bad,
+        raw: (bad && r.error) || undefined,
+        href: bad ? r.hash : pluginPageHash(r.plugin),
+        connected: r.status === 'connected' ? 1 : 0,
+        errors: bad ? 1 : 0,
+      });
+      continue;
+    }
+    p.setUp ||= setUp;
+    p.connected = (p.connected ?? 0) + (r.status === 'connected' ? 1 : 0);
+    if (bad) {
+      p.errors = (p.errors ?? 0) + 1;
+      if (!p.error) {
+        p.error = true;
+        p.raw = r.error || undefined;
+        p.href = r.hash;
+      }
+    }
+  }
+  return out;
+}
+
+/** Who asked for an approval, as the audit log names them: "admin (web, 10.0.0.2)", an automation by its name. */
+function requestedBy(kind: string, id: string, names: ActorNames): string {
+  return kind === 'web' ? webActorLabel(id) : actorText(kind, id, names);
 }
 
 /** The platforms in error: the one rule for Home's figure and its Needs attention items. */
@@ -296,7 +346,7 @@ export function attentionItems(src: HomeSources, now: number): AttentionItem[] {
       group: 'approval',
       tone: 'accent',
       title: `${requestLabel(a.action)}${on}: waiting for approval`,
-      detail: `Requested by ${actorText(a.actor_kind, a.actor_id, actors)} ${ago(a.created_at, now)}`,
+      detail: `Requested by ${requestedBy(a.actor_kind, a.actor_id, actors)} ${ago(a.created_at, now)}`,
       href: '#/approvals',
       action: 'Review',
     });

@@ -8,9 +8,9 @@ const labels: Record<PolicyClass, string> = { read: 'View only', safe: 'Safe', d
 const tones: Record<PolicyClass, string> = { read: 'pill-muted', safe: 'pill-ok', dangerous: 'pill-bad' };
 
 const hints: Record<PolicyClass, string> = {
-  read: 'Only looks (policy class "read").',
-  safe: 'Changes something that is easy to undo (policy class "safe").',
-  dangerous: 'Can break or expose something (policy class "dangerous"). Policy may hold it for approval.',
+  read: 'View only: only looks. In policy files: "read".',
+  safe: 'Safe: changes something that is easy to undo. In policy files: "safe".',
+  dangerous: 'Risky: can break or expose something. Policy may hold it for approval. In policy files: "dangerous".',
 };
 
 /** The class in plain words: View only, Safe, Risky. */

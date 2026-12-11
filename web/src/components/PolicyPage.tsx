@@ -4,7 +4,8 @@ import { problemsOf, usePolicy, useSavePolicy, useValidatePolicy, type ReauthAct
 import type { AutomationProblem } from '../api/automations.ts';
 import { useAutomations } from '../api/automations.ts';
 import { ApiError } from '../api/client.ts';
-import { useNotifyChannels } from '../api/hooks.ts';
+import { useNotifyChannels, useRunbooks } from '../api/hooks.ts';
+import { displayNames } from '../displaynames.ts';
 import {
   actorKinds,
   builtInDefaults,
@@ -536,12 +537,37 @@ function RuleSheet({
   );
 }
 
+/**
+ * A trusted automation (or runbook/<id>, a runbook) as people know it: its name, with its id beside
+ * it when the name is not unique; its id when it has no name or is gone.
+ */
+function grantLabel(g: string, automations: Map<string, string>, runbooks: Map<string, string>): string {
+  if (g.startsWith('runbook/')) {
+    const id = g.slice('runbook/'.length);
+    return `Runbook: ${runbooks.get(id) ?? id}`;
+  }
+  return automations.get(g) ?? g;
+}
+
 /** dangerous_automations: the automations trusted with risky changes without approval. */
 function Grants({ model, source, onChange }: { model: PolicyModel; source: string; onChange: (s: string) => void }) {
   const automations = useAutomations();
   const [id, setId] = useState('');
   // The automations the hub has, with an id, not trusted yet.
   const offered = [...new Set((automations.data ?? []).map((a) => a.id).filter((a) => a !== '' && !model.grants.includes(a)))].sort();
+  // Named by description where it is known and unique, else with the id beside it (grantLabel).
+  const runbooks = useRunbooks().data?.runbooks;
+  // A grant whose automation is gone is shown by its id: no name may read as it.
+  const automationNames = displayNames(
+    (automations.data ?? []).filter((a) => a.id !== ''),
+    model.grants.filter((g) => !g.startsWith('runbook/')),
+  );
+  const runbookNames = displayNames(
+    runbooks ?? [],
+    model.grants.filter((g) => g.startsWith('runbook/')).map((g) => g.slice('runbook/'.length)),
+  );
+  const label = (g: string) => grantLabel(g, automationNames, runbookNames);
+  const byLabel = (a: string, b: string) => label(a).localeCompare(label(b));
   const add = () => {
     if (id !== '') {
       onChange(setGrant(source, id, true));
@@ -557,11 +583,11 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
         <ul className="policy-chips" aria-label="Trusted automations">
           {model.grants.map((g) => (
             <li key={g} className="policy-chip">
-              <span>{g}</span>
+              <span title={g}>{label(g)}</span>
               <button
                 type="button"
                 className="btn btn-ghost btn-small icon-btn"
-                aria-label={`Stop trusting ${g}`}
+                aria-label={`Stop trusting ${label(g)}`}
                 onClick={() => {
                   onChange(setGrant(source, g, false));
                 }}
@@ -597,9 +623,9 @@ function Grants({ model, source, onChange }: { model: PolicyModel; source: strin
                   ? 'No other automation to trust'
                   : 'Choose an automation'}
             </option>
-            {offered.map((a) => (
+            {[...offered].sort(byLabel).map((a) => (
               <option key={a} value={a}>
-                {a}
+                {label(a)}
               </option>
             ))}
           </select>

@@ -55,12 +55,6 @@
   font-weight: var(--weight-bold);
 }
 
-.caps-risk {
-  color: var(--warn);
-  font-weight: var(--weight-regular);
-  font-size: var(--type-11);
-}
-
 .caps-local {
   color: var(--online);
 }

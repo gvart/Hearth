@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { LoadError } from './LoadError.tsx';
+import { runbookEditHash } from '../nav.ts';
 import { lazyRetry } from '../pageerror.ts';
 import {
   problemsOf,
@@ -227,7 +228,7 @@ function Editor({
                 dropDraft(key);
                 toast('Runbook saved. Every hub has it within seconds.');
                 if (file === undefined) {
-                  leaveTo(`#/runbooks/edit/${encodeURIComponent(doc.file)}`);
+                  leaveTo(runbookEditHash(doc.file));
                 }
               },
             },

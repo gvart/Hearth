@@ -2,7 +2,10 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { isNotAPCluster, useClusterMembers } from '../api/cluster.ts';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client.ts';
-import { keys, useApprovals, useDeviceEvents, useDevices, useLogout, useSession } from '../api/hooks.ts';
+import { keys, useApprovals, useDeviceEvents, useDevices, useLogout, useRunbooks, useSession } from '../api/hooks.ts';
+import { useRunbookFiles } from '../api/admin.ts';
+import { useAutomations } from '../api/automations.ts';
+import { displayNames } from '../displaynames.ts';
 import { ApprovalsPage } from './ApprovalsPage.tsx';
 import { AuditPage } from './AuditPage.tsx';
 import {
@@ -17,7 +20,12 @@ import {
   pageOf,
   pagesOf,
   railPages,
+  automationNameKey,
+  runbookFileNameKey,
+  runbookFileOfHash,
+  runbookNameKey,
   runNameKey,
+  runRunbookKey,
   runOfHash,
   sectionHash,
   sectionOfHash,
@@ -400,16 +408,40 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
   const deviceList = useDevices().data;
   // A runbook run's crumb says when it started: the run page reads the same query.
   const runId = runOfHash(hash);
-  const runStarted = useQuery({
+  const run = useQuery({
     queryKey: keys.runbookRun(runId),
     queryFn: () => api.runbookRun(runId),
     enabled: runId !== '',
-  }).data?.started_at;
+  }).data;
+  const runStarted = run?.started_at;
+  const runRunbook = run?.runbook_id;
+  // Automations and runbooks are named in the trail by their description: read where one is open.
+  const crumbPage = pageOf(hash);
+  const automationList = useAutomations(crumbPage === 'automations').data;
+  const runbookList = useRunbooks(crumbPage === 'runbooks').data?.runbooks;
+  const editedFile = runbookFileOfHash(hash);
+  const runbookFiles = useRunbookFiles(editedFile !== undefined).data;
   const crumbs = useMemo(() => {
     const names: Record<string, string> = {};
     const started = runStarted ? Date.parse(runStarted) : NaN;
     if (runId && !Number.isNaN(started)) {
       names[runNameKey(runId)] = `Run of ${new Date(started).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+    }
+    if (runId && runRunbook) {
+      names[runRunbookKey(runId)] = runRunbook;
+    }
+    for (const [id, label] of displayNames(automationList ?? [])) {
+      names[automationNameKey(id)] = label;
+    }
+    const runbookNames = displayNames(runbookList ?? []);
+    for (const [id, label] of runbookNames) {
+      names[runbookNameKey(id)] = label;
+    }
+    for (const f of runbookFiles ?? []) {
+      const label = f.id ? runbookNames.get(f.id) : undefined;
+      if (label) {
+        names[runbookFileNameKey(f.file)] = label;
+      }
     }
     for (const d of deviceList ?? []) {
       names[d.id] = d.name || d.hostname || d.id;
@@ -419,7 +451,7 @@ export function Shell({ hubDown }: { hubDown?: HubDown }) {
       names[v.name] = pluginLabel(plugins, v.name);
     }
     return breadcrumbs(hash, names);
-  }, [hash, deviceList, views.data, runId, runStarted]);
+  }, [hash, deviceList, views.data, runId, runStarted, runRunbook, automationList, runbookList, runbookFiles]);
   const notFound = isUnknownHash(hash);
   const title = documentTitle(crumbs, notFound);
   useEffect(() => {
