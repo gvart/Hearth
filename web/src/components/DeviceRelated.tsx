@@ -66,7 +66,7 @@ export function DeviceRelated({ device, now }: { device: Device; now: number }) 
               const o = outcomeOf(e, pending);
               return (
                 <li key={e.id}>
-                  <span>{entryActionLabel(e.action, e.actor_kind, e.actor_id)}</span>{' '}
+                  <span>{entryActionLabel(e.action, e.actor_kind, e.actor_id, e)}</span>{' '}
                   <span className="muted small">{relativeTime(e.ts, now)}</span>{' '}
                   <span title={o.title}>
                     <StatusIndicator type={outcomeStatus(o.tone)}>{o.label}</StatusIndicator>

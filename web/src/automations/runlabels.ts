@@ -4,7 +4,7 @@
 // web/test/runstatus.test.mjs runs this under Node.
 
 import { pluginEntryWords, startedByLabel, type PluginNames } from '../audit.ts';
-import { runStatus, type RunStatus } from '../runstatus.ts';
+import { runStatus, stepStatus, type RunStatus } from '../runstatus.ts';
 import { approvalTitle } from '../approvals.ts';
 import type { Approval } from '../api/client.ts';
 import type { AutomationRun } from '../api/admin.ts';
@@ -113,9 +113,6 @@ function actionLabel(type: string, a: StepIn | undefined, typeLabel: (type: stri
   }
 }
 
-/** A step policy refused: it never ran, whatever the run's word for it. */
-const notRun: RunStatus = { label: 'Denied, not run', tone: 'danger' };
-
 /**
  * Each step of a run as a label: its trigger by what happened, each action by what it did (its
  * channel, its service). A step is matched with the automation's action of the same id, or of
@@ -133,7 +130,7 @@ export function runStepLabels(
   const byId = index(written.actions);
   return steps.map((s, i) => {
     const denied = s.status === 'denied';
-    const st = denied ? notRun : runStatus(s.status);
+    const st = stepStatus(s.status);
     const plain = s.status === 'ok' || s.status === 'fired';
     const label =
       i === 0 && s.status === 'fired'
@@ -200,7 +197,7 @@ export function heldRunRequest(pending: readonly HeldRequest[], id: string, aske
 }
 
 /**
- * What a held run waits on, as a line: "Run a program (lab-node-2)". The step's id is the hub's
+ * What a held run waits on, as a line: "Run a command (lab-node-2)". The step's id is the hub's
  * (often made up: exec-1), so it is left out.
  */
 export function heldRunLabel(h: Pick<HeldRun, 'what'>): string {

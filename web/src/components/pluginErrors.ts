@@ -1,4 +1,5 @@
 import { ApiError } from '../api/client.ts';
+import { clusterUnreachable } from '../pageerror.ts';
 
 /** What a change's errors say, beyond the hub's own message. */
 export function changeError(err: Error): string | undefined {
@@ -104,6 +105,11 @@ export function errorSummary(raw: string, label = 'The hub'): string {
   // A refusal of the hub's own (a pinned certificate, plain http to a pinned host) says why itself.
   if (/denied by policy/i.test(details)) {
     return details;
+  }
+  // The cluster refusing a write or a read while a hub it needs is down: never "cannot reach <host>".
+  // A certificate's refusal in the chain keeps its meaning (knownProblem checks it first).
+  if (isClusterDown(details)) {
+    return (knownProblem(details, label) ?? clusterDownProblem(details)).title;
   }
   // Only a network error of the hub's own: dialling a host, a URL or a name lookup.
   return /dial tcp|https?:\/\/|lookup /i.test(details) && hostOf(details) ? (knownProblem(details, label)?.title ?? details) : details;
@@ -227,6 +233,9 @@ export function stepProblem(raw: string, step?: string, label = 'The hub', who?:
   if (refusal) {
     return { title: refusal.title, hint: refusal.hint, details: refusal.details };
   }
+  if (isClusterDown(details)) {
+    return knownProblem(details, label) ?? clusterDownProblem(details);
+  }
   const title = errorSummary(details, label);
   if (title === details) {
     return { title: details, details };
@@ -273,6 +282,10 @@ function knownProblem(details: string, label: string): PluginProblem | undefined
       details,
     };
   }
+  // After a certificate's refusal, which keeps its meaning; before any network error the chain names.
+  if (isClusterDown(details)) {
+    return clusterDownProblem(details);
+  }
   if (/no such host|server misbehaving|name resolution/.test(m)) {
     return { title: `The name${at} does not resolve.`, hint: 'Check the address in its settings, or use an IP address.', details };
   }
@@ -287,3 +300,55 @@ function knownProblem(details: string, label: string): PluginProblem | undefined
   }
   return undefined;
 }
+
+/**
+ * Whether an error is the cluster refusing something because a hub it needs is down: too few of the
+ * hubs holding a record answer ("1 of 2 replicas reachable, 2 needed", "too few replicas reachable"),
+ * or the hub answered 503 cluster_unavailable.
+ */
+export function isClusterDown(raw: string): boolean {
+  return /too few replicas reachable|\d+ of \d+ replicas reachable|cluster unavailable|cluster_unavailable/i.test(raw);
+}
+
+/** The cluster refusing something while a hub is down, in words: nothing was done, and where to look. */
+export function clusterDownProblem(raw: string): PluginProblem {
+  return {
+    title: `${clusterUnreachable}, so the cluster refused this and nothing was done.`,
+    hint: 'See Cluster.',
+    details: raw.trim(),
+  };
+}
+
+/** A plugin that does not run, as the Devices page lists it. */
+export interface FailingPlugin {
+  name: string;
+  error?: string;
+}
+
+/**
+ * The plugins that cannot start only because a hub of the cluster is down (the cluster needs it to
+ * record each start), apart from those failing for their own reasons, each shown as it is.
+ */
+export function splitClusterDown<T extends FailingPlugin>(failing: readonly T[]): { cluster: T[]; other: T[] } {
+  const cluster = failing.filter((p) => p.error && isClusterDown(p.error));
+  return { cluster, other: failing.filter((p) => !cluster.includes(p)) };
+}
+
+/**
+ * One message for every plugin the cluster keeps from starting: how many, which hub is down (by its
+ * id; "another hub" when no member is known to be down) and why. down lists the hubs that are down.
+ */
+export function clusterDownPluginsText(names: readonly string[], down: readonly string[]): { header: string; text: string } {
+  const hub =
+    down.length === 1 && down[0] ? `hub ${down[0]} is` : down.length > 1 ? `hubs ${down.join(' and ')} are` : 'another hub of the cluster is';
+  const one = names.length === 1;
+  const many = down.length > 1;
+  const which = names.length === 1 ? `Plugin ${names[0] ?? ''} cannot` : `${String(names.length)} plugins cannot`;
+  const list = names.length > 1 ? ` (${listWords(names)})` : '';
+  return {
+    header: `${which} start while ${hub} down`,
+    text: `The cluster needs ${many ? 'those hubs' : 'that hub'} to record ${one ? 'its' : 'their'} start${list}. ${one ? 'It starts by itself' : 'They start by themselves'} once ${many ? 'they are' : 'it is'} back, or after removing ${many ? 'them' : 'it'} on the Cluster page.`,
+  };
+}
+
+const listWords = (xs: readonly string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1] ?? ''}`);

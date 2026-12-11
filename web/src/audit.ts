@@ -2,7 +2,7 @@
 // action and target stay in a tooltip, since the CLI and policy files use them. Kept apart from
 // the components so node --test can check it (web/test/audit.test.mjs).
 
-import { errorSummary } from './components/pluginErrors.ts';
+import { clusterDownProblem, errorSummary, isClusterDown, refusalProblem } from './components/pluginErrors.ts';
 
 /** What an action did, in a few words. An action not named here is spelled out from its name. */
 const actionNames: Record<string, string> = {
@@ -19,7 +19,7 @@ const actionNames: Record<string, string> = {
   'device.logs': 'Read logs',
   'device.net_edges': 'Viewed neighbors and connections',
   'device.restart': 'Restarted a service',
-  'device.exec': 'Ran a program',
+  'device.exec': 'Ran a command',
   'device.shell': 'Opened a terminal',
   'device.shell.record': 'Opened a recorded terminal',
   'device.upgrade': 'Upgraded the agent',
@@ -47,7 +47,7 @@ const actionNames: Record<string, string> = {
   'automation.webhook': 'Called a webhook',
   'automation.notify': 'Sent a notification',
   'automation.restart': 'Automation restarted a service',
-  'automation.exec': 'Automation ran a program',
+  'automation.exec': 'Automation ran a command',
   'notify.test': 'Sent a test notification',
   'automation.run': 'Ran an automation by hand',
   'runbook.start': 'Started a runbook',
@@ -247,11 +247,11 @@ export function actionLabel(action: string): string {
 
 /** What a held action asks to do, for actions that are held for approval. */
 const requestNames: Record<string, string> = {
-  'automation.exec': 'Run a program',
+  'automation.exec': 'Run a command',
   'automation.restart': 'Restart a service',
   'automation.notify': 'Send a notification',
   'automation.webhook': 'Call a webhook',
-  'device.exec': 'Run a program',
+  'device.exec': 'Run a command',
   'device.restart': 'Restart a service',
   'device.shell': 'Open a terminal',
   'device.shell.record': 'Open a recorded terminal',
@@ -324,7 +324,7 @@ export function hasRequestName(action: string): boolean {
 }
 
 /**
- * What an approval request asks to do, before it is done: "automation.exec" reads "Run a program".
+ * What an approval request asks to do, before it is done: "automation.exec" reads "Run a command".
  * An action not named here reads as its audit label.
  */
 export function requestLabel(action: string): string {
@@ -374,16 +374,22 @@ export function actorParts(kind: string, id: string, names?: ActorNames): { name
 /** Runbook steps act as automations do; the row says which one acted. */
 const runbookActions: Record<string, string> = {
   'automation.restart': 'Runbook restarted a service',
-  'automation.exec': 'Runbook ran a program',
+  'automation.exec': 'Runbook ran a command',
 };
 
 /**
  * What one entry did: actionLabel, except that a runbook's step reads as the runbook's, not as an
- * automation's ("Runbook restarted a service").
+ * automation's ("Runbook restarted a service"). Given its outcome, an action policy denied or held
+ * for approval reads as asked for, since it did not run (then): "Automation tried to run a command".
  */
-export function entryActionLabel(action: string, actorKind: string, actorId: string): string {
-  const runbook = actorKind === 'automation' && actorId.startsWith('runbook/') ? runbookActions[action] : undefined;
-  return runbook ?? actionLabel(action);
+export function entryActionLabel(action: string, actorKind: string, actorId: string, outcome?: { decision: string }): string {
+  const runbook = actorKind === 'automation' && actorId.startsWith('runbook/');
+  if ((outcome?.decision === 'deny' || outcome?.decision === 'confirm') && hasRequestName(action)) {
+    const asked = requestLabel(action);
+    const what = asked.charAt(0).toLowerCase() + asked.slice(1);
+    return actorKind === 'automation' ? `${runbook ? 'Runbook' : 'Automation'} tried to ${what}` : `Tried to ${what}`;
+  }
+  return (runbook ? runbookActions[action] : undefined) ?? actionLabel(action);
 }
 
 /**
@@ -468,7 +474,7 @@ export function targetLabel(target: string, names: Map<string, string>): string 
 
 /**
  * What an entry acted on, as people know it: targetLabel, except that a decision on an approval
- * names what was held and where ("Run a program on lab-node-2"), not the approval's id.
+ * names what was held and where ("Run a command on lab-node-2"), not the approval's id.
  */
 export function entryTargetLabel(e: { action: string; target: string; detail?: unknown }, names: Map<string, string>): string {
   if (e.action === 'approval.approve' || e.action === 'approval.deny') {
@@ -551,7 +557,28 @@ export function startedByLabel(startedBy: string): string {
  */
 export function runLogText(l: { step?: string; actor?: string; message: string }): string {
   const who = l.actor ? `${startedByLabel(l.actor)} ` : '';
-  return `${l.step ? `[${l.step}] ` : ''}${who}${l.message}`;
+  return `${l.step ? `[${l.step}] ` : ''}${who}${l.actor ? l.message : stepEndText(l.message)}`;
+}
+
+/** How the hub logs a step that did not succeed: "denied: <error>", "rollback failed: <error>". */
+const stepEnd = /^(rollback )?(denied|failed|unknown): ([\s\S]+)$/;
+
+/**
+ * A step's end as the run's log says it, in words: a refusal by policy, an approval that did not go
+ * through, an exit status (as refusalProblem says them) or a cluster that cannot record it ("Denied: Policy does not let this runbook…").
+ * Any other line, or an error not known, reads as the hub wrote it: the step's own Details on the
+ * run page keep the raw text.
+ */
+function stepEndText(message: string): string {
+  const m = stepEnd.exec(message);
+  const raw = m?.[3];
+  const refusal = raw ? (refusalProblem(raw, 'runbook', startedByLabel) ?? (isClusterDown(raw) ? clusterDownProblem(raw) : undefined)) : undefined;
+  if (!m || !refusal) {
+    return message;
+  }
+  const status = m[2] === 'denied' ? 'denied' : m[2] === 'failed' ? 'failed' : 'outcome unknown';
+  const head = m[1] ? `rollback ${status}` : status;
+  return `${head.charAt(0).toUpperCase()}${head.slice(1)}: ${refusal.title}`;
 }
 
 /** The actions on a run of a runbook that name the run as their target. */

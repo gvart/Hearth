@@ -36,6 +36,14 @@ export function runStatus(status: string): RunStatus {
   return statuses[status] ?? { label: status.replace(/_/g, ' '), tone: 'neutral' };
 }
 
+/** A step policy refused: it never ran, whatever the run's word for it ("Denied" for a run). */
+const notRun: RunStatus = { label: 'Denied, not run', tone: 'danger' };
+
+/** The word and tone for a step's status: runStatus, except that a denied step says it did not run. */
+export function stepStatus(status: string): RunStatus {
+  return status === 'denied' ? notRun : runStatus(status);
+}
+
 /** The status indicator's icon family: the word is always shown with it. */
 export type IndicatorType = 'success' | 'error' | 'warning' | 'info' | 'stopped' | 'pending' | 'in-progress';
 

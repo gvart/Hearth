@@ -37,7 +37,7 @@ test("a decision on an approval names what was held and where, not the approval'
     target: 'hizcxapv6dssrfozkgu7tb3bko',
     detail: { action: 'automation.exec', actor: 'automation/check-fail', target: 'dev1' },
   };
-  assert.equal(entryTargetLabel(approve, devices), 'Run a program on lab-node-2 (dev1)');
+  assert.equal(entryTargetLabel(approve, devices), 'Run a command on lab-node-2 (dev1)');
   assert.equal(entryTargetLabel({ ...approve, action: 'approval.deny', detail: { action: 'hub.backup', target: '' } }, devices), 'Download a backup');
   // An entry without the held action in its detail keeps its target.
   assert.equal(entryTargetLabel({ ...approve, detail: undefined }, devices), 'hizcxapv6dssrfozkgu7tb3bko');
