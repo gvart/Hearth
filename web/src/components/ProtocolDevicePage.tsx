@@ -110,7 +110,7 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
           </p>
         </Section>
 
-        <RecentValues history={history} entities={facts.entities} now={now} />
+        <RecentValues history={history} entities={facts.entities} />
 
         <Section title={`Commands (${String(facts.commands.length)})`} wide>
           {facts.commands.length ? (
@@ -264,15 +264,7 @@ function changes(values: string[]): string[] {
 }
 
 /** The newest values of one series, newest first, as `hearth device history` prints them. */
-function RecentValues({
-  history,
-  entities,
-  now,
-}: {
-  history: ProtocolHistory | undefined;
-  entities: ProtocolEntity[];
-  now: number;
-}) {
+function RecentValues({ history, entities }: { history: ProtocolHistory | undefined; entities: ProtocolEntity[] }) {
   const [picked, setPicked] = useState('');
   // The entities in the order the device announced them, then its readings.
   const order = (s: ProtocolSeries) => (s.kind === 'state' ? entities.findIndex((e) => e.id === s.key) : entities.length);
@@ -316,7 +308,7 @@ function RecentValues({
           {rows.map(([t, v]) => (
             <tr key={t}>
               <td className="muted" title={fullDate(t)}>
-                {relativeTime(new Date(t).toISOString(), now)}
+                {new Date(t).toLocaleTimeString()}
               </td>
               <td className="num mono">{protocolValueText(entity, v)}</td>
             </tr>

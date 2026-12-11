@@ -1,4 +1,4 @@
-/* A tooltip: fixed to the viewport, placed by Tooltip.tsx when shown, on hover and focus */
+/* A tooltip: fixed to the viewport, placed and shown by Tooltip.tsx on hover and focus */
 .ui-tooltip-wrap {
   position: relative;
   display: inline-flex;
@@ -24,7 +24,6 @@
   pointer-events: none;
 }
 
-.ui-tooltip-wrap:hover .ui-tooltip,
-.ui-tooltip-wrap:focus-within .ui-tooltip {
+.ui-tooltip.ui-tooltip-shown {
   visibility: visible;
 }

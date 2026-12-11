@@ -11,7 +11,8 @@ import {
 } from '../api/deviceplugins.ts';
 import { classPill } from '../plugincommands.ts';
 import { commandTitle } from '../pluginregistry.ts';
-import { formatBytes, formatDateTime } from '../format.ts';
+import { formatBytes, relativeTime } from '../format.ts';
+import { fullDate } from '../time.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import './PanelsPage.css';
 import './SettingsPage.css';
@@ -158,7 +159,7 @@ export function DevicePluginsPage() {
                         </div>
                       </td>
                       <td className="small">
-                        {formatDateTime(p.uploaded_at)}
+                        <span title={fullDate(p.uploaded_at)}>{relativeTime(p.uploaded_at, q.dataUpdatedAt)}</span>
                         {p.uploaded_by ? <div className="muted">by {p.uploaded_by}</div> : null}
                       </td>
                       <td>
