@@ -26,7 +26,7 @@ import {
   type TableColumn,
 } from './ui/index.tsx';
 import { buttonClass } from './ui/classes.ts';
-import { flash } from './ui/flashes.ts';
+import { dismissFlash, flash } from './ui/flashes.ts';
 import { toast } from './ui/toasts.ts';
 
 /** The current time, ticking every second while mounted. */
@@ -433,7 +433,8 @@ function heldStep(a: Approval): { automation: string; run: string } | undefined 
 
 /**
  * Approved a step of an automation's run: the run goes on, and how it ends shows here too, as after
- * Run now (followRun: the same message, the same loop for the automation).
+ * Run now (followRun: the same outcome message, the same loop for the automation). True when it
+ * raised a message of its own; false when this tab follows the run already (its message goes on).
  */
 function followApproved(qc: ReturnType<typeof useQueryClient>, a: Approval, names: ActorNames): boolean {
   const held = heldStep(a);
@@ -441,7 +442,13 @@ function followApproved(qc: ReturnType<typeof useQueryClient>, a: Approval, name
     return false;
   }
   const called = names.automation(held.automation) ?? held.automation;
-  const flashId = `run-automation-${held.automation}`;
+  // Its own message, so it replaces no other run's (an earlier failure of the automation stays).
+  const flashId = `run-approved-${held.run}`;
+  // This tab's own hold of it is over; a run this tab follows already keeps its message.
+  dismissFlash(`run-held-${held.run}`);
+  if (followRun(qc, held.automation, held.run, called, flashId, undefined, window.location.hash) !== flashId) {
+    return false;
+  }
   flash({
     id: flashId,
     type: 'in-progress',
@@ -453,7 +460,6 @@ function followApproved(qc: ReturnType<typeof useQueryClient>, a: Approval, name
       </a>
     ),
   });
-  followRun(qc, held.automation, held.run, called, flashId, undefined, window.location.hash);
   return true;
 }
 

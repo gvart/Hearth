@@ -3,7 +3,7 @@
 // go by themselves). Their rules are in feedback.css.
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { dismissFlash, flashes, inScope, pageOpened, subscribeFlashes, type FlashItem } from './flashes.ts';
+import { dismissFlash, flashes, inScope, pageOpened, samePage, subscribeFlashes, type FlashItem } from './flashes.ts';
 import { buttonClass } from './classes.ts';
 import { pointsHere, stackFlashes, stackSummary } from './flashstack.ts';
 import { Icon, type IconName } from './Icon.tsx';
@@ -142,8 +142,9 @@ function Flash({ f }: { f: FlashItem }) {
  * or focused). A success or a toast goes once another page opens (one raised just before goes
  * along: a save that moves to its new address); a failure, a warning or a notice stays. One scoped
  * to some pages (a run's outcome: its automation, Automations, where it was asked) is about them:
- * elsewhere a success goes, the rest is hidden and shows again there until dismissed. A notice whose one button opens the page already open is
- * hidden there (flashstack.ts pointsHere), and shows again elsewhere while it applies. Among three
+ * elsewhere a success goes, the rest is hidden and shows again there until dismissed. A notice
+ * whose one button opens the page already open is hidden there (flashstack.ts pointsHere), and
+ * shows again elsewhere while it applies. Among three
  * messages or more, notices stack into the newest one and a count; "Show all" opens them. A
  * failure, a warning or a success always shows. Mounted once, by the shell, at the top of the
  * content. Each message announces itself by its own role (alert for an error, status otherwise), so
@@ -155,8 +156,13 @@ export function Flashbar() {
   const [route, setRoute] = useState(() => window.location.hash);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
+    let last = window.location.hash;
     const onHash = () => {
-      pageOpened(window.location.hash);
+      // A query alone (a tab, a filter) opens no other page: its messages stay.
+      if (!samePage(last, window.location.hash)) {
+        pageOpened(window.location.hash);
+      }
+      last = window.location.hash;
       setRoute(window.location.hash);
     };
     window.addEventListener('hashchange', onHash);

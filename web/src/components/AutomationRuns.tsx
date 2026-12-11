@@ -303,17 +303,24 @@ function whenShown(): Promise<void> {
  */
 // Approvals follows an approved run with the same loop; moving it out would move this file's whole follow-up.
 // eslint-disable-next-line react-refresh/only-export-components
-export function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string, asked?: string) {
+export function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string, asked?: string): string {
   const now = Date.now();
   const f: Followed = { runId, called, flashId, warning, asked, started: now, until: now + followFor };
   const runs = following.get(id);
+  // A run followed already keeps its message and its hold; it is now asked about here too.
+  const was = runs?.get(runId);
+  if (was) {
+    was.asked = asked ?? was.asked;
+    return was.flashId;
+  }
   if (runs) {
     runs.set(runId, f);
-    return;
+    return flashId;
   }
   const followed = new Map([[runId, f]]);
   following.set(id, followed);
   void followLoop(qc, id, followed).finally(() => following.delete(id));
+  return flashId;
 }
 
 async function followLoop(qc: QueryClient, id: string, followed: Map<string, Followed>) {

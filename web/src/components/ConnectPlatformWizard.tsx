@@ -308,7 +308,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         return;
       }
       const alertShown = shownView ? parseUI(shownView.ui, shownView.name, shownView.commands).pages.length > 0 : false;
-      announce(choice.label, instance, checked, alertShown, pluginPageHash(selected, instance));
+      announce(choice.label, instance, checked, alertShown, `${pluginPageHash(selected, instance)}/*`);
       leave(pluginPageHash(selected, instance));
     } catch (err) {
       if (!alive.current) {

@@ -15,7 +15,8 @@ export interface FlashItem {
   /** A success that goes by itself after a few seconds, not while hovered or focused (toast()). */
   autoDismiss?: boolean;
   /**
-   * The pages it is about (routes such as #/automations/edit/x; a query is ignored). Elsewhere a
+   * The pages it is about (routes such as #/automations/edit/x; a query is ignored; one ending in
+   * "/*" names that page and the pages under it, such as a plugin's tabs). Elsewhere a
    * success or a toast goes once another page opens; a failure, a warning or a notice is only hidden
    * there, and shows again on its pages until dismissed. Unset, it shows on every page.
    */
@@ -115,7 +116,15 @@ export function inScope(f: Pick<FlashItem, 'scope'>, route: string): boolean {
     return true;
   }
   const here = routeOf(route);
-  return (typeof f.scope === 'string' ? [f.scope] : f.scope).some((s) => routeOf(s) === here);
+  return (typeof f.scope === 'string' ? [f.scope] : f.scope).some((s) => {
+    const under = s.endsWith('/*') ? s.slice(0, -2) : undefined;
+    return under !== undefined ? here === under || here.startsWith(`${under}/`) : routeOf(s) === here;
+  });
+}
+
+/** Whether two location hashes are the same page: a query alone changes no page. */
+export function samePage(a: string, b: string): boolean {
+  return routeOf(a) === routeOf(b);
 }
 
 /**

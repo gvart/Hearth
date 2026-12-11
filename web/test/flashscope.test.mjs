@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dismissFlash, flash, flashes, inScope, pageOpened, redirectGrace } from '../src/components/ui/flashes.ts';
+import { dismissFlash, flash, flashes, inScope, pageOpened, redirectGrace, samePage } from '../src/components/ui/flashes.ts';
 
 const clear = () => {
   for (const f of flashes()) {
@@ -92,4 +92,18 @@ test('the scoped flashes of the FOLLOWUPS hide off their page but are not lost',
     ['notify-test-home'],
   );
   clear();
+});
+
+test('a scope ending in /* names that page and the pages under it, no other', () => {
+  const f = { scope: '#/integrations/plugins/pihole/home/*' };
+  assert.equal(inScope(f, '#/integrations/plugins/pihole/home'), true);
+  assert.equal(inScope(f, '#/integrations/plugins/pihole/home/settings?edit=home'), true);
+  assert.equal(inScope(f, '#/integrations/plugins/pihole/homelab'), false);
+  assert.equal(inScope(f, '#/integrations/plugins/pihole'), false);
+});
+
+test('a query alone opens no other page', () => {
+  assert.equal(samePage('#/automations/edit/a', '#/automations/edit/a?tab=runs'), true);
+  assert.equal(samePage('', '#/'), true);
+  assert.equal(samePage('#/automations/edit/a', '#/automations/edit/b'), false);
 });
