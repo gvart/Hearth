@@ -51,6 +51,7 @@ export function NotificationsPage() {
         recordTest(name, { ok: false, at: Date.now(), reason: problem.title });
         flash({
           id: `notify-test-${name}`,
+          scope: '#/notifications',
           type: 'error',
           header: `The test to ${name} was not sent`,
           content: (

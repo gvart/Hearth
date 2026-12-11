@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
 import { heldRunLabel, heldRunRequest, heldRuns } from '../src/automations/runlabels.ts';
 import { aiProblem, stepProblem } from '../src/components/pluginErrors.ts';
-import { dismissFlash, dropScopedFlashes, flash, flashes } from '../src/components/ui/flashes.ts';
+import { dismissFlash, pageOpened, flash, flashes } from '../src/components/ui/flashes.ts';
 
 test('a step that cannot reach a host reads as a sentence, with the raw error as details', () => {
   const raw = 'check: probe: check TCP connect to 127.0.0.1:28997 failed: dial tcp 127.0.0.1:28997: connect: connection refused';
@@ -127,20 +127,20 @@ test('a flash scoped to a page goes when another page opens; others stay', () =>
   flash({ id: 'kept', type: 'error', header: 'Could not save' });
   flash({ id: 'p', type: 'in-progress', header: 'Starting' });
   // The same page, with a query: nothing goes.
-  dropScopedFlashes('#/automations/edit/a?tab=runs');
+  pageOpened('#/automations/edit/a?tab=runs');
   assert.deepEqual(
     flashes().map((f) => f.id),
     ['a', 'kept', 'p'],
   );
-  dropScopedFlashes('#/automations/edit/b');
+  pageOpened('#/automations/edit/b');
   assert.deepEqual(
     flashes().map((f) => f.id),
     ['kept', 'p'],
   );
   // A scope of the home page matches an empty hash.
   flash({ id: 'home', type: 'success', scope: '#/' });
-  dropScopedFlashes('');
+  pageOpened('');
   assert.ok(flashes().some((f) => f.id === 'home'));
-  dropScopedFlashes('#/devices');
+  pageOpened('#/devices');
   assert.ok(!flashes().some((f) => f.id === 'home'));
 });

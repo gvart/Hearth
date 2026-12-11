@@ -266,6 +266,7 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
               if (header) {
                 flash({
                   id: 'preflight-automation',
+                  scope: `#/automations/edit/${encodeURIComponent(res.id)}`,
                   type: checks.denied.length > 0 ? 'warning' : 'info',
                   header,
                   content: <PreflightBody preflight={checks} what="automation" />,

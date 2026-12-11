@@ -308,7 +308,7 @@ export function ConnectPlatformWizard({ query }: { query: ConnectQuery }) {
         return;
       }
       const alertShown = shownView ? parseUI(shownView.ui, shownView.name, shownView.commands).pages.length > 0 : false;
-      announce(choice.label, instance, checked, alertShown);
+      announce(choice.label, instance, checked, alertShown, `${pluginPageHash(selected, instance)}/*`);
       leave(pluginPageHash(selected, instance));
     } catch (err) {
       if (!alive.current) {
@@ -501,7 +501,7 @@ class Gone extends Error {}
  * details, when that read failed; else that it was saved and is not checked yet. When the page it
  * opens says why the read failed (`alertShown`), the flash only says it is set up and points there.
  */
-function announce(label: string, instance: string | undefined, checked: ConnectionCheck, alertShown: boolean) {
+function announce(label: string, instance: string | undefined, checked: ConnectionCheck, alertShown: boolean, scope: string) {
   const name = instance && instance !== onlyInstance ? `${label} ${instance}` : label;
   if (checked.status === 'connected') {
     toast(`${name} is connected.`);
@@ -510,6 +510,7 @@ function announce(label: string, instance: string | undefined, checked: Connecti
   if (checked.status === 'error' && alertShown) {
     flash({
       id: 'connect-result',
+      scope,
       type: 'warning',
       content: `${name} is set up, but its first check failed. The reason, and what to do, is below.`,
     });
@@ -519,6 +520,7 @@ function announce(label: string, instance: string | undefined, checked: Connecti
     const problem = pluginProblem(checked.error, label);
     flash({
       id: 'connect-result',
+      scope,
       type: 'warning',
       header: `${name} is set up, but its first check failed`,
       content: (
@@ -535,6 +537,7 @@ function announce(label: string, instance: string | undefined, checked: Connecti
   }
   flash({
     id: 'connect-result',
+    scope,
     type: 'info',
     content: `${name} is set up. Hearth has not read it yet: its status shows here once it does.`,
   });

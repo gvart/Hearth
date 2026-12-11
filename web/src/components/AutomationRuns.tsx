@@ -12,6 +12,7 @@ import { usePluginViews } from '../api/pluginviews.ts';
 import { formatDateTime, relativeTime } from '../format.ts';
 import { pluginNames } from '../pluginui.ts';
 import { stepSpecs } from '../automations/model.ts';
+import { pastDue, runScope } from '../automations/follow.ts';
 import { heldRunLabel, heldRunRequest, heldRuns, runOutcome, runStepLabels, type HeldRun, type StepIn } from '../automations/runlabels.ts';
 import { startedByLabel } from '../audit.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
@@ -206,7 +207,7 @@ function showRuns(id: string) {
 }
 
 /** The message on how a run by hand ended: done goes by itself; denied or failed stays, with what to do. */
-function flashOutcome(flashId: string, id: string, run: AutomationRun, called: string, warning?: string) {
+function flashOutcome(flashId: string, id: string, run: AutomationRun, called: string, warning?: string, asked?: string) {
   const o = runOutcome(run, called);
   const view = (
     <Button
@@ -250,6 +251,8 @@ function flashOutcome(flashId: string, id: string, run: AutomationRun, called: s
     ),
     action: view,
     autoDismiss: o.type === 'success' && !warning,
+    // About this automation: shown on its page, on Automations and where it was asked; hidden elsewhere until dismissed.
+    scope: runScope(id, asked),
   });
 }
 
@@ -259,6 +262,8 @@ interface Followed {
   called: string;
   flashId: string;
   warning?: string;
+  /** The page it was asked on: its outcome shows there too. */
+  asked?: string;
   started: number;
   /** Followed until then: a hold moves it to the approval's expiry, a decision a minute on. */
   until: number;
@@ -297,17 +302,26 @@ function whenShown(): Promise<void> {
  * hidden (its deadlines do not move). It lives on when the button is gone (the person went to
  * Approvals); a read refused as signed out ends it.
  */
-function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string) {
+// Approvals follows an approved run with the same loop; moving it out would move this file's whole follow-up.
+// eslint-disable-next-line react-refresh/only-export-components
+export function followRun(qc: QueryClient, id: string, runId: string, called: string, flashId: string, warning?: string, asked?: string): string {
   const now = Date.now();
-  const f: Followed = { runId, called, flashId, warning, started: now, until: now + followFor };
+  const f: Followed = { runId, called, flashId, warning, asked, started: now, until: now + followFor };
   const runs = following.get(id);
+  // A run followed already keeps its message and its hold; it is now asked about here too.
+  const was = runs?.get(runId);
+  if (was) {
+    was.asked = asked ?? was.asked;
+    return was.flashId;
+  }
   if (runs) {
     runs.set(runId, f);
-    return;
+    return flashId;
   }
   const followed = new Map([[runId, f]]);
   following.set(id, followed);
   void followLoop(qc, id, followed).finally(() => following.delete(id));
+  return flashId;
 }
 
 async function followLoop(qc: QueryClient, id: string, followed: Map<string, Followed>) {
@@ -332,6 +346,12 @@ async function followLoop(qc: QueryClient, id: string, followed: Map<string, Fol
         }
         return;
       }
+      // A read that keeps failing keeps nothing followed past its time.
+      for (const f of pastDue(followed.values(), Date.now())) {
+        followed.delete(f.runId);
+        dismissFlash(`run-held-${f.runId}`);
+        flash({ id: f.flashId, type: 'info', header: `Still running: ${f.called}`, content: 'It shows in Recent runs once it finishes.', autoDismiss: true });
+      }
       continue;
     }
     for (const f of [...followed.values()]) {
@@ -340,7 +360,7 @@ async function followLoop(qc: QueryClient, id: string, followed: Map<string, Fol
       if (done) {
         followed.delete(f.runId);
         dismissFlash(heldFlash);
-        flashOutcome(f.flashId, id, done, f.called, f.warning);
+        flashOutcome(f.flashId, id, done, f.called, f.warning, f.asked);
         void runsChanged();
         if (f.shown) {
           void qc.invalidateQueries({ queryKey: ['approvals'] });
@@ -369,7 +389,13 @@ async function followLoop(qc: QueryClient, id: string, followed: Map<string, Fol
         f.shown = undefined;
         f.until = Math.max(f.until, Date.now() + 60_000);
         dismissFlash(heldFlash);
-        flash({ id: f.flashId, type: 'in-progress', header: `Running ${f.called}`, content: 'The approval is no longer waiting. How the run ends shows here.' });
+        flash({
+          id: f.flashId,
+          type: 'in-progress',
+          header: `Running ${f.called}`,
+          content: 'The approval is no longer waiting. How the run ends shows here.',
+          scope: runScope(id, f.asked),
+        });
         void qc.invalidateQueries({ queryKey: ['approvals'] });
       }
       if (Date.now() >= f.until) {
@@ -487,7 +513,7 @@ export function RunNowButton({
               action: viewRuns,
               scope,
             });
-            followRun(qc, id, res.id, called, flashId, res.warning);
+            followRun(qc, id, res.id, called, flashId, res.warning, scope);
           },
           (err: unknown) => {
             req.answered = true;
