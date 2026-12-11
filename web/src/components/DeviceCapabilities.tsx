@@ -25,7 +25,7 @@ import {
 } from '../capabilities.ts';
 import { formatDateTime } from '../format.ts';
 import { deviceHash, deviceOfHash } from '../nav.ts';
-import { classHint, classLabel } from '../actionclass.ts';
+import { classHint, classLabel, classTone } from '../actionclass.ts';
 import { actorLabel } from '../audit.ts';
 import { AgentVersionLink } from './DeviceUpgrade.tsx';
 import { Tip } from './Tip.tsx';
@@ -548,8 +548,8 @@ function PluginsSection({
       <div className="caps-what">
         <span className="caps-name">
           Plugins
-          <span className="caps-risk small" title={classNote}>
-            risky
+          <span className={`pill ${classTone('dangerous')}`} title={`${classHint('dangerous')} ${classNote}.`}>
+            {classLabel('dangerous')}
           </span>
         </span>
         <span className="muted small">

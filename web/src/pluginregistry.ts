@@ -443,9 +443,17 @@ export function riskOf(e: ReachEntry & Pick<RegistryEntry, 'risk'>): Risk {
 /** The tone of a risk level's pill. */
 export const riskTone = { low: 'pill-ok', medium: 'pill-warn', high: 'pill-bad' } as const;
 
-/** The hub's reasons for its rating, for a hover. */
+/**
+ * What a plugin's access rating is, for a hover: its ceiling, not an action's class. Each command
+ * still has its own class (View only, Safe or Risky), and policy decides it.
+ */
+export function accessHint(label: string): string {
+  return `${label}: the most this plugin can reach or do, as the hub rates it. Not an action's class: each of its commands is still View only, Safe or Risky, and policy decides it.`;
+}
+
+/** The hub's reasons for its rating, for a hover, with the action classes named as the UI names them. */
 export function riskReasons(e: Pick<RegistryEntry, 'risk'>): string | undefined {
-  const reasons = e.risk?.reasons ?? [];
+  const reasons = (e.risk?.reasons ?? []).map((r) => r.replace(/^dangerous commands:/, 'Risky commands:').replace(/^safe commands:/, 'Safe commands:'));
   return reasons.length > 0 ? `Why: ${reasons.join('; ')}` : undefined;
 }
 

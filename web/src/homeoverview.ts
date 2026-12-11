@@ -58,8 +58,9 @@ export function overviewKpis(src: OverviewSources): Kpi[] {
   const failing = known ? failingAutomations + failingRunbooks : undefined;
 
   const waiting = src.approvals?.filter((a) => a.status === 'pending').length;
-  const setUp = src.platforms?.filter((p) => p.setUp);
-  const erring = src.platforms === undefined ? undefined : erringPlatforms(src.platforms).length;
+  // Counted as Platforms counts its rows: each connection set up, and each in Error.
+  const setUp = src.platforms?.filter((p) => p.setUp).reduce((n, p) => n + (p.connections ?? 1), 0);
+  const erring = src.platforms === undefined ? undefined : erringPlatforms(src.platforms).reduce((n, p) => n + (p.errors ?? 1), 0);
 
   return [
     {
@@ -102,7 +103,7 @@ export function overviewKpis(src: OverviewSources): Kpi[] {
       id: 'platforms',
       label: 'Platforms with errors',
       value: erring,
-      detail: setUp === undefined ? undefined : `of ${String(setUp.length)} connected`,
+      detail: setUp === undefined ? undefined : `of ${String(setUp)} connected`,
       tone: (erring ?? 0) > 0 ? 'attention' : 'calm',
       href: navPage('platforms').hash,
     },
@@ -158,24 +159,3 @@ export function recentRuns(
   return runs.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, max);
 }
 
-/**
- * The platforms as Home counts them: set up, and in error when the plugin cannot be reached, or a
- * read of one of its connections failed (a Pi-hole that does not answer, its plugin running).
- */
-export function platformHealth(
-  cards: readonly { name: string; label: string; setUp: boolean; state: string; error: string; hash: string }[],
-  runtime: readonly { name: string; instances?: { health?: { status: string; error?: string } }[] }[],
-): PlatformHealth[] {
-  return cards.map((c) => {
-    const failed = (runtime.find((p) => p.name === c.name)?.instances ?? []).find((i) => i.health?.status === 'error');
-    const unreachable = c.state === 'unreachable';
-    return {
-      name: c.name,
-      label: c.label,
-      setUp: c.setUp,
-      error: unreachable || failed !== undefined,
-      raw: (unreachable ? c.error : failed?.health?.error) || undefined,
-      href: c.hash,
-    };
-  });
-}

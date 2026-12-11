@@ -178,10 +178,15 @@ export function canonicalHash(hash: string): string | undefined {
   if (hash === '#/settings/integrations') {
     return '#/integrations/all';
   }
-  // A device's Configuration tab was at #/devices/<id>/settings, named after no tab it has now.
-  const device = /^#\/devices\/([^/?]+)\/settings(\?.*)?$/.exec(hash);
+  // A device's Configuration tab was at #/devices/<id>/settings (or settings/), named after no tab it has now.
+  const device = /^#\/devices\/([^/?]+)\/settings\/?(\?.*)?$/.exec(hash);
   if (device?.[1] && device[1] !== 'plugin') {
     return `#/devices/${device[1]}/${configurationSegment}${device[2] ?? ''}`;
+  }
+  // The runbook editor was at #/runbooks/edit/<id>.yaml: the extension says nothing a name does not.
+  const editor = /^#\/runbooks\/edit\/([^/?]+)\.yaml(\?.*)?$/.exec(hash);
+  if (editor?.[1]) {
+    return `${runbookEditPrefix}${editor[1]}${editor[2] ?? ''}`;
   }
   // The Activity section has no page of its own: it opens on the audit log, as its entry does.
   if (hash === '#/activity' || hash === '#/activity/') {
@@ -259,6 +264,46 @@ const subRoutes: Partial<Record<Page, Record<string, readonly [number, number]>>
 };
 
 const runPrefix = '#/runbooks/run/';
+const runbookEditPrefix = '#/runbooks/edit/';
+
+/**
+ * The link that opens a runbook file in the editor: its name without .yaml (#/runbooks/edit/disk-check).
+ * A .yml file keeps its extension, so the link still names that file.
+ */
+export function runbookEditHash(file: string): string {
+  return runbookEditPrefix + encodeURIComponent(file.endsWith('.yaml') ? file.slice(0, -'.yaml'.length) : file);
+}
+
+/** The runbook file an editor link opens (disk-check.yaml for #/runbooks/edit/disk-check), or undefined. */
+export function runbookFileOfHash(hash: string): string | undefined {
+  const h = canonicalHash(hash) ?? hash;
+  const path = h.split('?')[0] ?? h;
+  if (!path.startsWith(runbookEditPrefix) || path.length === runbookEditPrefix.length) {
+    return undefined;
+  }
+  const seg = decode(path.slice(runbookEditPrefix.length));
+  return seg.endsWith('.yml') || seg.endsWith('.yaml') ? seg : `${seg}.yaml`;
+}
+
+/** The key of an automation in breadcrumbs' names: the crumb is called by its description once known. */
+export function automationNameKey(id: string): string {
+  return `automation/${id}`;
+}
+
+/** The key of a runbook, by id, in breadcrumbs' names: its plan's crumb and its runs' parent crumb. */
+export function runbookNameKey(id: string): string {
+  return `runbook/${id}`;
+}
+
+/** The key of a runbook file in breadcrumbs' names: the editor's crumb (the file as runbookFileOfHash reads it). */
+export function runbookFileNameKey(file: string): string {
+  return `runbook-file/${file}`;
+}
+
+/** The key of the runbook a run is of, in breadcrumbs' names: the value is the runbook's id. */
+export function runRunbookKey(runId: string): string {
+  return `run-runbook/${runId}`;
+}
 
 /** The runbook run a hash opens (#/runbooks/run/<id>), or ''. */
 export function runOfHash(hash: string): string {
@@ -482,9 +527,21 @@ function tailLabel(h: string, page: Page, names: Record<string, string>): string
     case 'plugin':
       // #/devices/plugin/<name>/<device>: the device.
       return named(segs.at(-1));
-    case 'plugins':
     case 'edit':
+      if (page === 'automations' && segs[1] !== undefined) {
+        return names[automationNameKey(segs[1])] ?? segs[1];
+      }
+      if (page === 'runbooks' && segs[1] !== undefined) {
+        const file = runbookFileOfHash(path);
+        return (file !== undefined ? names[runbookFileNameKey(file)] : undefined) ?? segs[1];
+      }
+      return named(segs[1]);
     case 'plan':
+      if (page === 'runbooks' && segs[1] !== undefined) {
+        return names[runbookNameKey(segs[1])] ?? segs[1];
+      }
+      return named(segs[1]);
+    case 'plugins':
       return named(segs[1]);
     default:
       return named(segs[0]);
@@ -531,6 +588,12 @@ export function breadcrumbs(hash: string, names: Record<string, string> = {}): C
     add({ label: parent.label, hash: parent.hash });
   }
   add({ label: np.label, hash: np.hash });
+  // A run is of a runbook: its plan is the crumb before it, by the runbook's name, once known.
+  const run = page === 'runbooks' ? runOfHash(h) : '';
+  const runbook = run ? names[runRunbookKey(run)] : undefined;
+  if (runbook) {
+    trail.push({ label: names[runbookNameKey(runbook)] ?? runbook, hash: planHash(runbook) });
+  }
   const tail = tailLabel(h, page, names);
   if (tail !== undefined) {
     trail.push({ label: tail });

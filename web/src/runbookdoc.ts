@@ -915,7 +915,7 @@ export interface GuideEntry {
 }
 
 const grant =
-  'Dangerous. A runbook acts as automation/runbook/<id>, and policy denies it dangerous actions until you grant them: add runbook/<id> to dangerous_automations in the policy.';
+  'Risky. A runbook acts as automation/runbook/<id>, and policy denies it risky actions until you trust it with them: add runbook/<id> to dangerous_automations (Trusted automations) in the policy.';
 
 /** What the guide says about the file and about each kind of step. */
 export const guide: Record<GuideKey, GuideEntry> = {

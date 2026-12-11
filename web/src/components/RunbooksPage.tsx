@@ -17,7 +17,7 @@ import { useRunbookFiles } from '../api/admin.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
 import { newestRuns } from '../automations/lastrun.ts';
 import { classHint, classLabel } from '../actionclass.ts';
-import { planOfHash } from '../nav.ts';
+import { planOfHash, runbookEditHash, runbookFileOfHash } from '../nav.ts';
 import { runLogText, startedByLabel } from '../audit.ts';
 import { RunbookEditor } from './RunbookEditor.tsx';
 import './RunbooksPage.css';
@@ -35,7 +35,6 @@ import { buttonClass } from './ui/classes.ts';
 import { loadErrorText } from '../pageerror.ts';
 
 const runHash = '#/runbooks/run/';
-const editHash = '#/runbooks/edit/';
 const newHash = '#/runbooks/new';
 const templateHash = '#/runbooks/new/';
 
@@ -102,7 +101,7 @@ const draftHref = (name: string) =>
     ? newHash
     : name.startsWith('new:')
       ? templateHash + encodeURIComponent(name.slice(4))
-      : editHash + encodeURIComponent(name);
+      : runbookEditHash(name);
 
 /** The runbooks on the hub and their recent runs, or the run the URL opens. */
 export function RunbooksPage() {
@@ -126,8 +125,8 @@ export function RunbooksPage() {
       />
     );
   }
-  if (hash.startsWith(editHash)) {
-    const file = decodeURIComponent(hash.slice(editHash.length));
+  const file = runbookFileOfHash(hash);
+  if (file !== undefined) {
     return <RunbookEditor key={file} file={file} />;
   }
   return open ? <RunPage key={open} id={open} /> : <ListPage />;
@@ -224,7 +223,7 @@ function ListPage() {
               const file = fileOf(r.id);
               const name = r.description || r.id;
               return file ? (
-                <a className="name" href={editHash + encodeURIComponent(file)}>
+                <a className="name" href={runbookEditHash(file)}>
                   {name}
                 </a>
               ) : (
@@ -398,7 +397,7 @@ function RunbookRowActions({ runbook, file, onTest }: { runbook: Runbook; file?:
   return (
     <span className="runbook-row-actions">
       {file ? (
-        <a className="btn btn-small" href={editHash + encodeURIComponent(file)} aria-label={`Edit ${name}`}>
+        <a className="btn btn-small" href={runbookEditHash(file)} aria-label={`Edit ${name}`}>
           Edit
         </a>
       ) : null}
@@ -708,7 +707,7 @@ function Stopped({ run, file }: { run: RunbookRun; file?: string }) {
           // The fix may be in the runbook itself; a run goes on with the file it started from.
           <a
             className="btn btn-ghost"
-            href={editHash + encodeURIComponent(file)}
+            href={runbookEditHash(file)}
             title="Changes apply to the next run: this one keeps the steps it started with."
           >
             Edit runbook

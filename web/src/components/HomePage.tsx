@@ -17,7 +17,7 @@ import {
 import { usePluginRegistry } from '../api/pluginregistry.ts';
 import { usePlugins } from '../api/plugins.ts';
 import { usePluginViews } from '../api/pluginviews.ts';
-import { pluginPlatformCards } from '../platforms.ts';
+import { platformRows, pluginPlatformCards } from '../platforms.ts';
 import { deviceCounts, pluginStatusWord } from '../devices.ts';
 import { pluginDeviceStatus } from '../plugindevicestatus.ts';
 import { pluginDeviceHash } from '../pluginui.ts';
@@ -33,12 +33,13 @@ import {
   firstSteps,
   health,
   healthLine,
+  platformHealthOf,
   type AttentionItem,
   type FirstStep,
   type PluginDeviceItem,
 } from '../home.ts';
 import { hostKinds } from '../hostkinds.ts';
-import { overviewKpis, platformHealth, recentRuns, type Kpi, type RecentRun } from '../homeoverview.ts';
+import { overviewKpis, recentRuns, type Kpi, type RecentRun } from '../homeoverview.ts';
 import { relativeTime } from '../format.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
 import { navPage } from '../nav.ts';
@@ -115,8 +116,8 @@ export function HomePage() {
   const now = useNow();
 
   const deviceList = devices.data ?? [];
-  const platformCards = pluginViews.data && pluginRuntime.data ? pluginPlatformCards(pluginViews.data.plugins, pluginRuntime.data.plugins) : undefined;
-  const platforms = platformCards && pluginRuntime.data ? platformHealth(platformCards, pluginRuntime.data.plugins) : undefined;
+  // Counted from the rows of the Platforms list, so the figure says what Platforms says.
+  const platforms = pluginViews.data && pluginRuntime.data ? platformHealthOf(platformRows(pluginViews.data.plugins, pluginRuntime.data.plugins)) : undefined;
   // The devices plugins report and adopted hosts are devices too: counted as Devices counts them.
   const pluginRows = usePluginDevices().rows;
   const pluginDevices = useMemo(

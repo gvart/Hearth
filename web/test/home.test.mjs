@@ -2,9 +2,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, returningHome, runErrorText } from '../src/home.ts';
-import { pluginPlatformCards } from '../src/platforms.ts';
-import { overviewKpis, platformHealth, recentRuns } from '../src/homeoverview.ts';
+import { attentionItems, connectedPlatforms, firstSteps, health, healthLine, platformHealthOf, returningHome, runErrorText } from '../src/home.ts';
+import { platformRows, platformSummary, pluginPlatformCards } from '../src/platforms.ts';
+import { overviewKpis, recentRuns } from '../src/homeoverview.ts';
 import { deviceCounts } from '../src/devices.ts';
 
 const now = Date.parse('2026-11-29T12:00:00Z');
@@ -362,22 +362,52 @@ test('recent runs are the newest first, across automations and runbooks, by name
   );
 });
 
-test('a platform is in error when its plugin is unreachable or a read of its connection failed', () => {
-  const card = (name, state, error = '') => ({ name, label: name, setUp: true, state, error, hash: `#/p/${name}` });
-  const health = platformHealth(
-    [card('pihole', 'connected'), card('kube', 'unreachable', 'not running on this hub'), card('ok', 'connected')],
-    [
-      { name: 'pihole', instances: [{ health: { status: 'error', error: 'connection refused' } }] },
-      { name: 'ok', instances: [{ health: { status: 'ok' } }] },
-    ],
-  );
+test('Home counts platforms with errors as Platforms does, from the same rows', () => {
+  const view = (name, over = {}) => ({ name, version: '1.0.0', tier: 'official', kinds: ['integration'], protocol: 2, instances: 'many', settings: true, configured: 1, commands: [{ name: 'status', class: 'read' }], ...over });
+  const at = '2026-12-08T10:00:00Z';
+  const views = [
+    view('pihole'),
+    view('stopped'),
+    view('crashed'),
+    view('gone'),
+    view('revoked', { revoked: 'bad release' }),
+    view('kube', { configured: 2 }),
+    view('fine'),
+    view('fresh', { configured: 0 }),
+  ];
+  const runtime = [
+    { name: 'pihole', state: 'running', devices: [], instances: [{ id: 'default', health: { status: 'error', error: 'connection refused', command: 'status', at } }] },
+    // Stopped with no error text: Platforms says Error, as it does not run.
+    { name: 'stopped', state: 'stopped', devices: [] },
+    { name: 'crashed', state: 'stopped', error: 'exit status 1', devices: [] },
+    { name: 'revoked', state: 'running', devices: [] },
+    {
+      name: 'kube',
+      state: 'running',
+      devices: [],
+      instances: [
+        { id: 'lab', health: { status: 'ok', command: 'status', at } },
+        { id: 'prod', health: { status: 'error', error: 'token expired', command: 'status', at } },
+      ],
+    },
+    { name: 'fine', state: 'running', devices: [], instances: [{ id: 'default', health: { status: 'ok', command: 'status', at } }] },
+  ];
+  const rows = platformRows(views, runtime);
+  const platforms = platformHealthOf(rows);
+  const kpi = overviewKpis({ platforms }).find((k) => k.id === 'platforms');
+  const bad = rows.filter((r) => r.status === 'error' || r.status === 'unreachable').length;
+  assert.equal(bad, 6);
+  assert.match(platformSummary(rows), /6 with errors/);
+  assert.equal(kpi.value, bad, 'the figure is what Platforms counts');
+  assert.equal(kpi.detail, `of ${String(rows.filter((r) => r.status !== 'unset').length)} connected`);
+  const items = attentionItems({ platforms }, Date.parse(at));
   assert.deepEqual(
-    health.map((h) => [h.error, h.raw]),
-    [
-      [true, 'connection refused'],
-      [true, 'not running on this hub'],
-      [false, undefined],
-    ],
+    items.filter((i) => i.group === 'platform').map((i) => i.key).sort(),
+    ['platform/crashed', 'platform/gone', 'platform/kube', 'platform/pihole', 'platform/revoked', 'platform/stopped'],
+    'Needs attention lists each plugin in error once',
   );
+  const kube = platforms.find((p) => p.name === 'kube');
+  assert.equal(kube.raw, 'token expired');
+  assert.equal(kube.href, '#/integrations/plugins/kube/prod');
 });
 

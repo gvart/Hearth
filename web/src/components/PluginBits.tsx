@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { RegistryEntry } from '../api/pluginregistry.ts';
-import { riskOf, riskReasons, riskTone, tierInfo, type ReachEntry } from '../pluginregistry.ts';
+import { accessHint, riskOf, riskReasons, riskTone, tierInfo, type ReachEntry } from '../pluginregistry.ts';
 
 /** Official, Community or Custom, with one line on hover (and for a screen reader) saying who vouches for it. */
 export function TierBadge({ tier }: { tier: string | undefined }) {
@@ -22,7 +22,7 @@ export function RiskLine({ entry, pill = true }: { entry: ReachEntry & Pick<Regi
     <span className="registry-risk small" title={riskReasons(entry)}>
       {pill ? (
         <>
-          <span className={`pill ${riskTone[r.level]}`}>{r.label}</span>{' '}
+          <span className={`pill ${riskTone[r.level]}`} title={accessHint(r.label)}>{r.label}</span>{' '}
         </>
       ) : null}
       <span className="muted">{r.words}</span>
@@ -31,14 +31,15 @@ export function RiskLine({ entry, pill = true }: { entry: ReachEntry & Pick<Regi
 }
 
 /**
- * The plugin's trust rating as a pill (Low, Medium or High access): what the plugin may reach, as the
- * hub rates it. Not an action's class (View only, Safe, Risky), which policy decides each command on.
+ * The plugin's trust rating as a pill (Low, Medium or High access): the most the plugin can reach, as
+ * the hub rates it. Not an action's class (View only, Safe, Risky), which policy decides each command
+ * on: the hover says so in those words.
  */
 export function RiskPill({ entry }: { entry: ReachEntry & Pick<RegistryEntry, 'risk'> }) {
   const r = riskOf(entry);
   const why = riskReasons(entry);
   return (
-    <span className={`pill ${riskTone[r.level]}`} title={`The plugin’s rating: what it may reach.${why ? ` ${why}` : ''}`}>
+    <span className={`pill ${riskTone[r.level]}`} title={`${accessHint(r.label)}${why ? ` ${why}` : ''}`}>
       {r.label}
     </span>
   );

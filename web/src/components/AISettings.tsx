@@ -3,7 +3,9 @@ import { aiEditBody, choiceKey, hostsText } from "../ai.ts";
 import { useAIConfig, useSaveAIConfig, type AIConfig } from "../api/ai.ts";
 import { ApiError } from "../api/client.ts";
 import { problemsOf } from "../api/admin.ts";
-import { connectPlatformHash } from "../nav.ts";
+import { connectHash } from "../connect.ts";
+import { usePluginViews } from "../api/pluginviews.ts";
+import { connectPlatformHash, navPage } from "../nav.ts";
 import { pluginPageHash } from "../pluginui.ts";
 import { ProblemList } from "./SettingsPage.tsx";
 import { Alert, Banner, Button, EmptyState, Form, FormField, StatusIndicator } from "./ui/index.tsx";
@@ -36,6 +38,9 @@ export function AISettingsCard() {
   return <AIForm key={config.data.revision} stored={config.data} />;
 }
 
+/** Settings, AI: where the Connect wizard comes back to once a model plugin is set up. */
+const aiSettingsHash = navPage("ai").hash;
+
 function AIForm({ stored }: { stored: AIConfig }) {
   const [pick, setPick] = useState(() => choiceKey(stored));
   // What the hub holds now: the stored pick, or the one just saved (until the reload brings it).
@@ -47,6 +52,13 @@ function AIForm({ stored }: { stored: AIConfig }) {
   const chosen = stored.choices.find((c) => choiceKey(c) === pick);
   // The stored instance, gone: still listed so the form shows what is saved.
   const missing = stored.missing && pick === choiceKey(stored);
+  // A model plugin installed opens its page; one not installed yet opens the Connect wizard (its AI
+  // group), which installs it and comes back here, not a page that says "No such plugin".
+  const installed = usePluginViews().data?.plugins;
+  const setUpHref = (plugin: string) =>
+    installed?.some((p) => p.name === plugin)
+      ? pluginPageHash(plugin)
+      : connectHash({ back: aiSettingsHash });
 
   return (
     <section className="panel-card" aria-labelledby="ai-model-title">
@@ -91,9 +103,9 @@ function AIForm({ stored }: { stored: AIConfig }) {
       {stored.choices.length === 0 ? (
         <EmptyState title="No model is set up">
           AI needs an instance of a model plugin. Set up{" "}
-          <a href={pluginPageHash("openai")}>OpenAI-compatible</a> (a local
+          <a href={setUpHref("openai")}>OpenAI-compatible</a> (a local
           Ollama keeps everything in your lab) or{" "}
-          <a href={pluginPageHash("anthropic")}>Anthropic</a>, then pick it
+          <a href={setUpHref("anthropic")}>Anthropic</a>, then pick it
           here.
         </EmptyState>
       ) : null}
