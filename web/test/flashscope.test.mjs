@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dismissFlash, flash, flashes, inScope, pageOpened, redirectGrace, samePage } from '../src/components/ui/flashes.ts';
+import { heldStep, pastDue, runScope } from '../src/automations/follow.ts';
 
 const clear = () => {
   for (const f of flashes()) {
@@ -106,4 +107,37 @@ test('a query alone opens no other page', () => {
   assert.equal(samePage('#/automations/edit/a', '#/automations/edit/a?tab=runs'), true);
   assert.equal(samePage('', '#/'), true);
   assert.equal(samePage('#/automations/edit/a', '#/automations/edit/b'), false);
+});
+
+test("an approved automation step is followed; a runbook's step or another action is not", () => {
+  const step = (actor_id, detail, actor_kind = 'automation') => ({ actor_kind, actor_id, detail });
+  assert.deepEqual(heldStep(step('disk-report', { run: 'r1', step: 'df' })), { automation: 'disk-report', run: 'r1' });
+  // A runbook asks as an automation (runbook/<id>), but its runs are not an automation's: never followed.
+  assert.equal(heldStep(step('runbook/patch', { run: 'r2', step: 's1' })), undefined);
+  // A run by hand held before it starts names no run yet; a person's request is no run.
+  assert.equal(heldStep(step('disk-report', {})), undefined);
+  assert.equal(heldStep(step('disk-report', { run: '' })), undefined);
+  assert.equal(heldStep(step('admin', { run: 'r3' }, 'user')), undefined);
+});
+
+test('a follow whose reads keep failing ends at its time', () => {
+  // followLoop drops what pastDue names on a failed read too, so it stops once all are due.
+  const followed = new Map([
+    ['a', { runId: 'a', until: 1_000 }],
+    ['b', { runId: 'b', until: 5_000 }],
+  ]);
+  for (const now of [500, 1_000, 4_999, 5_000]) {
+    for (const f of pastDue(followed.values(), now)) {
+      followed.delete(f.runId);
+    }
+    if (now === 500) assert.deepEqual([...followed.keys()], ['a', 'b']);
+    if (now === 1_000) assert.deepEqual([...followed.keys()], ['b']);
+    if (now === 4_999) assert.deepEqual([...followed.keys()], ['b']);
+  }
+  assert.equal(followed.size, 0);
+});
+
+test("a run's messages are about its automation, Automations and where it was asked", () => {
+  assert.deepEqual(runScope('disk report', '#/approvals'), ['#/automations/edit/disk%20report', '#/automations', '#/approvals']);
+  assert.deepEqual(runScope('disk'), ['#/automations/edit/disk', '#/automations']);
 });

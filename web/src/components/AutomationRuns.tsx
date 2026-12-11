@@ -12,6 +12,7 @@ import { usePluginViews } from '../api/pluginviews.ts';
 import { formatDateTime, relativeTime } from '../format.ts';
 import { pluginNames } from '../pluginui.ts';
 import { stepSpecs } from '../automations/model.ts';
+import { pastDue, runScope } from '../automations/follow.ts';
 import { heldRunLabel, heldRunRequest, heldRuns, runOutcome, runStepLabels, type HeldRun, type StepIn } from '../automations/runlabels.ts';
 import { startedByLabel } from '../audit.ts';
 import { indicatorOf, runStatus } from '../runstatus.ts';
@@ -251,7 +252,7 @@ function flashOutcome(flashId: string, id: string, run: AutomationRun, called: s
     action: view,
     autoDismiss: o.type === 'success' && !warning,
     // About this automation: shown on its page, on Automations and where it was asked; hidden elsewhere until dismissed.
-    scope: [`#/automations/edit/${encodeURIComponent(id)}`, '#/automations', ...(asked ? [asked] : [])],
+    scope: runScope(id, asked),
   });
 }
 
@@ -345,6 +346,12 @@ async function followLoop(qc: QueryClient, id: string, followed: Map<string, Fol
         }
         return;
       }
+      // A read that keeps failing keeps nothing followed past its time.
+      for (const f of pastDue(followed.values(), Date.now())) {
+        followed.delete(f.runId);
+        dismissFlash(`run-held-${f.runId}`);
+        flash({ id: f.flashId, type: 'info', header: `Still running: ${f.called}`, content: 'It shows in Recent runs once it finishes.', autoDismiss: true });
+      }
       continue;
     }
     for (const f of [...followed.values()]) {
@@ -382,7 +389,13 @@ async function followLoop(qc: QueryClient, id: string, followed: Map<string, Fol
         f.shown = undefined;
         f.until = Math.max(f.until, Date.now() + 60_000);
         dismissFlash(heldFlash);
-        flash({ id: f.flashId, type: 'in-progress', header: `Running ${f.called}`, content: 'The approval is no longer waiting. How the run ends shows here.' });
+        flash({
+          id: f.flashId,
+          type: 'in-progress',
+          header: `Running ${f.called}`,
+          content: 'The approval is no longer waiting. How the run ends shows here.',
+          scope: runScope(id, f.asked),
+        });
         void qc.invalidateQueries({ queryKey: ['approvals'] });
       }
       if (Date.now() >= f.until) {

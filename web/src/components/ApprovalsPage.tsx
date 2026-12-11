@@ -8,6 +8,7 @@ import { useAutomations } from '../api/automations.ts';
 import { actorNames, actorParts, actorText, requestLabel, type ActorNames } from '../audit.ts';
 import { approvalDetail, planLabel, planValue, splitPending } from '../automations/session.ts';
 import { formatDateTime, relativeTime, timeLeft } from '../format.ts';
+import { heldStep } from '../automations/follow.ts';
 import { followRun } from './AutomationRuns.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Modal } from './Modal.tsx';
@@ -423,12 +424,6 @@ export function ApprovalsPage() {
       ) : null}
     </main>
   );
-}
-
-/** The automation run an approval holds mid-way (a step of it): its automation and run ids. */
-function heldStep(a: Approval): { automation: string; run: string } | undefined {
-  const run = a.detail.run;
-  return a.actor_kind === 'automation' && a.actor_id && typeof run === 'string' && run !== '' ? { automation: a.actor_id, run } : undefined;
 }
 
 /**
