@@ -440,7 +440,13 @@ function Editor({ id, initial, pristine = initial, revision: initialRevision, pr
         {shownView === 'yaml' ? (
           <YamlView source={source} problems={read.ok || read.yamlOnly ? [] : read.problems} onChange={change} />
         ) : read.ok ? (
-          <VisualView model={read.model} isNew={id === undefined} edit={edit} placement={placement} />
+          <VisualView
+            model={read.model}
+            isNew={id === undefined}
+            saved={id !== undefined && !dirty}
+            edit={edit}
+            placement={placement}
+          />
         ) : (
           <>
             <Problems title="This YAML cannot be shown visually" problems={read.problems} />
@@ -590,11 +596,14 @@ type OpenStep = { section: Section; index: number } | null;
 function VisualView({
   model,
   isNew,
+  saved,
   edit,
   placement,
 }: {
   model: AutomationModel;
   isNew: boolean;
+  /** Saved with no change since: Run now runs what the form shows. */
+  saved: boolean;
   edit: Edit;
   placement: Placement | null;
 }) {
@@ -629,6 +638,7 @@ function VisualView({
               setOpen={setOpen}
               placement={placement}
               triggers={triggers}
+              saved={saved}
             />
           </li>
         ))}
@@ -768,6 +778,7 @@ function SectionView({
   setOpen,
   placement,
   triggers,
+  saved,
 }: {
   section: Section;
   model: AutomationModel;
@@ -776,6 +787,7 @@ function SectionView({
   setOpen: (o: OpenStep) => void;
   placement: Placement | null;
   triggers: Triggers;
+  saved: boolean;
 }) {
   const info = sectionInfo[section];
   const types = Object.keys(stepSpecs[section]);
@@ -818,6 +830,7 @@ function SectionView({
                 addId={addId}
                 problems={placement?.steps[stepKey(section, block.index)] ?? []}
                 triggers={triggers}
+                saved={saved}
               />
             </li>
           ))}
@@ -910,6 +923,7 @@ function StepView({
   addId,
   problems,
   triggers,
+  saved,
 }: {
   block: Block;
   section: Section;
@@ -921,6 +935,7 @@ function StepView({
   addId: string;
   problems: PlacedProblem[];
   triggers: Triggers;
+  saved: boolean;
 }) {
   const { index } = block;
   const position = `${sectionInfo[section].noun} ${String(index + 1)}`;
@@ -930,7 +945,7 @@ function StepView({
     block.kind !== 'step'
       ? 'Kept as written; change it in the YAML view.'
       : block.type === 'manual'
-        ? 'Starts only when run by hand: Run now, at the top of this page, once saved'
+        ? `Starts only when run by hand: Run now, at the top of this page${saved ? '' : ', once saved'}`
         : stepSummary(block, plugins);
   const missing = block.kind === 'step' ? missingFields(block) : [];
   const buttonId = (dir: string, i: number) => `auto-${section}-${String(i)}-${dir}`;

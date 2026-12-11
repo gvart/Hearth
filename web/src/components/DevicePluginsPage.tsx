@@ -1,5 +1,5 @@
 import { classLabel } from '../actionclass.ts';
-import { useState, type SyntheticEvent } from 'react';
+import { useId, useState, type SyntheticEvent } from 'react';
 import { ApiError } from '../api/client.ts';
 import {
   uploadArches,
@@ -11,13 +11,14 @@ import {
 } from '../api/deviceplugins.ts';
 import { classPill } from '../plugincommands.ts';
 import { commandTitle } from '../pluginregistry.ts';
-import { formatBytes, formatDateTime } from '../format.ts';
+import { formatBytes, relativeTime } from '../format.ts';
+import { fullDate } from '../time.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import './PanelsPage.css';
 import './SettingsPage.css';
 import './DevicePluginsPage.css';
 import { PluginTabs } from './PluginTabs.tsx';
-import { PageHeader } from './ui/index.tsx';
+import { Button, PageHeader } from './ui/index.tsx';
 
 /** What the upload's errors say, beyond the hub's own message. */
 function uploadError(err: Error): string {
@@ -28,6 +29,65 @@ function uploadError(err: Error): string {
     return `The hub's store is too old for device plugins. ${err.message}`;
   }
   return err.message;
+}
+
+/** The platforms a program is built for, in words; the value sent stays Go's name. */
+const osLabels: Record<(typeof uploadOSes)[number], string> = {
+  linux: 'Linux',
+  darwin: 'macOS',
+  windows: 'Windows',
+  freebsd: 'FreeBSD',
+};
+
+const archLabels: Record<(typeof uploadArches)[number], string> = {
+  amd64: 'x86-64 (amd64)',
+  arm64: 'ARM 64-bit (arm64)',
+  arm: 'ARM 32-bit (arm)',
+  '386': 'x86 32-bit (386)',
+  riscv64: 'RISC-V 64-bit (riscv64)',
+};
+
+/** A file field drawn as a button and the chosen file's name, in place of the browser's own. */
+function FilePick({
+  label,
+  hint,
+  accept,
+  file,
+  onPick,
+}: {
+  label: string;
+  hint: string;
+  accept?: string;
+  file: File | undefined;
+  onPick: (f: File | undefined) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <span id={`${id}-label`}>
+        {label} <span className="muted small">{hint}</span>
+      </span>
+      <div className="file-pick">
+        <input
+          id={id}
+          className="file-pick-input"
+          type="file"
+          accept={accept}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-name`}
+          onChange={(e) => {
+            onPick(e.target.files?.[0]);
+          }}
+        />
+        <label htmlFor={id} className="btn btn-small">
+          Choose file
+        </label>
+        <span id={`${id}-name`} className={file ? 'small' : 'muted small'}>
+          {file ? `${file.name} (${formatBytes(file.size)})` : 'No file chosen'}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -99,7 +159,7 @@ export function DevicePluginsPage() {
                         </div>
                       </td>
                       <td className="small">
-                        {formatDateTime(p.uploaded_at)}
+                        <span title={fullDate(p.uploaded_at)}>{relativeTime(p.uploaded_at, q.dataUpdatedAt)}</span>
                         {p.uploaded_by ? <div className="muted">by {p.uploaded_by}</div> : null}
                       </td>
                       <td>
@@ -152,34 +212,13 @@ function UploadCard({ maxSize }: { maxSize?: number }) {
         Upload a plugin
       </h2>
       <form className="form" onSubmit={submit}>
-        <label className="field">
-          <span>
-            Manifest <span className="muted small">(plugin.yaml)</span>
-          </span>
-          <input
-            type="file"
-            accept=".yaml,.yml,text/yaml,text/plain"
-            required
-            onChange={(e) => {
-              setManifest(e.target.files?.[0]);
-            }}
-          />
-        </label>
-        <label className="field">
-          <span>
-            Program{' '}
-            <span className="muted small">
-              (built for the platform below{maxSize ? `, up to ${formatBytes(maxSize)}` : ''})
-            </span>
-          </span>
-          <input
-            type="file"
-            required
-            onChange={(e) => {
-              setProgram(e.target.files?.[0]);
-            }}
-          />
-        </label>
+        <FilePick label="Manifest" hint="(plugin.yaml)" accept=".yaml,.yml,text/yaml,text/plain" file={manifest} onPick={setManifest} />
+        <FilePick
+          label="Program"
+          hint={`(built for the platform below${maxSize ? `, up to ${formatBytes(maxSize)}` : ''})`}
+          file={program}
+          onPick={setProgram}
+        />
         <label className="field">
           <span>OS</span>
           <select
@@ -189,7 +228,9 @@ function UploadCard({ maxSize }: { maxSize?: number }) {
             }}
           >
             {uploadOSes.map((o) => (
-              <option key={o}>{o}</option>
+              <option key={o} value={o}>
+                {osLabels[o]}
+              </option>
             ))}
           </select>
         </label>
@@ -202,7 +243,9 @@ function UploadCard({ maxSize }: { maxSize?: number }) {
             }}
           >
             {uploadArches.map((a) => (
-              <option key={a}>{a}</option>
+              <option key={a} value={a}>
+                {archLabels[a]}
+              </option>
             ))}
           </select>
         </label>
@@ -217,9 +260,14 @@ function UploadCard({ maxSize }: { maxSize?: number }) {
           </div>
         ) : null}
         <div className="form-actions">
-          <button className="btn btn-primary" type="submit" disabled={!manifest || !program || upload.isPending}>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={upload.isPending}
+            disabledReason={!manifest || !program ? 'Choose a manifest and a program first.' : undefined}
+          >
             {upload.isPending ? 'Uploading…' : 'Upload'}
-          </button>
+          </Button>
         </div>
       </form>
     </section>

@@ -3,7 +3,8 @@ import type { AutomationProblem } from '../api/automations.ts';
 import { useChangePassword, useDownloadBackup } from '../api/admin.ts';
 import { ApiError } from '../api/client.ts';
 import { useSession, useTailscaleInfo, useTlsInfo } from '../api/hooks.ts';
-import { formatDateTime } from '../format.ts';
+import { relativeTime } from '../format.ts';
+import { fullDate } from '../time.ts';
 import { classLabel, classTone } from '../actionclass.ts';
 import { chooseTheme, themeChoices, useThemeChoice } from '../theme.ts';
 import { AISettingsCard } from './AISettings.tsx';
@@ -81,7 +82,12 @@ function HubCard() {
         items={[
           { label: 'Version', value: session.data?.version },
           { label: 'Signed in as', value: session.data?.user },
-          { label: 'Session ends', value: session.data ? formatDateTime(session.data.expires_at) : undefined },
+          {
+            label: 'Session ends',
+            value: session.data ? (
+              <span title={fullDate(session.data.expires_at)}>{relativeTime(session.data.expires_at, session.dataUpdatedAt)}</span>
+            ) : undefined,
+          },
           { label: 'HTTPS port', value: tls.data?.port },
           { label: 'Certificate for', value: tls.data?.hosts.join(', ') },
           { label: 'CA fingerprint', value: tls.data ? <span className="mono">{tls.data.ca_fingerprint}</span> : undefined },

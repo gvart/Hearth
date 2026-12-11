@@ -21,10 +21,12 @@ import {
   type ProtocolSeries,
 } from '../deviceprotocol.ts';
 import { plotPosition } from '../metrics.ts';
-import { displayName, formatDateTime, relativeTime, statusLabel } from '../format.ts';
+import { displayName, relativeTime, statusLabel } from '../format.ts';
+import { fullDate } from '../time.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { devicesHash } from '../nav.ts';
-import { PageHeader, StatusIndicator } from './ui/index.tsx';
+import { Alert, PageHeader, StatusIndicator } from './ui/index.tsx';
+import { shortWhen } from '../devicedetail.ts';
 import { deviceStatusType } from '../devicelist.ts';
 import './ProtocolDevicePage.css';
 
@@ -42,6 +44,9 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
     history?.series.find((s) => s.kind === kind && s.key === key);
   const telemetry = Object.entries(facts.telemetry).sort(([a], [b]) => a.localeCompare(b));
   const about = [facts.manufacturer, facts.model].filter(Boolean).join(' ');
+  // Offline, what the page shows is the device's last report: its cards say from when.
+  const offlineSince = device.status === 'offline' ? shortWhen(device.last_seen, now) : '';
+  const asOf = offlineSince ? `As of ${offlineSince}` : undefined;
   return (
     <main className="content device-page">
       <PageHeader
@@ -55,8 +60,20 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
         }
       />
 
+      {device.status === 'offline' ? (
+        <div className="device-banner">
+          <Alert
+            type="info"
+            header={offlineSince ? `${displayName(device)} has been offline since ${offlineSince}` : `${displayName(device)} is offline`}
+          >
+            It stopped reporting, so what this page shows is as of its last report. Check that the device is powered on and
+            on the network, and that it can reach the hub's MQTT broker.
+          </Alert>
+        </div>
+      ) : null}
+
       <div className="device-grid">
-        <Section title={`Entities (${String(facts.entities.length)})`} wide>
+        <Section title={`Entities (${String(facts.entities.length)})`} wide note={asOf}>
           {facts.entities.length ? (
             <table className="mini">
               <thead>
@@ -87,7 +104,7 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
             <p className="muted small">The device announced no entities.</p>
           )}
           <p className="muted small">
-            Updated {device.status === 'online' ? relativeTime(facts.updated_at, now) : formatDateTime(facts.updated_at)}.
+            Updated <span title={fullDate(facts.updated_at)}>{relativeTime(facts.updated_at, now)}</span>.
             {' '}
             {keptText(history)}
           </p>
@@ -124,10 +141,16 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
           <Row k="Model" v={facts.model} />
           <Row k="Manufacturer" v={facts.manufacturer} />
           <Row k="Software" v={facts.sw_version} />
-          <Row k="First seen" v={formatDateTime(device.first_seen)} />
+          <Row k="First seen" v={<span title={fullDate(device.first_seen)}>{relativeTime(device.first_seen, now)}</span>} />
           <Row
             k="Last seen"
-            v={device.status === 'online' ? 'now' : device.status === 'unknown' ? undefined : relativeTime(device.last_seen, now)}
+            v={
+              device.status === 'online' ? (
+                'now'
+              ) : device.status === 'unknown' ? undefined : (
+                <span title={fullDate(device.last_seen)}>{relativeTime(device.last_seen, now)}</span>
+              )
+            }
           />
           <Row
             k="Labels"
@@ -145,7 +168,7 @@ export function ProtocolDevicePage({ device, facts, now }: { device: Device; fac
           />
         </Section>
 
-        <Section title={`Telemetry (${String(telemetry.length)})`}>
+        <Section title={`Telemetry (${String(telemetry.length)})`} note={asOf}>
           {telemetry.length ? (
             telemetry.map(([k, v]) => (
               <Row
@@ -223,9 +246,9 @@ function Trend({
       viewBox={`0 0 ${String(trendW)} ${String(trendH)}`}
       preserveAspectRatio="none"
       role="img"
-      aria-label={`${String(series.points.length)} recent values since ${new Date(start).toLocaleTimeString()}`}
+      aria-label={`${String(series.points.length)} recent values since ${fullDate(start)}`}
     >
-      <title>{`${String(series.points.length)} values since ${new Date(start).toLocaleString()}`}</title>
+      <title>{`${String(series.points.length)} values since ${fullDate(start)}`}</title>
       {pts.length > 1 || onOff ? (
         <polyline points={line} className="metric-line" />
       ) : (
@@ -284,7 +307,9 @@ function RecentValues({ history, entities }: { history: ProtocolHistory | undefi
         <tbody>
           {rows.map(([t, v]) => (
             <tr key={t}>
-              <td className="muted">{new Date(t).toLocaleString()}</td>
+              <td className="muted" title={fullDate(t)}>
+                {new Date(t).toLocaleTimeString()}
+              </td>
               <td className="num mono">{protocolValueText(entity, v)}</td>
             </tr>
           ))}
@@ -433,10 +458,14 @@ function RemoveProtocolDevice({ device, facts }: { device: Device; facts: Protoc
   );
 }
 
-function Section({ title, wide = false, children }: { title: string; wide?: boolean; children: ReactNode }) {
+/** A card; note, when set, sits quietly beside the title ("As of 16:20"). */
+function Section({ title, wide = false, note, children }: { title: string; wide?: boolean; note?: string; children: ReactNode }) {
   return (
     <section className={wide ? 'panel-card card-wide' : 'panel-card'}>
-      <h2 className="card-label">{title}</h2>
+      <h2 className="card-label">
+        {title}
+        {note ? <span className="card-note">{note}</span> : null}
+      </h2>
       {children}
     </section>
   );

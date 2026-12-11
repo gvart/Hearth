@@ -417,9 +417,9 @@ function ShowAll({
 const focusWaitMs = 5_000;
 
 /**
- * Brings the capability a link names (#/devices/<id>/settings?focus=shell) into view once its row
+ * Brings the capability a link names (#/devices/<id>/configuration?focus=shell) into view once its row
  * is drawn: scrolled to the middle, highlighted for a moment, its switch focused. The link is then
- * rewritten without ?focus=, so following it again (Turn on terminal, from Settings) runs again.
+ * rewritten without ?focus=, so following it again (Turn on terminal, in the header) runs again.
  */
 function useFocusRow(container: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -713,7 +713,7 @@ function DeviceActions({ device }: { device: Device }) {
 
 /**
  * Opens the device's web terminal in a new tab, if its agent allows shells. While the terminal is
- * off, and the hub may turn it on, the way to turn it on instead: Settings, where the capabilities
+ * off, and the hub may turn it on, the way to turn it on instead: Configuration, where the capabilities
  * are (it asks for the password again there).
  */
 function TerminalButton({ device }: { device: Device }) {
