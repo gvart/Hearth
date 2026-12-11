@@ -1,0 +1,26 @@
+internal/cluster/survivor_test.go
+  s_18b57982fdff93::t_d48cb4729a0980 268-307
+  s_18b57982fdff93::t_a56ec9dc391fec 240-267
+web/src/cluster.ts
+  s_18b57982fdff93::t_3fab6df346dc16 55,277
+web/test/cluster.test.mjs
+  s_18b57982fdff93::t_3fab6df346dc16 319
+docs/cluster.md
+  s_18b57982fdff93::t_3fab6df346dc16 516-520,531-535,560-564
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "cb59393d175a92b3f2a3ab4693560c4b3ffb01bc",
+  "prompts": {},
+  "sessions": {
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
